@@ -1,0 +1,41 @@
+# Python and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Credentials and machine-specific configuration
+.env
+.env.*
+!.env.example
+config.local.*
+
+# Downloaded model weights and runtime files
+models/
+.lmstudio/
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+
+# Personal files, conversations, attachments, and generated output
+data/
+private-data/
+chats/
+attachments/
+runs/
+artifacts/
+logs/
+*.log
+qwen-chat-*.json
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
