@@ -38,6 +38,18 @@ The file tools and session logic must work independently of a particular model n
 
 Do not add a plugin framework, orchestration framework, database, or MCP dependency just to implement four local functions. MCP can become an optional connection layer for external tools later. Existing tool functions should remain reusable if that happens.
 
+### Deferred: switching local models
+
+Keep model switching as a later feature. The repository's `AGENTS.md` records the newer controls-first Phase 1 decision, which supersedes the older checkpoint order below. This note does not add model loading or switching to that phase.
+
+The same harness should support the current Qwen3.5-9B Q4_K_M model and the Qwen3.8-27B Q8_0 download reported by the user. The larger model still needs a successful local load and benchmark before we treat it as a usable option. Tools, permissions, project instructions, and interfaces should remain reusable across compatible models.
+
+Provide a model selector, potentially `/model`, backed by named configuration profiles. Each profile should identify the model and its context, GPU offload, output, reasoning, and verified capability settings. Command names remain proposals. Check tool calling and image support separately for each model/runtime combination.
+
+Default to one loaded model at a time on this laptop, while keeping both downloads on disk. Finish or cancel the active operation before switching. Report loading failures clearly and preserve the session. The harness should own conversation history and fit it to the selected model's context budget without silently discarding it or changing permissions.
+
+Before releasing this feature, test switching in both directions, session continuity, context limits, incompatible capabilities, cancellation, and failed loads. Model interchangeability does not imply equal reasoning quality or hardware requirements.
+
 ## File tools for the first version
 
 `list_directory(path, ...)` lists entries and useful metadata, such as file type, size, and modification time. It returns a bounded page of results, a continuation mechanism, and explicit information about skipped or inaccessible entries. It does not recursively load a whole directory tree by default.
