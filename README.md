@@ -49,6 +49,8 @@ Start with terminal controls, configuration, and permissions. Then build the mod
 
 Use [the current agent handoff](docs/HANDOFF.md) for project status and assignments, [the roadmap](docs/ROADMAP.md) for independent work packages and dependencies, and [the file-access specification](docs/FILE_ACCESS_PLAN.md) for detailed behavior. Agents update task handoff notes with relevant checkpoint commits.
 
+The first three implementation assignments and their shared controls contract are in [agent-plans/phase-a/](agent-plans/phase-a/PLAN.md). Each agent uses its assigned isolated worktree and stops for the later combined audit.
+
 General filesystem access, file editing, command execution, PDF extraction, durable conversation storage, and fine-tuning are not implemented in this baseline.
 
 ## Local Git workflow

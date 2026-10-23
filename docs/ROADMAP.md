@@ -44,11 +44,11 @@ Integration gates are chronological. A worker passing its own checks is review-r
 
 Assign one coordinator to the shared contracts, aggregate handoff, roadmap, README, AGENTS.md, and integration decisions. For each worker, record its task ID, named owner, worktree, branch, exact starting revision, owned files, prerequisites, required checks, and stopping condition in `docs/tasks/<ID>.md`. Create a task note when assigning the task; do not create placeholder notes for every future task.
 
-Use a distinct worktree and branch for each concurrent implementation worker. Start from a verified `dev` revision containing the prerequisites. If prerequisites are still on a feature branch, the coordinator must arrange their authorized integration before dispatching dependent implementation. Planning and fixture design can proceed independently. Local checkpoint permission does not grant a new merge or push permission.
+Use a distinct worktree and branch for each concurrent implementation worker. Start from verified `dev` by default. A coordinated dispatch may instead name a verified shared prerequisite revision containing the required contracts and accepted dependencies; record that base explicitly rather than merging or moving `dev` to satisfy a default. The Phase A dispatch uses this exception for its shared planning commit. Planning and fixture design can proceed independently. Local checkpoint permission does not grant a new merge or push permission.
 
 Workers own their implementation and its focused tests. One owner controls shared fixtures, shared interfaces, package entry points, and common test configuration at a time. Proposed paths below are ownership boundaries, not an instruction to create empty modules. A0 must settle exact paths before implementation. Coordinate an interface change before dependent workers code against it; record who needs to update and which revision they should use.
 
-The coordinator assembles review-ready commits in a separate integration branch/worktree under the applicable merge authorization. Run the combined checks there before promoting the tested result to `dev`. Do not use `dev` to discover whether an unverified combination works. Update handoff status with the tested revision and distinguish assembled work from promotion to `dev`; dependent workers receive the accepted base only after that promotion.
+The coordinator assembles review-ready commits in a separate integration branch/worktree under the applicable authorization. Run the combined checks there before promoting the tested result to `dev`. Do not use `dev` to discover whether an unverified combination works. Distinguish assembled/tested work from promotion to `dev`; dependent workers use either the promoted base or an accepted prerequisite revision explicitly named by the coordinator. Neither route waives an implementation acceptance gate.
 
 Worktrees share the laptop, LM Studio, ports, GPU/RAM, and personal settings. Reserve live model tests, browser replacement, and offline-network verification to one named owner at a time. Other agents use fake responses, temporary directories, and isolated test settings. Never unload another worker's model or terminate an unrelated helper as cleanup.
 
@@ -61,16 +61,17 @@ Each worker stops after its scoped deliverable, checks, task-note update, and lo
 ### A0: Agree the small shared contracts
 
 - Starts after: the planning checkpoint is available to the coordinator. Can run beside E0.
-- Owner: coordinator; `docs/INTERFACES.md` and ownership assignments.
+- Owner: coordinator; `agent-plans/phase-a/INTERFACES.md` and ownership assignments in [the Phase A packet](../agent-plans/phase-a/PLAN.md).
 - Deliverable: concrete examples for validated settings, permission decisions, command inputs, tool results/errors, conversation/tool-call IDs, terminal events, and cancellation ownership. Specify how explicit user controls differ from task/model content. Define `/folders`, temporary changes, and explicit saving.
 - Include the WSL harness/Windows runtime boundary, endpoint-selection semantics, model identifier, credential reference if needed, and externally managed runtime lifecycle. Assign B1 ownership of connection verification and launcher migration. Define configured versus verified connection status without performing a network probe or model load during controls work.
 - Keep the first contract small. Specify only the fields needed by the next packages; revise later through the same owner. Do not build a framework or unused abstract classes.
+- Contract A0-1 freezes controls/configuration/policy interfaces for the three-worker dispatch. Later model, tool-result, conversation/event, and cancellation interfaces must be extended and frozen before their own dependent tasks start. A0-1 does not claim those future contracts exist.
 - Acceptance: A1/A2/A3 can each implement from the examples without guessing the other's behavior. Name the test command, package-entry owner, shared-fixture owner, and first integration owner. Document unresolved product choices before they block implementation.
 
 ### A1: Configuration loading, validation, and saving
 
 - Starts after: A0. Parallel with A2 and A3.
-- Owns: proposed `local_harness/config.py`, required package initializer, matching configuration tests.
+- Owns: proposed `local_harness/config.py` and matching configuration tests. A3 owns the package initializer for this dispatch.
 - Deliverable: defaults, saved user settings, session overrides, explicit save, documented storage location, and validated settings passed to consumers. Preserve previous valid data on failed saves. Keep security-field authority separate from ordinary precedence.
 - Represent the selected Windows-host backend, API base address/port, model identifier, request budget/timeout, and optional authentication reference. Do not assume WSL loopback reaches Windows, commit a discovered address/token as a default, or start a runtime while loading settings. Validate configuration offline; B1 validates the live connection.
 - Acceptance: temporary-directory tests cover missing and damaged files, invalid fields/types, precedence, unsaved session changes, interrupted/failed saves, and rejection of unauthorized permission increases. No real user configuration or model service is needed.
@@ -85,8 +86,8 @@ Each worker stops after its scoped deliverable, checks, task-note update, and lo
 ### A3: Terminal controls using the agreed interfaces
 
 - Starts after: A0. Parallel with A1 and A2 using fakes.
-- Owns: proposed `local_harness/cli.py`, `__main__.py`, and terminal-control tests. Coordinate package initialization with A1.
-- Deliverable: `/plan`, `/permissions`, `/folders`, `/status`, `/help`, `/exit`; clear invalid-command handling and visible temporary versus saved settings. Use the configured services rather than embedding policy in command handlers.
+- Owns: proposed `local_harness/cli.py`, `__main__.py`, `__init__.py`, and terminal-control tests. Keep the initializer free of eager imports so A1/A2 remain independent.
+- Deliverable: `/plan`, `/permissions`, `/folders`, `/status`, `/help`, `/exit`, plus `/config show|set|save` as specified in A0-1; clear invalid-command handling and visible temporary versus saved settings. Use the configured services rather than embedding policy in command handlers.
 - `/status` shows the configured backend and model with an explicit unverified state until a later connection check succeeds. Viewing status must not start Linux or Windows LM Studio, load a model, or turn a saved endpoint into proof of connectivity.
 - Acceptance: scripted terminal tests exercise each command, malformed input, exit/interruption, and state display. Starting the menu neither loads a model nor reads task files. Fake-backed UI tests are explicitly incomplete until A4.
 

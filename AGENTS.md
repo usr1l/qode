@@ -12,8 +12,9 @@ conventions, configuration practices, and verification requirements.
 
 When a change affects existing instructions or documentation, update
 the relevant text in the same change. Keep AGENTS.md focused on stable
-development guidance. Keep feature specifications, plans, and progress
-in docs/. Preserve user-approved policy.
+development guidance. Keep feature specifications and project progress
+in docs/ and agent dispatch packets in agent-plans/. Preserve user-approved
+policy.
 
 Shared personality and communication preferences belong in global
 agent instructions. Instructions supplied to models running inside
@@ -32,6 +33,7 @@ the harness are managed separately.
 - `docs/HANDOFF.md`: current implementation state, assignments, and blockers.
 - `docs/ROADMAP.md`: work packages, dependencies, and acceptance criteria.
 - `docs/FILE_ACCESS_PLAN.md`: detailed file-access behavior and retained decisions.
+- `agent-plans/`: shared contracts and individual agent assignment packets.
 - `AGENTS.md`: persistent instructions for developing this repository.
 
 ### Organization rules
@@ -237,9 +239,11 @@ Preserve decisions and remove superseded status. Use Git history for
 commit identities; do not make a commit solely to insert its own hash.
 
 Use feature branches for development. Start new feature branches from
-`dev` and continue an existing feature branch when it already covers
-the task. Check the current branch and working tree before making
-changes.
+`dev`, unless a coordinated dispatch names a verified shared prerequisite
+revision; record that assigned base in the task note. Continue an existing
+feature branch when it already covers the task. Check the current branch
+and working tree before making changes. A dispatch base does not authorize
+merging or moving `dev`.
 
 Keep the repository local until the user authorizes remote setup and
 pushing. Authorization to commit does not imply authorization to push

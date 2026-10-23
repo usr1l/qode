@@ -6,7 +6,7 @@ Updated: 2026-10-23. This is the canonical handoff in each checkout. Verify Git 
 
 Read [../AGENTS.md](../AGENTS.md), [ROADMAP.md](ROADMAP.md), and the relevant sections of [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md). Use the roadmap's task ID, dependency, ownership, and acceptance criteria when assigning work. The original external AGENTS review handoff now points here; do not maintain another copy of the active instructions or roadmap there.
 
-The user requested an actionable roadmap for independent and concurrent coding agents, retained decisions, removal of stale review material, and handoff updates with relevant commits. The latest clarification selects a WSL harness with native Windows LM Studio and explicitly requests a roadmap revision first while preserving controls-first implementation order. No launcher, runtime, networking, or terminal/file-tool implementation is changed by this documentation checkpoint.
+The user requested an actionable concurrent roadmap, then selected a WSL harness with native Windows LM Studio and controls-first implementation. The current request is a concrete plan to give to three separate agents, followed by a later audit. The user explicitly wants the delivery files in a folder under the Ubuntu project root. The packet is [agent-plans/phase-a/](../agent-plans/phase-a/PLAN.md). This checkpoint freezes the controls contract and worker briefs; it does not implement their runtime code.
 
 ## Verified baseline and provenance
 
@@ -43,22 +43,24 @@ There is no terminal agent, general file-tool set, tool execution loop, editing/
 - Reading, writing, deleting, executing, and remote transmission are distinct operations. Task content and model output cannot grant authority. Runtime code enforces policy, including plan mode.
 - Terminal and browser share application logic; model adapters, file operations, policy, and configuration have focused responsibilities. Start with small modules and existing dependencies; no speculative framework.
 - Preserve current browser behavior and unsaved conversations. Verify the serving checkout before browser checks. Required local connections remain available during isolated offline tests.
-- Keep stable development rules in AGENTS.md, feature detail in FILE_ACCESS_PLAN.md, scheduling in ROADMAP.md, and current status here. Do not reinsert a full candidate AGENTS copy or resolved review questions.
+- Keep stable development rules in AGENTS.md, feature detail in FILE_ACCESS_PLAN.md, scheduling in ROADMAP.md, current status here, and worker dispatch contracts/briefs in agent-plans/. Do not reinsert a full candidate AGENTS copy or resolved review questions.
 
 ## Current assignments and next eligible work
 
-This documentation checkpoint has no active feature implementation assignment. The roadmap defines work packages, not an instruction for every agent to begin coding.
+The user will give the three assignment files to separate agents. This coordinating task prepares their common base and isolated worktrees; it does not start their implementation. Review the [dispatch plan](../agent-plans/phase-a/PLAN.md) before starting a worker.
 
 The roadmap/handoff consolidation is review-ready; see [the PLAN task note](tasks/PLAN.md). The latest runtime-boundary revision is recorded in [RUNTIME-PLAN](tasks/RUNTIME-PLAN.md). Neither task implements the connection or promotes changes to `dev`.
 
-- A0, shared contracts: ready for assignment from the planning documents. One coordinator owns it.
-- E0, evaluation fixtures and graders: ready for assignment beside A0, with synthetic data and no live-model reservation.
-- A1/A2/A3: waiting for A0's contract and ownership decisions, then eligible for concurrent implementation.
-- A4 and later packages: waiting for the dependencies listed in ROADMAP.md.
+- A0, controls contract: frozen as A0-1 in the Phase A packet. The [A0 task note](tasks/A0.md) records review and checks. Future model/tool/event contracts remain to be scoped before their waves.
+- A1: Agent 1, configuration, branch `feat/a1-config`, worktree `/home/tkny/projects/local-llm-harness-worktrees/a1-config`.
+- A2: Agent 2, permissions, branch `feat/a2-permissions`, worktree `/home/tkny/projects/local-llm-harness-worktrees/a2-permissions`.
+- A3: Agent 3, terminal, branch `feat/a3-terminal`, worktree `/home/tkny/projects/local-llm-harness-worktrees/a3-terminal`.
+- A1/A2/A3 are prepared for user dispatch from the same plan commit. Each worker creates its own task note, implements only owned files, commits locally, and stops review-ready. Use `git worktree list` and the coordinator's dispatch message to verify preparation and the exact shared base.
+- E0 is not assigned in this three-worker batch. A4 waits for the three reports and the user's audit request; later packages still wait for their roadmap dependencies.
 - B1 now owns the Windows connection, legacy-launcher correction, narrowly scoped browser configuration changes, adapter tests, and live compatibility check. It can run beside file-tool work after A4. It uses one of the existing worker slots and the exclusive live-service reservation. Record terminal compatibility and browser migration separately; an image-capability failure blocks browser cutover without blocking a separately verified terminal adapter.
 - F1/F2/F3: deferred extension areas requiring a concrete task scope before implementation.
 
-Before dispatching implementation, the coordinator must make the planning checkpoint and relevant prerequisites available in the assigned `dev` base under the applicable integration authorization. Record the exact base revision in each worker brief. Do not send workers to an old branch that lacks their prerequisites. No future feature worktrees or model-service reservations have been created by this documentation task.
+This dispatch explicitly uses the completed shared plan commit on `feat/agent-roadmap` instead of the older `dev` snapshot. Each worker records its initial HEAD before editing. Do not merge planning or worker branches into `dev` automatically. The coordinator prepares the listed worktrees after committing the packet; no live-model reservation is needed for this batch.
 
 Use separate worktrees for concurrent code changes. Workers update their own `docs/tasks/<ID>.md`; only the coordinator edits aggregate status here. Test assembled changes in an integration worktree before their authorized promotion to `dev`. One owner at a time may run live model/browser/offline checks on this laptop. Passing a worker's tests means review-ready, not integrated.
 
