@@ -6,7 +6,7 @@ Updated: 2026-10-23. This is the canonical handoff in each checkout. Verify Git 
 
 Read [../AGENTS.md](../AGENTS.md), [ROADMAP.md](ROADMAP.md), and the relevant sections of [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md). Use the roadmap's task ID, dependency, ownership, and acceptance criteria when assigning work. The original external AGENTS review handoff now points here; do not maintain another copy of the active instructions or roadmap there.
 
-The user's current request is to establish an actionable roadmap for independent and concurrent coding agents, retain decisions, remove stale review material, and keep handoff information current with relevant commits. This checkpoint changes documentation only. No terminal/file-tool feature is implemented by this planning work.
+The user requested an actionable roadmap for independent and concurrent coding agents, retained decisions, removal of stale review material, and handoff updates with relevant commits. The latest clarification selects a WSL harness with native Windows LM Studio and explicitly requests a roadmap revision first while preserving controls-first implementation order. No launcher, runtime, networking, or terminal/file-tool implementation is changed by this documentation checkpoint.
 
 ## Verified baseline and provenance
 
@@ -16,6 +16,7 @@ The user's current request is to establish an actionable roadmap for independent
 - This planning work uses `feat/agent-roadmap`, created from that `dev` baseline. It does not merge itself into `dev` or set up a remote. Use Git for the resulting checkpoint hash and current cleanliness.
 - No remote was configured during this inspection. Local checkpoint commits are authorized. Merge/push authorization remains separate.
 - Guidance adoption is complete: `6f1994b` moved milestone detail into the plan; `b50d0d0` installed the reviewed AGENTS.md; `d4f0e32` committed the remaining README edit. The old instructions saying adoption is unauthorized or the files remain uncommitted are superseded.
+- `3aff547` added the concurrent roadmap and canonical handoff. This runtime-boundary revision builds on it on the same planning branch; neither planning checkpoint is claimed as promoted to `dev`.
 
 Relevant state commands, run in the repository:
 
@@ -36,6 +37,7 @@ There is no terminal agent, general file-tool set, tool execution loop, editing/
 
 ## Decisions to retain
 
+- Keep the repository, harness, tools, and browser helper in Ubuntu WSL. Use native Windows LM Studio for model loading and inference. Separate harness startup from runtime/model lifecycle; B1 removes the existing automatic Linux CPU startup path after A4. Native Windows harness execution is a later optional entry point.
 - Controls first: `/plan`, `/permissions`, `/folders`, `/status`, `/help`, `/exit`, configuration persistence, and deterministic checks precede model/file integration.
 - Broad read scope: mounted locations readable by the OS account. `/folders` controls task/search location; it does not silently narrow permission to a project allowlist. No automatic all-drive crawl.
 - Reading, writing, deleting, executing, and remote transmission are distinct operations. Task content and model output cannot grant authority. Runtime code enforces policy, including plan mode.
@@ -47,12 +49,13 @@ There is no terminal agent, general file-tool set, tool execution loop, editing/
 
 This documentation checkpoint has no active feature implementation assignment. The roadmap defines work packages, not an instruction for every agent to begin coding.
 
-The roadmap/handoff consolidation is review-ready; see [the PLAN task note](tasks/PLAN.md) for changes and verification. It has not been promoted to `dev` by this task.
+The roadmap/handoff consolidation is review-ready; see [the PLAN task note](tasks/PLAN.md). The latest runtime-boundary revision is recorded in [RUNTIME-PLAN](tasks/RUNTIME-PLAN.md). Neither task implements the connection or promotes changes to `dev`.
 
 - A0, shared contracts: ready for assignment from the planning documents. One coordinator owns it.
 - E0, evaluation fixtures and graders: ready for assignment beside A0, with synthetic data and no live-model reservation.
 - A1/A2/A3: waiting for A0's contract and ownership decisions, then eligible for concurrent implementation.
 - A4 and later packages: waiting for the dependencies listed in ROADMAP.md.
+- B1 now owns the Windows connection, legacy-launcher correction, narrowly scoped browser configuration changes, adapter tests, and live compatibility check. It can run beside file-tool work after A4. It uses one of the existing worker slots and the exclusive live-service reservation. Record terminal compatibility and browser migration separately; an image-capability failure blocks browser cutover without blocking a separately verified terminal adapter.
 - F1/F2/F3: deferred extension areas requiring a concrete task scope before implementation.
 
 Before dispatching implementation, the coordinator must make the planning checkpoint and relevant prerequisites available in the assigned `dev` base under the applicable integration authorization. Record the exact base revision in each worker brief. Do not send workers to an old branch that lacks their prerequisites. No future feature worktrees or model-service reservations have been created by this documentation task.
@@ -72,6 +75,14 @@ The saved report establishes that the 27B Q8 and Q4 variants have loaded and bee
 These direct API tests bypassed this browser harness. They do not prove the harness caused the errors, that quantization caused a quality difference, or that more context/computing guarantees correct answers. This small sample motivates E0 and D2: separate factual correctness, format, tool reliability, incomplete outputs, and latency; compare controlled retrieval/calculation/validation changes on varied cases. Tool-call and image compatibility still require checks for each selected model/runtime.
 
 Do not reproduce large-context loads as part of routine software tests. Use small fixtures first, record settings and repeated results, and reserve the model service for one operator. New benchmark evidence updates this summary only when it changes a decision or limitation.
+
+## Runtime preflight observed on 2026-10-23
+
+Read-only inspection confirmed `wslinfo --networking-mode` reports `nat`. The Windows host route was `172.17.240.1` and the WSL guest address was `172.17.240.8`; these are dated observations, not configuration defaults. `.wslconfig` contains a memory setting and no networking-mode override. No Windows listener was observed on TCP 1234 or 8765. From WSL, the host-address TCP probe timed out and the loopback probe was refused. These observations do not diagnose a firewall fault or establish a working connection.
+
+The benchmark script invokes `C:\Users\zheng\.lmstudio\bin\lms.exe` and a Windows-loopback API, confirming the benchmark's Windows execution path. That CLI exists; `--version` reported commit `69d945a`, and its local help supports `server start --bind`. The active inference-engine version, loaded model settings, API authentication, and WSL-to-Windows inference remain unverified because no server/model was started. The saved benchmark aliases are historical identifiers, not evidence that an instance is currently loaded.
+
+The `.cmd` still calls Ubuntu `start-flight.sh`, which starts Linux `lms`, loads Qwen3.5-9B on CPU if needed, and starts the Linux API. `flight_chat.py` still targets WSL loopback with the fixed `qwen` alias. This is the legacy behavior B1 must replace. The detailed target and sources are in [the runtime boundary](FILE_ACCESS_PLAN.md#selected-runtime-boundary).
 
 ## Checks and remaining limits
 

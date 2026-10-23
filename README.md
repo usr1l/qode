@@ -43,6 +43,8 @@ For UI changes, inspect the running page and exercise the changed controls. For 
 
 ## Next development steps
 
+The selected target keeps this repository and the harness in Ubuntu WSL while native Windows LM Studio runs the model and GPU inference. The current launcher above still starts the legacy Linux CPU setup. Controls-first work remains next; B1 then replaces that startup behavior and configures the WSL-to-Windows connection. This requires a verified host endpoint under the current WSL NAT networking mode, not an assumed Windows service at WSL loopback. See [the runtime boundary](docs/FILE_ACCESS_PLAN.md#selected-runtime-boundary).
+
 Start with terminal controls, configuration, and permissions. Then build the model adapter and bounded read-only file tools in parallel, integrate the conversational tool loop, and evaluate it before adding durable sessions, model switching, and browser reuse. The selected read scope includes mounted locations the OS account can read; a selected search folder does not silently become a project-only access restriction.
 
 Use [the current agent handoff](docs/HANDOFF.md) for project status and assignments, [the roadmap](docs/ROADMAP.md) for independent work packages and dependencies, and [the file-access specification](docs/FILE_ACCESS_PLAN.md) for detailed behavior. Agents update task handoff notes with relevant checkpoint commits.

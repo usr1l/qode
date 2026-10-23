@@ -44,6 +44,12 @@ Keep model communication separate from application behavior. Isolate
 provider-specific requests and response handling so changing models
 does not require rewriting tools or interfaces.
 
+Keep harness startup separate from inference-server and model lifecycle
+operations. Use the configured backend; do not silently start another
+runtime or load a fallback model when the selected backend is unavailable.
+Keep platform-specific launch, path, and process behavior at explicit
+boundaries, and verify each environment before claiming support.
+
 Keep file operations separate from interface code. Apply shared
 permission checks before executing operations.
 

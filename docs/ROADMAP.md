@@ -8,6 +8,8 @@ Read [HANDOFF.md](HANDOFF.md) for current status and assignments, [FILE_ACCESS_P
 
 The first milestone is a usable terminal control surface without model calls or file operations. The next is an offline-capable, read-only terminal assistant that can find evidence, cite it, show its work, and stop when interrupted. Durable sessions, measured reliability improvements, model switching, and browser reuse follow. Editing and command execution remain later capability decisions.
 
+Selected deployment: the repository, harness, tools, and browser helper stay in Ubuntu WSL; native Windows LM Studio owns model loading and GPU inference. The current Linux CPU launcher is legacy behavior awaiting B1 correction. This planning revision does not change it. Read [the runtime boundary](FILE_ACCESS_PLAN.md#selected-runtime-boundary) before configuring the connection. Native Windows execution of the harness is a later portability task, not a prerequisite.
+
 Preserve broad read access to mounted files that the OS account can read. `/folders` selects the working location and search scope; it must not silently create a project-only permission boundary. Runtime permissions separately govern operations. Keep permission changes and remote-transmission authority under explicit user controls. Keep existing browser behavior while building the terminal core.
 
 Development agents may work concurrently. The initial harness still executes model-requested tools sequentially. These are separate decisions.
@@ -21,7 +23,7 @@ A0 shared contracts ---------------------+
                                          +--> A3 terminal UI -----+
 E0 evaluation cases and graders ----------------------------------------------+
                                                                               |
-A4 --> B1 model adapter and compatibility -----------------------+             |
+A4 --> B1 Windows runtime, startup, adapter, compatibility -------+             |
 A4 --> B2 paths, reader, cancellable worker --> B3 search --> B4 --+--> C1 loop  |
                                                             B4 ----> C2 UI   |
                                                                      |       |
@@ -50,6 +52,8 @@ The coordinator assembles review-ready commits in a separate integration branch/
 
 Worktrees share the laptop, LM Studio, ports, GPU/RAM, and personal settings. Reserve live model tests, browser replacement, and offline-network verification to one named owner at a time. Other agents use fake responses, temporary directories, and isolated test settings. Never unload another worker's model or terminate an unrelated helper as cleanup.
 
+Keep the proposed staffing at one coordinator plus three workers. Read-only runtime inventory can inform A0 without starting services. B1's runtime/launcher work uses an existing worker slot after A4; it does not add another concurrent operator or block A1/A2/A3 on a running Windows model.
+
 Each worker stops after its scoped deliverable, checks, task-note update, and local checkpoint. The coordinator reviews the actual changes, tests the assembled result in the integration worktree, promotes it only with applicable authorization, and updates aggregate status. Resolve overlaps deliberately; do not let the last writer decide shared behavior.
 
 ## Wave A: controls before capabilities
@@ -59,6 +63,7 @@ Each worker stops after its scoped deliverable, checks, task-note update, and lo
 - Starts after: the planning checkpoint is available to the coordinator. Can run beside E0.
 - Owner: coordinator; `docs/INTERFACES.md` and ownership assignments.
 - Deliverable: concrete examples for validated settings, permission decisions, command inputs, tool results/errors, conversation/tool-call IDs, terminal events, and cancellation ownership. Specify how explicit user controls differ from task/model content. Define `/folders`, temporary changes, and explicit saving.
+- Include the WSL harness/Windows runtime boundary, endpoint-selection semantics, model identifier, credential reference if needed, and externally managed runtime lifecycle. Assign B1 ownership of connection verification and launcher migration. Define configured versus verified connection status without performing a network probe or model load during controls work.
 - Keep the first contract small. Specify only the fields needed by the next packages; revise later through the same owner. Do not build a framework or unused abstract classes.
 - Acceptance: A1/A2/A3 can each implement from the examples without guessing the other's behavior. Name the test command, package-entry owner, shared-fixture owner, and first integration owner. Document unresolved product choices before they block implementation.
 
@@ -67,6 +72,7 @@ Each worker stops after its scoped deliverable, checks, task-note update, and lo
 - Starts after: A0. Parallel with A2 and A3.
 - Owns: proposed `local_harness/config.py`, required package initializer, matching configuration tests.
 - Deliverable: defaults, saved user settings, session overrides, explicit save, documented storage location, and validated settings passed to consumers. Preserve previous valid data on failed saves. Keep security-field authority separate from ordinary precedence.
+- Represent the selected Windows-host backend, API base address/port, model identifier, request budget/timeout, and optional authentication reference. Do not assume WSL loopback reaches Windows, commit a discovered address/token as a default, or start a runtime while loading settings. Validate configuration offline; B1 validates the live connection.
 - Acceptance: temporary-directory tests cover missing and damaged files, invalid fields/types, precedence, unsaved session changes, interrupted/failed saves, and rejection of unauthorized permission increases. No real user configuration or model service is needed.
 
 ### A2: Permission state and operation decisions
@@ -81,6 +87,7 @@ Each worker stops after its scoped deliverable, checks, task-note update, and lo
 - Starts after: A0. Parallel with A1 and A2 using fakes.
 - Owns: proposed `local_harness/cli.py`, `__main__.py`, and terminal-control tests. Coordinate package initialization with A1.
 - Deliverable: `/plan`, `/permissions`, `/folders`, `/status`, `/help`, `/exit`; clear invalid-command handling and visible temporary versus saved settings. Use the configured services rather than embedding policy in command handlers.
+- `/status` shows the configured backend and model with an explicit unverified state until a later connection check succeeds. Viewing status must not start Linux or Windows LM Studio, load a model, or turn a saved endpoint into proof of connectivity.
 - Acceptance: scripted terminal tests exercise each command, malformed input, exit/interruption, and state display. Starting the menu neither loads a model nor reads task files. Fake-backed UI tests are explicitly incomplete until A4.
 
 ### A4: Integrate and accept the controls milestone
@@ -104,13 +111,17 @@ Each worker stops after its scoped deliverable, checks, task-note update, and lo
 
 ## Wave B: independent model and file capabilities
 
-### B1: Model adapter and a compatibility check
+### B1: Windows runtime connection, startup, and model adapter
 
 - Starts after: A4. Runs alongside B2/B3/B4.
-- Owns: proposed `local_harness/model.py` and adapter tests.
-- Deliverable: configured local LM Studio connection with native message roles, tool-call IDs/results, model-specific generation options, bounded timeouts/output, and explicit unsupported-capability errors. Preserve the old browser adapter until D4.
-- Acceptance: fake-server tests cover successful text/tool responses, malformed responses, unavailable service, timeout, and budget exhaustion. Then the reserved live-test owner verifies one harmless tool request/result round trip with the installed model/runtime and records exact versions/settings. Closing a client connection must not be reported as verified server-side cancellation without evidence.
-- Gate: a model that cannot complete the compatibility case is not accepted for C1. Record the blocker and continue independent file-tool work.
+- Owns: proposed `local_harness/model.py`, connection/startup tests, `start-flight.sh`, `Start Local Harness.cmd`, and only the browser configuration/labels/error messages needed to use the selected backend. Full browser/shared-core integration remains D4.
+- Deliverable: the WSL harness connects to native Windows LM Studio using A1 settings. Retain native message roles, tool-call IDs/results, model-specific options, bounded timeouts/output, and explicit unsupported-capability errors. The terminal adapter targets `/v1/chat/completions`; the existing browser can retain its `/api/v1/chat` protocol while using the same authoritative connection settings.
+- First implement and test against a fake server. Then the reserved owner verifies the Windows executable/runtime versions, selected model artifact/identifier, host route, listener, and scoped access configuration. Runtime setup and model loading are explicit Windows-side operations, separate from launching the harness. Use the benchmark's recorded settings as evidence to select a profile, not an assertion that a benchmark alias remains loaded.
+- Migrate launchers to start the harness only. Remove automatic Linux daemon/server startup and Qwen3.5 CPU loading from that path. An unavailable Windows endpoint must produce an actionable error, with no Linux or other-model fallback. Preserve startup entry points and browser routes; make model labels and connection errors reflect the selected backend rather than the legacy CPU assumption.
+- Acceptance: fake tests cover missing/invalid endpoint settings, auth failures, unavailable service, malformed responses, timeout, output-budget exhaustion, and no invocation of Linux `lms` or model loading during normal startup. Reuse the configuration loader rather than adding separate browser/launcher configuration sources.
+- The reserved live-test owner then verifies WSL-to-Windows API reachability, a small text request, and a harmless tool request/result round trip. Record the runtime/model, generation and load settings, effective endpoint, and any GPU-use evidence. TCP success or a model listing does not prove inference, GPU use, or tool compatibility. Test browser text and attached-image behavior before claiming that path works with the selected model; report unsupported images without silently loading another model.
+- Closing a client connection must not be reported as verified server-side cancellation without evidence. Keep listener/firewall/authentication changes explicit and scoped to the selected connection; no blanket firewall disable, automatic mirrored-network migration, or unrelated service restart.
+- Gates: record terminal connection/tool compatibility and browser/shortcut migration separately. The verified terminal adapter can be integrated and unblock C1 while browser migration remains incomplete. Browser migration requires the existing text/image behavior to pass with a compatible Windows model/path, or an explicitly scoped feature change; merely reporting unsupported images is not preservation. Do not mark all of B1 complete until both outcomes are resolved. A model that fails tool compatibility does not unblock C1; independent file-tool work may continue.
 
 ### B2: Paths, bounded reading, and cancellable work
 
@@ -138,7 +149,7 @@ Each worker stops after its scoped deliverable, checks, task-note update, and lo
 
 ### C1: Bounded tool loop and minimum context management
 
-- Starts after: B1 compatibility and B4. Parallel with C2 against the agreed events.
+- Starts after: B1's verified terminal connection/tool compatibility and B4. Parallel with C2 against the agreed events.
 - Owns: proposed `local_harness/agent.py`, `context.py`, and loop tests.
 - Deliverable: model requests flow through the dispatcher; results retain tool-call IDs and source evidence. Enforce turn/tool/time/output budgets, bounded correction attempts, cancellation, and clear final/partial/failed states.
 - Include context budgeting now. Preserve instructions, recent intent, and complete tool-request/result pairs; report overflow or omitted context explicitly. Durable resumption can wait for D1.
@@ -178,14 +189,14 @@ Each worker stops after its scoped deliverable, checks, task-note update, and lo
 ### D3: Model profiles, switching, and optional streaming
 
 - Starts after: D1 and the verified B1 adapter. Can run beside D4.
-- Owns: model/profile/lifecycle code and terminal model controls, with matching tests.
+- Owns: model/profile/lifecycle code and terminal model controls, with matching tests. Extend B1's explicit Windows runtime path; do not reintroduce Linux startup as a fallback.
 - Deliverable: named local profiles, explicit supported settings/capabilities, one loaded model at a time by default, and safe switching without losing the session or changing permissions. Streaming is a separately verified increment where supported.
 - Acceptance: switch both ways, reject unsupported features, preserve state on failed loads, handle interruption, and distinguish client cancellation from confirmed server stop. Run live GPU checks serially. Evaluate each selected model/runtime combination; do not assume equal tool or image ability.
 
 ### D4: Reuse the core from the browser
 
-- Starts after: D1 and the stable shared core/session interface. Can run beside D3 using its existing supported model path.
-- Owns: `flight_chat.py`, relevant launcher changes, browser tests, user instructions. Shared-core changes need coordination.
+- Starts after: D1, B1's completed browser/runtime migration, and the stable shared core/session interface. Can run beside D3 using its existing supported model path.
+- Owns: `flight_chat.py`, browser tests, and user instructions. Reuse B1's configured runtime/startup path; any further launcher changes need explicit ownership. Shared-core changes need coordination.
 - Deliverable: browser calls the shared logic while preserving existing routes, attached-image behavior, export, safe rendering, and local access controls unless a change is explicitly scoped.
 - Acceptance: confirm the helper serves this checkout; preserve unsaved conversations before replacement. Exercise text/images, export, settings, progress, cancellation, errors, and session behavior actually promised. Test browser request boundaries after wiring the new capabilities. An image-capability gap blocks replacement of the existing image path, not unrelated terminal work.
 
@@ -196,6 +207,8 @@ These are planned extension areas. The roadmap does not authorize unrestricted e
 - F1, controlled editing: after C3 and D1. Own an editing tool and its tests. Define permitted targets and explicit user controls; preview diffs, detect changed source files, handle failed/interrupted writes, and test recovery. Broad read access does not supply write permission.
 - F2, development commands: after C3 and an agreed execution policy. Own process execution and its tests. Define working directories, environment, output/time/process limits, cancellation, and enforceable restricted modes. Run command and editing implementations concurrently only after their shared policy/dispatcher changes have one owner. Test child-process cleanup and denied side effects before exposing commands to the model.
 - F3, richer files and connections: after a reliable read-only core. Split document/image extraction, optional remote providers, web access, and MCP into separate tasks when needed. Each task needs fixtures, capability checks, data-transmission decisions, and explicit failure behavior. None is a prerequisite for the first file assistant.
+
+A native Windows harness entry point can be scoped separately when needed. Reuse the core while adding Windows launch, path, permission, subprocess/cancellation, and integration tests. A Windows `.cmd` that invokes Ubuntu is not native Windows execution. Windows desktop automation requires its own explicit integration; changing the inference-server location does not relocate file tools or commands.
 
 ## Handoff and completion protocol
 
