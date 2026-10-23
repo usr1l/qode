@@ -43,7 +43,9 @@ For UI changes, inspect the running page and exercise the changed controls. For 
 
 ## Next development steps
 
-Make the model connection configurable. Add a terminal chat entry point. Introduce folder listing, text-file reading, and text search through explicit tools with user-controlled allowed paths. Add the loop that validates and executes requested tools, returns results to the model, and stops within defined limits. Reuse that logic from the browser interface.
+Start with terminal controls, configuration, and permissions. Then build the model adapter and bounded read-only file tools in parallel, integrate the conversational tool loop, and evaluate it before adding durable sessions, model switching, and browser reuse. The selected read scope includes mounted locations the OS account can read; a selected search folder does not silently become a project-only access restriction.
+
+Use [the current agent handoff](docs/HANDOFF.md) for project status and assignments, [the roadmap](docs/ROADMAP.md) for independent work packages and dependencies, and [the file-access specification](docs/FILE_ACCESS_PLAN.md) for detailed behavior. Agents update task handoff notes with relevant checkpoint commits.
 
 General filesystem access, file editing, command execution, PDF extraction, durable conversation storage, and fine-tuning are not implemented in this baseline.
 

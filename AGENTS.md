@@ -29,6 +29,9 @@ the harness are managed separately.
 - `Start Local Harness.cmd`: launches the Ubuntu script from Windows.
 - `README.md`: installation, usage, and supported behavior.
 - `docs/`: architecture decisions, feature specifications, and plans.
+- `docs/HANDOFF.md`: current implementation state, assignments, and blockers.
+- `docs/ROADMAP.md`: work packages, dependencies, and acceptance criteria.
+- `docs/FILE_ACCESS_PLAN.md`: detailed file-access behavior and retained decisions.
 - `AGENTS.md`: persistent instructions for developing this repository.
 
 ### Organization rules
@@ -206,6 +209,26 @@ Report which checks ran, their results, and any behavior that remains
 unverified. A check that was skipped or could not run is not a pass.
 
 ## Git workflow and change management
+
+Read `docs/HANDOFF.md` and the relevant `docs/ROADMAP.md` task before
+starting work. Verify recorded state against the checkout. Keep phase
+details and progress in those documents rather than in AGENTS.md.
+
+Use separate worktrees and branches for concurrent implementation.
+Record each task's owner, base revision, file ownership, dependencies,
+and checks in `docs/tasks/<ID>.md`. Coordinate shared-interface changes
+before dependent work proceeds. One integration owner maintains the
+aggregate handoff; workers maintain their own task notes. Reserve shared
+model services, ports, and live verification to one owner at a time.
+
+Before every checkpoint commit, review handoff impact. Update the task
+note in the same commit when behavior, checks, status, limitations, or
+dependencies change. When working without concurrent workers, the
+handoff itself may hold that update. The integration owner reconciles
+task notes into `docs/HANDOFF.md` when integrating or reassigning work.
+Update the roadmap when task boundaries or acceptance criteria change.
+Preserve decisions and remove superseded status. Use Git history for
+commit identities; do not make a commit solely to insert its own hash.
 
 Use feature branches for development. Start new feature branches from
 `dev` and continue an existing feature branch when it already covers

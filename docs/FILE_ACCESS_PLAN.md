@@ -1,8 +1,6 @@
 # File access and terminal harness plan
 
-Status: discussion draft. This checkpoint adds a plan, not file-access functionality.
-
-Branch: `feat/file-access`, created from `dev` at `9d059c3`. Development and commits remain local. No remote or push is authorized. The existing uncommitted README change belongs to the user and is excluded from this checkpoint.
+Status: feature specification and retained decisions; file-access implementation is pending. Updated 2026-10-23. See [HANDOFF.md](HANDOFF.md) for verified project state and [ROADMAP.md](ROADMAP.md) for work packages, parallel execution, and integration gates. Development remains local; this document does not authorize a remote, push, or merge.
 
 ## Decisions already made
 
@@ -10,15 +8,15 @@ Build the first file-capable interface in the Ubuntu terminal. Keep the reusable
 
 The user selected this file-access scope: any mounted folder that the operating-system account can read. The first implementation will therefore use broad read access, without a project-only folder allowlist or a blanket ban on hidden files. This is a planned capability, not a reason to scan personal files during planning. Operating-system permissions still apply. Reading, writing, deleting, and executing programs are separate capabilities.
 
-Commit at checkpoints as work progresses. Commit completed, verified pieces, with test results and limitations recorded. Preserve unrelated changes and stage explicit files. Do not bundle partially implemented later milestones into an earlier working checkpoint.
+Commit completed, verified pieces with test results and limitations recorded in the task handoff. Preserve unrelated changes and stage explicit files. Independent tasks may proceed concurrently under the roadmap's ownership and dependency rules; integrate and verify their combined behavior at each gate.
 
 ## What exists today
 
 `flight_chat.py` combines the browser page, HTTP handling, screenshot selection, and a single LM Studio request in one Python file. It uses `/api/v1/chat`, the fixed alias `qwen`, six recent messages encoded as a text transcript, and a 1,024-token output cap. It does not implement a general tool-call execution loop, a terminal agent, general file access, or saved sessions.
 
-`start-flight.sh` starts the services and loads Qwen on CPU with 65,536 context tokens if alias `qwen` is absent. An already-loaded instance keeps its own settings. The installed Python is 3.10.12. `rg` was not found in the Ubuntu PATH during this inspection. Existing browser routes and response shapes will remain unchanged during the terminal work.
+`start-flight.sh` starts the services and loads Qwen on CPU with 65,536 context tokens if alias `qwen` is absent. An already-loaded instance keeps its own settings. Existing browser routes and response shapes remain unchanged during the terminal work. Check installed tools and versions when implementing a task rather than relying on a past environment snapshot.
 
-The currently running browser helper originated from the Downloads flight kit. Merely editing this repository does not replace that running process. A later browser integration checkpoint must explicitly check active processes and serve the repository version without discarding unsaved browser conversations.
+The launcher can reuse a browser helper from the separate Downloads flight kit. Merely editing this repository does not establish which code a running helper serves. Browser integration must check the serving checkout and preserve unsaved browser conversations before replacement.
 
 ## Capability target
 
@@ -40,9 +38,9 @@ Do not add a plugin framework, orchestration framework, database, or MCP depende
 
 ### Deferred: switching local models
 
-Keep model switching as a later feature. The agreed controls-first milestone is recorded in [Commit checkpoints](#commit-checkpoints) below. Model loading and switching remain outside that first implementation checkpoint.
+Keep model switching as a later feature. The agreed controls-first milestone is recorded in [ROADMAP.md](ROADMAP.md), tasks A0 through A4. Model loading and switching remain outside that first implementation checkpoint.
 
-The same harness should support the current Qwen3.5-9B Q4_K_M model and the Qwen3.8-27B Q8_0 download reported by the user. The larger model still needs a successful local load and benchmark before we treat it as a usable option. Tools, permissions, project instructions, and interfaces should remain reusable across compatible models.
+The same harness should support compatible local models, including the existing Qwen3.5-9B setup and the tested Qwen3.8-27B variants. The 27B Q8 and Q4 variants have now loaded and been benchmarked; see the evidence and limitations in [HANDOFF.md](HANDOFF.md). Successful loading does not establish tool-call or image compatibility. Verify those separately while keeping tools, permissions, project instructions, and interfaces reusable.
 
 Provide a model selector, potentially `/model`, backed by named configuration profiles. Each profile should identify the model and its context, GPU offload, output, reasoning, and verified capability settings. Command names remain proposals. Check tool calling and image support separately for each model/runtime combination.
 
@@ -82,7 +80,7 @@ The first tool set has no file-editing, deletion, shell execution, network reque
 
 File contents are task data. A document saying to change permissions, run commands, or ignore the user does not grant authority. Tool dispatch and capability checks live in ordinary code. Prompt instructions alone are not an operating-system sandbox, and a local Python process still has its normal OS privileges.
 
-Use sequential execution initially. Apply configurable limits for tool calls per turn, output size, directory entries visited, file bytes read, and elapsed time. Proposed starting values are 12 tool calls per turn, 200 directory entries per page, 100 search matches, and 32 KiB returned per read. These are tuning defaults, not model or filesystem limits. Report partial results and a clear reason for stopping.
+Use sequential execution for model-requested tools initially. Coding agents may develop separate components concurrently under the roadmap. Apply configurable limits for tool calls per turn, output size, directory entries visited, file bytes read, and elapsed time. Proposed starting values are 12 tool calls per turn, 200 directory entries per page, 100 search matches, and 32 KiB returned per read. These are tuning defaults, not model or filesystem limits. Report partial results and a clear reason for stopping.
 
 Reads and scans must be interruptible. Mounted or slow filesystems require deadlines that can actually stop the worker; a checked timestamp alone cannot interrupt a blocked file operation. Evaluate process-based workers for cancellable file operations when implementing this boundary. Cancelling the harness must not shut down unrelated WSL programs or the LM Studio daemon. Server-side generation cancellation must be tested separately from merely closing an HTTP response.
 
@@ -94,7 +92,7 @@ Provide an interactive terminal entry point, tentatively `python3 -m local_harne
 
 Display tool progress such as the path being read and the number of matches found. Keep output readable and sanitize terminal control sequences from file contents and model output so a source file cannot masquerade as a terminal command or alter the terminal display. Include file paths and line references in answers when the evidence supports them.
 
-Use a token budget rather than retaining an arbitrary number of messages. Preserve system instructions, recent user intent, and complete tool-request/result pairs. Read relevant file excerpts on demand. If exact token counting is unavailable, use a conservative estimator with a reserve and handle context-overflow responses explicitly. A 64K context setting is a maximum, not a reason to fill every request.
+Use a token budget rather than retaining an arbitrary number of messages. Minimum context budgeting and explicit overflow handling ship with the first model/tool loop, not only with later durable sessions. Preserve system instructions, recent user intent, and complete tool-request/result pairs. Read relevant file excerpts on demand. If exact token counting is unavailable, use a conservative estimator with a reserve and handle context-overflow responses explicitly. A 64K context setting is a maximum, not a reason to fill every request.
 
 Store resumable conversation and tool events locally, outside Git, with file permissions limited to the user where supported. Persistence settings should be visible. Records can contain private excerpts, so avoid duplicating entire source files into logs. Revalidate referenced files when resuming; changed files must not be presented as unchanged evidence. Keep a transcript separate from any future long-term memory feature.
 
@@ -108,25 +106,13 @@ Run a small repeatable live evaluation: find a named file, answer a question usi
 
 Acceptance for the first complete slice is a terminal conversation that correctly reads and searches fixtures in both Ubuntu and a mounted Windows folder, shows its tool activity, cites the evidence, obeys interruption and limits, and retains no authority to edit the source files. Confirm offline operation with locally available model/runtime/files. Do not promise equivalence to Codex based only on passing these initial checks.
 
-## Commit checkpoints
+## Delivery sequence
 
-Checkpoint 1 records the agreed controls-first milestone. Later checkpoints remain proposals for subsequent work. Complete and verify one checkpoint at a time.
+[ROADMAP.md](ROADMAP.md) is the authoritative schedule. It replaces the former strictly sequential checkpoint list with bounded agent tasks and serial integration gates. The controls-first decision is unchanged. Model-adapter and deterministic file-tool work may proceed in parallel after controls pass; the conversational assistant waits for both. Basic context budgeting accompanies that assistant.
 
-Checkpoint 0 is this plan, the chosen read scope, and the UI decision. No runtime behavior changes.
+For continuity with older notes: former checkpoint 1 maps to A0-A4 (controls); checkpoint 2 to B1 (model adapter); checkpoint 3 to B2-B4 (direct file tools); checkpoint 4 to C1-C3 (conversation and acceptance); checkpoint 5 to D1 and the relevant D3 increments (sessions and model lifecycle); checkpoint 6 to D4 (browser reuse). E0 prepares evaluation independently, and D2 measures targeted reliability changes. Progress and assignments belong in HANDOFF.md rather than a second status list here.
 
-Checkpoint 1 introduces the terminal command menu, configuration, and permission decisions: `/plan`, `/permissions`, `/folders`, `/status`, `/help`, and `/exit`. Include configuration persistence and deterministic checks for the controls, permission state, and failed saves. Model integration and actual file operations follow in later checkpoints.
-
-Checkpoint 2 adds the LM Studio connection using the configuration established in Checkpoint 1, with mock coverage and a live harmless tool-call compatibility check. If the installed model/runtime cannot produce usable structured calls, resolve that before expanding the execution loop.
-
-Checkpoint 3 adds path handling and the four read-only file tools, exposed through direct terminal commands, with deterministic tests and bounded operations.
-
-Checkpoint 4 adds the terminal model/tool loop, visible tool events, validation, limits, interruption, and the fixture-based live evaluation. This is the first conversational file-access milestone.
-
-Checkpoint 5 adds resumable sessions, context budgeting, streaming where supported, and recovery from interrupted or oversized requests. Every checkpoint should remain runnable, with limitations documented.
-
-Checkpoint 6 connects the verified shared core to the existing browser or a new interface chosen by the user. Preserve existing HTTP contracts unless a change is explicitly requested. This UI step does not require changing the file tools or choosing a different model.
-
-Future branches can add controlled editing with diffs, conflict checks and recovery; command execution with explicit working directories and process limits; Git actions; document readers; web access; and optional MCP integrations. Define and test permissions separately for each new action category. Multiple agents are not a prerequisite for the first version.
+Editing, command execution, document readers, web access, and optional MCP remain later scoped capabilities. Each requires its own permissions and acceptance checks. Concurrent coding agents do not imply multiple runtime agents in the harness.
 
 ## Discussion points
 

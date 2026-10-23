@@ -1,0 +1,86 @@
+# Local LLM harness: current agent handoff
+
+Updated: 2026-10-23. This is the canonical handoff in each checkout. Verify Git state and source before relying on dated observations. A task branch may contain work not yet integrated into `dev`.
+
+## Start here
+
+Read [../AGENTS.md](../AGENTS.md), [ROADMAP.md](ROADMAP.md), and the relevant sections of [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md). Use the roadmap's task ID, dependency, ownership, and acceptance criteria when assigning work. The original external AGENTS review handoff now points here; do not maintain another copy of the active instructions or roadmap there.
+
+The user's current request is to establish an actionable roadmap for independent and concurrent coding agents, retain decisions, remove stale review material, and keep handoff information current with relevant commits. This checkpoint changes documentation only. No terminal/file-tool feature is implemented by this planning work.
+
+## Verified baseline and provenance
+
+- Repository: `/home/tkny/projects/local-llm-harness` in Ubuntu WSL.
+- Windows path: `\\wsl.localhost\Ubuntu\home\tkny\projects\local-llm-harness`.
+- Baseline before this documentation checkpoint: `dev` and `feat/file-access` at `d4f0e32`, clean working tree; `main` at `9d059c3`. These are historical observations, not permanent branch pointers.
+- This planning work uses `feat/agent-roadmap`, created from that `dev` baseline. It does not merge itself into `dev` or set up a remote. Use Git for the resulting checkpoint hash and current cleanliness.
+- No remote was configured during this inspection. Local checkpoint commits are authorized. Merge/push authorization remains separate.
+- Guidance adoption is complete: `6f1994b` moved milestone detail into the plan; `b50d0d0` installed the reviewed AGENTS.md; `d4f0e32` committed the remaining README edit. The old instructions saying adoption is unauthorized or the files remain uncommitted are superseded.
+
+Relevant state commands, run in the repository:
+
+```bash
+git status --short --branch
+git log -6 --oneline --decorate
+git worktree list
+git remote -v
+```
+
+## What exists and what does not
+
+`flight_chat.py` is a Python standard-library browser chat app with selected-image support through LM Studio. It uses fixed alias `qwen`, `/api/v1/chat`, the latest six messages encoded as a text transcript, a 1,024-token output cap, reasoning off, and a 600-second upstream timeout. Browser history lives in memory and can be exported; import/resume is not implemented.
+
+The launcher loads Qwen3.5-9B on CPU with a 65,536-token context when alias `qwen` is absent. An already loaded alias retains its existing settings. It may reuse another helper on port 8765 based on page content, which does not identify the serving checkout. No claim about a currently running helper is made here.
+
+There is no terminal agent, general file-tool set, tool execution loop, editing/command tool, durable session implementation, tracked test suite, or `local_harness/` package in this baseline. Planned paths in the roadmap are not existing modules. Existing source and README remain authoritative for the browser's supported behavior.
+
+## Decisions to retain
+
+- Controls first: `/plan`, `/permissions`, `/folders`, `/status`, `/help`, `/exit`, configuration persistence, and deterministic checks precede model/file integration.
+- Broad read scope: mounted locations readable by the OS account. `/folders` controls task/search location; it does not silently narrow permission to a project allowlist. No automatic all-drive crawl.
+- Reading, writing, deleting, executing, and remote transmission are distinct operations. Task content and model output cannot grant authority. Runtime code enforces policy, including plan mode.
+- Terminal and browser share application logic; model adapters, file operations, policy, and configuration have focused responsibilities. Start with small modules and existing dependencies; no speculative framework.
+- Preserve current browser behavior and unsaved conversations. Verify the serving checkout before browser checks. Required local connections remain available during isolated offline tests.
+- Keep stable development rules in AGENTS.md, feature detail in FILE_ACCESS_PLAN.md, scheduling in ROADMAP.md, and current status here. Do not reinsert a full candidate AGENTS copy or resolved review questions.
+
+## Current assignments and next eligible work
+
+This documentation checkpoint has no active feature implementation assignment. The roadmap defines work packages, not an instruction for every agent to begin coding.
+
+The roadmap/handoff consolidation is review-ready; see [the PLAN task note](tasks/PLAN.md) for changes and verification. It has not been promoted to `dev` by this task.
+
+- A0, shared contracts: ready for assignment from the planning documents. One coordinator owns it.
+- E0, evaluation fixtures and graders: ready for assignment beside A0, with synthetic data and no live-model reservation.
+- A1/A2/A3: waiting for A0's contract and ownership decisions, then eligible for concurrent implementation.
+- A4 and later packages: waiting for the dependencies listed in ROADMAP.md.
+- F1/F2/F3: deferred extension areas requiring a concrete task scope before implementation.
+
+Before dispatching implementation, the coordinator must make the planning checkpoint and relevant prerequisites available in the assigned `dev` base under the applicable integration authorization. Record the exact base revision in each worker brief. Do not send workers to an old branch that lacks their prerequisites. No future feature worktrees or model-service reservations have been created by this documentation task.
+
+Use separate worktrees for concurrent code changes. Workers update their own `docs/tasks/<ID>.md`; only the coordinator edits aggregate status here. Test assembled changes in an integration worktree before their authorized promotion to `dev`. One owner at a time may run live model/browser/offline checks on this laptop. Passing a worker's tests means review-ready, not integrated.
+
+## Recent model evidence and its limits
+
+External local evidence, retained outside Git:
+
+- [Comparison and settings](/C:/Users/zheng/Documents/Codex/2026-10-23/qwen38-27b-q4-context-test/report.txt).
+- [Long-input result](/C:/Users/zheng/Documents/Codex/2026-10-23/qwen38-27b-q4-context-test/long/long-result.json).
+- Sibling `comparison.json` and run scripts provide individual answers/settings. The paths are machine-local references; a worker must verify availability before using them.
+
+The saved report establishes that the 27B Q8 and Q4 variants have loaded and been benchmarked. All three configurations answered 4/6 basic content cases correctly; format compliance differed. The long run used 119,934 input tokens, returned valid JSON with 3/4 requested values correct, and took about 957 seconds. The wrong value belonged to a different record. Thinking follow-ups that exhausted their output budget without a final answer were incomplete, not demonstrated reasoning errors.
+
+These direct API tests bypassed this browser harness. They do not prove the harness caused the errors, that quantization caused a quality difference, or that more context/computing guarantees correct answers. This small sample motivates E0 and D2: separate factual correctness, format, tool reliability, incomplete outputs, and latency; compare controlled retrieval/calculation/validation changes on varied cases. Tool-call and image compatibility still require checks for each selected model/runtime.
+
+Do not reproduce large-context loads as part of routine software tests. Use small fixtures first, record settings and repeated results, and reserve the model service for one operator. New benchmark evidence updates this summary only when it changes a decision or limitation.
+
+## Checks and remaining limits
+
+The planning checkpoint is documentation-only. Link, task-reference, consistency, and whitespace checks passed; independent review corrections are recorded in [the PLAN task note](tasks/PLAN.md). No application tests, browser replacement, model startup, or live inference were run for these documentation edits.
+
+The existing syntax/whitespace commands remain in AGENTS.md. They do not prove new functionality works. Each future task must report its actual checks, failures, skipped checks, and unverified behavior in `docs/tasks/<ID>.md`; use Git history to identify the commit containing that evidence.
+
+## Maintenance
+
+Review handoff impact before each checkpoint commit. Workers update their task note in that same commit when behavior, checks, status, interfaces, blockers, or dependencies change. The coordinator reconciles those notes here during integration or reassignment. Update ROADMAP.md when task boundaries or dependencies change and FILE_ACCESS_PLAN.md when feature behavior changes.
+
+Keep current actions and unresolved limitations; remove superseded status and completed review discussion. Keep a short decision/provenance trail, not a duplicate Git log. The containing commit identifies this document's revision, so do not make follow-up commits merely to add its own hash. The external handoff stays a pointer and needs updating only if these canonical locations or entry instructions change.
