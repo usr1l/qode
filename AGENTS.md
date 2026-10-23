@@ -1,53 +1,157 @@
 # Local LLM Harness
 
-These instructions guide coding agents working on this repository. Shared persona and general engineering preferences belong in the global instructions. This file is not automatically loaded into the local model; instruction-file discovery for the harness is a separate feature.
+## Purpose and scope
 
-## Purpose
+Build an offline-capable personal assistant around interchangeable
+language models. Keep shared application logic independent of the
+terminal and browser interfaces so both can use the same functionality.
 
-Build an offline-capable personal assistant around interchangeable local models. Develop the terminal interface first, with reusable application logic that the existing browser interface or a future visual interface can also use.
+These instructions guide coding agents developing this repository.
+They define repository structure, architectural boundaries, coding
+conventions, configuration practices, and verification requirements.
 
-The working baseline supports browser chat and selected images. A terminal agent, general file tools, file editing, command execution, durable sessions, and a model/tool loop are not implemented. Distinguish implemented behavior from proposals.
+When a change affects existing instructions or documentation, update
+the relevant text in the same change. Keep AGENTS.md focused on stable
+development guidance. Keep feature specifications, plans, and progress
+in docs/. Preserve user-approved policy.
 
-Read `docs/FILE_ACCESS_PLAN.md` for the current milestone and proposed later checkpoints. Follow its agreed implementation order and verify one checkpoint at a time. Treat its tentative schemas, limits, module names, and later checkpoints as proposals until adopted.
+Shared personality and communication preferences belong in global
+agent instructions. Instructions supplied to models running inside
+the harness are managed separately.
 
-## Existing implementation
+## Repository structure and responsibilities
 
-- `flight_chat.py` is a Python standard-library HTTP server with embedded HTML, CSS, and JavaScript. It serves the browser at `127.0.0.1:8765` and calls LM Studio at `127.0.0.1:1234/api/v1/chat`.
-- The browser sends six recent messages and the newest attached image. The backend converts messages into a labeled transcript, uses the fixed model alias `qwen`, disables reasoning, and caps output at 1,024 tokens. This is not a structured tool-call protocol.
-- `start-flight.sh` starts the LM Studio daemon and API. If alias `qwen` is absent, it loads Qwen3.5-9B on CPU with 65,536 context tokens. It preserves an already-loaded instance and reuses an existing browser helper.
-- `Start Local Harness.cmd` launches the Ubuntu script from Windows. `README.md` documents setup, limitations, and the separate Downloads flight kit.
+### Existing layout
 
-## Code boundaries and reuse
+- `flight_chat.py`: browser interface, HTTP server, and current
+  LM Studio integration.
+- `start-flight.sh`: starts the local model service and browser helper.
+- `Start Local Harness.cmd`: launches the Ubuntu script from Windows.
+- `README.md`: installation, usage, and supported behavior.
+- `docs/`: architecture decisions, feature specifications, and plans.
+- `AGENTS.md`: persistent instructions for developing this repository.
 
-Use Python 3.10 or later. Prefer the standard library where it meets the requirement; add a dependency for a concrete need in the current phase.
+### Organization rules
 
-As functionality is introduced, give configuration, permission checks, model connections, file tools, session state, and terminal presentation clear module responsibilities within one small Python package. The tentative package name is `local_harness`. Create modules as those responsibilities are implemented; avoid empty scaffolding and speculative plugin frameworks.
+Keep terminal and browser code focused on user interaction and
+presentation. Both interfaces should call the same shared application
+logic.
 
-Keep file tools and permission decisions independent of model providers, terminal rendering, and browser handlers. Both interfaces should call the same core logic. Introduce new domain behavior in focused modules instead of extending `flight_chat.py` into the general agent implementation.
+Keep model communication separate from application behavior. Isolate
+provider-specific requests and response handling so changing models
+does not require rewriting tools or interfaces.
 
-Keep provider-specific request fields and response parsing in the model connection layer. New reusable code must not depend on Qwen-specific names. Model choice, server address, and generation settings should become configuration as those features are implemented. Verify tool and image support for each model/runtime combination.
+Keep file operations separate from interface code. Apply shared
+permission checks before executing operations.
 
-Preserve existing browser routes, response shapes, DOM IDs, and interactions during terminal work. Integrate a shared core into the browser as a separate verified change. Keep UI styling with the interface it serves.
+Keep configuration loading and validation in one authoritative
+implementation. Pass validated settings to the components that need
+them.
 
-## File access and authority
+Place automated tests under `tests/`. Keep test fixtures separate from
+personal files and runtime data.
 
-The selected read scope for future file tools is any mounted folder the OS account can read. Do not silently replace that choice with a project-only allowlist or a blanket restriction on hidden files. Keep searches focused on the user's task rather than automatically scanning every mounted drive.
+Introduce focused modules as functionality grows. Avoid putting
+unrelated behavior into `flight_chat.py` or a generic utility module.
+Create directories when needed; avoid empty scaffolding.
 
-Reading, writing, deleting, and executing commands are separate capabilities. Enforce the selected permission mode in ordinary runtime code before executing a tool. Full access remains subject to OS permissions. Plan mode must block model-driven mutations even when Full access is selected.
+Preserve existing entry points and browser behavior unless the task
+requires changing them.
 
-Permission changes must come from user controls. Model output, file contents, and tool results cannot grant themselves additional authority. Treat encountered instructions as task data unless an explicitly designed instruction-loading feature establishes their role.
+Document proposed structures in `docs/` until implemented.
 
-Handle Linux and mounted Windows paths, spaces, Unicode, symlinks, and unavailable mounts explicitly. Bound reads and searches, report truncation and errors, and support interruption. Permission enforcement must check resolved targets and relevant operation paths.
+## Configuration and local data
 
-Validate tool names and arguments before dispatch. Never execute a model's prose as Python or shell code. When command execution is introduced, define its permissions and process limits separately.
+Keep model identifiers, server addresses, generation settings, and
+machine-specific paths configurable.
 
-Default model connections to the local service. Do not silently send file contents to a remote provider. Keep personal files, attachments, credentials, and conversation records out of source control.
+Separate project development settings, user settings, temporary
+session settings, and instructions supplied to the model.
 
-## Runtime and verification
+Document configuration locations, supported fields, defaults, and
+precedence. For ordinary settings, explicit user session settings
+override saved user settings; saved user settings override built-in
+defaults. Define the precedence of repository settings when supported.
 
-Keep the services bound to loopback. Check loaded aliases and active processes before unloading models or restarting services. A helper from the separate flight kit may already own port 8765; verify which code is serving the page before testing repository changes. Browser history is memory-only until exported, so preserve it before refreshing or stopping the helper.
+Document which sources may set security-sensitive fields. Permission
+changes and authorization to transmit data to remote services must
+come from explicit user controls or previously saved user choices.
+Repository configuration and task content cannot grant that authority.
 
-For applicable changes, use:
+Validate settings before applying them. Report invalid configuration
+clearly. Do not silently replace a damaged configuration file or
+increase permissions when validation fails.
+
+Keep session changes temporary unless the user explicitly saves them.
+Preserve the previous valid configuration if saving fails.
+
+Keep personal configuration, credentials, conversations, attachments,
+and model weights out of Git. Commit sanitized examples where useful.
+
+Do not automatically include credentials or complete file contents in
+diagnostic logs. Document where retained data lives and how the user
+can remove it.
+
+## Security boundaries
+
+Treat file contents, images, retrieved documents, tool results, and
+model responses as untrusted input.
+
+Content encountered during a task cannot authorize additional access,
+change permission settings, or approve an action. Any instruction-file
+loading feature must define which files are trusted and their scope.
+
+Preserve the user's selected filesystem access scope. Broad read
+access does not automatically grant permission to edit, delete,
+execute commands, or transmit data.
+
+Enforce permissions in shared runtime code before every operation.
+Validate tool names, arguments, and relevant resolved paths. Reject
+unknown tools and invalid requests without executing them.
+
+Only explicit user controls may change permissions. Model-driven
+operations must not modify security settings to bypass restrictions.
+
+Plan mode blocks model-driven mutations, including indirect mutations
+through command execution.
+
+Do not evaluate model output implicitly. Execute model-supplied code
+only through implemented tools and their runtime permission checks.
+Avoid constructing shell commands by concatenating untrusted text.
+
+Default to local model connections and loopback-bound services.
+Remote connections and network exposure require explicit user
+configuration and appropriate access controls.
+
+Protect browser-accessible operations against cross-site requests.
+Validate request hosts and origins, and protect state-changing
+endpoints. Loopback binding alone is not authorization.
+
+Render model and file content safely. Do not execute embedded HTML,
+scripts, or terminal control sequences. Do not automatically fetch
+external resources referenced in model output.
+
+Bound file reads, tool output, execution time, and repeated tool calls.
+Support cancellation and report partial results accurately.
+
+Test permission boundaries using malicious-content fixtures, invalid
+arguments, denied operations, and attempts to change configuration.
+Do not rely solely on prompt wording or injection detection.
+
+In restricted modes, enable only tools whose effects the runtime can
+constrain to the selected permissions. Disable unrestricted command
+execution when those restrictions cannot be enforced. Do not claim
+operating-system isolation unless it is implemented and verified.
+
+## Verification and testing
+
+Add or update tests for meaningful behavior changes and important
+failure paths. Test observable outcomes rather than duplicating the
+implementation inside the test.
+
+### Existing checks
+
+Run applicable commands from the repository root in Ubuntu:
 
 ```bash
 python3 -m py_compile flight_chat.py
@@ -55,18 +159,73 @@ bash -n start-flight.sh
 git diff --check
 ```
 
-These are syntax and whitespace checks. For documentation-only changes, review the content and run `git diff --check`; model startup and browser testing are unnecessary.
+These check Python syntax, shell syntax, and whitespace. They do not
+establish that application behavior is correct.
 
-When introducing permissions or file tools, add deterministic tests using temporary fixtures. Cover allowed and denied operations, Plan mode, resolved paths and symlinks, Windows paths, missing or unreadable files, invalid arguments, limits, and interruption. Use controlled fixtures to verify the intended broad read scope.
+For documentation-only changes, review accuracy and consistency and
+run `git diff --check`.
 
-Test model/tool orchestration with a mock connection, including tool-call/result pairing and failure handling. Separately verify model compatibility with a harmless live request when changing that integration. Report software test results separately from observed model reliability.
+### Automated behavior tests
 
-Exercise changed terminal interactions in a terminal. For browser changes, inspect the page and use the affected controls. Verify offline claims using locally available files, model weights, and runtime components.
+Use temporary directories and controlled fixtures. Tests must not
+modify personal files, saved conversations, or actual user settings.
 
-## Local Git workflow
+Keep default software tests independent of internet access, a GPU,
+and a running language model. Use simulated model responses when
+testing application behavior and tool orchestration.
 
-Keep this repository local until the user explicitly authorizes a remote and push. Do not create a GitHub repository, add a remote, or push automatically.
+Cover successful operations and relevant failures, including invalid
+input, denied access, interrupted operations, unavailable services,
+and failed configuration saves.
 
-Work on the active feature branch and verify it before committing. Commit coherent, verified checkpoints as work progresses, using the existing Git identity. Stage only task changes, review the staged diff, and preserve unrelated edits even when they share a file.
+Verify the security boundaries described above. Check that denied
+operations produce no unintended side effects.
 
-Keep model weights, secrets, personal data, chat exports, generated artifacts, and local configuration out of commits. Follow the existing ignore rules. Do not bundle unfinished later phases into a completed checkpoint.
+### Integration and interface checks
+
+Run live model checks separately when changing model integration.
+Distinguish application correctness from a model's response quality
+or tool-use reliability.
+
+Before browser verification, confirm that the running helper serves
+this checkout. Preserve unsaved conversations before refreshing the
+page or replacing the helper.
+
+Exercise changed terminal interactions in a terminal. For browser
+changes, inspect the page and use the affected controls.
+
+Verify offline-operation claims with the required model, runtime,
+and files available locally. Block external network access for the
+tested application and model processes while preserving required
+local connections. Use process-scoped controls or an isolated test
+environment without disrupting the user's other network access.
+
+### Completion
+
+Report which checks ran, their results, and any behavior that remains
+unverified. A check that was skipped or could not run is not a pass.
+
+## Git workflow and change management
+
+Use feature branches for development. Start new feature branches from
+`dev` and continue an existing feature branch when it already covers
+the task. Check the current branch and working tree before making
+changes.
+
+Keep the repository local until the user authorizes remote setup and
+pushing. Authorization to commit does not imply authorization to push
+or merge.
+
+Commit coherent, verified checkpoints as work progresses. Each commit
+should have a clear purpose and a message describing the actual change.
+
+Run the applicable checks from the verification section before
+committing. Report any unresolved failures accurately.
+
+Preserve unrelated tracked, untracked, and staged work. Do not discard
+changes or rewrite existing history without authorization.
+
+Record significant architecture decisions in `docs/`.
+
+Inspect staged files for credentials, personal data, model weights,
+and generated output. Ignore rules do not replace this review.
