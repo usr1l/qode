@@ -2,15 +2,13 @@
 
 These instructions guide coding agents working on this repository. Shared persona and general engineering preferences belong in the global instructions. This file is not automatically loaded into the local model; instruction-file discovery for the harness is a separate feature.
 
-## Purpose and current milestone
+## Purpose
 
 Build an offline-capable personal assistant around interchangeable local models. Develop the terminal interface first, with reusable application logic that the existing browser interface or a future visual interface can also use.
 
 The working baseline supports browser chat and selected images. A terminal agent, general file tools, file editing, command execution, durable sessions, and a model/tool loop are not implemented. Distinguish implemented behavior from proposals.
 
-The next agreed phase covers the terminal command menu, configuration, and permission decisions: `/plan`, `/permissions`, `/folders`, `/status`, `/help`, and `/exit`. Configuration persistence is part of that phase. Model integration and actual file operations follow in later phases. Complete and verify one phase at a time.
-
-`docs/FILE_ACCESS_PLAN.md` is an earlier discussion draft. Its checkpoint order starts with model integration and predates the later controls-first phase decision. Use it for background, reconcile its proposed sequence with the latest agreed phase before implementation, and do not treat its tentative schemas, limits, or module names as implemented contracts.
+Read `docs/FILE_ACCESS_PLAN.md` for the current milestone and proposed later checkpoints. Follow its agreed implementation order and verify one checkpoint at a time. Treat its tentative schemas, limits, module names, and later checkpoints as proposals until adopted.
 
 ## Existing implementation
 

@@ -40,7 +40,7 @@ Do not add a plugin framework, orchestration framework, database, or MCP depende
 
 ### Deferred: switching local models
 
-Keep model switching as a later feature. The repository's `AGENTS.md` records the newer controls-first Phase 1 decision, which supersedes the older checkpoint order below. This note does not add model loading or switching to that phase.
+Keep model switching as a later feature. The agreed controls-first milestone is recorded in [Commit checkpoints](#commit-checkpoints) below. Model loading and switching remain outside that first implementation checkpoint.
 
 The same harness should support the current Qwen3.5-9B Q4_K_M model and the Qwen3.8-27B Q8_0 download reported by the user. The larger model still needs a successful local load and benchmark before we treat it as a usable option. Tools, permissions, project instructions, and interfaces should remain reusable across compatible models.
 
@@ -110,17 +110,21 @@ Acceptance for the first complete slice is a terminal conversation that correctl
 
 ## Commit checkpoints
 
+Checkpoint 1 records the agreed controls-first milestone. Later checkpoints remain proposals for subsequent work. Complete and verify one checkpoint at a time.
+
 Checkpoint 0 is this plan, the chosen read scope, and the UI decision. No runtime behavior changes.
 
-Checkpoint 1 introduces configuration and the LM Studio connection, with mock coverage and a live harmless tool-call compatibility check. If the installed model/runtime cannot produce usable structured calls, resolve that before expanding the execution loop.
+Checkpoint 1 introduces the terminal command menu, configuration, and permission decisions: `/plan`, `/permissions`, `/folders`, `/status`, `/help`, and `/exit`. Include configuration persistence and deterministic checks for the controls, permission state, and failed saves. Model integration and actual file operations follow in later checkpoints.
 
-Checkpoint 2 adds path handling and the four read-only file tools, exposed through direct terminal commands, with deterministic tests and bounded operations.
+Checkpoint 2 adds the LM Studio connection using the configuration established in Checkpoint 1, with mock coverage and a live harmless tool-call compatibility check. If the installed model/runtime cannot produce usable structured calls, resolve that before expanding the execution loop.
 
-Checkpoint 3 adds the terminal model/tool loop, visible tool events, validation, limits, interruption, and the fixture-based live evaluation. This is the first conversational file-access milestone.
+Checkpoint 3 adds path handling and the four read-only file tools, exposed through direct terminal commands, with deterministic tests and bounded operations.
 
-Checkpoint 4 adds resumable sessions, context budgeting, streaming where supported, and recovery from interrupted or oversized requests. Every checkpoint should remain runnable, with limitations documented.
+Checkpoint 4 adds the terminal model/tool loop, visible tool events, validation, limits, interruption, and the fixture-based live evaluation. This is the first conversational file-access milestone.
 
-Checkpoint 5 connects the verified shared core to the existing browser or a new interface chosen by the user. Preserve existing HTTP contracts unless a change is explicitly requested. This UI step does not require changing the file tools or choosing a different model.
+Checkpoint 5 adds resumable sessions, context budgeting, streaming where supported, and recovery from interrupted or oversized requests. Every checkpoint should remain runnable, with limitations documented.
+
+Checkpoint 6 connects the verified shared core to the existing browser or a new interface chosen by the user. Preserve existing HTTP contracts unless a change is explicitly requested. This UI step does not require changing the file tools or choosing a different model.
 
 Future branches can add controlled editing with diffs, conflict checks and recovery; command execution with explicit working directories and process limits; Git actions; document readers; web access; and optional MCP integrations. Define and test permissions separately for each new action category. Multiple agents are not a prerequisite for the first version.
 
@@ -130,7 +134,7 @@ The initial access scope and terminal-first approach are decided. The proposed f
 
 ## Sources and scope of evidence
 
-The current repository files are the source of truth for implemented behavior. The module boundaries, tool schemas, default limits, and milestones above are design proposals for this project.
+The current repository files are the source of truth for implemented behavior. The read scope, terminal-first approach, and controls-first milestone are agreed decisions. The module boundaries, tool schemas, default limits, and later checkpoints remain design proposals for this project.
 
 LM Studio documents model-requested function calls, application-side execution, and returning results through its compatible chat endpoint: [LM Studio tool use](https://lmstudio.ai/docs/developer/openai-compat/tools)
 
