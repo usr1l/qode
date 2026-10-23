@@ -2,7 +2,7 @@
 
 A local Python application for running a personal assistant around an interchangeable language model. The initial commit captures the working offline Qwen browser chat. File tools and a terminal agent interface are the next development steps.
 
-This repository currently stays local. Commits record progress; a GitHub remote and push will be added only when explicitly requested.
+This repository cuerrently stays local. Commits record progress; a GitHub remote and push will be added only when explicitly requested.
 
 ## Current implementation
 
