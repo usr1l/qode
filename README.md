@@ -1,10 +1,12 @@
 # Local LLM Harness
 
-Run a local assistant in your browser using Qwen in Windows LM Studio and the Codex runtime in Ubuntu WSL.
+We're building a personal AI assistant we can run on our own hardware and shape ourselves. The goal is to choose our models, decide what they can access, and keep the option to work offline.
 
-You can chat, attach an image, change instructions, stop a reply, export the visible conversation, and resume a saved conversation. File search/editing, command execution, browser automation, and model web search are not enabled yet.
+The first version brings together Qwen in Windows LM Studio and the open-source Codex runtime in Ubuntu WSL. This repository is where we connect those pieces and develop the controls and workflows around them.
 
-This is the user guide. Update it whenever startup, controls, defaults, or recovery steps change. Keep implementation details in [the configuration reference](docs/CONFIGURATION.md) and dated results in [the handoff](docs/HANDOFF.md).
+The project is still taking shape. We're starting with local conversations and saved sessions, then working toward controlled file, command, and web access. Along the way, we'll test what this laptop can handle, including the tradeoff between larger context and response time.
+
+This README is the practical guide to getting the project running and using it day to day. Implementation details live in [the configuration reference](docs/CONFIGURATION.md), and verified progress lives in [the handoff](docs/HANDOFF.md).
 
 ## What needs to be running?
 
