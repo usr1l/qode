@@ -1,6 +1,6 @@
 # Local LLM Harness: current handoff
 
-Updated 2026-10-23, user-local date. Verify source and Git state before relying on recorded observations.
+Updated 2026-10-24, user-local date. Verify source and Git state before relying on recorded observations.
 
 ## Current direction
 
@@ -18,6 +18,7 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, bounded forwarding, and no provider redirects.
 - `local_harness/network.py`: Auto/Offline policy with a bounded connectivity probe; loss of internet availability does not disable the local model connection.
 - `start-flight.sh`: starts this checkout only. It no longer launches Linux LM Studio or loads Qwen on CPU. The Windows shortcut invokes that WSL launcher.
+- `scripts/load_model.py`: separate operator command to load the configured local alias using the tested laptop profile. It requires an explicit model key and an optional pinned SDK; application startup remains separate.
 - `tests/`: fixture-based HTTP, networking, protocol, and permission-boundary checks. Native-runtime tests use a fake local Responses provider rather than GPU inference.
 
 The initial surface supports text and explicitly supplied images. Command execution, file mutation, browser automation, subagent delegation, and model web/network tools are not enabled. Native `request_user_input` may be advertised but host action callbacks are rejected rather than granted. The retained future access policy is [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md).
@@ -32,11 +33,17 @@ The model endpoint remains local in both modes. There is no hosted-model fallbac
 
 ## Local setup and state
 
+The human startup/reload/recovery procedure is now [README.md](../README.md). Advanced settings and compatibility details are in [CONFIGURATION.md](CONFIGURATION.md). Keep the user guide current as behavior changes; do not send users to dated benchmark scripts for routine startup.
+
 Application settings: `~/.config/local-llm-harness/config.json`. Runtime state: `~/.local/state/local-llm-harness/runtime`, separate from the user's normal Codex profile. These paths are outside Git. Native sessions may contain private prompts, replies, and images. Export the browser transcript before reloading; native resume restores model context but does not reload old messages into the browser view.
 
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+On 2026-10-24, the human README and configuration reference were added alongside the maintained model-loading helper. Its optional Windows environment was created at `%LOCALAPPDATA%/local-llm-harness/model-loader` with `lmstudio==1.5.0`. The documented PowerShell path loaded the existing Q4 descriptor and verified the alias, 32K context, 0.22 GPU ratio, q8 K/V, flash attention, batch 2048, parallel=1, and both speculative modes disabled. A second run reused the same instance without changing its TTL or creating another copy. The loader never sends inference prompts. Other concurrently operating model clients remain outside its duplicate-prevention guarantee.
+
+The expanded suite passed all 32 tests with native Codex tests enabled, including eight loader tests independent of the SDK/server. The README's PowerShell examples parse, and the actual startup block passed against the already-running Windows daemon/server. A cold machine boot and a fresh model inference turn were not repeated for this documentation/helper change. Qwen is currently loaded, subject to its one-hour idle timeout. During the live load, sampled free system RAM briefly reached 0.94 GiB and later recovered to 13.17 GiB; these samples are not a measured minimum or a memory-capacity guarantee.
 
 The real local Qwen service completed three HTTP checks through this application's native Codex runtime: a fresh session returned READY (70.21 seconds), the same session recalled MAPLE-482 after switching from Auto to Offline (76.87 seconds), and a supplied red JPEG was identified as Red (78.04 seconds). Auto returned online afterward. These are functional smoke checks, not comparative performance scores or long-context benchmarks.
 

@@ -16,6 +16,9 @@ development guidance. Keep feature specifications and project progress
 in docs/. Preserve user-approved
 policy.
 
+Keep README.md as the human user guide. Update its startup, usage, and
+recovery instructions in the same change as the behavior they describe.
+
 Shared personality and communication preferences belong in global
 agent instructions. Instructions supplied to models running inside
 the harness are managed separately.
@@ -31,10 +34,13 @@ the harness are managed separately.
 - `local_harness/network.py`: Auto/Offline internet availability policy.
 - `tests/`: deterministic runtime, HTTP, and network-policy checks.
 - `start-flight.sh`: starts this checkout's browser helper without loading a model.
+- `scripts/load_model.py`: explicit model loading with an optional pinned SDK.
+- `requirements-model-loader.txt`: dependencies for that separate operator helper.
 - `Start Local Harness.cmd`: launches the Ubuntu script from Windows.
 - `README.md`: installation, usage, and supported behavior.
 - `docs/`: architecture decisions, feature specifications, and plans.
 - `docs/HANDOFF.md`: current implementation state, verification, and next work.
+- `docs/CONFIGURATION.md`: settings, data locations, and runtime boundaries.
 - `docs/FILE_ACCESS_PLAN.md`: detailed file-access behavior and retained decisions.
 - `docs/HARNESS_COMPARISON.md`: runtime-selection evidence and its limits.
 - `AGENTS.md`: persistent instructions for developing this repository.
