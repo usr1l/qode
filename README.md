@@ -1,12 +1,10 @@
 # Local LLM Harness
 
-We're building a personal AI assistant we can run on our own hardware and shape ourselves. The goal is to choose our models, decide what they can access, and keep the option to work offline.
+Local LLM Harness connects a local model server to the open-source Codex runtime and provides a browser interface for interacting with it. Codex manages conversation history and saved sessions. The repository contains the application, configuration, startup scripts, model-loading tools, and automated tests.
 
-The first version brings together Qwen in Windows LM Studio and the open-source Codex runtime in Ubuntu WSL. This repository is where we connect those pieces and develop the controls and workflows around them.
+The supported setup runs Qwen in Windows LM Studio, with the application and Codex running in Ubuntu WSL. Prompts are processed by the configured local model server. Internet access is optional and does not change which model handles requests.
 
-The project is still taking shape. We're starting with local conversations and saved sessions, then working toward controlled file, command, and web access. Along the way, we'll test what this laptop can handle, including the tradeoff between larger context and response time.
-
-This README is the practical guide to getting the project running and using it day to day. Implementation details live in [the configuration reference](docs/CONFIGURATION.md), and verified progress lives in [the handoff](docs/HANDOFF.md).
+This README covers setup, startup, model loading, daily use, and troubleshooting. Technical settings are documented in [the configuration reference](docs/CONFIGURATION.md), and verified results and remaining work are recorded in [the handoff](docs/HANDOFF.md).
 
 ## What needs to be running?
 
