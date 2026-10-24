@@ -11,7 +11,7 @@ This README covers setup, startup, model loading, daily use, and troubleshooting
 Three separate pieces must be available:
 
 1. **Windows LM Studio server**, which accepts requests on port 1234.
-2. **Qwen loaded into memory**, using the name `local-harness-qwen` that the app expects.
+2. **Qwen loaded into memory.** The default model name for this setup is `local-harness-qwen`. To use a different name, edit the `model` setting in `~/.config/local-llm-harness/config.json` in Ubuntu. The loader and application both use this setting. After changing it, unload the model under its old name, run the loader again, and restart the application. Use the new name in any commands that explicitly reference the model.
 3. **The Ubuntu browser app**, which serves <http://127.0.0.1:8765> and runs Codex.
 
 An open browser page does not prove the model is loaded. **Runtime ready means Codex started successfully**, not that LM Studio or Qwen is ready. Loading the model and starting the browser app are separate actions.
