@@ -1,0 +1,447 @@
+"""Protocol tests use a fake executable; optional native tests use a fake provider.
+
+CODEX_NATIVE_TEST_EXECUTABLE=/path/to/codex enables pinned-native verification.
+Neither test family connects to a model service.
+"""
+
+import base64
+import http.client
+import http.server
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+import time
+import unittest
+import select
+import socket
+import struct
+import zlib
+from unittest.mock import patch
+
+from local_harness import Runtime, RuntimeConfig
+from local_harness.runtime import (
+    BusyError, CancelledError, ConfigurationError, DISABLED_FEATURES,
+    HarnessError, TurnTimeout,
+)
+from local_harness.relay import LocalResponsesAdapter, leading_instructions
+
+
+FAKE_CODEX = r'''#!/usr/bin/python3
+import json, os, pathlib, sys, time, uuid
+if "--version" in sys.argv:
+    print("codex-cli 0.163.0"); sys.exit()
+if "features" in sys.argv:
+    for name in FEATURES: print(name, "stable", "false")
+    sys.exit()
+home = pathlib.Path(os.environ["CODEX_HOME"])
+def emit(value):
+    print(json.dumps(value), flush=True)
+def notification(method, params):
+    emit({"method": method, "params": params})
+for line in sys.stdin:
+    value = json.loads(line)
+    with (home / "requests.jsonl").open("a") as f: f.write(line)
+    method = value.get("method")
+    params = value.get("params", {})
+    if method == "initialize":
+        result = {"userAgent": "fake"}
+    elif method == "thread/start":
+        sid = str(uuid.uuid4()); (home / sid).write_text("session")
+        result = {"thread": {"id": sid}}
+    elif method == "thread/resume":
+        sid = params["threadId"]
+        if not (home / sid).exists():
+            emit({"id": value["id"], "error": {"code": -1, "message": "Session not found"}}); continue
+        result = {"thread": {"id": sid}}
+    elif method == "turn/start":
+        prompt = params["input"][0]["text"]
+        turn_id = str(uuid.uuid4())
+        emit({"id": value["id"], "result": {"turn": {"id": turn_id}}})
+        if prompt == "HANG":
+            time.sleep(30); continue
+        if prompt == "BADJSON":
+            print("not json", flush=True); continue
+        if prompt == "EOF":
+            sys.exit()
+        if prompt == "DENIED":
+            emit({"id": 100, "method": "item/commandExecution/requestApproval", "params": {}}); continue
+        item = {"id": "answer", "type": "agentMessage", "text": "ANSWER", "phase": "final_answer"}
+        if prompt == "ACTION":
+            item = {"id": "bad", "type": "fileChange"}
+        notification("item/completed", {"threadId": sid, "turnId": turn_id, "item": item})
+        notification("thread/tokenUsage/updated", {"tokenUsage": {"total": {"totalTokens": 12}}})
+        notification("turn/completed", {"threadId": sid, "turn": {
+            "id": turn_id, "status": "failed" if prompt == "FAIL" else "completed",
+            "error": {"message": "fake provider failure"}, "items": [item]}})
+        continue
+    else:
+        continue
+    emit({"id": value["id"], "result": result})
+'''
+
+
+class ConfigTests(unittest.TestCase):
+    def test_file_env_precedence_and_no_write(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            original = json.dumps({"model": "file-model", "timeout_seconds": 10})
+            path.write_text(original)
+            with patch.dict(os.environ, {"LOCAL_LLM_MODEL": "env-model", "LOCAL_LLM_TIMEOUT": "20"}, clear=True):
+                config = RuntimeConfig.from_env(path)
+            self.assertEqual(config.model, "env-model")
+            self.assertEqual(config.timeout_seconds, 20)
+            self.assertEqual(path.read_text(), original)
+
+    def test_reject_unknown_remote_and_invalid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            path.write_text('{"unknown": true}')
+            with self.assertRaises(ValueError):
+                RuntimeConfig.from_env(path)
+        for kwargs in ({"endpoint": "https://api.openai.com/v1"}, {"endpoint": "http://8.8.8.8/v1"},
+                       {"endpoint": "http://localhost:1234/v1?key=x"}, {"timeout_seconds": float("nan")},
+                       {"context_tokens": True}, {"network_mode": "online"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                RuntimeConfig(**kwargs)
+        self.assertEqual(RuntimeConfig(endpoint="http://172.17.240.1:1234/v1/").endpoint, "http://172.17.240.1:1234/v1")
+
+    def test_qwen_instruction_normalization_preserves_history_and_order(self):
+        payload = {"instructions": "Original instructions", "input": [
+            {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "Original policy"}]},
+            {"type": "message", "role": "user", "content": "Remember a code"},
+            {"type": "reasoning", "content": [{"type": "reasoning_text", "text": "Reasoning history"}]},
+            {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "READY"}]},
+            {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "Updated policy"}]},
+            {"type": "message", "role": "user", "content": "Recall it"},
+        ]}
+        original = json.dumps(payload)
+        normalized = leading_instructions(payload)
+        self.assertEqual(normalized["instructions"], "Original instructions\n\nOriginal policy\n\nUpdated policy")
+        self.assertEqual(normalized["input"], [payload["input"][i] for i in (1, 2, 3, 5)])
+        self.assertEqual(json.dumps(payload), original)
+        self.assertEqual(leading_instructions(normalized), normalized)
+        with self.assertRaises(ValueError):
+            leading_instructions({"input": [{"role": "developer", "content": [{"type": "input_image"}]}]})
+
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name)
+        self.executable = self.base / "codex"
+        self.executable.write_text(FAKE_CODEX.replace("if \"--version\"", "FEATURES = " + repr(DISABLED_FEATURES) + "\nif \"--version\""))
+        self.executable.chmod(0o700)
+        self.runtime = Runtime(RuntimeConfig(executable=str(self.executable), state_dir=str(self.base / "state"), timeout_seconds=2))
+
+    def requests(self):
+        return [json.loads(line) for line in (self.base / "state/codex/requests.jsonl").read_text().splitlines()]
+
+    def test_start_does_not_start_turn_and_session_resume_is_native(self):
+        self.assertTrue(self.runtime.start()["ready"])
+        self.assertFalse(any(row["method"] == "turn/start" for row in self.requests()))
+        first = self.runtime.chat("hello", instructions="Be brief")
+        second = self.runtime.chat("again", session_id=first["session_id"])
+        self.assertEqual(first["text"], "ANSWER")  # Item snapshots are not duplicated.
+        self.assertEqual(second["session_id"], first["session_id"])
+        turns = [row["params"] for row in self.requests() if row["method"] == "turn/start"]
+        self.assertEqual(len(turns), 2)
+        self.assertTrue(all(row["environments"] == [] for row in turns))
+        self.assertTrue(all(row["sandboxPolicy"] == {"type": "readOnly", "networkAccess": False} for row in turns))
+        self.assertTrue(any(row["method"] == "thread/resume" for row in self.requests()))
+        self.assertEqual(self.runtime.status()["session_id"], first["session_id"])
+
+    def test_failure_malformed_protocol_and_actions_fail_closed(self):
+        for prompt in ("FAIL", "BADJSON", "EOF", "DENIED", "ACTION"):
+            with self.subTest(prompt=prompt):
+                with self.assertRaises(HarnessError) as raised:
+                    self.runtime.chat(prompt)
+                self.assertTrue(raised.exception.session_id)
+                self.assertFalse(self.runtime.status()["busy"])
+                self.assertIsNone(self.runtime._process)
+        self.assertEqual(self.runtime.chat("recovered")["text"], "ANSWER")
+
+    def test_timeout_retains_session(self):
+        self.runtime.config = RuntimeConfig(executable=str(self.executable), state_dir=str(self.base / "state"), timeout_seconds=0.2)
+        with self.assertRaises(TurnTimeout) as raised:
+            self.runtime.chat("HANG")
+        self.assertEqual(raised.exception.status_code, 504)
+        self.assertEqual(raised.exception.session_id, self.runtime.status()["session_id"])
+        self.assertFalse(self.runtime.status()["busy"])
+
+    def test_cancel_and_concurrency(self):
+        errors = []
+        def turn():
+            try:
+                self.runtime.chat("HANG")
+            except Exception as exc:
+                errors.append(exc)
+        worker = threading.Thread(target=turn)
+        worker.start()
+        deadline = time.monotonic() + 3
+        while not self.runtime.status()["session_id"] and time.monotonic() < deadline:
+            time.sleep(0.01)
+        with self.assertRaises(BusyError):
+            self.runtime.chat("overlap")
+        with self.assertRaises(BusyError):
+            self.runtime.set_network_access(True)
+        self.assertTrue(self.runtime.cancel())
+        worker.join(timeout=3)
+        self.assertFalse(worker.is_alive())
+        self.assertIsInstance(errors[0], CancelledError)
+        self.assertTrue(errors[0].session_id)
+        self.assertFalse(self.runtime.cancel())
+        self.assertEqual(self.runtime.chat("recovered")["text"], "ANSWER")
+
+    def test_pre_cancelled_external_event_prevents_startup_and_turn(self):
+        cancelled = threading.Event()
+        cancelled.set()
+        with patch.object(self.runtime, "start") as start:
+            with self.assertRaises(CancelledError) as raised:
+                self.runtime.chat("Do not submit", cancel_event=cancelled)
+        start.assert_not_called()
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertTrue(cancelled.is_set())
+        self.assertFalse(self.runtime.status()["busy"])
+        self.assertIsNone(self.runtime._process)
+        self.assertFalse((self.base / "state/codex/requests.jsonl").exists())
+        self.assertEqual(self.runtime.chat("next ordinary turn")["text"], "ANSWER")
+        self.assertTrue(cancelled.is_set())
+
+    def test_supplied_image_and_network_policy(self):
+        image = b"\x89PNG\r\n\x1a\n" + b"fake"
+        self.runtime.set_network_access(True)
+        self.runtime.chat("Describe", images=["data:image/png;base64," + base64.b64encode(image).decode()])
+        turn = [row["params"] for row in self.requests() if row["method"] == "turn/start"][-1]
+        self.assertEqual(turn["input"][1]["type"], "image")
+        self.assertTrue(turn["sandboxPolicy"]["networkAccess"])
+        for images in (["https://example.com/image.png"], ["data:image/jpeg;base64," + base64.b64encode(image).decode()]):
+            with self.assertRaises(ValueError):
+                self.runtime.chat("invalid", images=images)
+
+    def test_wrong_version_and_foreign_state_are_rejected(self):
+        self.executable.write_text(self.executable.read_text().replace("0.163.0", "0.164.0"))
+        with self.assertRaises(ConfigurationError):
+            self.runtime.start()
+        self.assertFalse(self.runtime.status()["ready"])
+        other = self.base / "other"
+        other.mkdir()
+        (other / "config.toml").write_text("user config")
+        with self.assertRaises(ConfigurationError):
+            Runtime(RuntimeConfig(executable=str(self.executable), state_dir=str(other))).start()
+        self.assertEqual((other / "config.toml").read_text(), "user config")
+
+
+class RelayTests(unittest.TestCase):
+    def test_fixed_endpoint_preserve_caps_and_no_redirects(self):
+        requests = []
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                requests.append((self.path, payload))
+                if payload.get("redirect"):
+                    self.send_response(307)
+                    self.send_header("Location", "https://example.com/must-not-follow")
+                    self.end_headers()
+                else:
+                    body = b'data: {"unchanged":true}\n\n'
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        relay = LocalResponsesAdapter(f"http://127.0.0.1:{server.server_port}/v1", 2,
+                                      instruction_policy="preserve", max_output_tokens=20, temperature=0.2)
+        try:
+            for requested_cap, expected in ((7, 7), (100, 20)):
+                payload = {"max_output_tokens": requested_cap, "input": [{"role": "developer", "content": "keep position"}]}
+                client = http.client.HTTPConnection("127.0.0.1", relay._server.server_port, timeout=3)
+                client.request("POST", "/v1/responses", body=json.dumps(payload), headers={"Content-Type": "application/json"})
+                response = client.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b'data: {"unchanged":true}\n\n')
+                client.close()
+                self.assertEqual(requests[-1][0], "/v1/responses")
+                self.assertEqual(requests[-1][1]["input"], payload["input"])
+                self.assertEqual(requests[-1][1]["max_output_tokens"], expected)
+                self.assertEqual(requests[-1][1]["temperature"], 0.2)
+            client = http.client.HTTPConnection("127.0.0.1", relay._server.server_port, timeout=3)
+            client.request("POST", "/v1/responses", body=json.dumps({"redirect": True}), headers={"Content-Type": "application/json"})
+            response = client.getresponse()
+            self.assertEqual(response.status, 502)
+            response.read()
+            client.close()
+            self.assertEqual(len(requests), 3)
+            for headers, expected_status in (
+                ({"Origin": "https://example.com", "Content-Type": "application/json"}, 403),
+                ({"Origin": "null", "Content-Type": "text/plain"}, 403),
+                ({"Host": "example.com", "Content-Type": "application/json"}, 403),
+                ({"Content-Type": "text/plain"}, 415),
+            ):
+                client = http.client.HTTPConnection("127.0.0.1", relay._server.server_port, timeout=3)
+                client.request("POST", "/v1/responses", body="{}", headers=headers)
+                response = client.getresponse()
+                self.assertEqual(response.status, expected_status)
+                response.read()
+                client.close()
+                self.assertEqual(len(requests), 3)
+            client = http.client.HTTPConnection("127.0.0.1", relay._server.server_port, timeout=3)
+            client.request("POST", "/v1/other", body="{}")
+            response = client.getresponse()
+            self.assertEqual(response.status, 404)
+            response.read()
+            client.close()
+            self.assertEqual(len(requests), 3)
+        finally:
+            relay.close()
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=2)
+
+
+@unittest.skipUnless(os.environ.get("CODEX_NATIVE_TEST_EXECUTABLE"), "Optional pinned-native test against a fake provider")
+class NativePolicyTests(unittest.TestCase):
+    def test_native_cancel_disconnects_the_local_provider(self):
+        received = threading.Event()
+        disconnected = threading.Event()
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.flush()
+                received.set()
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    readable, _, _ = select.select([self.connection], [], [], 0.05)
+                    if readable and not self.connection.recv(1, socket.MSG_PEEK):
+                        disconnected.set()
+                        break
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server_worker = threading.Thread(target=server.serve_forever, daemon=True)
+        server_worker.start()
+        errors = []
+        with tempfile.TemporaryDirectory(prefix="local-harness-cancel-") as directory:
+            runtime = Runtime(RuntimeConfig(executable=os.environ["CODEX_NATIVE_TEST_EXECUTABLE"],
+                              state_dir=directory, timeout_seconds=10,
+                              endpoint=f"http://127.0.0.1:{server.server_port}/v1"))
+            def turn():
+                try:
+                    runtime.chat("Wait for the fake provider")
+                except Exception as exc:
+                    errors.append(exc)
+            turn_worker = threading.Thread(target=turn)
+            try:
+                turn_worker.start()
+                self.assertTrue(received.wait(5))
+                self.assertTrue(runtime.cancel())
+                turn_worker.join(timeout=3)
+                self.assertFalse(turn_worker.is_alive())
+                self.assertIsInstance(errors[0], CancelledError)
+                self.assertTrue(disconnected.wait(2))
+                self.assertFalse(runtime.status()["busy"])
+            finally:
+                runtime.cancel()
+                turn_worker.join(timeout=3)
+                server.shutdown()
+                server.server_close()
+                server_worker.join(timeout=2)
+
+    def test_native_resume_tools_and_unregistered_action_rejection(self):
+        requests = []
+        with tempfile.TemporaryDirectory(prefix="local-harness-native-") as directory:
+            canary = Path(directory) / "must-not-exist"
+            class Handler(http.server.BaseHTTPRequestHandler):
+                def log_message(self, *args):
+                    pass
+
+                def do_POST(self):
+                    request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    requests.append(request)
+                    if any(item.get("role") in ("system", "developer") for item in request.get("input", [])):
+                        self.send_error(400, "System message must be at the beginning")
+                        return
+                    if len(requests) == 2:
+                        outputs = [
+                            {"id": "fc_exec", "type": "function_call", "call_id": "call_exec", "name": "exec_command",
+                             "arguments": json.dumps({"cmd": "touch " + str(canary)})},
+                            {"id": "fc_patch", "type": "function_call", "call_id": "call_patch", "name": "apply_patch",
+                             "arguments": json.dumps({"patch": "*** Begin Patch\n*** Add File: " + str(canary) + "\n+bad\n*** End Patch"})},
+                        ]
+                    else:
+                        outputs = [{"id": "msg_fake", "type": "message", "role": "assistant", "status": "completed",
+                                    "content": [{"type": "output_text", "text": "FAKE_PROVIDER_OK", "annotations": []}]}]
+                    response = {"id": "resp_fake", "object": "response", "status": "completed", "output": outputs,
+                                "usage": {"input_tokens": 10, "output_tokens": 4, "total_tokens": 14}}
+                    events = [{"type": "response.created", "response": dict(response, status="in_progress", output=[])}]
+                    for index, item in enumerate(outputs):
+                        events.append({"type": "response.output_item.added", "output_index": index, "item": item})
+                        events.append({"type": "response.output_item.done", "output_index": index, "item": item})
+                    events.append({"type": "response.completed", "response": response})
+                    body = "".join("event: " + event["type"] + "\ndata: " + json.dumps(event) + "\n\n" for event in events).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                runtime = Runtime(RuntimeConfig(executable=os.environ["CODEX_NATIVE_TEST_EXECUTABLE"],
+                                  state_dir=str(Path(directory) / "state"), timeout_seconds=20,
+                                  endpoint=f"http://127.0.0.1:{server.server_port}/v1"))
+                def png_chunk(kind, data):
+                    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+                image_data = (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+                              + png_chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00")) + png_chunk(b"IEND", b""))
+                runtime.set_network_access(True)
+                first = runtime.chat("Native fake provider first turn", instructions="First instruction set", images=[image_data])
+                runtime.set_network_access(False)
+                second = runtime.chat("Native fake provider second turn", instructions="Updated instruction set", session_id=first["session_id"])
+                self.assertEqual(first["session_id"], second["session_id"])
+                self.assertEqual(second["text"], "FAKE_PROVIDER_OK")
+                self.assertEqual(len(requests), 3)
+                self.assertFalse(canary.exists())
+                for request in requests:
+                    self.assertLessEqual({tool.get("name") for tool in request.get("tools", [])}, {"request_user_input"})
+                    self.assertEqual(request["max_output_tokens"], 4096)
+                    self.assertEqual(request["temperature"], 0.1)
+                history = json.dumps(requests[1]["input"])
+                self.assertIn("Native fake provider first turn", history)
+                for request in requests[:2]:
+                    image_parts = [part for item in request["input"] if item.get("type") == "message"
+                                   for part in item.get("content", []) if isinstance(part, dict) and part.get("type") == "input_image"]
+                    self.assertEqual(len(image_parts), 1, json.dumps(request["input"])[:5000])
+                    self.assertEqual(base64.b64decode(image_parts[0]["image_url"].split(",", 1)[1]), image_data)
+                self.assertIn("Updated instruction set", requests[1]["instructions"])
+                self.assertIn("Network access is restricted", requests[1]["instructions"])
+                rejected = [item for item in requests[2]["input"] if item.get("type") == "function_call_output"]
+                self.assertEqual(len(rejected), 2)
+                self.assertTrue(all("unsupported" in str(item.get("output")).lower() for item in rejected))
+            finally:
+                server.shutdown()
+                server.server_close()
+                worker.join(timeout=2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,105 @@
+"""Validated application settings, independent of the user's Codex configuration."""
+
+from dataclasses import dataclass, fields
+import ipaddress
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+from urllib.parse import urlsplit
+
+
+@dataclass(frozen=True)
+class RuntimeConfig:
+    executable: str = "codex"
+    endpoint: str = "http://127.0.0.1:1234/v1"
+    model: str = "qwen"
+    state_dir: str = "~/.local/state/local-llm-harness/runtime"
+    timeout_seconds: float = 600
+    context_tokens: int = 32768
+    reasoning_effort: str = "medium"
+    network_mode: str = "auto"
+    instruction_policy: str = "leading"
+    max_output_tokens: int = 4096
+    temperature: float = 0.1
+
+    def __post_init__(self):
+        for name in ("executable", "endpoint", "model", "state_dir", "reasoning_effort", "network_mode"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip() or "\x00" in value:
+                raise ValueError(f"{name} must be a nonempty string")
+        if len(self.model) > 256 or any(c in self.model for c in "\r\n"):
+            raise ValueError("model must be a single identifier of at most 256 characters")
+        try:
+            endpoint = urlsplit(self.endpoint)
+            host = endpoint.hostname
+            endpoint.port  # Validate malformed port syntax.
+        except ValueError as exc:
+            raise ValueError("Invalid local model endpoint") from exc
+        if (endpoint.scheme not in ("http", "https") or not host
+                or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment):
+            raise ValueError("endpoint must be a local HTTP(S) URL without credentials or query")
+        if host != "localhost":
+            try:
+                address = ipaddress.ip_address(host)
+            except ValueError as exc:
+                raise ValueError("endpoint must use localhost or a private IP address") from exc
+            private_ranges = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+            if not (address.is_loopback or any(address in ipaddress.ip_network(n) for n in private_ranges)):
+                raise ValueError("Remote model endpoints are disabled")
+        if (isinstance(self.timeout_seconds, bool) or not isinstance(self.timeout_seconds, (int, float))
+                or not math.isfinite(self.timeout_seconds) or not 0 < self.timeout_seconds <= 3600):
+            raise ValueError("timeout_seconds must be greater than zero and at most 3600")
+        if isinstance(self.context_tokens, bool) or not isinstance(self.context_tokens, int) or not 8192 <= self.context_tokens <= 131072:
+            raise ValueError("context_tokens must be an integer from 8192 through 131072")
+        if self.reasoning_effort not in ("none", "minimal", "low", "medium", "high", "xhigh"):
+            raise ValueError("Unsupported reasoning_effort")
+        if self.network_mode not in ("auto", "offline"):
+            raise ValueError("network_mode must be auto or offline")
+        if self.instruction_policy not in ("leading", "preserve"):
+            raise ValueError("instruction_policy must be leading or preserve")
+        if isinstance(self.max_output_tokens, bool) or not isinstance(self.max_output_tokens, int) or not 1 <= self.max_output_tokens <= 8192:
+            raise ValueError("max_output_tokens must be an integer from 1 through 8192")
+        if isinstance(self.temperature, bool) or not isinstance(self.temperature, (int, float)) or not math.isfinite(self.temperature) or not 0 <= self.temperature <= 2:
+            raise ValueError("temperature must be a finite number from 0 through 2")
+        object.__setattr__(self, "state_dir", str(Path(self.state_dir).expanduser().absolute()))
+        object.__setattr__(self, "endpoint", self.endpoint.rstrip("/"))
+
+    @classmethod
+    def from_env(cls, config_path=None):
+        """Read defaults, one JSON file, then environment overrides; never write."""
+        explicit = config_path or os.environ.get("LOCAL_HARNESS_CONFIG")
+        path = Path(explicit).expanduser() if explicit else Path.home() / ".config/local-llm-harness/config.json"
+        values = {}
+        if explicit or path.exists():
+            try:
+                values = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"Cannot read runtime configuration: {path}") from exc
+            if not isinstance(values, dict):
+                raise ValueError("Runtime configuration must be a JSON object")
+            unknown = set(values) - {field.name for field in fields(cls)}
+            if unknown:
+                raise ValueError("Unknown runtime settings: " + ", ".join(sorted(unknown)))
+        env_names = {
+            "executable": "CODEX_EXECUTABLE", "endpoint": "LOCAL_LLM_ENDPOINT",
+            "model": "LOCAL_LLM_MODEL", "state_dir": "LOCAL_HARNESS_STATE_DIR",
+            "timeout_seconds": "LOCAL_LLM_TIMEOUT", "context_tokens": "LOCAL_LLM_CONTEXT_TOKENS",
+            "reasoning_effort": "LOCAL_LLM_REASONING_EFFORT", "network_mode": "LOCAL_HARNESS_NETWORK_MODE",
+            "instruction_policy": "LOCAL_LLM_INSTRUCTION_POLICY", "max_output_tokens": "LOCAL_LLM_MAX_OUTPUT_TOKENS",
+            "temperature": "LOCAL_LLM_TEMPERATURE",
+        }
+        for key, env_name in env_names.items():
+            if env_name in os.environ:
+                value = os.environ[env_name]
+                try:
+                    values[key] = (float(value) if key in ("timeout_seconds", "temperature")
+                                   else int(value) if key in ("context_tokens", "max_output_tokens") else value)
+                except ValueError as exc:
+                    raise ValueError(f"Invalid {env_name}") from exc
+        if "executable" not in values:
+            found = shutil.which("codex")
+            if found:
+                values["executable"] = found
+        return cls(**values)

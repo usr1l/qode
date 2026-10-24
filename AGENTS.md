@@ -13,7 +13,7 @@ conventions, configuration practices, and verification requirements.
 When a change affects existing instructions or documentation, update
 the relevant text in the same change. Keep AGENTS.md focused on stable
 development guidance. Keep feature specifications and project progress
-in docs/ and agent dispatch packets in agent-plans/. Preserve user-approved
+in docs/. Preserve user-approved
 policy.
 
 Shared personality and communication preferences belong in global
@@ -24,16 +24,19 @@ the harness are managed separately.
 
 ### Existing layout
 
-- `flight_chat.py`: browser interface, HTTP server, and current
-  LM Studio integration.
-- `start-flight.sh`: starts the local model service and browser helper.
+- `flight_chat.py`: browser interface and local HTTP routes.
+- `local_harness/config.py`: validated application configuration.
+- `local_harness/runtime.py`: pinned Codex app-server integration.
+- `local_harness/relay.py`: bounded local Responses-provider compatibility.
+- `local_harness/network.py`: Auto/Offline internet availability policy.
+- `tests/`: deterministic runtime, HTTP, and network-policy checks.
+- `start-flight.sh`: starts this checkout's browser helper without loading a model.
 - `Start Local Harness.cmd`: launches the Ubuntu script from Windows.
 - `README.md`: installation, usage, and supported behavior.
 - `docs/`: architecture decisions, feature specifications, and plans.
-- `docs/HANDOFF.md`: current implementation state, assignments, and blockers.
-- `docs/ROADMAP.md`: work packages, dependencies, and acceptance criteria.
+- `docs/HANDOFF.md`: current implementation state, verification, and next work.
 - `docs/FILE_ACCESS_PLAN.md`: detailed file-access behavior and retained decisions.
-- `agent-plans/`: shared contracts and individual agent assignment packets.
+- `docs/HARNESS_COMPARISON.md`: runtime-selection evidence and its limits.
 - `AGENTS.md`: persistent instructions for developing this repository.
 
 ### Organization rules
@@ -45,6 +48,13 @@ logic.
 Keep model communication separate from application behavior. Isolate
 provider-specific requests and response handling so changing models
 does not require rewriting tools or interfaces.
+
+Reuse the selected upstream agent runtime through its supported SDK or
+protocol before implementing another agent loop, context manager, or
+session store. Keep application controls and presentation outside that
+runtime. Pin compatible SDK/runtime versions, verify upgrades, and
+document a concrete integration gap before maintaining a core fork.
+The selected runtime and comparison evidence belong in docs/HANDOFF.md.
 
 Keep harness startup separate from inference-server and model lifecycle
 operations. Use the configured backend; do not silently start another
@@ -120,6 +130,11 @@ Enforce permissions in shared runtime code before every operation.
 Validate tool names, arguments, and relevant resolved paths. Reject
 unknown tools and invalid requests without executing them.
 
+When embedding an upstream runtime, verify that every enabled native
+tool obeys the application's operation and network policy. A wrapper
+check or a read-only filesystem preset does not by itself disable
+command execution. Disable capabilities that cannot meet the policy.
+
 Only explicit user controls may change permissions. Model-driven
 operations must not modify security settings to bypass restrictions.
 
@@ -133,6 +148,14 @@ Avoid constructing shell commands by concatenating untrusted text.
 Default to local model connections and loopback-bound services.
 Remote connections and network exposure require explicit user
 configuration and appropriate access controls.
+
+Keep model routing separate from internet availability. Support Auto
+and Offline internet modes; Auto falls back to offline operation when
+the connectivity check fails. Offline mode must not perform internet
+probes. Neither mode silently selects a remote model. Keep telemetry
+disabled independently of internet availability. A connectivity check
+does not prove that every external destination is reachable, and an
+application mode is not a claim of host-wide network isolation.
 
 Protect browser-accessible operations against cross-site requests.
 Validate request hosts and origins, and protect state-changing
@@ -166,12 +189,14 @@ Run applicable commands from the repository root in Ubuntu:
 
 ```bash
 python3 -m py_compile flight_chat.py
+python3 -m unittest discover -s tests -v
 bash -n start-flight.sh
 git diff --check
 ```
 
-These check Python syntax, shell syntax, and whitespace. They do not
-establish that application behavior is correct.
+The syntax and whitespace checks do not establish behavior. The
+deterministic tests cover application behavior without a live model;
+run separate live checks when changing runtime integration.
 
 For documentation-only changes, review accuracy and consistency and
 run `git diff --check`.
@@ -218,32 +243,21 @@ unverified. A check that was skipped or could not run is not a pass.
 
 ## Git workflow and change management
 
-Read `docs/HANDOFF.md` and the relevant `docs/ROADMAP.md` task before
-starting work. Verify recorded state against the checkout. Keep phase
-details and progress in those documents rather than in AGENTS.md.
+Read `docs/HANDOFF.md` before starting work and verify it against the
+checkout. Keep implemented behavior, checks, limitations, and next work
+there. Update it with the relevant checkpoint; remove superseded status.
+Use Git history for commit identities rather than making a follow-up
+commit solely to insert its own hash.
 
-Use separate worktrees and branches for concurrent implementation.
-Record each task's owner, base revision, file ownership, dependencies,
-and checks in `docs/tasks/<ID>.md`. Coordinate shared-interface changes
-before dependent work proceeds. One integration owner maintains the
-aggregate handoff; workers maintain their own task notes. Reserve shared
-model services, ports, and live verification to one owner at a time.
-
-Before every checkpoint commit, review handoff impact. Update the task
-note in the same commit when behavior, checks, status, limitations, or
-dependencies change. When working without concurrent workers, the
-handoff itself may hold that update. The integration owner reconciles
-task notes into `docs/HANDOFF.md` when integrating or reassigning work.
-Update the roadmap when task boundaries or acceptance criteria change.
-Preserve decisions and remove superseded status. Use Git history for
-commit identities; do not make a commit solely to insert its own hash.
+Coordinate shared-file changes when implementation is concurrent and
+use separate worktrees when necessary to preserve unrelated work. Keep
+one owner for shared model services, ports, and live verification.
 
 Use feature branches for development. Start new feature branches from
-`dev`, unless a coordinated dispatch names a verified shared prerequisite
-revision; record that assigned base in the task note. Continue an existing
-feature branch when it already covers the task. Check the current branch
-and working tree before making changes. A dispatch base does not authorize
-merging or moving `dev`.
+`dev` unless the task explicitly uses another verified base. Continue
+an existing feature branch when it covers the task. Check the current
+branch and working tree before making changes. Do not merge or move
+`dev` without authorization.
 
 Keep the repository local until the user authorizes remote setup and
 pushing. Authorization to commit does not imply authorization to push

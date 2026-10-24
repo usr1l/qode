@@ -33,6 +33,7 @@ artifacts/
 logs/
 *.log
 qwen-chat-*.json
+local-chat-*.json
 
 # Editor and operating-system files
 .vscode/
