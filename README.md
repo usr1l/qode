@@ -2,7 +2,7 @@
 
 Local LLM Harness connects a local model server to the open-source Codex runtime and provides a browser interface for interacting with it. Codex manages conversation history and saved sessions. The repository contains the application, configuration, startup scripts, model-loading tools, and automated tests.
 
-The supported setup runs Qwen in Windows LM Studio, with the application and Codex running in Ubuntu WSL. Prompts are processed by the configured local model server. Internet access is optional and does not change which model handles requests.
+The application and Codex run on Linux. Windows users can run them through WSL2 while Windows LM Studio handles inference. This Windows/WSL2 arrangement has been tested; the native Linux procedure below still needs an end-to-end check on the target machine. Prompts are processed by the configured local model server. Internet access is optional and does not change which model handles requests.
 
 This README covers setup, startup, model loading, daily use, and troubleshooting. Technical settings are documented in [the configuration reference](docs/CONFIGURATION.md), and verified results and remaining work are recorded in [the handoff](docs/HANDOFF.md).
 
@@ -10,17 +10,133 @@ This README covers setup, startup, model loading, daily use, and troubleshooting
 
 Three separate pieces must be available:
 
-1. **Windows LM Studio server**, which accepts requests on port 1234.
-2. **Qwen loaded into memory.** The default model name for this setup is `local-harness-qwen`. To use a different name, edit the `model` setting in `~/.config/local-llm-harness/config.json` in Ubuntu. The loader and application both use this setting. After changing it, unload the model under its old name, run the loader again, and restart the application. Use the new name in any commands that explicitly reference the model.
-3. **The Ubuntu browser app**, which serves <http://127.0.0.1:8765> and runs Codex.
+1. **LM Studio server**, which accepts model requests on port 1234.
+2. **Qwen loaded into memory.** The configured model name for the documented setup is `local-harness-qwen`. To use a different name, edit the `model` setting in `~/.config/local-llm-harness/config.json`. The loader and application both use this setting. After changing it, unload the model under its old name, run the loader again, and restart the application. Use the new name in any commands that explicitly reference the model.
+3. **Harness application running on Linux.** Run `./start-flight.sh` from the repository directory, then open <http://127.0.0.1:8765> in a browser. Windows users can run it through WSL2.
 
 An open browser page does not prove the model is loaded. **Runtime ready means Codex started successfully**, not that LM Studio or Qwen is ready. Loading the model and starting the browser app are separate actions.
 
-These commands target the existing laptop checkout at `/home/tkny/projects/local-llm-harness`. For a new installation, complete [one-time setup](#one-time-setup) first. Labels specify whether a command belongs in Windows PowerShell or Ubuntu.
+Downloading stores model files on disk. Loading puts a model into RAM and GPU memory for inference. Unloading frees that memory without deleting the downloaded files. A running server can have no model loaded.
+
+## Requirements
+
+- Linux with Bash and Python 3.10 or later. Windows users need WSL2 for the application.
+- Linux Node.js and npm for the npm installation of Codex; Node 22 is the tested version. This integration requires Codex CLI **0.163.0**.
+- LM Studio with the `lms` command and a downloaded Qwen3.8-27B UD-Q4_K_M model. The optional loading helper requires Python with `venv`/`pip` and `lmstudio==1.5.0` on the model-server operating system.
+- For the documented Q4 profile: **32 GB system RAM and 8 GB dedicated GPU memory**, with partial CPU/GPU offload. **64 GB RAM is recommended** for longer contexts or other demanding applications. The tested GPU is an NVIDIA RTX 4070 Laptop GPU; these capacities do not guarantee equivalent performance on other hardware.
+- **30 GB free SSD space** as an installation allowance for one model and supporting software. The installed model occupies approximately 17.4 GB. Additional models need additional space.
+- Internet access for missing software/model downloads. Already-installed components can operate with the local model connection alone.
+
+The application uses Python's standard library. Only the separate model-loading helper needs the optional Python dependency. There is no `setup.sh` installer or repository-level `npm install` workflow yet.
+
+## One-time setup
+
+Use the section for the machine that will run inference. Keep existing settings and downloaded models when repeating these steps. Commands with personal paths in the WSL2 section target the existing laptop; replace them for another account or distribution.
+
+### Linux
+
+Install the requirements using your distribution's package manager or existing language environments. Install LM Studio from its [official download page](https://lmstudio.ai/download), open it once, and make its `lms` command available. Keep the repository on the Linux filesystem and open a terminal in its directory.
+
+Install the required Codex version in the Linux Node environment selected for the harness. Skip this command if that environment already provides 0.163.0. If another project needs a different Codex version, use a separate Node environment rather than replacing it.
+
+```bash
+npm install --global @openai/codex@0.163.0
+```
+
+The [official Codex installation guide](https://learn.chatgpt.com/docs/codex/cli) documents npm installation; this repository enforces the explicit version above. The application starts its own isolated Codex runtime with the local provider. You do not need to run an interactive `codex` login to use this application.
+
+Create the model loader's environment once, from the repository directory:
+
+```bash
+python3 -m venv "$HOME/.local/share/local-llm-harness/model-loader"
+"$HOME/.local/share/local-llm-harness/model-loader/bin/python" -m pip install -r requirements-model-loader.txt
+```
+
+Create a configuration only if one does not exist:
+
+```bash
+mkdir -p "$HOME/.config/local-llm-harness"
+config="$HOME/.config/local-llm-harness/config.json"
+if [ ! -e "$config" ]; then
+  cp config.example.json "$config"
+fi
+command -v codex
+```
+
+Open that JSON file in your editor. Set `executable` to the absolute Linux path printed by `command -v codex`, `endpoint` to `http://127.0.0.1:1234/v1`, `model` to `local-harness-qwen`, and `context_tokens` to `32768`. Keep other example settings unless you intend to change them. Restart the app after changing saved configuration.
+
+Download Qwen through LM Studio's model search, selecting the **UD-Q4_K_M GGUF** variant. Do this only if it is not already downloaded. Run `lms ls` to find its model key. The model key identifies the downloaded model; `local-harness-qwen` is the name assigned to its loaded instance.
+
+The laptop uses a custom medium-reasoning descriptor named `harnessbench20261023/qwen38-27b-ud-q4-medium`. It is already installed there. A fresh model download does not recreate that descriptor or establish identical reasoning behavior. Use the actual downloaded key on another machine and verify its responses.
+
+### WSL2 through Windows
+
+The application and Codex belong in Linux; LM Studio and the loader environment belong in Windows for this arrangement. Do not install a second inference server inside WSL for these instructions.
+
+On a new Windows machine, [install WSL2 and a Linux distribution](https://learn.microsoft.com/en-us/windows/wsl/install), Windows Python 3.10 or later, and [Windows LM Studio](https://lmstudio.ai/download). Open LM Studio once and download the Q4 model if needed. The existing laptop already has these components and the model descriptor.
+
+Open **Windows PowerShell** and enter Linux with:
+
+```powershell
+wsl -d Ubuntu
+```
+
+The terminal now accepts Linux commands. On this laptop, select the existing Linux Node environment and open the repository:
+
+```bash
+export PATH="$HOME/.nvm/versions/node/v22.20.0/bin:$PATH"
+cd "$HOME/projects/local-llm-harness"
+```
+
+On another installation, activate its Linux Node environment instead. Follow the Linux Codex installation and configuration steps above if they are missing. Skip the Linux LM Studio and loader-environment steps. In WSL, `command -v node`, `command -v npm`, and `command -v codex` should resolve to Linux tools; paths under `/mnt/c/` may select Windows installations. This laptop already has the pinned CLI, and its saved executable path is correct.
+
+For WSL NAT networking, find the Windows host address in the Linux terminal:
+
+```bash
+ip -4 route show default
+```
+
+Set the JSON `endpoint` to `http://ADDRESS_AFTER_VIA:1234/v1`, using the numeric address in that output. The current saved address is `172.17.240.1`; it can change after a WSL restart. [Microsoft documents this NAT host-address connection](https://learn.microsoft.com/en-us/windows/wsl/networking). Mirrored networking can use localhost instead, but must be verified separately.
+
+Open a **separate Windows PowerShell tab** for the model service. Create its Windows loader environment once:
+
+```powershell
+$repo = "\\wsl.localhost\Ubuntu\home\tkny\projects\local-llm-harness"
+$modelEnv = "$env:LOCALAPPDATA\local-llm-harness\model-loader"
+if (-not (Test-Path -LiteralPath "$modelEnv\Scripts\python.exe")) {
+    python -m venv $modelEnv
+    if ($LASTEXITCODE -ne 0) { throw "Could not create the loader environment." }
+}
+& "$modelEnv\Scripts\python.exe" -m pip install -r "$repo\requirements-model-loader.txt"
+if ($LASTEXITCODE -ne 0) { throw "Loader dependency installation failed." }
+```
+
+This installs the pinned dependency into a dedicated environment. Repeating the package command is sufficient for practice; do not delete a working environment or downloaded model files. Continue with the WSL2 startup block below.
 
 ## Start everything
 
-### 1. Start the model service and load Qwen
+### 1a. Native Linux: start the model service and load Qwen
+
+Run this in a **Linux terminal from the repository directory**, after completing setup:
+
+```bash
+lms daemon up
+lms server start --port 1234 --bind 127.0.0.1
+lms ls
+```
+
+The first command starts the inference daemon; the second enables its API server. The third lists downloaded models. If a command fails, resolve it before continuing. Enter the exact Q4 key from that list when prompted:
+
+```bash
+read -r -p "Downloaded Q4 model key: " model_key
+"$HOME/.local/share/local-llm-harness/model-loader/bin/python" scripts/load_model.py \
+  --config "$HOME/.config/local-llm-harness/config.json" \
+  --model-key "$model_key"
+```
+
+Wait for `Loaded and verified` or `Reusing`, then run `lms ps`. It should show `local-harness-qwen`. This procedure uses the laptop's loader defaults; native Linux hardware and inference behavior still need verification. Continue at step 2.
+
+### 1b. WSL2: start the Windows model service and load Qwen
 
 Run this complete block in **Windows PowerShell**. If a command reports an error, resolve it before continuing.
 
@@ -32,12 +148,17 @@ $modelPython = "$env:LOCALAPPDATA\local-llm-harness\model-loader\Scripts\python.
 $endpoint = [uri](Get-Content -LiteralPath $config -Raw | ConvertFrom-Json).endpoint
 
 & $lms daemon up
+if ($LASTEXITCODE -ne 0) { throw "LM Studio daemon startup failed." }
 & $lms server start --port $endpoint.Port --bind $endpoint.Host
+if ($LASTEXITCODE -ne 0) { throw "LM Studio server startup failed." }
 & $modelPython "$repo\scripts\load_model.py" --config $config --model-key "harnessbench20261023/qwen38-27b-ud-q4-medium"
+if ($LASTEXITCODE -ne 0) { throw "Model loading failed; read the error above." }
 & $lms ps
 ```
 
-The last command should show `local-harness-qwen`. The loader uses the saved app endpoint, model name, and context setting. Its tested laptop profile is Qwen3.8-27B Q4, 32,768 context, 0.22 GPU offload, q8 K/V cache, flash attention, batch 2048, and one prediction at a time. Do not substitute the Q8 model for this procedure.
+The variables at the top name the repository, configuration, and programs. The `&` operator runs the program at a saved path. `daemon up` starts the inference daemon, `server start` enables its API, and `load_model.py` loads Qwen with the configured name and settings. The final `ps` command lists loaded models; it should show `local-harness-qwen`.
+
+The tested laptop profile is Qwen3.8-27B Q4, 32,768 context, 0.22 GPU offload, q8 K/V cache, flash attention, batch 2048, and one prediction at a time. Do not substitute the Q8 model for this procedure.
 
 Loading can take several minutes. Wait for `Loaded and verified` or `Reusing` before sending a prompt. Run one loader at a time; its discovery check cannot prevent a separate external program from loading another model concurrently.
 
@@ -45,18 +166,18 @@ The loader reuses a matching loaded instance. It stops with an explanation if se
 
 ### 2. Start the browser app
 
-In **Ubuntu**:
+In a **Linux terminal**, including the WSL terminal:
 
 ```bash
-cd /home/tkny/projects/local-llm-harness
+cd "$HOME/projects/local-llm-harness"
 ./start-flight.sh
 ```
 
-Keep this terminal open. It should print `Open http://127.0.0.1:8765 in your Windows browser.`
+Use your actual checkout directory if it differs. Keep this terminal open. It should print the browser address. The current startup message says "Windows browser"; on native Linux, open the address in your Linux browser.
 
-Alternatively, run `Start Local Harness.cmd` from the repository in Windows. Both launchers start the app only; neither starts LM Studio nor loads Qwen.
+On the documented laptop, `Start Local Harness.cmd` provides the same launch from Windows. It currently contains a specific distribution and checkout path. Both launchers start the app only; neither starts LM Studio nor loads Qwen.
 
-If the app is already running from this checkout, use that instance. A second launch cannot bind the same port. Check <http://127.0.0.1:8765/health>; its `checkout` should be `/home/tkny/projects/local-llm-harness`.
+If the app is already running from this checkout, use that instance. A second launch cannot bind the same port. Check <http://127.0.0.1:8765/health>; its `checkout` should match the repository you intend to run.
 
 ### 3. Open and test it
 
@@ -70,7 +191,7 @@ A reply verifies the full path from the browser through Codex to Qwen. Replies a
 
 ## Qwen was unloaded. What do I run?
 
-Run this in **Windows PowerShell**, even if the browser app is still open:
+For native Linux, repeat the loader command from step 1a using the same model key. For the documented WSL2 setup, run this in **Windows PowerShell**, even if the browser app is still open:
 
 ```powershell
 $repo = "\\wsl.localhost\Ubuntu\home\tkny\projects\local-llm-harness"
@@ -99,17 +220,27 @@ Before refreshing or closing the page, export anything you need to see later and
 
 ## Stop or restart
 
-Press **Stop** in the page to cancel a reply. Press **Ctrl+C** in the app's Ubuntu terminal to stop the browser server. Closing only the browser tab leaves the server and model running.
+Press **Stop** in the page to cancel a reply. Press **Ctrl+C** in the Linux terminal that is running the app to stop the browser server. Closing only the browser tab leaves the server and model running.
 
 After changing Python code or app configuration, stop the app with Ctrl+C, run `./start-flight.sh` again, and refresh the page. A browser refresh alone does not reload backend code or saved configuration. Export and copy the conversation ID first.
 
-To release Qwen's memory after use, first finish or cancel the reply, then run this in **Windows PowerShell**:
+To release Qwen's memory after use, first finish or cancel the reply. With native Linux inference, run this in a **Linux terminal**:
+
+```bash
+lms unload local-harness-qwen
+lms ps
+```
+
+With Windows-hosted inference, run this in **Windows PowerShell**:
 
 ```powershell
 & "$env:USERPROFILE\.lmstudio\bin\lms.exe" unload local-harness-qwen
+& "$env:USERPROFILE\.lmstudio\bin\lms.exe" ps
 ```
 
-This targets only that loaded name. It does not delete model files or conversations. Use the reload command when you want to chat again.
+The name should disappear from the loaded-model list. These commands target only that instance and do not delete model files or conversations. The model server and browser app can remain running. Use the reload command when you want to chat again; you do not need to download the model again.
+
+For a loading/unloading practice cycle: load Qwen, get a reply in the browser, unload it, confirm it has disappeared from `lms ps`, reload it, and send another prompt. Check the loaded list before sending prompts to avoid confusing an unloaded model with an application failure.
 
 ## Network access and offline use
 
@@ -135,7 +266,7 @@ These check application behavior. They are not a model benchmark, proof of inter
 
 ### The page opens, but prompts fail
 
-Check loaded models in **Windows PowerShell**:
+With native Linux inference, run `lms server status` and `lms ps` in Linux. With Windows-hosted inference, run these in **Windows PowerShell**:
 
 ```powershell
 & "$env:USERPROFILE\.lmstudio\bin\lms.exe" server status
@@ -146,9 +277,9 @@ The expected loaded name is `local-harness-qwen`. An empty list means nothing is
 
 ### The model service cannot be reached
 
-Start the Windows model server using the startup procedure. Confirm the saved `endpoint` in `~/.config/local-llm-harness/config.json` matches its address and port. The current WSL NAT setup reaches Windows through a host IP; WSL's `127.0.0.1` is not the configured Windows endpoint.
+Start the model server using the appropriate startup procedure. Confirm the saved `endpoint` in `~/.config/local-llm-harness/config.json` matches its address and port. Native same-host Linux inference uses `127.0.0.1`. The documented WSL NAT setup reaches Windows through a host IP; WSL's `127.0.0.1` is not the configured Windows endpoint.
 
-If the address changed after restarting WSL, inspect it in **Ubuntu**:
+If the address changed after restarting WSL, inspect it in the **WSL Linux terminal**:
 
 ```bash
 ip route show default
@@ -158,7 +289,7 @@ For this NAT setup, the address following `via` is the Windows-host address to c
 
 ### The page will not open, or the port is occupied
 
-Read the Ubuntu terminal output. A bad configuration or unsupported Codex version prevents startup. If port 8765 is occupied, check `/health` before deciding whether the existing server is this checkout. Do not terminate an unidentified process just to free the port.
+Read the Linux terminal output. A bad configuration or unsupported Codex version prevents startup. If port 8765 is occupied, check `/health` before deciding whether the existing server is this checkout. Do not terminate an unidentified process just to free the port.
 
 The adapter requires Codex CLI **0.163.0**. Updating the installed CLI can prevent startup until that version is restored or the integration is updated and verified.
 
@@ -170,28 +301,11 @@ Start with the tested 4-bit model and 32K context. Larger contexts or another qu
 
 ### The model loader command cannot be found
 
-Run the optional environment setup below. Use its Windows Python executable, not Ubuntu Python or an unrelated system Python. The maintained helper lives in this repository; startup no longer depends on a dated benchmark folder.
-
-## One-time setup
-
-The existing laptop already has Ubuntu WSL, Windows LM Studio, the Q4 model files/custom descriptor, Python, and Codex CLI 0.163.0. These commands assume those paths and names. This repository does not download weights or recreate the custom descriptor automatically. On another machine, install those prerequisites and use its actual model key, executable, endpoint, and checkout paths.
-
-The browser app uses Python 3.10+ and its standard library. The separate loading helper uses the pinned LM Studio Python SDK. Install that optional environment once in **Windows PowerShell**:
-
-```powershell
-$repo = "\\wsl.localhost\Ubuntu\home\tkny\projects\local-llm-harness"
-$modelEnv = "$env:LOCALAPPDATA\local-llm-harness\model-loader"
-python -m venv $modelEnv
-& "$modelEnv\Scripts\python.exe" -m pip install -r "$repo\requirements-model-loader.txt"
-```
-
-This installs packages into a dedicated environment. Installation needs internet access or a local package cache; normal loading uses downloaded model files. Do not recreate a working environment on every launch.
-
-For a new app configuration, copy `config.example.json` to `~/.config/local-llm-harness/config.json` in Ubuntu and edit it. Do not overwrite existing settings. Set the actual Codex executable, local endpoint, and loaded model name. The example contains placeholders. See [configuration and data locations](docs/CONFIGURATION.md) for all fields and precedence.
+Run the optional environment setup for the operating system hosting LM Studio. Use that environment's Python executable. The maintained helper lives in this repository; startup no longer depends on a dated benchmark folder.
 
 ## Automated tests and development
 
-From **Ubuntu**:
+From **Linux**, including WSL2:
 
 ```bash
 cd /home/tkny/projects/local-llm-harness
@@ -201,11 +315,11 @@ python3 -m unittest discover -s tests -v
 The default suite needs no internet, GPU, model server, or LM Studio SDK. Native Codex tests are skipped unless you provide the executable:
 
 ```bash
-CODEX_NATIVE_TEST_EXECUTABLE=/home/tkny/.nvm/versions/node/v22.20.0/bin/codex \
+CODEX_NATIVE_TEST_EXECUTABLE="$(command -v codex)" \
   python3 -m unittest discover -s tests -v
 ```
 
-Those additional tests use installed Codex with a fake local provider. They do not replace real-model checks. You can edit this same repository from Ubuntu Codex or Windows tools; the supported application runtime remains Ubuntu WSL with Windows LM Studio.
+Activate the intended Linux Node/Codex environment before that command. Those additional tests use installed Codex with a fake local provider. They do not replace real-model checks. You can edit the same repository from Linux Codex or Windows tools. Editing from Windows does not make the application a native Windows program.
 
 Read [CONFIGURATION.md](docs/CONFIGURATION.md) for architecture/settings, [HANDOFF.md](docs/HANDOFF.md) for verified results and remaining work, [AGENTS.md](AGENTS.md) for development instructions, [HARNESS_COMPARISON.md](docs/HARNESS_COMPARISON.md) for selection evidence, and [FILE_ACCESS_PLAN.md](docs/FILE_ACCESS_PLAN.md) for retained operation policy.
 

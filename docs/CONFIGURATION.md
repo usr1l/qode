@@ -4,7 +4,7 @@ Start with the [user guide](../README.md) for startup, reloading, and troublesho
 
 ## Settings file and precedence
 
-The app reads `~/.config/local-llm-harness/config.json` in Ubuntu. Explicit `--config PATH` selects another file; otherwise `LOCAL_HARNESS_CONFIG` can select it. Environment settings override file values, which override built-in defaults. The loader does not save settings or read repository files to grant permissions.
+The app reads `~/.config/local-llm-harness/config.json` on Linux, including WSL2. Explicit `--config PATH` selects another file; otherwise `LOCAL_HARNESS_CONFIG` can select it. Environment settings override file values, which override built-in defaults. The loader does not save settings or read repository files to grant permissions.
 
 Use [config.example.json](../config.example.json) as a starting point and replace the executable, endpoint, and model placeholders. Invalid/unknown fields cause an error. The laptop's settings are outside Git, including its 180-second deadline; the built-in deadline remains 600 seconds.
 
@@ -30,7 +30,7 @@ Endpoints accept localhost, loopback, or private IP addresses and reject public 
 
 `scripts/load_model.py` is an operator command separate from app startup. It reads the same `RuntimeConfig` using `--config` and requires `--model-key` for the downloaded model/descriptor. The configuration supplies the endpoint, loaded alias, and context. Run `--help` for arguments, including `--gpu-ratio` and `--ttl`.
 
-Its optional SDK dependency is pinned in `requirements-model-loader.txt`. Keep the Windows environment separate from Ubuntu Python. The helper replaces the dated test-folder script. It never starts a server, downloads weights, sends inference prompts, or unloads another instance. It currently supports local HTTP endpoints ending in `/v1`; HTTPS and alternate paths are rejected.
+Its optional SDK dependency is pinned in `requirements-model-loader.txt`. Use a Linux virtual environment for native Linux inference, or a separate Windows environment for Windows-hosted LM Studio. Do not share a virtual environment across operating systems. The helper replaces the dated test-folder script. It never starts a server, downloads weights, sends inference prompts, or unloads another instance. It currently supports local HTTP endpoints ending in `/v1`; HTTPS and alternate paths are rejected.
 
 The laptop profile uses 0.22 GPU offload, q8 K/V cache, flash attention, GPU KV offload, batch 2048, one parallel prediction, and disabled speculative decoding. A new load receives TTL 3,600 seconds. A compatible loaded instance is reused with its existing TTL unchanged. Conflicts or other loaded LLMs require explicit operator action.
 

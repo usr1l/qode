@@ -68,6 +68,63 @@ runtime or load a fallback model when the selected backend is unavailable.
 Keep platform-specific launch, path, and process behavior at explicit
 boundaries, and verify each environment before claiming support.
 
+## Setup environments
+
+Keep executable operator commands in README.md. Separate native Linux
+from WSL2 with Windows-hosted inference, and label every command's shell.
+Application startup, model-server startup, and model loading remain
+separate explicit operations. There is no packaged setup.sh installer yet.
+
+### Native Linux
+
+Run the application and pinned Codex runtime on Linux. For same-host
+LM Studio, run the model server and optional loader on Linux too, using
+the loopback endpoint http://127.0.0.1:1234/v1. Keep the optional loader
+dependency in a Linux virtual environment outside the repository.
+
+Use the selected distribution's package manager for OS prerequisites;
+do not present Ubuntu-specific installation commands as universal Linux
+commands. Check CPU architecture, runtime, and inference-backend support.
+The current Linux process implementation does not establish successful
+end-to-end operation on every distribution or GPU. Native Linux inference
+has not been verified in this project's current integration checks.
+
+### WSL2 through Windows
+
+Run the application and pinned Linux Codex runtime inside WSL2. Keep the
+checkout and app configuration on the Linux filesystem. In this deployment,
+Windows LM Studio owns inference and a separate Windows Python environment
+runs the loader. Do not reuse a virtual environment across operating systems
+or accidentally install the Windows Codex package from a WSL shell.
+
+For NAT networking, discover the Windows host address from the WSL default
+route and match it to the saved endpoint and Windows server bind address.
+Do not assume WSL localhost reaches Windows. Mirrored networking differs;
+verify the connection before using localhost. Do not enable CORS, bind all
+interfaces, or change firewall policy merely to bypass a connection error.
+
+The checked-in Windows shortcut currently names Ubuntu and a specific
+checkout. Treat it as a local convenience, not a portable installer.
+The verified deployment uses Windows LM Studio with Ubuntu under WSL2;
+native Windows execution of the Python application is not implemented.
+
+### Installation and first-run verification
+
+Respect the runtime and optional SDK pins enforced by the implementation.
+Preserve existing configuration and installed model files. Check executable
+resolution, including Linux Node/npm versus inherited Windows PATH entries,
+before suggesting installation or upgrades. Do not upgrade the user's
+general-purpose Codex installation to repair this project's pin conflict.
+
+Confirm the serving checkout through /health and the actual loaded alias
+through lms ps. A responding /v1/models endpoint may list downloaded models
+that are not loaded. Runtime ready only confirms Codex initialization.
+Verify a completed prompt, conversation recall, and cancellation separately.
+When the user requests manual practice, let them execute setup and prompt
+steps; use read-only diagnostics to prepare and troubleshoot the walkthrough.
+
+## Shared implementation conventions
+
 Keep file operations separate from interface code. Apply shared
 permission checks before executing operations.
 
@@ -191,7 +248,7 @@ implementation inside the test.
 
 ### Existing checks
 
-Run applicable commands from the repository root in Ubuntu:
+Run applicable commands from the repository root on Linux, including WSL2:
 
 ```bash
 python3 -m py_compile flight_chat.py
