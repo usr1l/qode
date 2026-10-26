@@ -9,10 +9,17 @@ import copy
 import http.client
 import http.server
 import json
+import queue
+import re
 import select
 import socket
 import threading
 from urllib.parse import urlsplit
+
+CONNECT_TIMEOUT_SECONDS = 10
+KEEPALIVE_SECONDS = 10
+STREAM_IDLE_TIMEOUT_MS = 60000
+KEEPALIVE = b'event: ping\ndata: {"type":"ping"}\n\n'
 
 
 def leading_instructions(payload):
@@ -47,10 +54,11 @@ def leading_instructions(payload):
 
 class LocalResponsesAdapter:
     """Per-turn loopback forwarder with a single fixed local upstream target."""
-    def __init__(self, endpoint, timeout_seconds, instruction_policy="leading", max_output_tokens=4096, temperature=0.1):
+    def __init__(self, endpoint, instruction_policy="leading", max_output_tokens=16384, temperature=0.1):
         upstream = urlsplit(endpoint)
         self._connections = set()
         self._lock = threading.Lock()
+        self._closed = threading.Event()
         owner = self
 
         class Server(http.server.ThreadingHTTPServer):
@@ -62,7 +70,7 @@ class LocalResponsesAdapter:
 
             def setup(self):
                 super().setup()
-                self.connection.settimeout(min(30, timeout_seconds))
+                self.connection.settimeout(30)  # Bound local request upload and blocked writes only.
 
             def log_message(self, *args):
                 pass
@@ -97,16 +105,18 @@ class LocalResponsesAdapter:
                     self.send_error(400, str(exc))
                     return
                 connection_type = http.client.HTTPSConnection if upstream.scheme == "https" else http.client.HTTPConnection
-                connection = connection_type(upstream.hostname, upstream.port, timeout=timeout_seconds)
+                connection = connection_type(upstream.hostname, upstream.port, timeout=CONNECT_TIMEOUT_SECONDS)
                 with owner._lock:
                     owner._connections.add(connection)
                 done = threading.Event()
+                aborted = threading.Event()
 
                 def watch_client():
                     while not done.wait(0.1):
                         try:
                             readable, _, _ = select.select([self.connection], [], [], 0)
                             if readable and not self.connection.recv(1, socket.MSG_PEEK):
+                                aborted.set()
                                 owner._disconnect(connection)
                                 return
                         except OSError:
@@ -115,6 +125,12 @@ class LocalResponsesAdapter:
                 threading.Thread(target=watch_client, daemon=True).start()
                 headers_sent = False
                 try:
+                    connection.connect()
+                    connection._local_harness_socket = connection.sock
+                    if owner._closed.is_set() or aborted.is_set():
+                        return
+                    # No generation/read deadline, including prefill before headers.
+                    connection.sock.settimeout(None)
                     connection.request("POST", upstream.path.rstrip("/") + "/responses", body=body,
                                        headers={"Content-Type": "application/json", "Accept": "text/event-stream"})
                     connection._local_harness_socket = connection.sock
@@ -129,13 +145,12 @@ class LocalResponsesAdapter:
                     self.end_headers()
                     headers_sent = True
                     self.close_connection = True
-                    # read1 forwards available bytes immediately, including SSE deltas.
-                    while True:
-                        chunk = response.read1(65536)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
+                    if response.getheader("Content-Type", "").split(";", 1)[0] == "text/event-stream":
+                        self.forward_events(response, connection, done)
+                    else:
+                        while chunk := response.read1(65536):
+                            self.wfile.write(chunk)
+                            self.wfile.flush()
                 except (OSError, http.client.HTTPException):
                     self.close_connection = True
                     if not headers_sent:
@@ -148,6 +163,58 @@ class LocalResponsesAdapter:
                     connection.close()
                     with owner._lock:
                         owner._connections.discard(connection)
+
+            def forward_events(self, response, connection, done):
+                events = queue.Queue(maxsize=1)
+
+                def put(value):
+                    while not done.is_set():
+                        try:
+                            events.put(value, timeout=0.1)
+                            return
+                        except queue.Full:
+                            pass
+
+                def read_events():
+                    pending = b""
+                    try:
+                        while not done.is_set():
+                            chunk = response.read1(65536)
+                            if not chunk:
+                                if pending:
+                                    put(pending)
+                                break
+                            pending += chunk
+                            while boundary := re.search(br"\r?\n\r?\n", pending):
+                                put(pending[:boundary.end()])
+                                pending = pending[boundary.end():]
+                            if len(pending) > 8 * 1024 * 1024:
+                                raise OSError("Provider event exceeded its limit")
+                    except (OSError, http.client.HTTPException) as exc:
+                        put(exc)
+                    finally:
+                        put(None)
+
+                reader = threading.Thread(target=read_events, daemon=True)
+                reader.start()
+                try:
+                    while not done.is_set():
+                        try:
+                            event = events.get(timeout=KEEPALIVE_SECONDS)
+                        except queue.Empty:
+                            event = KEEPALIVE
+                        if event is None:
+                            break
+                        if isinstance(event, Exception):
+                            raise event
+                        # Insert keepalives only between complete SSE events.
+                        # Codex ignores ping events but resets its transport idle timer.
+                        self.wfile.write(event)
+                        self.wfile.flush()
+                finally:
+                    done.set()
+                    owner._disconnect(connection)
+                    reader.join(timeout=1)
 
         self._server = Server(("127.0.0.1", 0), Handler)
         self.endpoint = f"http://127.0.0.1:{self._server.server_port}/v1"
@@ -165,6 +232,7 @@ class LocalResponsesAdapter:
         connection.close()
 
     def close(self):
+        self._closed.set()
         self._server.shutdown()
         with self._lock:
             connections = list(self._connections)

@@ -1,4 +1,4 @@
-# Local LLM Harness
+# Qode
 
 ## Purpose and scope
 
@@ -33,7 +33,8 @@ the harness are managed separately.
 - `local_harness/relay.py`: bounded local Responses-provider compatibility.
 - `local_harness/network.py`: Auto/Offline internet availability policy.
 - `tests/`: deterministic runtime, HTTP, and network-policy checks.
-- `start-flight.sh`: starts this checkout's browser helper without loading a model.
+- `qode`: user-facing Linux launcher, including installed symlinks.
+- `start-flight.sh`: compatible browser-helper entry point without model loading.
 - `scripts/load_model.py`: explicit model loading with an optional pinned SDK.
 - `requirements-model-loader.txt`: dependencies for that separate operator helper.
 - `Start Local Harness.cmd`: launches the Ubuntu script from Windows.
@@ -231,6 +232,13 @@ external resources referenced in model output.
 Bound file reads, tool output, execution time, and repeated tool calls.
 Support cancellation and report partial results accurately.
 
+Model generation has no total response deadline. Keep connection/startup and
+cancellation cleanup waits separate from generation. Use native Codex
+interruption before process termination; preserve the conversation ID and
+distinguish displayed partial text from history actually retained by Codex.
+Reserve configured output tokens plus prompt headroom when setting native
+compaction thresholds. Do not claim dynamic context expansion is implemented.
+
 Test permission boundaries using malicious-content fixtures, invalid
 arguments, denied operations, and attempts to change configuration.
 Do not rely solely on prompt wording or injection detection.
@@ -253,7 +261,8 @@ Run applicable commands from the repository root on Linux, including WSL2:
 ```bash
 python3 -m py_compile flight_chat.py
 python3 -m unittest discover -s tests -v
-bash -n start-flight.sh
+node tests/test_browser_ui.js
+bash -n start-flight.sh qode
 git diff --check
 ```
 

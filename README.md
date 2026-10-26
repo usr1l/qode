@@ -1,6 +1,8 @@
-# Local LLM Harness
+# Qode
 
-Local LLM Harness connects a local model server to the open-source Codex runtime and provides a browser interface for interacting with it. Codex manages conversation history and saved sessions. The repository contains the application, configuration, startup scripts, model-loading tools, and automated tests.
+Qode connects a local model server to the open-source Codex runtime and provides a browser interface for interacting with it. Codex manages conversation history and saved sessions. The repository contains the application, configuration, startup scripts, model-loading tools, and automated tests.
+
+`Qode` is the agent's name; `qode` is its terminal launcher. The repository and configuration directory remain `local-llm-harness`. The loaded model alias, `local-harness-qwen` in the documented setup, identifies the inference backend and is independent of the agent's name.
 
 The application and Codex run on Linux. Windows users can run them through WSL2 while Windows LM Studio handles inference. This Windows/WSL2 arrangement has been tested; the native Linux procedure below still needs an end-to-end check on the target machine. Prompts are processed by the configured local model server. Internet access is optional and does not change which model handles requests.
 
@@ -12,7 +14,7 @@ Three separate pieces must be available:
 
 1. **LM Studio server**, which accepts model requests on port 1234.
 2. **Qwen loaded into memory.** The configured model name for the documented setup is `local-harness-qwen`. To use a different name, edit the `model` setting in `~/.config/local-llm-harness/config.json`. The loader and application both use this setting. After changing it, unload the model under its old name, run the loader again, and restart the application. Use the new name in any commands that explicitly reference the model.
-3. **Harness application running on Linux.** Run `./start-flight.sh` from the repository directory, then open <http://127.0.0.1:8765> in a browser. Windows users can run it through WSL2.
+3. **Qode running on Linux.** Run `./qode` from the repository directory, then open <http://127.0.0.1:8765> in a browser. Windows users can run it through WSL2.
 
 An open browser page does not prove the model is loaded. **Runtime ready means Codex started successfully**, not that LM Studio or Qwen is ready. Loading the model and starting the browser app are separate actions.
 
@@ -170,10 +172,20 @@ In a **Linux terminal**, including the WSL terminal:
 
 ```bash
 cd "$HOME/projects/local-llm-harness"
-./start-flight.sh
+./qode
 ```
 
-Use your actual checkout directory if it differs. Keep this terminal open. It should print the browser address. The current startup message says "Windows browser"; on native Linux, open the address in your Linux browser.
+Use your actual checkout directory if it differs. Keep this terminal open. It should print the browser address. `./start-flight.sh` remains a compatible entry point.
+
+To make `qode` available outside the checkout, install a user-local symlink once in a **Linux terminal**, from the repository directory:
+
+```bash
+mkdir -p "$HOME/.local/bin"
+ln -s "$PWD/qode" "$HOME/.local/bin/qode"
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+`ln` refuses to replace an existing command. Keep `~/.local/bin` on PATH through your shell's startup file if your distribution does not already add it. Then run `qode` from any directory. `qode --help` lists launcher options, including `--config` and `--port`. This installs the command only; prerequisites and model loading remain separate.
 
 On the documented laptop, `Start Local Harness.cmd` provides the same launch from Windows. It currently contains a specific distribution and checkout path. Both launchers start the app only; neither starts LM Studio nor loads Qwen.
 
@@ -211,7 +223,7 @@ If Qwen is absent and LM Studio does not automatically load or accept that model
 - **Send:** submit text, or attach one image with a question. Ctrl+Enter also sends.
 - **Attach an image:** use the file picker or paste an image into the prompt. Images are resized locally. The screenshot-list shortcut points to a fixed prototype folder; use the file picker if that folder is unavailable.
 - **Instructions and context:** edit instructions for subsequent turns. This does not change the model's loaded context size.
-- **Stop:** cancel the active app request, including startup/connectivity checks. It does not shut down LM Studio or unload Qwen.
+- **Stop:** request native Codex interruption and wait for confirmation. Qode displays any received partial reply as interrupted and retains the conversation ID. Send `continue` or another message in the same conversation to start a new turn. Codex may omit unfinished streamed text from its saved model history, so continuation is not an exact generation checkpoint. If Codex does not confirm interruption within five seconds, Qode stops its owned process and reports that fallback. Startup/connectivity requests can also be cancelled. Stop does not shut down LM Studio or unload Qwen.
 - **New chat:** start another conversation. Existing saved conversations remain on disk.
 - **Resume a conversation:** paste a saved conversation ID, click **Use conversation**, then send a prompt. The model receives prior context; older messages are not restored to the visible page.
 - **Export:** download the visible messages as JSON. This does not include unseen messages from a resumed session. There is no export-import control yet.
@@ -222,7 +234,7 @@ Before refreshing or closing the page, export anything you need to see later and
 
 Press **Stop** in the page to cancel a reply. Press **Ctrl+C** in the Linux terminal that is running the app to stop the browser server. Closing only the browser tab leaves the server and model running.
 
-After changing Python code or app configuration, stop the app with Ctrl+C, run `./start-flight.sh` again, and refresh the page. A browser refresh alone does not reload backend code or saved configuration. Export and copy the conversation ID first.
+After changing Python code or app configuration, stop the app with Ctrl+C, run `qode` (or `./qode` from the checkout) again, and refresh the page. A browser refresh alone does not reload backend code or saved configuration. Export and copy the conversation ID first.
 
 To release Qwen's memory after use, first finish or cancel the reply. With native Linux inference, run this in a **Linux terminal**:
 
@@ -295,7 +307,9 @@ The adapter requires Codex CLI **0.163.0**. Updating the installed CLI can preve
 
 ### It seems slow or times out
 
-The page displays an answer only after the turn finishes. Check its working status and use Stop if needed. The current laptop configuration has a 180-second turn deadline; the built-in default is 600 seconds. See `timeout_seconds` in the configuration reference.
+The page displays an answer after the turn finishes or an interrupted partial reply after Stop. Generation has no total response deadline. Qode also keeps the local transport active during silent model processing, so that silence does not trigger Codex's transport idle guard. Use Stop if you want to end the request; an unresponsive model can otherwise keep waiting.
+
+The default output ceiling is 16,384 tokens within a 32,768-token context. Codex uses 95% of the configured window, or 31,129 tokens. Qode reserves the output allowance plus 2,048 tokens of additional headroom within that usable window, setting automatic compaction to 12,697 tokens. This ceiling does not force a long reply or guarantee that a large new prompt fits. Reasoning can consume part of the provider's output budget. See [configuration](docs/CONFIGURATION.md) for changing these settings. Automatic 64K/128K expansion is not implemented.
 
 Start with the tested 4-bit model and 32K context. Larger contexts or another quantization can change memory use and latency. Automatic expansion to 64K or 128K is not implemented. The app does not retry failed turns automatically.
 

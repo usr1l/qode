@@ -16,12 +16,11 @@ class RuntimeConfig:
     endpoint: str = "http://127.0.0.1:1234/v1"
     model: str = "qwen"
     state_dir: str = "~/.local/state/local-llm-harness/runtime"
-    timeout_seconds: float = 600
     context_tokens: int = 32768
     reasoning_effort: str = "medium"
     network_mode: str = "auto"
     instruction_policy: str = "leading"
-    max_output_tokens: int = 4096
+    max_output_tokens: int = 16384
     temperature: float = 0.1
 
     def __post_init__(self):
@@ -48,9 +47,6 @@ class RuntimeConfig:
             private_ranges = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
             if not (address.is_loopback or any(address in ipaddress.ip_network(n) for n in private_ranges)):
                 raise ValueError("Remote model endpoints are disabled")
-        if (isinstance(self.timeout_seconds, bool) or not isinstance(self.timeout_seconds, (int, float))
-                or not math.isfinite(self.timeout_seconds) or not 0 < self.timeout_seconds <= 3600):
-            raise ValueError("timeout_seconds must be greater than zero and at most 3600")
         if isinstance(self.context_tokens, bool) or not isinstance(self.context_tokens, int) or not 8192 <= self.context_tokens <= 131072:
             raise ValueError("context_tokens must be an integer from 8192 through 131072")
         if self.reasoning_effort not in ("none", "minimal", "low", "medium", "high", "xhigh"):
@@ -59,12 +55,23 @@ class RuntimeConfig:
             raise ValueError("network_mode must be auto or offline")
         if self.instruction_policy not in ("leading", "preserve"):
             raise ValueError("instruction_policy must be leading or preserve")
-        if isinstance(self.max_output_tokens, bool) or not isinstance(self.max_output_tokens, int) or not 1 <= self.max_output_tokens <= 8192:
-            raise ValueError("max_output_tokens must be an integer from 1 through 8192")
+        if isinstance(self.max_output_tokens, bool) or not isinstance(self.max_output_tokens, int) or not 1 <= self.max_output_tokens <= 16384:
+            raise ValueError("max_output_tokens must be an integer from 1 through 16384")
+        if self.auto_compact_token_limit < 4096:
+            raise ValueError("95% of context_tokens must leave at least 4096 history tokens after output and 2048 overhead tokens")
         if isinstance(self.temperature, bool) or not isinstance(self.temperature, (int, float)) or not math.isfinite(self.temperature) or not 0 <= self.temperature <= 2:
             raise ValueError("temperature must be a finite number from 0 through 2")
         object.__setattr__(self, "state_dir", str(Path(self.state_dir).expanduser().absolute()))
         object.__setattr__(self, "endpoint", self.endpoint.rstrip("/"))
+
+    @property
+    def effective_context_tokens(self):
+        # Pinned Codex 0.163.0 uses 95% of the configured model window.
+        return self.context_tokens * 95 // 100
+
+    @property
+    def auto_compact_token_limit(self):
+        return self.effective_context_tokens - self.max_output_tokens - 2048
 
     @classmethod
     def from_env(cls, config_path=None):
@@ -85,7 +92,7 @@ class RuntimeConfig:
         env_names = {
             "executable": "CODEX_EXECUTABLE", "endpoint": "LOCAL_LLM_ENDPOINT",
             "model": "LOCAL_LLM_MODEL", "state_dir": "LOCAL_HARNESS_STATE_DIR",
-            "timeout_seconds": "LOCAL_LLM_TIMEOUT", "context_tokens": "LOCAL_LLM_CONTEXT_TOKENS",
+            "context_tokens": "LOCAL_LLM_CONTEXT_TOKENS",
             "reasoning_effort": "LOCAL_LLM_REASONING_EFFORT", "network_mode": "LOCAL_HARNESS_NETWORK_MODE",
             "instruction_policy": "LOCAL_LLM_INSTRUCTION_POLICY", "max_output_tokens": "LOCAL_LLM_MAX_OUTPUT_TOKENS",
             "temperature": "LOCAL_LLM_TEMPERATURE",
@@ -94,7 +101,7 @@ class RuntimeConfig:
             if env_name in os.environ:
                 value = os.environ[env_name]
                 try:
-                    values[key] = (float(value) if key in ("timeout_seconds", "temperature")
+                    values[key] = (float(value) if key == "temperature"
                                    else int(value) if key in ("context_tokens", "max_output_tokens") else value)
                 except ValueError as exc:
                     raise ValueError(f"Invalid {env_name}") from exc

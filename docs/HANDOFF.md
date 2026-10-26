@@ -1,6 +1,6 @@
-# Local LLM Harness: current handoff
+# Qode: current handoff
 
-Updated 2026-10-24, user-local date. Verify source and Git state before relying on recorded observations.
+Updated 2026-10-26, user-local date. Verify source and Git state before relying on recorded observations.
 
 ## Current direction
 
@@ -14,10 +14,10 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 
 - `flight_chat.py`: loopback browser/HTTP interface, validated prompt/image input, native conversation IDs, Stop, resume, export, and network-mode controls.
 - `local_harness/config.py`: strict application JSON settings and environment overrides, isolated runtime state, and pinned executable selection.
-- `local_harness/runtime.py`: owned stdio app-server processes, native thread continuation, bounded turn deadlines, cancellation, and action-tool restrictions.
-- `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, bounded forwarding, and no provider redirects.
+- `local_harness/runtime.py`: owned stdio app-server processes, native thread continuation and interruption, output-aware compaction, and action-tool restrictions. Model turns have no total response deadline.
+- `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, generation without read deadlines, transport keepalives, and no provider redirects.
 - `local_harness/network.py`: Auto/Offline policy with a bounded connectivity probe; loss of internet availability does not disable the local model connection.
-- `start-flight.sh`: starts this checkout only. It no longer launches Linux LM Studio or loads Qwen on CPU. The Windows shortcut invokes that WSL launcher.
+- `qode` and compatible `start-flight.sh`: start this checkout only. They do not start LM Studio or load models. The Windows shortcut still invokes the WSL launcher.
 - `scripts/load_model.py`: separate operator command to load the configured local alias using the tested laptop profile. It requires an explicit model key and an optional pinned SDK; application startup remains separate.
 - `tests/`: fixture-based HTTP, networking, protocol, and permission-boundary checks. Native-runtime tests use a fake local Responses provider rather than GPU inference.
 
@@ -40,6 +40,26 @@ Application settings: `~/.config/local-llm-harness/config.json`. Runtime state: 
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-26: Qode, native interruption, and response budgets
+
+The user approved Qode naming, native interruption with same-session continuation, 16K output testing, and removal of overall response deadlines. The UI and model instructions now use Qode; the backend alias remains `local-harness-qwen`. The executable `qode` launcher supports an installed symlink and preserves `start-flight.sh`. The user-local command is installed at `~/.local/bin/qode`; a login shell resolved it and ran `qode --help`. No shell startup files were changed.
+
+The obsolete `timeout_seconds` configuration field, 180-second saved deadline, and 600-second built-in deadline were removed. Personal config now has `max_output_tokens: 16384`; its prior contents were preserved in `~/.config/local-llm-harness/config.json.before-qode-20261026-022108`. Other personal settings and state paths were preserved. Remove the obsolete field from other old configs before starting; unknown settings still fail validation.
+
+Stop sends native `turn/interrupt` and waits for `turn/completed: interrupted`, with a five-second force-stop fallback for an unresponsive native process. Application shutdown waits for interruption cleanup. The UI retains the conversation ID and displays received partial text as interrupted. Native tests established that unfinished streamed text is not included in the resumed provider history, although the submitted user message and an interruption marker persist. Do not describe continuation as a generation checkpoint.
+
+The relay uses a bounded initial connection wait and unlimited upstream generation reads. It sends SSE ping events between complete provider events to keep Codex's transport idle guard alive during silent model processing. An experiment with pinned Codex showed that an idle timeout of zero fails immediately, so zero is not used. Initial connection/startup and cancellation cleanup waits remain separate from generation. A stalled provider can wait indefinitely until Stop or a transport failure.
+
+Live usage reporting showed that pinned Codex exposes 31,129 usable tokens for the loaded 32,768-token window (95%). The final compaction threshold is therefore 12,697: usable context minus 16,384 output tokens minus 2,048 extra headroom. The initial 14,336 calculation was corrected before completion. A native fake-provider check supplied usage above 12,697 but below 14,336, observed the actual Codex compaction request, and verified continuation. This is a history threshold, not proof that an arbitrarily large new prompt fits.
+
+All 38 Python tests passed with the pinned-native tests enabled. They cover protocol failures, native interruption, Stop during turn creation, forced termination, shutdown cleanup, same-ID continuation, elapsed time advanced beyond the retired deadlines, output/reserve validation, provider disconnect, delayed headers, silent SSE waits, fragmented events, and native compaction. The JavaScript handler test also passed; it executes the shipped Send/Stop handlers and verifies partial-text rendering, preserved IDs, continuation, and safe text rendering without external browser packages. Python compilation, launcher shell syntax, launcher help, and whitespace checks also passed. Browser automation reported no available browsers, so visual layout/control inspection remains unverified.
+
+The separate live check loaded the configured Q4 profile with RAM monitoring. Loading took 52.32 seconds; the lowest two-second RAM sample was 1,619 MiB, not a guaranteed minimum. Native Stop completed in 0.11 seconds after a 20-second submitted turn. The next turn used the same conversation ID and returned the requested token `QODE-5827` correctly in 51.15 seconds. It used 56 output tokens, including 49 reasoning tokens. The 16,384-token ceiling was accepted; a full 16K generated answer, output-limit saturation, long-context quality, and automatic 64K/128K expansion were not tested. The final reserve calculation received pinned-native fixture verification after the live observation.
+
+Evidence is outside Git in `C:/Users/zheng/Documents/Codex/2026-10-26/qode-runtime/`. Qode was restarted with the final code on port 8765; `/health` matched this checkout and `/status` confirmed ready/idle, 16,384 output, 31,129 effective context, and 12,697 compaction. The model was left loaded with its existing one-hour idle-unload setting. Recheck `/health`, `/status`, and `lms ps` before relying on that running-state observation. The earlier observations below are dated history, not the current model/process state.
+
+### Earlier integration and setup checks
 
 The 2026-10-24 manual-setup documentation separates native Linux and WSL2/Windows installation, startup, and model lifecycle steps. README.md contains the operator commands; AGENTS.md defines platform boundaries and verification requirements. The hardware section records the tested 32 GB RAM / 8 GB VRAM baseline, a 64 GB RAM recommendation for additional headroom, and a 30 GB SSD installation allowance for the approximately 17.4 GB model. These are scoped to the documented Q4 profile, not universal minima. No one-command installer has been implemented.
 

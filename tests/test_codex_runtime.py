@@ -23,7 +23,7 @@ from unittest.mock import patch
 from local_harness import Runtime, RuntimeConfig
 from local_harness.runtime import (
     BusyError, CancelledError, ConfigurationError, DISABLED_FEATURES,
-    HarnessError, TurnTimeout,
+    HarnessError,
 )
 from local_harness.relay import LocalResponsesAdapter, leading_instructions
 
@@ -55,12 +55,23 @@ for line in sys.stdin:
         if not (home / sid).exists():
             emit({"id": value["id"], "error": {"code": -1, "message": "Session not found"}}); continue
         result = {"thread": {"id": sid}}
+    elif method == "turn/interrupt":
+        emit({"id": value["id"], "result": {}})
+        notification("turn/completed", {"threadId": sid, "turn": {"id": turn_id, "status": "interrupted", "items": []}})
+        continue
     elif method == "turn/start":
         prompt = params["input"][0]["text"]
         turn_id = str(uuid.uuid4())
+        if prompt == "START_RACE":
+            time.sleep(0.3)
         emit({"id": value["id"], "result": {"turn": {"id": turn_id}}})
-        if prompt == "HANG":
+        if prompt in ("HANG", "START_RACE"):
+            notification("item/agentMessage/delta", {"threadId": sid, "turnId": turn_id, "itemId": "answer", "delta": "Partial answer"})
+            continue
+        if prompt == "IGNORE_INTERRUPT":
             time.sleep(30); continue
+        if prompt == "SLOW":
+            time.sleep(0.4)
         if prompt == "BADJSON":
             print("not json", flush=True); continue
         if prompt == "EOF":
@@ -86,12 +97,12 @@ class ConfigTests(unittest.TestCase):
     def test_file_env_precedence_and_no_write(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
-            original = json.dumps({"model": "file-model", "timeout_seconds": 10})
+            original = json.dumps({"model": "file-model", "max_output_tokens": 8192})
             path.write_text(original)
-            with patch.dict(os.environ, {"LOCAL_LLM_MODEL": "env-model", "LOCAL_LLM_TIMEOUT": "20"}, clear=True):
+            with patch.dict(os.environ, {"LOCAL_LLM_MODEL": "env-model", "LOCAL_LLM_MAX_OUTPUT_TOKENS": "16384"}, clear=True):
                 config = RuntimeConfig.from_env(path)
             self.assertEqual(config.model, "env-model")
-            self.assertEqual(config.timeout_seconds, 20)
+            self.assertEqual(config.max_output_tokens, 16384)
             self.assertEqual(path.read_text(), original)
 
     def test_reject_unknown_remote_and_invalid(self):
@@ -101,11 +112,23 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 RuntimeConfig.from_env(path)
         for kwargs in ({"endpoint": "https://api.openai.com/v1"}, {"endpoint": "http://8.8.8.8/v1"},
-                       {"endpoint": "http://localhost:1234/v1?key=x"}, {"timeout_seconds": float("nan")},
-                       {"context_tokens": True}, {"network_mode": "online"}):
+                       {"endpoint": "http://localhost:1234/v1?key=x"}, {"max_output_tokens": 16385},
+                       {"context_tokens": True}, {"network_mode": "online"},
+                       {"context_tokens": 16384}, {"max_output_tokens": True}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 RuntimeConfig(**kwargs)
         self.assertEqual(RuntimeConfig(endpoint="http://172.17.240.1:1234/v1/").endpoint, "http://172.17.240.1:1234/v1")
+
+    def test_output_reserve_and_removed_deadline_settings(self):
+        for context, output, expected in ((32768, 16384, 12697), (65536, 16384, 43827),
+                                          (131072, 16384, 106086), (8192, 1024, 4710)):
+            config = RuntimeConfig(context_tokens=context, max_output_tokens=output)
+            self.assertEqual(config.auto_compact_token_limit, expected)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            path.write_text('{"timeout_seconds": 180}')
+            with self.assertRaisesRegex(ValueError, "timeout_seconds"):
+                RuntimeConfig.from_env(path)
 
     def test_qwen_instruction_normalization_preserves_history_and_order(self):
         payload = {"instructions": "Original instructions", "input": [
@@ -134,7 +157,7 @@ class RuntimeTests(unittest.TestCase):
         self.executable = self.base / "codex"
         self.executable.write_text(FAKE_CODEX.replace("if \"--version\"", "FEATURES = " + repr(DISABLED_FEATURES) + "\nif \"--version\""))
         self.executable.chmod(0o700)
-        self.runtime = Runtime(RuntimeConfig(executable=str(self.executable), state_dir=str(self.base / "state"), timeout_seconds=2))
+        self.runtime = Runtime(RuntimeConfig(executable=str(self.executable), state_dir=str(self.base / "state")))
 
     def requests(self):
         return [json.loads(line) for line in (self.base / "state/codex/requests.jsonl").read_text().splitlines()]
@@ -163,13 +186,10 @@ class RuntimeTests(unittest.TestCase):
                 self.assertIsNone(self.runtime._process)
         self.assertEqual(self.runtime.chat("recovered")["text"], "ANSWER")
 
-    def test_timeout_retains_session(self):
-        self.runtime.config = RuntimeConfig(executable=str(self.executable), state_dir=str(self.base / "state"), timeout_seconds=0.2)
-        with self.assertRaises(TurnTimeout) as raised:
-            self.runtime.chat("HANG")
-        self.assertEqual(raised.exception.status_code, 504)
-        self.assertEqual(raised.exception.session_id, self.runtime.status()["session_id"])
-        self.assertFalse(self.runtime.status()["busy"])
+    def test_generation_outlives_startup_timeout(self):
+        self.runtime.start()
+        with patch("local_harness.runtime.STARTUP_TIMEOUT_SECONDS", 0.15):
+            self.assertEqual(self.runtime.chat("SLOW")["text"], "ANSWER")
 
     def test_cancel_and_concurrency(self):
         errors = []
@@ -181,19 +201,76 @@ class RuntimeTests(unittest.TestCase):
         worker = threading.Thread(target=turn)
         worker.start()
         deadline = time.monotonic() + 3
-        while not self.runtime.status()["session_id"] and time.monotonic() < deadline:
+        while (self.runtime.status().get("active_progress") or {}).get("events", 0) < 1 and time.monotonic() < deadline:
             time.sleep(0.01)
         with self.assertRaises(BusyError):
             self.runtime.chat("overlap")
         with self.assertRaises(BusyError):
             self.runtime.set_network_access(True)
+        # Advance elapsed time past both retired 180/600-second limits.
+        clock = time.monotonic
+        with patch("local_harness.runtime.time.monotonic", side_effect=lambda: clock() + 7200):
+            time.sleep(0.2)
+            self.assertTrue(worker.is_alive())
+            self.assertTrue(self.runtime.status()["busy"])
         self.assertTrue(self.runtime.cancel())
         worker.join(timeout=3)
         self.assertFalse(worker.is_alive())
         self.assertIsInstance(errors[0], CancelledError)
+        self.assertEqual(errors[0].interruption, "native")
+        self.assertEqual(errors[0].partial_text, "Partial answer")
         self.assertTrue(errors[0].session_id)
         self.assertFalse(self.runtime.cancel())
-        self.assertEqual(self.runtime.chat("recovered")["text"], "ANSWER")
+        resumed = self.runtime.chat("continue", session_id=errors[0].session_id)
+        self.assertEqual(resumed["session_id"], errors[0].session_id)
+        interrupts = [row for row in self.requests() if row["method"] == "turn/interrupt"]
+        self.assertEqual(len(interrupts), 1)
+        self.assertEqual(interrupts[0]["params"]["threadId"], errors[0].session_id)
+
+    def test_cancel_during_turn_start_and_unresponsive_fallback(self):
+        for prompt, expected in (("START_RACE", "native"), ("IGNORE_INTERRUPT", "terminated")):
+            with self.subTest(prompt=prompt), patch("local_harness.runtime.INTERRUPT_GRACE_SECONDS", 0.6):
+                errors = []
+                def turn():
+                    try:
+                        self.runtime.chat(prompt)
+                    except Exception as exc:
+                        errors.append(exc)
+                worker = threading.Thread(target=turn)
+                worker.start()
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    if (self.base / "state/codex/requests.jsonl").exists() and any(
+                        r.get("method") == "turn/start" and r["params"]["input"][0]["text"] == prompt
+                        for r in self.requests()
+                    ):
+                        break
+                    time.sleep(0.01)
+                self.runtime.cancel()
+                worker.join(3)
+                self.assertFalse(worker.is_alive())
+                self.assertIsInstance(errors[0], CancelledError)
+                self.assertEqual(errors[0].interruption, expected)
+                self.assertFalse(self.runtime.status()["busy"])
+
+    def test_close_waits_for_native_interruption(self):
+        errors = []
+        def turn():
+            try:
+                self.runtime.chat("HANG")
+            except Exception as exc:
+                errors.append(exc)
+        worker = threading.Thread(target=turn)
+        worker.start()
+        deadline = time.monotonic() + 3
+        while (self.runtime.status().get("active_progress") or {}).get("events", 0) < 1 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.runtime.close()
+        worker.join(1)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(errors[0].interruption, "native")
+        self.assertIsNone(self.runtime._process)
+        self.assertFalse(self.runtime.status()["busy"])
 
     def test_pre_cancelled_external_event_prevents_startup_and_turn(self):
         cancelled = threading.Event()
@@ -259,7 +336,7 @@ class RelayTests(unittest.TestCase):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
-        relay = LocalResponsesAdapter(f"http://127.0.0.1:{server.server_port}/v1", 2,
+        relay = LocalResponsesAdapter(f"http://127.0.0.1:{server.server_port}/v1",
                                       instruction_policy="preserve", max_output_tokens=20, temperature=0.2)
         try:
             for requested_cap, expected in ((7, 7), (100, 20)):
@@ -340,7 +417,7 @@ class NativePolicyTests(unittest.TestCase):
         errors = []
         with tempfile.TemporaryDirectory(prefix="local-harness-cancel-") as directory:
             runtime = Runtime(RuntimeConfig(executable=os.environ["CODEX_NATIVE_TEST_EXECUTABLE"],
-                              state_dir=directory, timeout_seconds=10,
+                              state_dir=directory,
                               endpoint=f"http://127.0.0.1:{server.server_port}/v1"))
             def turn():
                 try:
@@ -355,6 +432,7 @@ class NativePolicyTests(unittest.TestCase):
                 turn_worker.join(timeout=3)
                 self.assertFalse(turn_worker.is_alive())
                 self.assertIsInstance(errors[0], CancelledError)
+                self.assertEqual(errors[0].interruption, "native")
                 self.assertTrue(disconnected.wait(2))
                 self.assertFalse(runtime.status()["busy"])
             finally:
@@ -407,7 +485,7 @@ class NativePolicyTests(unittest.TestCase):
             worker.start()
             try:
                 runtime = Runtime(RuntimeConfig(executable=os.environ["CODEX_NATIVE_TEST_EXECUTABLE"],
-                                  state_dir=str(Path(directory) / "state"), timeout_seconds=20,
+                                  state_dir=str(Path(directory) / "state"),
                                   endpoint=f"http://127.0.0.1:{server.server_port}/v1"))
                 def png_chunk(kind, data):
                     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
@@ -423,7 +501,7 @@ class NativePolicyTests(unittest.TestCase):
                 self.assertFalse(canary.exists())
                 for request in requests:
                     self.assertLessEqual({tool.get("name") for tool in request.get("tools", [])}, {"request_user_input"})
-                    self.assertEqual(request["max_output_tokens"], 4096)
+                    self.assertEqual(request["max_output_tokens"], 16384)
                     self.assertEqual(request["temperature"], 0.1)
                 history = json.dumps(requests[1]["input"])
                 self.assertIn("Native fake provider first turn", history)

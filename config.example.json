@@ -3,11 +3,10 @@
   "endpoint": "http://127.0.0.1:1234/v1",
   "model": "your-loaded-local-model-alias",
   "state_dir": "~/.local/state/local-llm-harness/runtime",
-  "timeout_seconds": 600,
   "context_tokens": 32768,
   "reasoning_effort": "medium",
   "network_mode": "auto",
   "instruction_policy": "leading",
-  "max_output_tokens": 4096,
+  "max_output_tokens": 16384,
   "temperature": 0.1
 }

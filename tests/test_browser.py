@@ -3,6 +3,7 @@ import threading
 import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 
 from flight_chat import HarnessServer
 from local_harness.network import NetworkPolicy
@@ -61,6 +62,15 @@ class BrowserIntegrationTests(unittest.TestCase):
         self.request("/chat", {"prompt": "second", "session_id": result["session_id"]})
         self.assertEqual(self.runtime.calls[1], ("second", "", "fixture-session", []))
         self.assertFalse(self.runtime.network)
+
+    def test_interruption_returns_partial_text_and_same_session(self):
+        error = CancelledError("Chat interrupted", session_id="saved-session", partial_text="Partial reply", interruption="native")
+        with patch.object(self.runtime, "chat", side_effect=error):
+            code, result = self.request("/chat", {"prompt": "long task"})
+        self.assertEqual(code, 409)
+        self.assertEqual(result["session_id"], "saved-session")
+        self.assertEqual(result["partial_text"], "Partial reply")
+        self.assertEqual(result["interruption"], "native")
 
     def test_cross_origin_cannot_chat_cancel_or_change_network(self):
         for route, body in [("/chat", {"prompt": "x"}), ("/cancel", {}), ("/network", {"mode": "offline"})]:

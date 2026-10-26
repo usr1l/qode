@@ -6,7 +6,7 @@ Start with the [user guide](../README.md) for startup, reloading, and troublesho
 
 The app reads `~/.config/local-llm-harness/config.json` on Linux, including WSL2. Explicit `--config PATH` selects another file; otherwise `LOCAL_HARNESS_CONFIG` can select it. Environment settings override file values, which override built-in defaults. The loader does not save settings or read repository files to grant permissions.
 
-Use [config.example.json](../config.example.json) as a starting point and replace the executable, endpoint, and model placeholders. Invalid/unknown fields cause an error. The laptop's settings are outside Git, including its 180-second deadline; the built-in deadline remains 600 seconds.
+Use [config.example.json](../config.example.json) as a starting point and replace the executable, endpoint, and model placeholders. Invalid/unknown fields cause an error. Personal settings stay outside Git. Qode has no total response deadline. Remove the obsolete `timeout_seconds` field from older files; `LOCAL_LLM_TIMEOUT` no longer controls the runtime. The prior 180-second laptop setting and 600-second built-in default have been removed.
 
 Fields and environment overrides:
 
@@ -14,15 +14,28 @@ Fields and environment overrides:
 - `endpoint` / `LOCAL_LLM_ENDPOINT`: local model endpoint, default `http://127.0.0.1:1234/v1`. Use the actual Windows-host endpoint under WSL NAT.
 - `model` / `LOCAL_LLM_MODEL`: loaded name/alias, default `qwen`; the laptop uses `local-harness-qwen`.
 - `state_dir` / `LOCAL_HARNESS_STATE_DIR`: private state, default `~/.local/state/local-llm-harness/runtime`.
-- `timeout_seconds` / `LOCAL_LLM_TIMEOUT`: positive turn deadline up to 3,600 seconds; default 600.
 - `context_tokens` / `LOCAL_LLM_CONTEXT_TOKENS`: 8,192 through 131,072; default 32,768. The separately loaded model must use the intended context too.
 - `reasoning_effort` / `LOCAL_LLM_REASONING_EFFORT`: default `medium`; actual support depends on the provider/model. The app does not rewrite its template.
 - `network_mode` / `LOCAL_HARNESS_NETWORK_MODE`: `auto` or `offline`, default `auto`.
 - `instruction_policy` / `LOCAL_LLM_INSTRUCTION_POLICY`: `leading` or `preserve`, default `leading`.
-- `max_output_tokens` / `LOCAL_LLM_MAX_OUTPUT_TOKENS`: 1 through 8,192, default 4,096.
+- `max_output_tokens` / `LOCAL_LLM_MAX_OUTPUT_TOKENS`: 1 through 16,384, default 16,384. The effective context (95% of the configured window in the pinned runtime) must leave at least 4,096 tokens for history after reserving this output allowance and 2,048 tokens of extra headroom. A smaller context may therefore require a smaller output setting.
 - `temperature` / `LOCAL_LLM_TEMPERATURE`: 0 through 2, default 0.1.
 
 Restart the app after editing saved settings. In-page network changes remain temporary. Changing context does not reload the model or implement automatic context expansion.
+
+The compaction threshold is `floor(context_tokens * 0.95) - max_output_tokens - 2048`. Defaults give 12,697 tokens within Codex's 31,129-token effective window. This 95% adjustment was verified against pinned Codex usage reporting and must be rechecked on upgrades. It configures native Codex history compaction; it is not a separate context manager or a guarantee that arbitrary new input fits. The provider receives the configured output ceiling (or a smaller explicit native request cap). A short reply can finish well below it, and model/provider reasoning may share the allowance. Raising this setting does not enlarge the model's loaded context.
+
+Qode is the display/instruction name and `qode` is the launcher. `model` selects the loaded backend alias. Neither naming change moves existing state or changes conversation IDs.
+
+## Waiting and interruption
+
+There is no elapsed-time limit on a model turn or an upstream generation read, including waiting for response headers. Initial provider connection establishment remains bounded to 10 seconds. Codex initialization and thread setup use 15-second waits; local request uploads and blocked client writes use 30-second socket waits. These are connection/setup safeguards, not response deadlines.
+
+Codex 0.163.0 treats `stream_idle_timeout_ms = 0` as an immediate timeout. The local relay therefore sends SSE `ping` events every 10 seconds during silent response streaming. Native Codex ignores them as model content and resets its 60-second transport idle guard. Keepalives occur only between complete events, including when the provider splits an event across writes. A dead relay can still fail; a connected but stalled provider waits until Stop or a transport error. No retry is submitted automatically.
+
+Stop signals the turn reader, which sends native `turn/interrupt` with the active thread and turn IDs and waits for `turn/completed` with status `interrupted`. It allows five seconds for confirmation before terminating the owned process group. Native-confirmed interruption closes the app-server gracefully to flush session state. The interrupted response includes received partial text and the conversation ID. If the turn finishes before interruption takes effect, its completed answer is returned normally.
+
+Send another message with the same ID to continue through native `thread/resume`. The browser retains the ID after Stop and labels partial text as interrupted. In the pinned-native test, Codex retained the submitted user message and an interruption marker but omitted the unfinished assistant text from the next provider request. The visible partial reply is therefore not a promise of exact continuation. See the [official app-server protocol](https://learn.chatgpt.com/docs/app-server).
 
 Endpoints accept localhost, loopback, or private IP addresses and reject public endpoints, credentials, and query strings. A private address can point to another machine; validation does not prove same-machine inference. Configure the intended service explicitly.
 
@@ -60,7 +73,8 @@ Run the default suite in Ubuntu and enable native tests when runtime integration
 
 ```bash
 python3 -m py_compile flight_chat.py local_harness/config.py local_harness/runtime.py local_harness/network.py local_harness/relay.py scripts/load_model.py
-bash -n start-flight.sh
+node tests/test_browser_ui.js
+bash -n start-flight.sh qode
 git diff --check
 ```
 

@@ -20,11 +20,13 @@ import time
 import uuid
 
 from .config import RuntimeConfig
-from .relay import LocalResponsesAdapter
+from .relay import LocalResponsesAdapter, STREAM_IDLE_TIMEOUT_MS
 
 PINNED_VERSION = "0.163.0"
 MAX_IMAGE_BYTES = 40 * 1024 * 1024
 MAX_PROTOCOL_LINE = 4 * 1024 * 1024
+STARTUP_TIMEOUT_SECONDS = 15
+INTERRUPT_GRACE_SECONDS = 5
 DISABLED_FEATURES = (
     "shell_tool", "unified_exec", "shell_snapshot", "stable_environment_tools",
     "code_mode", "code_mode_only", "code_mode_host", "code_mode_prewarm",
@@ -62,9 +64,10 @@ class BusyError(HarnessError):
 class CancelledError(HarnessError):
     status_code = 409
 
-
-class TurnTimeout(HarnessError):
-    status_code = 504
+    def __init__(self, message, *, session_id=None, partial_text="", interruption="cancelled"):
+        super().__init__(message, session_id=session_id)
+        self.partial_text = partial_text
+        self.interruption = interruption
 
 
 def _image_inputs(images):
@@ -135,6 +138,9 @@ class Runtime:
                     "tools_enabled": False, "telemetry_enabled": False,
                     "network_access": self._network_access, "web_search_enabled": False,
                     "instruction_policy": self.config.instruction_policy,
+                    "agent_name": "Qode", "context_tokens": self.config.context_tokens,
+                    "effective_context_tokens": self.config.effective_context_tokens,
+                    "auto_compact_token_limit": self.config.auto_compact_token_limit,
                     "max_output_tokens": self.config.max_output_tokens, "temperature": self.config.temperature}
 
     def set_network_access(self, enabled):
@@ -149,7 +155,7 @@ class Runtime:
         return {
             "model": self.config.model, "model_provider": "local_harness",
             "model_context_window": self.config.context_tokens,
-            "model_auto_compact_token_limit": max(4096, self.config.context_tokens - 8192),
+            "model_auto_compact_token_limit": self.config.auto_compact_token_limit,
             "model_reasoning_effort": self.config.reasoning_effort,
             "model_reasoning_summary": "none", "web_search": "disabled",
             "check_for_update_on_startup": False, "approval_policy": "never",
@@ -163,7 +169,7 @@ class Runtime:
                 "name": "Local model", "base_url": endpoint or self.config.endpoint,
                 "wire_api": "responses", "requires_openai_auth": False,
                 "supports_websockets": False, "request_max_retries": 0,
-                "stream_max_retries": 0, "stream_idle_timeout_ms": int(self.config.timeout_seconds * 1000),
+                "stream_max_retries": 0, "stream_idle_timeout_ms": STREAM_IDLE_TIMEOUT_MS,
             }},
         }
 
@@ -278,9 +284,18 @@ class Runtime:
             if not self._busy:
                 return False
             self._cancel.set()
+        # The turn's reader owns protocol writes and handles the native interrupt.
+        return True
+
+    def close(self):
+        """Finish interruption/cleanup before the browser server exits."""
+        self.cancel()
+        if self._turn_lock.acquire(timeout=INTERRUPT_GRACE_SECONDS + 10):
+            self._turn_lock.release()
+            return
+        with self._state_lock:
             process = self._process
         self._stop(process)
-        return True
 
     def chat(self, prompt, instructions="", session_id=None, images=None, cancel_event=None):
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 500000:
@@ -313,10 +328,9 @@ class Runtime:
             if self._cancel.is_set():
                 raise CancelledError("Chat cancelled", session_id=self._session_id)
             self.start()
-            deadline = time.monotonic() + self.config.timeout_seconds
             if self._cancel.is_set():
                 raise CancelledError("Chat cancelled", session_id=self._session_id)
-            adapter = LocalResponsesAdapter(self.config.endpoint, self.config.timeout_seconds,
+            adapter = LocalResponsesAdapter(self.config.endpoint,
                                             self.config.instruction_policy, self.config.max_output_tokens,
                                             self.config.temperature)
             messages = queue.Queue(maxsize=1024)
@@ -366,26 +380,47 @@ class Runtime:
             completed_items = {}
             usage = {}
             completed_turn = None
+            turn_id = None
+            turn_submitted = False
+            interrupt_sent = False
+            cancel_started = None
+            partial_items = {}
 
             def send(value):
                 process.stdin.write((json.dumps(value, separators=(",", ":")) + "\n").encode())
                 process.stdin.flush()
 
-            def next_message():
-                nonlocal usage, completed_turn
+            def partial_text():
+                return "\n\n".join(partial_items.values()).strip()
+
+            def next_message(rpc_deadline=None):
+                nonlocal usage, completed_turn, interrupt_sent, cancel_started, turn_id
                 while True:
                     if self._cancel.is_set():
-                        raise CancelledError("Chat cancelled", session_id=self._session_id)
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise TurnTimeout("Local model turn timed out", session_id=self._session_id)
+                        if not turn_submitted:
+                            raise CancelledError("Chat cancelled before model submission", session_id=self._session_id)
+                        if cancel_started is None:
+                            cancel_started = time.monotonic()
+                            with self._state_lock:
+                                self._progress["phase"] = "interrupting"
+                        if turn_id and not interrupt_sent and completed_turn is None:
+                            send({"id": "qode-interrupt", "method": "turn/interrupt",
+                                  "params": {"threadId": self._session_id, "turnId": turn_id}})
+                            interrupt_sent = True
+                        if time.monotonic() - cancel_started >= INTERRUPT_GRACE_SECONDS:
+                            raise CancelledError("Codex did not confirm interruption; its process was stopped",
+                                                 session_id=self._session_id, partial_text=partial_text(),
+                                                 interruption="terminated")
+                    elif rpc_deadline is not None and time.monotonic() >= rpc_deadline:
+                        raise HarnessError("Codex startup request did not respond", session_id=self._session_id)
                     try:
-                        message = messages.get(timeout=min(0.1, remaining))
+                        message = messages.get(timeout=0.1)
                     except queue.Empty:
                         continue
                     if message is None:
                         if self._cancel.is_set():
-                            raise CancelledError("Chat cancelled", session_id=self._session_id)
+                            raise CancelledError("Codex closed before confirming interruption", session_id=self._session_id,
+                                                 partial_text=partial_text(), interruption="terminated")
                         raise HarnessError("Codex app-server closed before the turn completed", session_id=self._session_id)
                     if isinstance(message, Exception):
                         raise message
@@ -394,18 +429,27 @@ class Runtime:
                         send({"id": message["id"], "error": {"code": -32601, "message": "Host actions are disabled"}})
                         raise HarnessError("Codex requested a disabled host action", session_id=self._session_id)
                     if "id" in message:
+                        if message["id"] == "qode-interrupt":
+                            # Confirmation is turn/completed, not the RPC acknowledgement.
+                            continue
                         return message
                     method = message.get("method", "")
                     params = message.get("params") or {}
                     with self._state_lock:
                         self._progress["events"] += 1
-                    if method in ("item/started", "item/completed"):
+                    if method == "turn/started":
+                        turn_id = (params.get("turn") or {}).get("id")
+                    elif method == "item/agentMessage/delta":
+                        item_id = params.get("itemId", "answer")
+                        partial_items[item_id] = partial_items.get(item_id, "") + params.get("delta", "")
+                    elif method in ("item/started", "item/completed"):
                         item = params.get("item") or {}
                         kind = item.get("type")
                         if kind in ("commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall", "collabAgentToolCall", "webSearch", "imageGeneration"):
                             raise HarnessError("Codex emitted an action disabled by the chat-only policy", session_id=self._session_id)
                         if method == "item/completed" and kind == "agentMessage":
                             completed_items[item.get("id", str(len(completed_items)))] = item
+                            partial_items[item.get("id", "answer")] = item.get("text", "")
                     elif method == "thread/tokenUsage/updated":
                         usage = params.get("tokenUsage") or {}
                     elif method == "turn/completed":
@@ -413,12 +457,17 @@ class Runtime:
                         return message
 
             def request(method, params):
-                nonlocal request_id
+                nonlocal request_id, turn_submitted
+                if self._cancel.is_set():
+                    raise CancelledError("Chat cancelled before model submission", session_id=self._session_id)
                 request_id += 1
                 current_id = request_id
                 send({"id": current_id, "method": method, "params": params})
+                if method == "turn/start":
+                    turn_submitted = True
+                rpc_deadline = None if method == "turn/start" else time.monotonic() + STARTUP_TIMEOUT_SECONDS
                 while current_id not in pending:
-                    message = next_message()
+                    message = next_message(rpc_deadline)
                     if "id" in message:
                         pending[message["id"]] = message
                 reply = pending.pop(current_id)
@@ -450,17 +499,21 @@ class Runtime:
                                             "effort": self.config.reasoning_effort, "summary": "none",
                                             "collaborationMode": {"mode": "default", "settings": {
                                                 "model": self.config.model, "reasoning_effort": self.config.reasoning_effort,
-                                                "developer_instructions": instructions}},
+                                                "developer_instructions": "Your name is Qode.\n\n" + instructions}},
                                             "approvalPolicy": "never", "approvalsReviewer": "user",
                                             "sandboxPolicy": {"type": "readOnly", "networkAccess": network_access}})
             turn_id = result.get("turn", {}).get("id")
+            if not turn_id:
+                raise HarnessError("Codex did not return a turn ID", session_id=native_id)
             while completed_turn is None:
                 next_message()
             if completed_turn.get("id") != turn_id:
                 raise HarnessError("Codex completed an unexpected turn", session_id=native_id)
             state = completed_turn.get("status")
             if state == "interrupted":
-                raise CancelledError("Chat interrupted", session_id=native_id)
+                succeeded = True  # Let native shutdown flush the interrupted session.
+                raise CancelledError("Chat interrupted.",
+                                     session_id=native_id, partial_text=partial_text(), interruption="native")
             if state != "completed":
                 error = completed_turn.get("error") or {}
                 raise HarnessError("Local model turn failed: " + str(error.get("message", state))[:1000], session_id=native_id)

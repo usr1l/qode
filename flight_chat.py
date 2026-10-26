@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local browser client for the pinned Codex runtime and a configured local model."""
+"""Qode: a local browser client for Codex and a configured local model."""
 import argparse
 import base64
 import hashlib
@@ -23,7 +23,7 @@ FILES = {}
 EXTENSIONS = {".png", ".jpg", ".jpeg"}
 
 PAGE = r'''<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Local LLM Harness</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Qode</title>
 <style>
 :root{color-scheme:dark;--bg:#101317;--panel:#181d23;--field:#12171c;--line:#303740;--text:#e7ecf1;--muted:#a3adb8;--accent:#a7ddcc}
 *{box-sizing:border-box}
@@ -105,7 +105,7 @@ h1{font-size:22px}.actions{width:100%}
 </style></head><body>
 <main class="workspace">
 <header class="header">
-<div><h1>Local LLM Harness</h1><p class="subtitle" id="runtime-summary">Checking local runtime...</p></div>
+<div><h1>Qode</h1><p class="subtitle" id="runtime-summary">Checking local runtime...</p></div>
 <div class="actions"><button id="clear" class="secondary">New chat</button><button id="export" class="secondary">Export chat</button></div>
 </header>
 <section class="conversation" aria-label="Conversation">
@@ -151,7 +151,7 @@ function status(s){$('status').textContent=s}
 function setBusy(b){busy=b;['send','clear','attach','refresh','remove','file','screenshots','prompt','system','resume','session','network','network-apply'].forEach(id=>$(id).disabled=b);$('stop').disabled=!b}
 function useSession(id){sessionId=id||null;$('session').value=sessionId||''}
 async function refreshRuntime(){try{const r=await fetch('/status');const j=await r.json();if(!r.ok)throw Error(j.error);runtimeInfo=j;const n=j.network||{};$('runtime-summary').textContent=[j.model||'Local model','Codex '+(j.version||'unavailable'),j.ready?'Runtime ready':'Runtime unavailable',n.effective||''].filter(Boolean).join(' · ');$('network-status').textContent=n.reason||'';if(!busy)$('network').value=n.mode||'auto';if(busy&&j.busy){const p=j.active_progress||{};const action=j.cancel_requested?'Cancelling the submitted request':p.phase==='checking_network'?'Checking internet availability':p.phase==='starting_runtime'?'Starting the local runtime':'Working with your local model';status(action+(p.elapsed_seconds!=null?' ('+Math.round(p.elapsed_seconds)+' seconds)':'')+'. Stop cancels the submitted request.')}}catch(e){$('runtime-summary').textContent='Runtime unavailable: '+e.message}}
-function render(){const box=$('chat');box.replaceChildren();for(const m of history){const div=document.createElement('div');div.className='message '+m.role;const role=document.createElement('div');role.className='role';role.textContent=m.role==='user'?'You':'Qwen';div.append(role);if(m.image){const im=document.createElement('img');im.src=m.image;im.alt='Submitted image';div.append(im)}const t=document.createElement('div');t.className='message-content';t.textContent=m.text;div.append(t);if(m.reasoning){const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('div');s.textContent='Model reasoning output';p.textContent=m.reasoning;d.append(s,p);div.append(d)}box.append(div)}box.scrollTop=box.scrollHeight}
+function render(){const box=$('chat');box.replaceChildren();for(const m of history){const div=document.createElement('div');div.className='message '+m.role;const role=document.createElement('div');role.className='role';role.textContent=m.role==='user'?'You':m.interrupted?'Qode (interrupted)':'Qode';div.append(role);if(m.image){const im=document.createElement('img');im.src=m.image;im.alt='Submitted image';div.append(im)}const t=document.createElement('div');t.className='message-content';t.textContent=m.text;div.append(t);if(m.reasoning){const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('div');s.textContent='Model reasoning output';p.textContent=m.reasoning;d.append(s,p);div.append(d)}box.append(div)}box.scrollTop=box.scrollHeight}
 async function imageFrom(file){if(busy)return;if(!file.type.startsWith('image/'))throw Error('Choose an image file.');if(file.size>40*1024*1024)throw Error('Image is larger than 40 MB. Choose a smaller image.');const url=URL.createObjectURL(file);try{const im=new Image();im.src=url;await im.decode();const scale=Math.min(1,1280/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);attachment=c.toDataURL('image/jpeg',.88);$('preview').src=attachment;$('preview').hidden=false;status('Image attached. Add a question and press Send.')}finally{URL.revokeObjectURL(url)}}
 $('file').onchange=async e=>{try{if(e.target.files[0])await imageFrom(e.target.files[0])}catch(e){status(e.message)}};
 $('prompt').addEventListener('paste',async e=>{const item=Array.from(e.clipboardData.items).find(i=>i.type.startsWith('image/'));if(item){e.preventDefault();try{await imageFrom(item.getAsFile())}catch(err){status(err.message)}}});
@@ -159,11 +159,11 @@ function removeImage(){attachment=null;$('preview').hidden=true;$('preview').rem
 $('remove').onclick=()=>{removeImage();status('Attachment removed.')};
 $('refresh').onclick=async()=>{try{const r=await fetch('/screenshots');const j=await r.json();if(!r.ok)throw Error(j.error);const sel=$('screenshots');sel.replaceChildren(new Option('Select a screenshot',''));for(const f of j.files)sel.add(new Option(f.name,f.id));status(j.files.length?'Choose a screenshot, then click Attach image.':'No locally available PNG or JPG screenshots found. Use Attach image to choose another file.')}catch(e){status(e.message)}};
 $('attach').onclick=async()=>{if(!$('screenshots').value)return status('Select a screenshot first.');try{const r=await fetch('/image?id='+encodeURIComponent($('screenshots').value));if(!r.ok){const j=await r.json();throw Error(j.error)}await imageFrom(await r.blob())}catch(e){status(e.message)}};
-$('send').onclick=async()=>{const text=$('prompt').value.trim();if(busy||(!text&&!attachment))return;const user={role:'user',text:text||'Describe this image.',image:attachment};history.push(user);render();$('prompt').value='';removeImage();setBusy(true);status('Waiting for your local model.');try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:user.text,instructions:$('system').value,session_id:sessionId,images:user.image?[user.image]:[]})});const j=await r.json();if(j.session_id)useSession(j.session_id);if(!r.ok)throw Error(j.error);history.push({role:'assistant',text:j.text,reasoning:j.reasoning||''});render();status('Response finished. Conversation saved locally.')}catch(e){status('Turn did not finish: '+e.message+' The attempted message may remain in the native session; no retry was sent.')}finally{setBusy(false);refreshRuntime();$('prompt').focus()}};
+$('send').onclick=async()=>{const text=$('prompt').value.trim();if(busy||(!text&&!attachment))return;const user={role:'user',text:text||'Describe this image.',image:attachment};history.push(user);render();$('prompt').value='';removeImage();setBusy(true);status('Waiting for your local model.');try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:user.text,instructions:$('system').value,session_id:sessionId,images:user.image?[user.image]:[]})});const j=await r.json();if(j.session_id)useSession(j.session_id);if(j.interruption){if(j.partial_text){history.push({role:'assistant',text:j.partial_text,interrupted:true});render()}status(j.error+(j.session_id?' Send a message or "continue" to use this conversation.':''));return}if(!r.ok)throw Error(j.error);history.push({role:'assistant',text:j.text,reasoning:j.reasoning||''});render();status('Response finished. Conversation saved locally.')}catch(e){status('Turn did not finish: '+e.message+' The attempted message may remain in the native session; no retry was sent.')}finally{setBusy(false);refreshRuntime();$('prompt').focus()}};
 $('prompt').onkeydown=e=>{if(e.ctrlKey&&e.key==='Enter')$('send').click()};
 $('clear').onclick=()=>{if(busy)return;history=[];render();removeImage();useSession(null);status('New conversation. Previous native sessions remain saved locally.')};
 $('resume').onclick=()=>{if(busy)return;const id=$('session').value.trim();if(!id)return status('Enter a saved conversation ID.');useSession(id);history=[];render();status('The next message will continue that native session. Earlier messages are not displayed here.')};
-$('stop').onclick=async()=>{if(!busy)return;try{const r=await fetch('/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const j=await r.json();if(!r.ok)throw Error(j.error);status(j.cancelled?'Cancellation requested.':'No active request.')}catch(e){status('Cannot cancel: '+e.message)}};
+$('stop').onclick=async()=>{if(!busy)return;try{const r=await fetch('/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const j=await r.json();if(!r.ok)throw Error(j.error);if(busy)status(j.cancelled?'Cancellation requested.':'No active request.')}catch(e){status('Cannot cancel: '+e.message)}};
 $('network-apply').onclick=async()=>{try{const r=await fetch('/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:$('network').value})});const j=await r.json();if(!r.ok)throw Error(j.error);status('Network mode updated for this application session.');refreshRuntime()}catch(e){status(e.message)}};
 $('export').onclick=()=>{const blob=new Blob([JSON.stringify({exported:new Date().toISOString(),model:runtimeInfo.model||'',session_id:sessionId,instructions:$('system').value,messages:history},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='local-chat-'+new Date().toISOString().replaceAll(':','-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 refreshRuntime();setInterval(()=>{if(busy)refreshRuntime()},1500);
@@ -363,6 +363,9 @@ class Handler(BaseHTTPRequestHandler):
             self.json_reply(result)
         except (ValueError, KeyError, TypeError, OSError) as e:
             self.json_reply({"error": str(e)}, 400)
+        except CancelledError as e:
+            self.json_reply({"error": str(e), "session_id": e.session_id,
+                             "partial_text": e.partial_text, "interruption": e.interruption}, e.status_code)
         except Exception as e:
             # Runtime exceptions contain bounded public errors, never raw prompts.
             code = getattr(e, "status_code", 502)
@@ -378,7 +381,7 @@ if __name__ == "__main__":
     runtime = Runtime(config)
     runtime.start()
     server = HarnessServer((HOST, args.port), runtime, NetworkPolicy(config.network_mode))
-    print(f"Open http://127.0.0.1:{args.port} in your Windows browser.")
+    print(f"Open Qode at http://127.0.0.1:{args.port} in your browser.")
     print("Keep this terminal open. Ctrl+C stops this browser helper, not LM Studio.")
     print("The configured local model server must already be running.")
     try:
