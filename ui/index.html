@@ -16,14 +16,23 @@
 <header class="header">
 <button id="toggle-threads" class="secondary" aria-controls="threads" aria-expanded="false">Chats</button>
 <div class="chat-heading"><h2 id="chat-title">New chat</h2><p class="subtitle" id="runtime-summary">Checking local runtime...</p></div>
-<div class="actions"><button id="export" class="secondary">Export chat</button></div>
+<div class="actions">
+<div class="workspace-tabs" role="tablist" aria-label="Workspace">
+<button id="chat-tab" class="secondary" role="tab" aria-selected="true" aria-controls="chat-panel">Chat</button>
+<button id="settings-tab" class="secondary icon-button" role="tab" aria-label="Settings" title="Settings" aria-selected="false" aria-controls="settings-panel" tabindex="-1">
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 3-.6 2.2-1.6.9L5.1 5.5 2.6 9.8l1.6 1.6v1.8l-1.6 1.6 2.5 4.3 2.2-.6 1.6.9.6 2.2h5l.6-2.2 1.6-.9 2.2.6 2.5-4.3-1.6-1.6v-1.8l1.6-1.6-2.5-4.3-2.2.6-1.6-.9L14.5 3z"/><circle cx="12" cy="12.3" r="3"/></svg>
+</button>
+</div>
+<button id="export" class="secondary">Export chat</button>
+</div>
 </header>
+<div id="status" role="status"></div>
+<div id="chat-panel" class="chat-panel" role="tabpanel" aria-labelledby="chat-tab">
 <section class="conversation" id="conversation" aria-label="Conversation">
 <div class="empty-state"><h2>What would you like to work on?</h2><p>Ask a question, work through some code, or explore an image.</p></div>
 <div id="chat" aria-live="polite"></div>
 </section>
 <div class="compose-area">
-<div id="status" role="status"></div>
 <section class="composer" aria-label="Write a message">
 <div class="field-heading"><label for="prompt">Message</label><span class="shortcut">Ctrl+Enter to send</span></div>
 <textarea id="prompt" placeholder="Ask anything, or paste a screenshot with Ctrl+V."></textarea>
@@ -34,7 +43,11 @@
 <button id="stop" disabled>Stop</button>
 </div>
 </section>
-<details class="chat-options"><summary>Chat options</summary>
+</div>
+</div>
+<section id="settings-panel" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab" hidden>
+<div class="settings-content">
+<h2>Settings</h2>
 <div class="support">
 <details><summary>Choose from your screenshots</summary><div class="details-body">
 <div class="screenshot-controls"><button id="refresh">List screenshots</button><select id="screenshots" aria-label="Screenshot file"><option value="">Select a screenshot</option></select><button id="attach">Attach image</button></div>
@@ -55,8 +68,8 @@
 <p class="note">Auto checks connectivity without sending prompts and falls back to offline operation. Your model stays local in both modes. This initial integration does not expose web search or network tools to the model. Telemetry stays disabled. Save a default through the application's configuration file.</p>
 </div></details>
 </div>
-</details>
 </div>
+</section>
 </main>
 </div>
 <script src="/assets/app.js"></script><script src="/assets/workspace.js"></script></body></html>

@@ -37,6 +37,23 @@ function showSidebar(open) {
   $('app-shell').classList.toggle('sidebar-open', open);
   $('toggle-threads').setAttribute('aria-expanded', String(open));
 }
+function showWorkspaceTab(name, focus = false) {
+  for (const tab of ['chat', 'settings']) {
+    const selected = tab === name;
+    $(tab + '-panel').hidden = !selected;
+    $(tab + '-tab').setAttribute('aria-selected', String(selected));
+    $(tab + '-tab').tabIndex = selected ? 0 : -1;
+  }
+  if (focus) $(name + '-tab').focus();
+}
+for (const name of ['chat', 'settings']) {
+  $(name + '-tab').onclick = () => showWorkspaceTab(name);
+  $(name + '-tab').onkeydown = event => {
+    const next = {ArrowLeft: name === 'chat' ? 'settings' : 'chat',
+      ArrowRight: name === 'chat' ? 'settings' : 'chat', Home: 'chat', End: 'settings'}[event.key];
+    if (next) { event.preventDefault(); showWorkspaceTab(next, true); }
+  };
+}
 function updateThreadControls() {
   $('threads-refresh').disabled = busy || loadingThread || loadingList;
   $('threads-more').disabled = busy || loadingThread || loadingList;
@@ -80,14 +97,14 @@ async function openThread(id) {
     if (!response.ok) throw Error(result.error);
     history = result.messages; useSession(result.id); $('chat-title').textContent = result.title;
     if (!threads.some(thread => thread.id === result.id)) threads.unshift(result);
-    restoreDraft(); persistWorkspace(); render(); showSidebar(false); status('Conversation opened.');
+    restoreDraft(); persistWorkspace(); render(); showSidebar(false); showWorkspaceTab('chat'); status('Conversation opened.');
   } catch (error) { $('session').value = sessionId || ''; status('Cannot open conversation: ' + error.message); }
   finally { loadingThread = false; setBusy(false); maybeReload(); }
 }
 $('clear').onclick = () => {
   if (busy || loadingThread) return;
   saveDraft(); history = []; useSession(null); $('chat-title').textContent = 'New chat'; restoreDraft(); persistWorkspace();
-  render(); renderThreads(); showSidebar(false); status('New conversation. Previous chats remain in the sidebar.'); $('prompt').focus();
+  render(); renderThreads(); showSidebar(false); showWorkspaceTab('chat'); status('New conversation. Previous chats remain in the sidebar.'); $('prompt').focus();
 };
 $('resume').onclick = () => {
   const id = $('session').value.trim(); if (!id) return status('Enter a saved conversation ID.'); return openThread(id);

@@ -1,6 +1,6 @@
 # Qode: current handoff
 
-Updated 2026-10-26, user-local date. Verify source and Git state before relying on recorded observations.
+Updated 2026-10-27, user-local date. Verify source and Git state before relying on recorded observations.
 
 ## Current direction
 
@@ -42,6 +42,14 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-27: settings icon and separate tab
+
+The header gear icon now opens a separate Settings tab containing the former Chat options sections: screenshots, instructions, resume by ID, and network access. Chat returns to the conversation without replacing its DOM, draft, instructions, or attached image. Opening a conversation, starting a new chat, or successfully attaching a listed screenshot returns to Chat. Tabs expose selection and panel relationships to assistive technology and support arrow keys, Home, and End. Status messages remain visible in both tabs; settings retain the existing busy locks.
+
+The shipped browser handler checks pass for tab selection, keyboard navigation, preserved drafts/images/session IDs, edited instructions on the next turn, busy locks, and return to Chat on conversation selection or New chat, alongside the existing history, cancellation, and reload checks. The Python suite passed 42 tests with four optional pinned-native checks skipped. Python compilation, launcher shell syntax, and git diff --check passed. No model integration changed or inference prompt was submitted.
+
+The live page showed the gear icon after reload. Automated mouse targeting failed, and Settings interactions did not receive live visual verification. The user explicitly requested stopping browser automation and will perform manual checks. Do not resume browser automation for this task. Manual verification remains: open the gear, use its sections, and return to Chat with an unsent draft preserved.
 
 ### 2026-10-27: keep the model loaded between prompts
 

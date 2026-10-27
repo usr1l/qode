@@ -224,12 +224,12 @@ If Qwen is absent and LM Studio does not automatically load or accept that model
 
 - **Send:** submit text, or attach one image with a question. Ctrl+Enter also sends.
 - **Attach an image:** use the file picker or paste an image into the prompt. Images are resized locally. The screenshot-list shortcut points to a fixed prototype folder; use the file picker if that folder is unavailable.
-- **Instructions and context:** edit instructions for subsequent turns. This does not change the model's loaded context size.
+- **Instructions and context:** open **Settings** with the gear icon, then edit instructions for subsequent turns. This does not change the model's loaded context size.
 - **Stop:** request native Codex interruption and wait for confirmation. Qode displays any received partial reply as interrupted and retains the conversation ID. Send `continue` or another message in the same conversation to start a new turn. Codex may omit unfinished streamed text from its saved model history, so continuation is not an exact generation checkpoint. If Codex does not confirm interruption within five seconds, Qode stops its owned process and reports that fallback. Startup/connectivity requests can also be cancelled. Stop does not shut down LM Studio or unload Qwen.
 - **Conversations:** the left sidebar lists saved chats, newest activity first. Select a chat to restore its saved messages on the right and continue it. Use **Load older chats** for additional results. On narrow screens, **Chats** opens the sidebar.
 - **New chat:** start another conversation. Previous chats remain in the sidebar. The sidebar and main pane stay on the current conversation while a reply is running.
-- **Chat options:** expand this below the composer for screenshots, instructions, opening a conversation by ID, and network controls.
-- **Resume a conversation:** select it in the sidebar, or paste its ID under **Chat options**, then click **Open conversation**. Only this application's private Codex sessions are listed and opened.
+- **Settings:** the gear icon in the header opens a separate Settings tab for screenshots, instructions, opening a conversation by ID, and network controls. Click **Chat** to return; switching tabs preserves your draft, attached image, and selected conversation. Arrow keys switch between the tabs; Home selects Chat and End selects Settings.
+- **Resume a conversation:** select it in the sidebar, or paste its ID under **Settings**, then click **Open conversation**. Opening a conversation or choosing New chat returns to the Chat tab. Only this application's private Codex sessions are listed and opened.
 - **Export:** download the displayed messages as JSON. There is no export-import control yet.
 
 Saved messages are restored from Codex when you select a chat or reload the page. The selected conversation, unsent text drafts, and per-chat instructions are saved in this browser's local storage. Image drafts stay in page memory, so send or remove an attached image before refreshing. Browser storage is tied to the browser profile and address; `localhost` and `127.0.0.1` have separate browser storage. Native chat history remains in the application's private runtime directory. Export interrupted partial text you want to keep, since Codex can omit unfinished output from native history.
@@ -268,7 +268,7 @@ For a loading/unloading practice cycle: load Qwen, get a reply in the browser, u
 
 ## Network access and offline use
 
-**Auto** is the default. It checks internet reachability and falls back to offline operation if the check fails. **Offline** skips that check. Apply changes under **Network access** while no request is active.
+**Auto** is the default. It checks internet reachability and falls back to offline operation if the check fails. **Offline** skips that check. Apply changes under **Settings > Network access** while no request is active.
 
 Both modes use the configured local model. Neither switches to a cloud model. Telemetry remains disabled. Web-search/network tools are not exposed to the model yet, so Auto currently governs availability rather than giving the assistant browsing capability.
 
