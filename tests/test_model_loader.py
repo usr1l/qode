@@ -68,13 +68,37 @@ class ModelLoaderTests(unittest.TestCase):
         self.assertEqual(backend.host, "172.17.240.1:1234")
         self.assertEqual(len(backend.calls), 1)
         key, alias, config, ttl = backend.calls[0]
-        self.assertEqual((key, alias, ttl), (self.model_key, "test-alias", 3600))
+        self.assertEqual((key, alias, ttl), (self.model_key, "test-alias", None))
+        self.assertIsNone(first["ttl_seconds"])
+        self.assertFalse(first["idle_unload_enabled"])
+        self.assertTrue(any("idle unloading disabled" in message for message in self.messages))
         self.assertEqual(config, {
             "contextLength": 32768, "gpu": {"ratio": 0.22}, "flashAttention": True,
             "evalBatchSize": 2048, "offloadKVCacheToGpu": True,
             "llamaKCacheQuantizationType": "q8_0", "llamaVCacheQuantizationType": "q8_0",
         })
         self.assertTrue(self.messages[0].startswith("Loading "))
+
+    def test_explicit_idle_timer_and_zero_disable_are_forwarded_correctly(self):
+        for requested, expected in ((0, None), (120, 120), (3600, 3600)):
+            with self.subTest(ttl=requested):
+                backend = FakeBackend(self.settings, self.model_key)
+                result = self.run_loader(backend, ttl=requested)
+                self.assertEqual(backend.calls[0][3], expected)
+                self.assertEqual(result["ttl_seconds"], expected)
+                self.assertEqual(result["idle_unload_enabled"], expected is not None)
+                # Reuse must never claim it has changed the running instance's timer.
+                reused = self.run_loader(backend, ttl=0)
+                self.assertFalse(reused["ttl_applied"])
+                self.assertEqual(len(backend.calls), 1)
+
+    def test_sdk_receives_explicit_none_instead_of_its_one_hour_default(self):
+        from unittest.mock import Mock
+        client = Mock()
+        backend = loader.SdkBackend(client, None, None)
+        with patch.object(loader, "extra_load_fields"):
+            backend.load(self.model_key, "test-alias", {}, None)
+        client.llm.load_new_instance.assert_called_once_with(self.model_key, "test-alias", config={}, ttl=None)
 
     def test_conflicting_alias_model_or_configuration_never_loads(self):
         for change in ("model", "context", "gpu", "cache", "parallel", "speculation", "unverifiable"):
@@ -119,7 +143,8 @@ class ModelLoaderTests(unittest.TestCase):
             settings = RuntimeConfig(endpoint=endpoint)
             with self.subTest(endpoint=endpoint), self.assertRaises(loader.LoaderError):
                 loader.load_model(settings, self.model_key, backend_factory=backend.factory)
-        for kwargs in ({"gpu_ratio": float("nan")}, {"gpu_ratio": 1.1}, {"ttl": 0}):
+        for kwargs in ({"gpu_ratio": float("nan")}, {"gpu_ratio": 1.1}, {"ttl": -1},
+                       {"ttl": True}, {"ttl": 1.5}, {"ttl": 604801}):
             with self.subTest(kwargs=kwargs), self.assertRaises(loader.LoaderError):
                 self.run_loader(backend, **kwargs)
         self.assertIsNone(backend.host)
@@ -158,6 +183,7 @@ class ModelLoaderTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--model-key", result.stdout)
         self.assertIn("--config", result.stdout)
+        self.assertIn("default 0 disables idle unloading", " ".join(result.stdout.split()))
 
     def test_sdk_version_mismatch_is_actionable_without_connection(self):
         with patch.object(loader.metadata, "version", return_value="99.0.0"):

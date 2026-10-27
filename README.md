@@ -214,7 +214,9 @@ $modelPython = "$env:LOCALAPPDATA\local-llm-harness\model-loader\Scripts\python.
 
 If the model service is also stopped, use the full [startup procedure](#start-everything) instead. Reloading the same model name at the same endpoint does not require restarting the app.
 
-For a new load, the helper sets an idle timeout of **3,600 seconds, or one hour**. LM Studio can unload the model after that period without inference requests. The model remains downloaded on disk; reloading puts it back into memory. Leaving the browser open does not keep it loaded. Reusing an existing instance preserves its existing timeout. See [LM Studio's idle-timeout documentation](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict).
+For a new load, **idle unloading is disabled by default**. The model stays in memory between prompts, including when the browser or Qode app is closed. It uses RAM/VRAM while loaded; it does not keep generating while idle. Load it again after explicitly unloading it, stopping its LM Studio backend, or restarting the computer. Model files remain downloaded on disk.
+
+To opt into automatic unloading, add `--ttl 3600` to a loader command for a one-hour idle timer, or use another positive duration in seconds. `--ttl 0` explicitly disables the timer. Reusing an already loaded instance preserves its existing setting; unload and reload once to change that instance's timer. See [LM Studio's idle-timeout documentation](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict).
 
 If Qwen is absent and LM Studio does not automatically load or accept that model name, the next prompt fails and the page shows `Turn did not finish` with the provider error. The app does not load a model or resend the prompt automatically. After reloading, send a new prompt yourself. A failed attempt may remain in the saved conversation, so do not assume it was erased.
 

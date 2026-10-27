@@ -43,6 +43,12 @@ The integration check explicitly loaded alias `local-harness-qwen` from the exis
 
 ## Verification
 
+### 2026-10-27: keep the model loaded between prompts
+
+The user requested removal of the one-hour idle unload. The loader now defaults to `--ttl 0`, translated to explicit SDK `ttl=None`, so new loads have no idle expiry. Positive TTLs remain optional. Reuse still preserves the existing instance's policy and never silently unloads or reloads it. The model remains allocated in RAM/VRAM while idle, until explicitly unloaded or the LM Studio backend stops. This is independent of the already removed generation deadlines.
+
+At the change, `lms ps` reported no loaded models. No live model was loaded or reconfigured during this manual walkthrough. The new default applies on the next operator load. Targeted loader tests cover no-expiry default, explicit zero, positive timers, reuse, invalid timer values, and explicit `None` at the SDK boundary. The installed SDK and official LM Studio documentation were checked; no hour-long live idle observation was performed.
+
 ### 2026-10-26: conversation sidebar and live reload
 
 The user requested saved chat threads on the left and the active chat on the right, followed by automatic development reload. Browser files now live under `ui/`; `flight_chat.py` serves only explicitly mapped assets. The sidebar uses pinned native `thread/list` and `thread/read`, with 40-chat pagination and a 12 MiB display bound. Reads use the same isolated profile, private workspace, and local provider; they do not start a model turn. Native reads restored the existing arithmetic conversation during implementation. History rendering retains plain text and embedded image data only, without opening saved paths or remote URLs. Chat selection is locked during a turn and drafts are retained per conversation.

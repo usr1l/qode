@@ -136,12 +136,15 @@ def verify(backend, model, model_key, alias, expected):
     return {"alias": alias, "model_key": model_key, "config": actual, "extra_load_fields": extra}
 
 
-def load_model(settings, model_key, *, gpu_ratio=0.22, ttl=3600, backend_factory=connect_sdk, emit=print):
+def load_model(settings, model_key, *, gpu_ratio=0.22, ttl=0, backend_factory=connect_sdk, emit=print):
     """Reuse an exact matching instance, or perform one explicit model load."""
     if not isinstance(model_key, str) or not model_key.strip() or len(model_key) > 512 or any(char in model_key for char in "\r\n\x00"):
         raise LoaderError("--model-key must name the exact downloaded model or descriptor")
-    if isinstance(ttl, bool) or not isinstance(ttl, int) or not 1 <= ttl <= 604800:
-        raise LoaderError("TTL must be an integer from 1 through 604800 seconds")
+    if isinstance(ttl, bool) or not isinstance(ttl, int) or not 0 <= ttl <= 604800:
+        raise LoaderError("TTL must be an integer from 0 through 604800 seconds; 0 disables idle unloading")
+    # The pinned SDK defaults to one hour unless None is explicitly supplied.
+    # Do not send numeric zero to LM Studio as an expiry interval.
+    idle_ttl = ttl or None
     expected = profile(settings, gpu_ratio)
     api_host = api_host_for(settings)
     with backend_factory(api_host) as backend:
@@ -152,16 +155,18 @@ def load_model(settings, model_key, *, gpu_ratio=0.22, ttl=3600, backend_factory
         if same_alias:
             emit(f"Checking loaded instance {settings.model}...", flush=True)
             result = verify(backend, same_alias[0][0], model_key, settings.model, expected)
-            emit(f"Reusing {settings.model}; settings match. Existing idle TTL is unchanged.", flush=True)
+            emit(f"Reusing {settings.model}; settings match. Existing idle TTL is unchanged; unload and reload to change it.", flush=True)
             return {"status": "reused", **result, "ttl_applied": False}
         if loaded:
             aliases = ", ".join(str(info.get("identifier", "unknown")) for _, info in loaded)
             raise LoaderError(f"Other LLM instances are already loaded: {aliases}. This helper will not add another copy. Explicitly unload unneeded models in LM Studio, then retry.")
         emit(f"Loading {model_key} as {settings.model} ({settings.context_tokens} context, GPU ratio {gpu_ratio})...", flush=True)
-        model = backend.load(model_key, settings.model, expected, ttl)
+        model = backend.load(model_key, settings.model, expected, idle_ttl)
         result = verify(backend, model, model_key, settings.model, expected)
-        emit(f"Loaded and verified {settings.model}; idle unload after {ttl} seconds.", flush=True)
-        return {"status": "loaded", **result, "ttl_seconds": ttl, "ttl_applied": True}
+        idle_message = f"idle unload after {idle_ttl} seconds" if idle_ttl is not None else "idle unloading disabled"
+        emit(f"Loaded and verified {settings.model}; {idle_message}.", flush=True)
+        return {"status": "loaded", **result, "ttl_seconds": idle_ttl,
+                "idle_unload_enabled": idle_ttl is not None, "ttl_applied": True}
 
 
 def main(argv=None):
@@ -169,7 +174,7 @@ def main(argv=None):
     parser.add_argument("--model-key", required=True, help="Exact downloaded model key or medium-reasoning descriptor; never inferred")
     parser.add_argument("--config", help="Application JSON config; otherwise use RuntimeConfig's usual file/environment defaults")
     parser.add_argument("--gpu-ratio", type=float, default=0.22, help="GPU offload ratio, default 0.22")
-    parser.add_argument("--ttl", type=int, default=3600, help="Idle unload seconds for a new load, default 3600; reuse does not change TTL")
+    parser.add_argument("--ttl", type=int, default=0, help="Idle unload seconds for a new load; default 0 disables idle unloading. Reuse does not change TTL")
     args = parser.parse_args(argv)
     try:
         result = load_model(RuntimeConfig.from_env(args.config), args.model_key, gpu_ratio=args.gpu_ratio, ttl=args.ttl)
