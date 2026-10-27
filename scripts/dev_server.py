@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Supervise Qode development reloads, including recovery after invalid edits."""
+
+from pathlib import Path
+import os
+import signal
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from local_harness.live_reload import LiveReload
+
+
+def main():
+    watcher = LiveReload(ROOT, enabled="--no-reload" not in sys.argv)
+    process = None
+    try:
+        while True:
+            revision = watcher.backend_revision()
+            process = subprocess.Popen(
+                [sys.executable, str(ROOT / "flight_chat.py"), *sys.argv[1:]],
+                env={**os.environ, "QODE_RELOAD_SUPERVISED": "1"}, start_new_session=True,
+            )
+            code = process.wait()
+            if not watcher.enabled or code == 0:
+                return code
+            if code == 75:
+                continue
+            print("Qode could not start. Waiting for a Python code change before retrying. Ctrl+C exits.", flush=True)
+            while watcher.backend_revision() == revision:
+                time.sleep(1)
+    except KeyboardInterrupt:
+        if process is not None and process.poll() is None:
+            process.send_signal(signal.SIGINT)
+            try:
+                process.wait()
+            except KeyboardInterrupt:
+                process.terminate()
+                process.wait(timeout=5)
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

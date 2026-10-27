@@ -55,6 +55,18 @@ for line in sys.stdin:
         if not (home / sid).exists():
             emit({"id": value["id"], "error": {"code": -1, "message": "Session not found"}}); continue
         result = {"thread": {"id": sid}}
+    elif method in ("thread/list", "thread/read"):
+        def thread(sid):
+            return {"id": sid, "preview": "Earlier prompt", "cwd": os.getcwd(), "modelProvider": "local_harness",
+                    "turns": [{"status": "completed", "items": [
+                        {"type": "userMessage", "content": [{"type": "text", "text": "Earlier prompt"}]},
+                        {"type": "agentMessage", "text": "ANSWER"}]}]}
+        if method == "thread/list":
+            result = {"data": [thread(p.name) for p in home.iterdir() if len(p.name) == 36], "nextCursor": None}
+        elif (home / params["threadId"]).exists():
+            result = {"thread": thread(params["threadId"])}
+        else:
+            emit({"id": value["id"], "error": {"message": "Conversation not found"}}); continue
     elif method == "turn/interrupt":
         emit({"id": value["id"], "result": {}})
         notification("turn/completed", {"threadId": sid, "turn": {"id": turn_id, "status": "interrupted", "items": []}})
@@ -185,6 +197,27 @@ class RuntimeTests(unittest.TestCase):
                 self.assertFalse(self.runtime.status()["busy"])
                 self.assertIsNone(self.runtime._process)
         self.assertEqual(self.runtime.chat("recovered")["text"], "ANSWER")
+
+    def test_history_lists_and_reads_native_messages_without_new_turns(self):
+        first = self.runtime.chat("hello")
+        before = len([row for row in self.requests() if row["method"] == "turn/start"])
+        result = self.runtime.list_threads()
+        self.assertEqual(result["threads"][0]["id"], first["session_id"])
+        restored = self.runtime.read_thread(first["session_id"])
+        self.assertEqual([message["text"] for message in restored["messages"]], ["Earlier prompt", "ANSWER"])
+        self.assertEqual(before, len([row for row in self.requests() if row["method"] == "turn/start"]))
+        params = next(row["params"] for row in self.requests() if row["method"] == "thread/list")
+        self.assertEqual(params["modelProviders"], ["local_harness"])
+        self.assertEqual(params["cwd"], str(self.runtime._workspace))
+        for invalid in ("../../other", "https://example.com", "not-a-uuid"):
+            with self.assertRaises(ValueError):
+                self.runtime.read_thread(invalid)
+        with self.assertRaises(HarnessError):
+            self.runtime.read_thread("00000000-0000-0000-0000-000000000000")
+        with patch.object(self.runtime, "_history_request", return_value={"thread": {
+                "id": first["session_id"], "cwd": "/other", "modelProvider": "local_harness"}}):
+            with self.assertRaises(HarnessError):
+                self.runtime.read_thread(first["session_id"])
 
     def test_generation_outlives_startup_timeout(self):
         self.runtime.start()
@@ -497,6 +530,12 @@ class NativePolicyTests(unittest.TestCase):
                 second = runtime.chat("Native fake provider second turn", instructions="Updated instruction set", session_id=first["session_id"])
                 self.assertEqual(first["session_id"], second["session_id"])
                 self.assertEqual(second["text"], "FAKE_PROVIDER_OK")
+                self.assertIn(first["session_id"], [thread["id"] for thread in runtime.list_threads()["threads"]])
+                restored = runtime.read_thread(first["session_id"])
+                restored_text = "\n".join(message["text"] for message in restored["messages"])
+                self.assertIn("Native fake provider first turn", restored_text)
+                self.assertIn("Native fake provider second turn", restored_text)
+                self.assertIn("FAKE_PROVIDER_OK", restored_text)
                 self.assertEqual(len(requests), 3)
                 self.assertFalse(canary.exists())
                 for request in requests:

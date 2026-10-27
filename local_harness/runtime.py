@@ -20,6 +20,7 @@ import time
 import uuid
 
 from .config import RuntimeConfig
+from .conversations import HistoryError, query_history, thread_messages, thread_summary
 from .relay import LocalResponsesAdapter, STREAM_IDLE_TIMEOUT_MS
 
 PINNED_VERSION = "0.163.0"
@@ -150,6 +151,44 @@ class Runtime:
             if self._busy:
                 raise BusyError("Cannot change network access during a turn", session_id=self._session_id)
             self._network_access = enabled
+
+    @staticmethod
+    def _validate_session_id(session_id):
+        try:
+            if not isinstance(session_id, str) or str(uuid.UUID(session_id)) != session_id:
+                raise ValueError()
+        except (ValueError, AttributeError) as exc:
+            raise ValueError("session_id must be a native Codex UUID") from exc
+
+    def _history_request(self, method, params):
+        if not self._turn_lock.acquire(blocking=False):
+            raise BusyError("Finish or stop the active request before opening another conversation.")
+        try:
+            self.start()
+            return query_history(self._executable, self._env, self._workspace, method, params, self._stop)
+        except (HistoryError, OSError) as exc:
+            raise HarnessError(str(exc)) from exc
+        finally:
+            self._turn_lock.release()
+
+    def list_threads(self, cursor=None):
+        if cursor is not None and (not isinstance(cursor, str) or len(cursor) > 2048):
+            raise ValueError("Invalid conversation cursor")
+        result = self._history_request("thread/list", {
+            "limit": 40, "cursor": cursor, "sortKey": "updated_at", "sortDirection": "desc",
+            "cwd": str(self._workspace), "modelProviders": ["local_harness"],
+        })
+        return {"threads": [thread_summary(thread) for thread in result.get("data", [])],
+                "next_cursor": result.get("nextCursor")}
+
+    def read_thread(self, session_id):
+        self._validate_session_id(session_id)
+        result = self._history_request("thread/read", {"threadId": session_id, "includeTurns": True})
+        thread = result.get("thread", {})
+        if (thread.get("id") != session_id or thread.get("modelProvider") != "local_harness"
+                or thread.get("cwd") != str(self._workspace)):
+            raise HarnessError("Conversation does not belong to this application.", status_code=404)
+        return {**thread_summary(thread), "messages": thread_messages(thread)}
 
     def _settings(self, endpoint=None):
         return {
@@ -305,11 +344,7 @@ class Runtime:
         if cancel_event is not None and not isinstance(cancel_event, threading.Event):
             raise ValueError("cancel_event must be a threading.Event")
         if session_id is not None:
-            try:
-                if not isinstance(session_id, str) or str(uuid.UUID(session_id)) != session_id:
-                    raise ValueError()
-            except (ValueError, AttributeError) as exc:
-                raise ValueError("session_id must be a native Codex UUID") from exc
+            self._validate_session_id(session_id)
         inputs = [{"type": "text", "text": prompt}, *_image_inputs(images)]
         if not self._turn_lock.acquire(blocking=False):
             raise BusyError("A chat turn is already running", session_id=self._session_id)

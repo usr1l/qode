@@ -35,11 +35,21 @@ The model endpoint remains local in both modes. There is no hosted-model fallbac
 
 The human startup/reload/recovery procedure is now [README.md](../README.md). Advanced settings and compatibility details are in [CONFIGURATION.md](CONFIGURATION.md). Keep the user guide current as behavior changes; do not send users to dated benchmark scripts for routine startup.
 
-Application settings: `~/.config/local-llm-harness/config.json`. Runtime state: `~/.local/state/local-llm-harness/runtime`, separate from the user's normal Codex profile. These paths are outside Git. Native sessions may contain private prompts, replies, and images. Export the browser transcript before reloading; native resume restores model context but does not reload old messages into the browser view.
+Application settings: `~/.config/local-llm-harness/config.json`. Runtime state: `~/.local/state/local-llm-harness/runtime`, separate from the user's normal Codex profile. These paths are outside Git. Native sessions may contain private prompts, replies, and images. The sidebar now restores saved messages through native history reads. Browser local storage retains selection and unsent text drafts. Preserve unsent images and export interrupted partial text before a manual refresh.
+
+The user manually changed the saved `model` identifier to `qode`, unloaded the old instance, and loaded the same Q4 descriptor under `qode` with 32,768 context and GPU ratio 0.22. The user restarted the application, obtained `42` for `17 + 25`, and confirmed same-chat recall of `17 and 25`. The model had unloaded during the walkthrough and was explicitly reloaded. The loader still applies a one-hour idle TTL. These manual observations establish prompt/recall behavior, not a completed manual Stop test.
 
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-26: conversation sidebar and live reload
+
+The user requested saved chat threads on the left and the active chat on the right, followed by automatic development reload. Browser files now live under `ui/`; `flight_chat.py` serves only explicitly mapped assets. The sidebar uses pinned native `thread/list` and `thread/read`, with 40-chat pagination and a 12 MiB display bound. Reads use the same isolated profile, private workspace, and local provider; they do not start a model turn. Native reads restored the existing arithmetic conversation during implementation. History rendering retains plain text and embedded image data only, without opening saved paths or remote URLs. Chat selection is locked during a turn and drafts are retained per conversation.
+
+`./qode` now launches the foreground supervisor. Asset changes refresh the page; Python changes restart an idle backend and then refresh it. A startup error leaves the supervisor waiting for a corrected Python edit. Browser selection, unsent text, and instructions survive reload in origin-scoped local storage. Unsent images pause automatic refresh. Backend requests and interruption cleanup complete before reload, and failed turns are never resent. `--no-reload` disables watching. Configuration and launcher/supervisor edits still require manual restart.
+
+All 44 Python tests passed with pinned-native checks enabled, including native list/read without inference, display scoping, idle reload reservation, backend restart, and recovery after invalid Python. Browser handler tests passed for saved-message rendering, thread switching, draft preservation, pagination, failed opens, new chats, Stop/continue, text injection handling, and deferred reload. Firefox visual automation was blocked by the computer-use tool's URL-policy enforcement limitation. The user's running page was not refreshed or replaced, so the new layout still requires its first manual restart and visual check. The manual Stop walkthrough remains paused for this UI work.
 
 ### 2026-10-26: Qode, native interruption, and response budgets
 

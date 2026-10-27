@@ -2,7 +2,7 @@
 
 Qode connects a local model server to the open-source Codex runtime and provides a browser interface for interacting with it. Codex manages conversation history and saved sessions. The repository contains the application, configuration, startup scripts, model-loading tools, and automated tests.
 
-`Qode` is the agent's name; `qode` is its terminal launcher. The repository and configuration directory remain `local-llm-harness`. The loaded model alias, `local-harness-qwen` in the documented setup, identifies the inference backend and is independent of the agent's name.
+`Qode` is the agent's name; `qode` is its terminal launcher. The repository and configuration directory remain `local-llm-harness`. The loaded model alias, `qode` in the documented setup, identifies the inference backend and is independent of the agent's name.
 
 The application and Codex run on Linux. Windows users can run them through WSL2 while Windows LM Studio handles inference. This Windows/WSL2 arrangement has been tested; the native Linux procedure below still needs an end-to-end check on the target machine. Prompts are processed by the configured local model server. Internet access is optional and does not change which model handles requests.
 
@@ -13,7 +13,7 @@ This README covers setup, startup, model loading, daily use, and troubleshooting
 Three separate pieces must be available:
 
 1. **LM Studio server**, which accepts model requests on port 1234.
-2. **Qwen loaded into memory.** The configured model name for the documented setup is `local-harness-qwen`. To use a different name, edit the `model` setting in `~/.config/local-llm-harness/config.json`. The loader and application both use this setting. After changing it, unload the model under its old name, run the loader again, and restart the application. Use the new name in any commands that explicitly reference the model.
+2. **Qwen loaded into memory.** The configured model name for the documented setup is `qode`. To use a different name, edit the `model` setting in `~/.config/local-llm-harness/config.json`. The loader and application both use this setting. After changing it, unload the model under its old name, run the loader again, and restart the application. Use the new name in any commands that explicitly reference the model.
 3. **Qode running on Linux.** Run `./qode` from the repository directory, then open <http://127.0.0.1:8765> in a browser. Windows users can run it through WSL2.
 
 An open browser page does not prove the model is loaded. **Runtime ready means Codex started successfully**, not that LM Studio or Qwen is ready. Loading the model and starting the browser app are separate actions.
@@ -65,9 +65,9 @@ fi
 command -v codex
 ```
 
-Open that JSON file in your editor. Set `executable` to the absolute Linux path printed by `command -v codex`, `endpoint` to `http://127.0.0.1:1234/v1`, `model` to `local-harness-qwen`, and `context_tokens` to `32768`. Keep other example settings unless you intend to change them. Restart the app after changing saved configuration.
+Open that JSON file in your editor. Set `executable` to the absolute Linux path printed by `command -v codex`, `endpoint` to `http://127.0.0.1:1234/v1`, `model` to `qode`, and `context_tokens` to `32768`. Keep other example settings unless you intend to change them. Restart the app after changing saved configuration.
 
-Download Qwen through LM Studio's model search, selecting the **UD-Q4_K_M GGUF** variant. Do this only if it is not already downloaded. Run `lms ls` to find its model key. The model key identifies the downloaded model; `local-harness-qwen` is the name assigned to its loaded instance.
+Download Qwen through LM Studio's model search, selecting the **UD-Q4_K_M GGUF** variant. Do this only if it is not already downloaded. Run `lms ls` to find its model key. The model key identifies the downloaded model; `qode` is the name assigned to its loaded instance.
 
 The laptop uses a custom medium-reasoning descriptor named `harnessbench20261023/qwen38-27b-ud-q4-medium`. It is already installed there. A fresh model download does not recreate that descriptor or establish identical reasoning behavior. Use the actual downloaded key on another machine and verify its responses.
 
@@ -136,7 +136,7 @@ read -r -p "Downloaded Q4 model key: " model_key
   --model-key "$model_key"
 ```
 
-Wait for `Loaded and verified` or `Reusing`, then run `lms ps`. It should show `local-harness-qwen`. This procedure uses the laptop's loader defaults; native Linux hardware and inference behavior still need verification. Continue at step 2.
+Wait for `Loaded and verified` or `Reusing`, then run `lms ps`. It should show `qode`. This procedure uses the laptop's loader defaults; native Linux hardware and inference behavior still need verification. Continue at step 2.
 
 ### 1b. WSL2: start the Windows model service and load Qwen
 
@@ -158,7 +158,7 @@ if ($LASTEXITCODE -ne 0) { throw "Model loading failed; read the error above." }
 & $lms ps
 ```
 
-The variables at the top name the repository, configuration, and programs. The `&` operator runs the program at a saved path. `daemon up` starts the inference daemon, `server start` enables its API, and `load_model.py` loads Qwen with the configured name and settings. The final `ps` command lists loaded models; it should show `local-harness-qwen`.
+The variables at the top name the repository, configuration, and programs. The `&` operator runs the program at a saved path. `daemon up` starts the inference daemon, `server start` enables its API, and `load_model.py` loads Qwen with the configured name and settings. The final `ps` command lists loaded models; it should show `qode`.
 
 The tested laptop profile is Qwen3.8-27B Q4, 32,768 context, 0.22 GPU offload, q8 K/V cache, flash attention, batch 2048, and one prediction at a time. Do not substitute the Q8 model for this procedure.
 
@@ -224,29 +224,39 @@ If Qwen is absent and LM Studio does not automatically load or accept that model
 - **Attach an image:** use the file picker or paste an image into the prompt. Images are resized locally. The screenshot-list shortcut points to a fixed prototype folder; use the file picker if that folder is unavailable.
 - **Instructions and context:** edit instructions for subsequent turns. This does not change the model's loaded context size.
 - **Stop:** request native Codex interruption and wait for confirmation. Qode displays any received partial reply as interrupted and retains the conversation ID. Send `continue` or another message in the same conversation to start a new turn. Codex may omit unfinished streamed text from its saved model history, so continuation is not an exact generation checkpoint. If Codex does not confirm interruption within five seconds, Qode stops its owned process and reports that fallback. Startup/connectivity requests can also be cancelled. Stop does not shut down LM Studio or unload Qwen.
-- **New chat:** start another conversation. Existing saved conversations remain on disk.
-- **Resume a conversation:** paste a saved conversation ID, click **Use conversation**, then send a prompt. The model receives prior context; older messages are not restored to the visible page.
-- **Export:** download the visible messages as JSON. This does not include unseen messages from a resumed session. There is no export-import control yet.
+- **Conversations:** the left sidebar lists saved chats, newest activity first. Select a chat to restore its saved messages on the right and continue it. Use **Load older chats** for additional results. On narrow screens, **Chats** opens the sidebar.
+- **New chat:** start another conversation. Previous chats remain in the sidebar. The sidebar and main pane stay on the current conversation while a reply is running.
+- **Chat options:** expand this below the composer for screenshots, instructions, opening a conversation by ID, and network controls.
+- **Resume a conversation:** select it in the sidebar, or paste its ID under **Chat options**, then click **Open conversation**. Only this application's private Codex sessions are listed and opened.
+- **Export:** download the displayed messages as JSON. There is no export-import control yet.
 
-Before refreshing or closing the page, export anything you need to see later and copy its conversation ID. Native conversations survive app restarts, but the page's visible transcript and current selection do not survive a refresh.
+Saved messages are restored from Codex when you select a chat or reload the page. The selected conversation, unsent text drafts, and per-chat instructions are saved in this browser's local storage. Image drafts stay in page memory, so send or remove an attached image before refreshing. Browser storage is tied to the browser profile and address; `localhost` and `127.0.0.1` have separate browser storage. Native chat history remains in the application's private runtime directory. Export interrupted partial text you want to keep, since Codex can omit unfinished output from native history.
+
+## Development reload
+
+`./qode` enables live reload by default. Saving HTML, CSS, or JavaScript under `ui/` refreshes the browser automatically. Saving `flight_chat.py` or Python files under `local_harness/` restarts the Python server, then refreshes the browser. Detection normally takes about one to two seconds, plus runtime startup for a backend change. No additional dependency is required.
+
+Reload waits for an active reply or interruption cleanup to finish. The selected conversation and unsent text are restored afterward. An unsent image pauses automatic page reload; send or remove it, then refresh. If Python cannot start after an edit, the launcher prints the error and waits for another Python change before retrying. Ctrl+C still stops the launcher.
+
+To disable code watching and automatic browser refresh, run `./qode --no-reload`. Changes to saved configuration, shell scripts, or the supervisor itself require a manual restart. Live reload does not start LM Studio, load models, or resend prompts.
 
 ## Stop or restart
 
 Press **Stop** in the page to cancel a reply. Press **Ctrl+C** in the Linux terminal that is running the app to stop the browser server. Closing only the browser tab leaves the server and model running.
 
-After changing Python code or app configuration, stop the app with Ctrl+C, run `qode` (or `./qode` from the checkout) again, and refresh the page. A browser refresh alone does not reload backend code or saved configuration. Export and copy the conversation ID first.
+For configuration changes or a manual restart, stop the app with Ctrl+C, run `qode` (or `./qode` from the checkout) again, and refresh the page. A browser refresh alone does not reload saved backend configuration. When live reload is enabled, supported source changes use the automatic procedure above.
 
 To release Qwen's memory after use, first finish or cancel the reply. With native Linux inference, run this in a **Linux terminal**:
 
 ```bash
-lms unload local-harness-qwen
+lms unload qode
 lms ps
 ```
 
 With Windows-hosted inference, run this in **Windows PowerShell**:
 
 ```powershell
-& "$env:USERPROFILE\.lmstudio\bin\lms.exe" unload local-harness-qwen
+& "$env:USERPROFILE\.lmstudio\bin\lms.exe" unload qode
 & "$env:USERPROFILE\.lmstudio\bin\lms.exe" ps
 ```
 
@@ -285,7 +295,7 @@ With native Linux inference, run `lms server status` and `lms ps` in Linux. With
 & "$env:USERPROFILE\.lmstudio\bin\lms.exe" ps
 ```
 
-The expected loaded name is `local-harness-qwen`. An empty list means nothing is loaded. Downloaded models are not the same as loaded instances. Use the reload procedure above. If the loader reports a conflict, finish that instance's work and explicitly unload its name before loading the intended configuration.
+The expected loaded name is `qode`. An empty list means nothing is loaded. Downloaded models are not the same as loaded instances. Use the reload procedure above. If the loader reports a conflict, finish that instance's work and explicitly unload its name before loading the intended configuration.
 
 ### The model service cannot be reached
 

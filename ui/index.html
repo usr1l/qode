@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Qode</title>
+<link rel="stylesheet" href="/assets/styles.css"></head><body>
+<div class="app-shell" id="app-shell">
+<button id="sidebar-backdrop" class="sidebar-backdrop" aria-label="Close chat list"></button>
+<aside class="sidebar" aria-label="Conversations">
+<div class="brand"><h1>Qode</h1><button id="sidebar-close" class="secondary" aria-label="Close chat list">Close</button></div>
+<button id="clear">New chat</button>
+<div class="threads-heading"><h2>Conversations</h2><button id="threads-refresh" class="secondary">Refresh</button></div>
+<nav id="threads" aria-label="Chat threads"></nav>
+<p id="threads-message" class="note" role="status">Loading conversations...</p>
+<button id="threads-more" class="secondary" hidden>Load older chats</button>
+<p class="sidebar-note">Conversations stay on this device.</p>
+</aside>
+<main class="workspace">
+<header class="header">
+<button id="toggle-threads" class="secondary" aria-controls="threads" aria-expanded="false">Chats</button>
+<div class="chat-heading"><h2 id="chat-title">New chat</h2><p class="subtitle" id="runtime-summary">Checking local runtime...</p></div>
+<div class="actions"><button id="export" class="secondary">Export chat</button></div>
+</header>
+<section class="conversation" id="conversation" aria-label="Conversation">
+<div class="empty-state"><h2>What would you like to work on?</h2><p>Ask a question, work through some code, or explore an image.</p></div>
+<div id="chat" aria-live="polite"></div>
+</section>
+<div class="compose-area">
+<div id="status" role="status"></div>
+<section class="composer" aria-label="Write a message">
+<div class="field-heading"><label for="prompt">Message</label><span class="shortcut">Ctrl+Enter to send</span></div>
+<textarea id="prompt" placeholder="Ask anything, or paste a screenshot with Ctrl+V."></textarea>
+<div class="attachment-preview"><img id="preview" alt="Selected image preview" hidden><button id="remove">Remove image</button></div>
+<div class="composer-footer">
+<div class="file-control"><label for="file" class="sr-only">Attach image</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></div>
+<button id="send">Send</button>
+<button id="stop" disabled>Stop</button>
+</div>
+</section>
+<details class="chat-options"><summary>Chat options</summary>
+<div class="support">
+<details><summary>Choose from your screenshots</summary><div class="details-body">
+<div class="screenshot-controls"><button id="refresh">List screenshots</button><select id="screenshots" aria-label="Screenshot file"><option value="">Select a screenshot</option></select><button id="attach">Attach image</button></div>
+<p class="note">Windows folder: OneDrive / Pictures / Screenshots 1. Only the image you select is opened. You can also choose a file above or paste an image into your message. Images are resized locally to at most 1280 pixels per side.</p>
+</div></details>
+<details><summary>Instructions and context</summary><div class="details-body">
+<label for="system">Instructions sent with every message</label><textarea id="system">Answer clearly and concisely. If uncertain, say so. When an image is attached, describe only what you can actually see.</textarea>
+<p class="note">Codex maintains the conversation in a local session. The configured model controls reasoning and context limits. Keep your local model service running; this application does not load or switch models.</p>
+<p class="note">Select a conversation on the left to restore its saved messages and continue it. Unsent drafts stay in this browser. Conversation history is stored locally by Codex.</p>
+</div></details>
+<details><summary>Resume a conversation</summary><div class="details-body">
+<label for="session">Local conversation ID</label><input id="session" maxlength="128" placeholder="An ID from this application's previous session">
+<button id="resume">Open conversation</button><p class="note">You can also open a saved conversation by its ID. New chat keeps previous conversations in the sidebar. Only this application's private conversations can be opened.</p>
+</div></details>
+<details><summary>Network access</summary><div class="details-body">
+<label for="network">Internet features</label><select id="network"><option value="auto">Auto: use internet when available</option><option value="offline">Offline: disable internet features</option></select>
+<button id="network-apply">Apply for this session</button><p class="note" id="network-status"></p>
+<p class="note">Auto checks connectivity without sending prompts and falls back to offline operation. Your model stays local in both modes. This initial integration does not expose web search or network tools to the model. Telemetry stays disabled. Save a default through the application's configuration file.</p>
+</div></details>
+</div>
+</details>
+</div>
+</main>
+</div>
+<script src="/assets/app.js"></script><script src="/assets/workspace.js"></script></body></html>

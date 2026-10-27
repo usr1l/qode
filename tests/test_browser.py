@@ -30,6 +30,14 @@ class FakeRuntime:
     def cancel(self):
         return True
 
+    def list_threads(self, cursor=None):
+        return {"threads": [{"id": "fixture-session", "title": "Earlier chat"}], "next_cursor": cursor}
+
+    def read_thread(self, session_id):
+        if session_id != "fixture-session":
+            raise ValueError("Invalid conversation")
+        return {"id": session_id, "title": "Earlier chat", "messages": [{"role": "user", "text": "Earlier message"}]}
+
 
 class BrowserIntegrationTests(unittest.TestCase):
     def setUp(self):
@@ -185,6 +193,39 @@ class BrowserIntegrationTests(unittest.TestCase):
         health = self.request("/health")[1]
         self.assertEqual(health["application"], "local-llm-harness")
         self.assertTrue(health["checkout"].endswith("local-llm-harness"))
+
+    def test_sidebar_history_routes_and_reload_version_do_not_run_inference(self):
+        self.assertEqual(self.request("/threads")[1]["threads"][0]["title"], "Earlier chat")
+        self.assertEqual(self.request("/threads?cursor=older")[1]["next_cursor"], "older")
+        self.assertEqual(self.request("/thread?id=fixture-session")[1]["messages"][0]["text"], "Earlier message")
+        self.assertEqual(self.request("/thread?id=../../other")[0], 400)
+        version = self.request("/version")[1]
+        self.assertFalse(version["reload_enabled"])
+        self.assertEqual(len(version["revision"]), 64)
+        self.assertEqual(self.runtime.calls, [])
+        for route in ("/", "/assets/app.js", "/assets/workspace.js", "/assets/styles.css"):
+            with urlopen(self.origin + route, timeout=3) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(response.read())
+        self.assertEqual(self.request("/assets/../local_harness/config.py")[0], 404)
+
+    def test_reload_is_deferred_during_preflight_and_reserves_idle_server(self):
+        entered, release = threading.Event(), threading.Event()
+        def probe():
+            entered.set()
+            release.wait(2)
+            return False
+        self.server.network = NetworkPolicy("auto", probe=probe)
+        worker, results = self.start_request("/chat", {"prompt": "active turn"})
+        try:
+            self.assertTrue(entered.wait(1))
+            self.assertFalse(self.server.begin_reload())
+        finally:
+            release.set()
+            worker.join(3)
+        self.assertEqual(results[0][0], 200)
+        self.assertTrue(self.server.begin_reload())
+        self.assertEqual(self.request("/chat", {"prompt": "cannot start while reloading"})[0], 409)
 
 
 class NetworkPolicyTests(unittest.TestCase):

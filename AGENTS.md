@@ -27,7 +27,10 @@ the harness are managed separately.
 
 ### Existing layout
 
-- `flight_chat.py`: browser interface and local HTTP routes.
+- `flight_chat.py`: local HTTP routes and browser server lifecycle.
+- `ui/`: browser markup, styles, message controls, and conversation sidebar.
+- `local_harness/conversations.py`: bounded native history reads and display conversion.
+- `local_harness/live_reload.py`: source revisions and idle backend reload coordination.
 - `local_harness/config.py`: validated application configuration.
 - `local_harness/runtime.py`: pinned Codex app-server integration.
 - `local_harness/relay.py`: bounded local Responses-provider compatibility.
@@ -36,6 +39,7 @@ the harness are managed separately.
 - `qode`: user-facing Linux launcher, including installed symlinks.
 - `start-flight.sh`: compatible browser-helper entry point without model loading.
 - `scripts/load_model.py`: explicit model loading with an optional pinned SDK.
+- `scripts/dev_server.py`: foreground reload supervisor and recovery after invalid edits.
 - `requirements-model-loader.txt`: dependencies for that separate operator helper.
 - `Start Local Harness.cmd`: launches the Ubuntu script from Windows.
 - `README.md`: installation, usage, and supported behavior.
@@ -142,6 +146,12 @@ Create directories when needed; avoid empty scaffolding.
 
 Preserve existing entry points and browser behavior unless the task
 requires changing them.
+
+Keep visible conversation history in the native runtime. Browser storage may
+cache selection and unsent drafts, but must not become another authoritative
+session store. Do not fetch remote resources or open paths while displaying
+saved messages. Defer development reload while a request or interruption is
+active; preserve unsent text and do not discard an unsent image automatically.
 
 Document proposed structures in `docs/` until implemented.
 
