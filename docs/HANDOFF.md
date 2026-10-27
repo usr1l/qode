@@ -43,6 +43,12 @@ The integration check explicitly loaded alias `local-harness-qwen` from the exis
 
 ## Verification
 
+### 2026-10-27: settings styling
+
+Settings now use a narrower reading column, a heading with a short description, and separate rounded disclosure cards with consistent spacing, descriptive labels, and right-aligned chevrons. Conversation and network fields sit beside their action buttons on wider screens and stack on phones. Settings use explicit system typography, consistent field heights, inset keyboard focus outlines, and bounded helper-text widths. Existing control IDs, native disclosure behavior, and application handlers remain intact.
+
+The shipped JavaScript browser handler checks and all 14 targeted Python browser/network tests passed; git diff --check passed. An optional local CSS parser was unavailable, so no parser-based CSS validation was performed. No browser automation or live inference was used. The user retains manual visual verification, including expanded cards and narrow-screen layout.
+
 ### 2026-10-27: settings icon and separate tab
 
 The header gear icon now opens a separate Settings tab containing the former Chat options sections: screenshots, instructions, resume by ID, and network access. Chat returns to the conversation without replacing its DOM, draft, instructions, or attached image. Opening a conversation, starting a new chat, or successfully attaching a listed screenshot returns to Chat. Tabs expose selection and panel relationships to assistive technology and support arrow keys, Home, and End. Status messages remain visible in both tabs; settings retain the existing busy locks.

@@ -47,24 +47,24 @@
 </div>
 <section id="settings-panel" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab" hidden>
 <div class="settings-content">
-<h2>Settings</h2>
+<div class="settings-heading"><h2>Settings</h2><p>Manage instructions, conversations, and connections.</p></div>
 <div class="support">
-<details><summary>Choose from your screenshots</summary><div class="details-body">
+<details><summary><span class="setting-label"><span class="setting-title">Choose from your screenshots</span><span class="setting-description">Attach an image from your screenshot folder.</span></span></summary><div class="details-body">
 <div class="screenshot-controls"><button id="refresh">List screenshots</button><select id="screenshots" aria-label="Screenshot file"><option value="">Select a screenshot</option></select><button id="attach">Attach image</button></div>
 <p class="note">Windows folder: OneDrive / Pictures / Screenshots 1. Only the image you select is opened. You can also choose a file above or paste an image into your message. Images are resized locally to at most 1280 pixels per side.</p>
 </div></details>
-<details><summary>Instructions and context</summary><div class="details-body">
+<details><summary><span class="setting-label"><span class="setting-title">Instructions and context</span><span class="setting-description">Set how Qode responds in this conversation.</span></span></summary><div class="details-body">
 <label for="system">Instructions sent with every message</label><textarea id="system">Answer clearly and concisely. If uncertain, say so. When an image is attached, describe only what you can actually see.</textarea>
 <p class="note">Codex maintains the conversation in a local session. The configured model controls reasoning and context limits. Keep your local model service running; this application does not load or switch models.</p>
 <p class="note">Select a conversation on the left to restore its saved messages and continue it. Unsent drafts stay in this browser. Conversation history is stored locally by Codex.</p>
 </div></details>
-<details><summary>Resume a conversation</summary><div class="details-body">
-<label for="session">Local conversation ID</label><input id="session" maxlength="128" placeholder="An ID from this application's previous session">
-<button id="resume">Open conversation</button><p class="note">You can also open a saved conversation by its ID. New chat keeps previous conversations in the sidebar. Only this application's private conversations can be opened.</p>
+<details><summary><span class="setting-label"><span class="setting-title">Resume a conversation</span><span class="setting-description">Open a saved chat using its conversation ID.</span></span></summary><div class="details-body">
+<label for="session">Local conversation ID</label><div class="settings-control-row"><input id="session" maxlength="128" placeholder="Paste a conversation ID" aria-describedby="session-help">
+<button id="resume">Open conversation</button></div><p class="note" id="session-help">You can also open a saved conversation by its ID. New chat keeps previous conversations in the sidebar. Only this application's private conversations can be opened.</p>
 </div></details>
-<details><summary>Network access</summary><div class="details-body">
-<label for="network">Internet features</label><select id="network"><option value="auto">Auto: use internet when available</option><option value="offline">Offline: disable internet features</option></select>
-<button id="network-apply">Apply for this session</button><p class="note" id="network-status"></p>
+<details><summary><span class="setting-label"><span class="setting-title">Network access</span><span class="setting-description">Choose Auto or Offline for this application session.</span></span></summary><div class="details-body">
+<label for="network">Internet features</label><div class="settings-control-row"><select id="network"><option value="auto">Auto: use internet when available</option><option value="offline">Offline: disable internet features</option></select>
+<button id="network-apply">Apply for this session</button></div><p class="note" id="network-status"></p>
 <p class="note">Auto checks connectivity without sending prompts and falls back to offline operation. Your model stays local in both modes. This initial integration does not expose web search or network tools to the model. Telemetry stays disabled. Save a default through the application's configuration file.</p>
 </div></details>
 </div>
