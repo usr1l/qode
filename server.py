@@ -132,6 +132,13 @@ class HarnessServer(ThreadingHTTPServer):
             cancelled = self.runtime.cancel()
             return request is not None or cancelled
 
+    def set_permission_mode(self, mode):
+        with self._request_lock:
+            if self._active_request is not None or self.runtime.status().get("busy"):
+                raise BusyError("Finish or stop the active request before changing permissions.")
+            self.runtime.set_permission_mode(mode)
+            return {"permission_mode": self.runtime.status()["permission_mode"]}
+
     def chat(self, prompt, instructions, *, session_id=None, images=None):
         request = {"cancel": threading.Event(), "started": time.monotonic(),
                    "phase": "checking_network"}
@@ -188,6 +195,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_bytes((UI_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
             assets = {"/assets/app.js": ("app.js", "text/javascript; charset=utf-8"),
                       "/assets/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
+                      "/assets/permissions.js": ("permissions.js", "text/javascript; charset=utf-8"),
                       "/assets/styles.css": ("styles.css", "text/css; charset=utf-8")}
             if parsed.path in assets:
                 name, content_type = assets[parsed.path]
@@ -222,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if not self.allowed_host() or origin != "http://" + self.headers.get("Host", ""):
             return self.json_reply({"error": "Only requests from this local browser page are accepted."}, 403)
-        if self.path not in {"/chat", "/cancel", "/network"}:
+        if self.path not in {"/chat", "/cancel", "/network", "/permissions", "/approval"}:
             return self.json_reply({"error": "Not found"}, 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -231,6 +239,15 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 raise ValueError("Expected JSON.")
             body = json.loads(self.rfile.read(size))
+            if self.path == "/permissions":
+                if not isinstance(body, dict) or set(body) != {"mode"}:
+                    raise ValueError("Specify only permission mode.")
+                return self.json_reply(self.server.set_permission_mode(body["mode"]))
+            if self.path == "/approval":
+                if not isinstance(body, dict) or set(body) != {"id", "decision"}:
+                    raise ValueError("Specify only an approval ID and decision.")
+                self.server.runtime.resolve_approval(body["id"], body["decision"])
+                return self.json_reply({"resolved": True})
             if self.path == "/network":
                 if not isinstance(body, dict) or set(body) != {"mode"}:
                     raise ValueError("Specify only network mode.")

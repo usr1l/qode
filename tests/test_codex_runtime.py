@@ -47,6 +47,14 @@ for line in sys.stdin:
     params = value.get("params", {})
     if method == "initialize":
         result = {"userAgent": "fake"}
+    elif method is None and value.get("id") == 100:
+        if value['result']['decision'] == 'cancel':
+            notification("turn/completed", {"threadId": sid, "turn": {"id": turn_id, "status": "interrupted", "items": []}})
+            continue
+        item = {"id": "answer", "type": "agentMessage", "text": value['result']['decision'], "phase": "final_answer"}
+        notification("item/completed", {"threadId": sid, "turnId": turn_id, "item": item})
+        notification("turn/completed", {"threadId": sid, "turn": {"id": turn_id, "status": "completed", "items": [item]}})
+        continue
     elif method == "thread/start":
         sid = str(uuid.uuid4()); (home / sid).write_text("session")
         result = {"thread": {"id": sid}}
@@ -90,6 +98,12 @@ for line in sys.stdin:
             sys.exit()
         if prompt == "DENIED":
             emit({"id": 100, "method": "item/commandExecution/requestApproval", "params": {}}); continue
+        if prompt in ("APPROVAL", "FILE_APPROVAL", "WRONG_APPROVAL"):
+            emit({"id": 100, "method": "item/fileChange/requestApproval" if prompt == "FILE_APPROVAL" else "item/commandExecution/requestApproval",
+                  "params": {"threadId": sid if prompt != "WRONG_APPROVAL" else "other-thread", "turnId": turn_id,
+                             "itemId": "proposed", "command": "echo '<untrusted>'", "cwd": os.getcwd(),
+                             "grantRoot": "/fixture/outside", "reason": "Fixture request"}})
+            continue
         item = {"id": "answer", "type": "agentMessage", "text": "ANSWER", "phase": "final_answer"}
         if prompt == "ACTION":
             item = {"id": "bad", "type": "fileChange"}
@@ -109,12 +123,13 @@ class ConfigTests(unittest.TestCase):
     def test_file_env_precedence_and_no_write(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
-            original = json.dumps({"model": "file-model", "max_output_tokens": 8192})
+            original = json.dumps({"model": "file-model", "max_output_tokens": 8192, "permission_mode": "read-only"})
             path.write_text(original)
-            with patch.dict(os.environ, {"LOCAL_LLM_MODEL": "env-model", "LOCAL_LLM_MAX_OUTPUT_TOKENS": "16384"}, clear=True):
+            with patch.dict(os.environ, {"LOCAL_LLM_MODEL": "env-model", "LOCAL_LLM_MAX_OUTPUT_TOKENS": "16384", "LOCAL_HARNESS_PERMISSION_MODE": "default"}, clear=True):
                 config = RuntimeConfig.from_env(path)
             self.assertEqual(config.model, "env-model")
             self.assertEqual(config.max_output_tokens, 16384)
+            self.assertEqual(config.permission_mode, "default")
             self.assertEqual(path.read_text(), original)
 
     def test_reject_unknown_remote_and_invalid(self):
@@ -169,7 +184,7 @@ class RuntimeTests(unittest.TestCase):
         self.executable = self.base / "codex"
         self.executable.write_text(FAKE_CODEX.replace("if \"--version\"", "FEATURES = " + repr(DISABLED_FEATURES) + "\nif \"--version\""))
         self.executable.chmod(0o700)
-        self.runtime = Runtime(RuntimeConfig(executable=str(self.executable), state_dir=str(self.base / "state")))
+        self.runtime = Runtime(RuntimeConfig(executable=str(self.executable), state_dir=str(self.base / "state"), permission_mode="read-only"))
 
     def requests(self):
         return [json.loads(line) for line in (self.base / "state/codex/requests.jsonl").read_text().splitlines()]
@@ -197,6 +212,67 @@ class RuntimeTests(unittest.TestCase):
                 self.assertFalse(self.runtime.status()["busy"])
                 self.assertIsNone(self.runtime._process)
         self.assertEqual(self.runtime.chat("recovered")["text"], "ANSWER")
+
+    def test_permission_presets_reach_new_and_resumed_native_turns(self):
+        self.assertEqual(RuntimeConfig().permission_mode, "full-access")
+        for invalid in ("full", None, [], "workspace-write"):
+            with self.assertRaises(ValueError):
+                RuntimeConfig(permission_mode=invalid)
+        sid = None
+        for mode, sandbox, approval, policy_type in [
+                ("full-access", "danger-full-access", "never", "dangerFullAccess"),
+                ("default", "workspace-write", "on-request", "workspaceWrite"),
+                ("read-only", "read-only", "on-request", "readOnly")]:
+            self.runtime.set_permission_mode(mode)
+            sid = self.runtime.chat("hello", session_id=sid)["session_id"]
+            rows = self.requests()
+            thread = [row['params'] for row in rows if row.get('method') in ('thread/start', 'thread/resume')][-1]
+            turn = [row['params'] for row in rows if row.get('method') == 'turn/start'][-1]
+            self.assertEqual((thread['sandbox'], thread['approvalPolicy']), (sandbox, approval))
+            self.assertEqual((turn['sandboxPolicy']['type'], turn['approvalPolicy']), (policy_type, approval))
+            self.assertEqual(turn['environments'], [], 'Permission changes must not enable tools')
+            self.assertEqual(self.runtime.status()['permission_mode'], mode)
+            self.assertFalse(self.runtime.status()['tools_enabled'])
+
+    def test_scoped_approval_decisions_and_cancellation(self):
+        for prompt, decision in [('APPROVAL', 'accept'), ('FILE_APPROVAL', 'decline'), ('APPROVAL', 'cancel')]:
+            with self.subTest(prompt=prompt, decision=decision):
+                results, errors = [], []
+                def chat():
+                    try:
+                        results.append(self.runtime.chat(prompt))
+                    except HarnessError as exc:
+                        errors.append(exc)
+                worker = threading.Thread(target=chat, daemon=True); worker.start()
+                try:
+                    deadline = time.monotonic() + 3
+                    while not self.runtime.status()['approvals'] and time.monotonic() < deadline:
+                        time.sleep(.01)
+                    requests = self.runtime.status()['approvals']
+                    self.assertTrue(requests)
+                    self.assertTrue(worker.is_alive(), 'Approval must wait for an explicit decision')
+                    with self.assertRaises(BusyError):
+                        self.runtime.set_permission_mode('full-access')
+                    with self.assertRaises(BusyError):
+                        self.runtime.resolve_approval('stale-id', 'accept')
+                    self.runtime.resolve_approval(requests[0]['id'], decision)
+                finally:
+                    worker.join(3)
+                    if worker.is_alive():
+                        self.runtime.cancel(); worker.join(3)
+                self.assertFalse(worker.is_alive())
+                if decision == 'cancel':
+                    self.assertIsInstance(errors[0], CancelledError)
+                else:
+                    self.assertFalse(errors)
+                    self.assertEqual(results[0]['text'], decision)
+                self.assertEqual(self.runtime.status()['approvals'], [])
+                with self.assertRaises(BusyError):
+                    self.runtime.resolve_approval(requests[0]['id'], 'accept')
+        with self.assertRaises(HarnessError):
+            self.runtime.chat('WRONG_APPROVAL')
+        self.runtime.set_permission_mode('full-access')
+        self.assertEqual(self.runtime.chat('APPROVAL')['text'], 'accept')
 
     def test_history_lists_and_reads_native_messages_without_new_turns(self):
         first = self.runtime.chat("hello")
@@ -527,6 +603,7 @@ class NativePolicyTests(unittest.TestCase):
                 runtime.set_network_access(True)
                 first = runtime.chat("Native fake provider first turn", instructions="First instruction set", images=[image_data])
                 runtime.set_network_access(False)
+                runtime.set_permission_mode('read-only')
                 second = runtime.chat("Native fake provider second turn", instructions="Updated instruction set", session_id=first["session_id"])
                 self.assertEqual(first["session_id"], second["session_id"])
                 self.assertEqual(second["text"], "FAKE_PROVIDER_OK")
@@ -550,10 +627,14 @@ class NativePolicyTests(unittest.TestCase):
                     self.assertEqual(len(image_parts), 1, json.dumps(request["input"])[:5000])
                     self.assertEqual(base64.b64decode(image_parts[0]["image_url"].split(",", 1)[1]), image_data)
                 self.assertIn("Updated instruction set", requests[1]["instructions"])
+                self.assertIn("danger-full-access", requests[0]["instructions"])
                 self.assertIn("Network access is restricted", requests[1]["instructions"])
                 rejected = [item for item in requests[2]["input"] if item.get("type") == "function_call_output"]
                 self.assertEqual(len(rejected), 2)
                 self.assertTrue(all("unsupported" in str(item.get("output")).lower() for item in rejected))
+                runtime.set_permission_mode('default')
+                runtime.chat('Native workspace policy', session_id=first['session_id'])
+                self.assertIn('workspace-write', requests[-1]['instructions'])
             finally:
                 server.shutdown()
                 server.server_close()

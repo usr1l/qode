@@ -9,6 +9,8 @@ from pathlib import Path
 import shutil
 from urllib.parse import urlsplit
 
+from .permissions import validate_mode
+
 
 @dataclass(frozen=True)
 class RuntimeConfig:
@@ -22,8 +24,10 @@ class RuntimeConfig:
     instruction_policy: str = "leading"
     max_output_tokens: int = 16384
     temperature: float = 0.1
+    permission_mode: str = "full-access"
 
     def __post_init__(self):
+        validate_mode(self.permission_mode)
         for name in ("executable", "endpoint", "model", "state_dir", "reasoning_effort", "network_mode"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip() or "\x00" in value:
@@ -96,6 +100,7 @@ class RuntimeConfig:
             "reasoning_effort": "LOCAL_LLM_REASONING_EFFORT", "network_mode": "LOCAL_HARNESS_NETWORK_MODE",
             "instruction_policy": "LOCAL_LLM_INSTRUCTION_POLICY", "max_output_tokens": "LOCAL_LLM_MAX_OUTPUT_TOKENS",
             "temperature": "LOCAL_LLM_TEMPERATURE",
+            "permission_mode": "LOCAL_HARNESS_PERMISSION_MODE",
         }
         for key, env_name in env_names.items():
             if env_name in os.environ:

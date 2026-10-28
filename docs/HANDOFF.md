@@ -1,6 +1,6 @@
 # Qode: current handoff
 
-Updated 2026-10-27, user-local date. Verify source and Git state before relying on recorded observations.
+Updated 2026-10-28, user-local date. Verify source and Git state before relying on recorded observations.
 
 ## Current direction
 
@@ -15,6 +15,7 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `cli.py`: `qode` argument parsing, startup dispatch, and the `main()` command entry point.
 - `server.py`: loopback browser/HTTP interface, validated prompt/image input, native conversation IDs, Stop, resume, export, and network-mode controls. `flight_chat.py` remains a compatibility wrapper for older commands.
 - `local_harness/config.py`: strict application JSON settings and environment overrides, isolated runtime state, and pinned executable selection.
+- `local_harness/permissions.py`: native permission presets, scoped approval requests, and single-use user decisions. Full access is the user-selected default; tool activation remains separate.
 - `local_harness/runtime.py`: owned stdio app-server processes, native thread continuation and interruption, output-aware compaction, and action-tool restrictions. Model turns have no total response deadline.
 - `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, generation without read deadlines, transport keepalives, and no provider redirects.
 - `local_harness/network.py`: Auto/Offline policy with a bounded connectivity probe; loss of internet availability does not disable the local model connection.
@@ -22,7 +23,7 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `scripts/load_model.py`: separate operator command to load the configured local alias using the tested laptop profile. It requires an explicit model key and an optional pinned SDK; application startup remains separate.
 - `tests/`: fixture-based HTTP, networking, protocol, and permission-boundary checks. Native-runtime tests use a fake local Responses provider rather than GPU inference.
 
-The initial surface supports text and explicitly supplied images. Command execution, file mutation, browser automation, subagent delegation, and model web/network tools are not enabled. Native `request_user_input` may be advertised but host action callbacks are rejected rather than granted. The retained future access policy is [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md).
+The initial surface supports text and explicitly supplied images. Command execution, file mutation, browser automation, subagent delegation, and model web/network tools are not enabled. Native `request_user_input` may be advertised but remains unsupported. Command/file approval callbacks now use scoped user decisions, while unknown host actions remain rejected. The retained future access policy is [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md).
 
 Native read-only mode alone does not prohibit commands. The pinned integration also disables execution/extension features and uses empty environments on new and resumed turns. Those environment fields are experimental in this version, so the pin and actual native-protocol checks are part of the integration contract. Do not upgrade without repeating those checks.
 
@@ -43,6 +44,14 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-28: permission presets and approval controls
+
+The user approved a Codex-style composer dropdown and matching Settings controls for Full access, Default permissions, and Read-only, with Full access as the default. The validated `permission_mode` field supports saved user configuration and an environment override. UI changes are temporary application-session choices, remain authoritative on the server after page refresh, and are blocked during preflight/turn activity. Failed changes preserve the effective selection. Shell, editing, network tools, and MCP remain disabled; the UI explicitly distinguishes the selected permission from available tools.
+
+Native policies reach new/resumed threads and every turn. Known command/file approval requests have opaque single-use browser IDs and must match the active thread/turn. Restricted modes expose safe-text cards with command/path, working directory, reason, requested additional permissions, and Allow once/Deny/Cancel turn actions. Full access answers supported requests without prompting. Stop cancels pending requests and native turn interruption remains available. Stale, duplicate, malformed, oversized, unsupported, and cross-origin requests are rejected. Current workspace selection, native network-only approval UI, and actual tool activation belong to later steps. Full access cannot enforce network isolation by itself; resolve that boundary before enabling shell under Offline.
+
+All 55 Python tests passed with pinned-native checks enabled, including real Codex policy propagation for all three modes and unchanged rejection of injected command/patch calls with no canary mutation. Native generation used a fake local provider, not GPU inference. Browser handler checks passed for selector synchronization, failed changes, busy locks, safe approval rendering, and decisions alongside existing history/draft/Stop/reload checks. Compilation, shell syntax, and whitespace checks passed. A read-only HTTP check confirmed that the live server serves this checkout and the new permission assets, with Full access selected, runtime ready/idle, and tools disabled. No browser automation was used; visual verification remains manual. Native tool execution and real-model tool-call behavior remain untested because tools are still disabled.
 
 ### 2026-10-27: conventional server and CLI names
 

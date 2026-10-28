@@ -31,12 +31,20 @@
 <section class="conversation" id="conversation" aria-label="Conversation">
 <div class="empty-state"><h2>What would you like to work on?</h2><p>Ask a question, work through some code, or explore an image.</p></div>
 <div id="chat" aria-live="polite"></div>
+<div id="approvals" aria-live="polite" aria-label="Approval requests"></div>
 </section>
 <div class="compose-area">
 <section class="composer" aria-label="Write a message">
 <div class="field-heading"><label for="prompt">Message</label><span class="shortcut">Ctrl+Enter to send</span></div>
 <textarea id="prompt" placeholder="Ask anything, or paste a screenshot with Ctrl+V."></textarea>
 <div class="attachment-preview"><img id="preview" alt="Selected image preview" hidden><button id="remove">Remove image</button></div>
+<div class="composer-tools">
+<details id="permission-picker" class="permission-picker">
+<summary id="permission-trigger" aria-label="Change permissions"><span id="permission-label">Full access</span><span class="picker-chevron" aria-hidden="true"></span></summary>
+<div id="permission-options" class="permission-options" role="group" aria-label="Permissions"></div>
+</details>
+<span class="capability-note">Execution tools not enabled yet</span>
+</div>
 <div class="composer-footer">
 <div class="file-control"><label for="file" class="sr-only">Attach image</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></div>
 <button id="send">Send</button>
@@ -49,6 +57,12 @@
 <div class="settings-content">
 <div class="settings-heading"><h2>Settings</h2><p>Manage instructions, conversations, and connections.</p></div>
 <div class="support">
+<details><summary><span class="setting-label"><span class="setting-title">Permissions and approvals</span><span class="setting-description">Choose the access level for subsequent turns.</span></span></summary><div class="details-body">
+<div id="settings-permission-options" class="permission-options" role="group" aria-label="Permission mode"></div>
+<p class="note" id="permission-status" role="status">Checking permissions...</p>
+<p class="note">Changes apply to this application session. The saved configuration sets the startup default. Shell and file tools will be enabled in a later step.</p>
+<p class="note" id="permission-workspace"></p>
+</div></details>
 <details><summary><span class="setting-label"><span class="setting-title">Choose from your screenshots</span><span class="setting-description">Attach an image from your screenshot folder.</span></span></summary><div class="details-body">
 <div class="screenshot-controls"><button id="refresh">List screenshots</button><select id="screenshots" aria-label="Screenshot file"><option value="">Select a screenshot</option></select><button id="attach">Attach image</button></div>
 <p class="note">Windows folder: OneDrive / Pictures / Screenshots 1. Only the image you select is opened. You can also choose a file above or paste an image into your message. Images are resized locally to at most 1280 pixels per side.</p>
@@ -72,4 +86,4 @@
 </section>
 </main>
 </div>
-<script src="/assets/app.js"></script><script src="/assets/workspace.js"></script></body></html>
+<script src="/assets/app.js"></script><script src="/assets/permissions.js"></script><script src="/assets/workspace.js"></script></body></html>

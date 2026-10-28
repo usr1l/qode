@@ -26,7 +26,7 @@ async function harness(storage = new Map()) {
     if (!elements.has(id)) elements.set(id, new Element());
     return elements.get(id);
   };
-  const state = {calls: [], reloads: 0, revision: 'first', storage};
+  const state = {calls: [], reloads: 0, revision: 'first', storage, permissionMode: 'full-access', approvals: []};
   const reply = (value, ok = true) => ({ok, json: async () => value});
   const chats = [
     {id: 'saved-session', title: '<script>untrusted title</script>', updated_at: 100},
@@ -41,7 +41,16 @@ async function harness(storage = new Map()) {
     fetch: async (route, options) => {
       const body = options ? JSON.parse(options.body) : null;
       state.calls.push({route, body});
-      if (route === '/status') return reply({ready: true, version: 'fixture', model: 'fixture', network: {}});
+      if (route === '/status') return reply({ready: true, version: 'fixture', model: 'fixture', network: {},
+        permission_mode: state.permissionMode, approvals: state.approvals});
+      if (route === '/permissions') {
+        if (state.failPermissions) return reply({error: 'Fixture failure'}, false);
+        state.permissionMode = body.mode; return reply({permission_mode: body.mode});
+      }
+      if (route === '/approval') {
+        const request = state.approvals.find(item => item.id === body.id);
+        request.decision = body.decision; return reply({resolved: true});
+      }
       if (route === '/version') return reply({revision: state.revision, reload_enabled: true});
       if (route.startsWith('/threads')) return reply({threads: route.includes('?') ?
         [chats[1], {id: 'older-session', title: 'Older chat'}] : chats, next_cursor: route.includes('?') ? null : 'older'});
@@ -64,7 +73,7 @@ async function harness(storage = new Map()) {
       throw Error('Unexpected route ' + route);
     },
   });
-  for (const name of ['app.js', 'workspace.js']) {
+  for (const name of ['app.js', 'permissions.js', 'workspace.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui', name), 'utf8'), context);
   }
   await new Promise(setImmediate); // Drain startup fetch promises.
@@ -73,6 +82,23 @@ async function harness(storage = new Map()) {
 
 async function main() {
   const app = await harness(), {get, state, run} = app;
+  assert.equal(get('permission-label').textContent, 'Full access');
+  assert.equal(get('permission-options').children[0].attributes['aria-pressed'], 'true');
+  await get('settings-permission-options').children[2].onclick();
+  assert.equal(get('permission-label').textContent, 'Read-only');
+  assert.equal(get('permission-options').children[2].attributes['aria-pressed'], 'true');
+  state.failPermissions = true;
+  await get('permission-options').children[0].onclick();
+  assert.equal(get('permission-label').textContent, 'Read-only', 'Failed changes preserve the effective mode');
+  state.failPermissions = false;
+  state.approvals = [{id: 'approval-fixture', kind: 'command', command: '<script>untrusted</script>', cwd: '/fixture',
+    reason: 'Fixture reason', decision: null, allowed_decisions: ['accept', 'decline', 'cancel']}];
+  await run('refreshRuntime()');
+  const approvalCard = get('approvals').children[0];
+  assert.match(approvalCard.children[1].textContent, /<script>untrusted<\/script>/);
+  await approvalCard.children[2].children[0].onclick();
+  assert.equal(state.calls.filter(call => call.route === '/approval').at(-1).body.decision, 'accept');
+  state.approvals = []; await run('refreshRuntime()');
   assert.equal(get('threads').children.length, 2);
   assert.equal(get('threads').children[0].children[0].textContent, '<script>untrusted title</script>');
   assert.equal(get('session').value, 'saved-session');
@@ -105,6 +131,10 @@ async function main() {
   get('prompt').value = 'Long task';
   const pending = get('send').onclick();
   assert.equal(get('stop').disabled, false);
+  assert.ok(get('permission-options').children.every(button => button.disabled));
+  const permissionCallCount = state.calls.filter(call => call.route === '/permissions').length;
+  await get('permission-options').children[0].onclick();
+  assert.equal(state.calls.filter(call => call.route === '/permissions').length, permissionCallCount);
   get('settings-tab').onclick();
   assert.equal(get('system').disabled, true, 'Settings remain locked during generation');
   get('chat-tab').onclick();

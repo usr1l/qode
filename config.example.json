@@ -8,5 +8,6 @@
   "network_mode": "auto",
   "instruction_policy": "leading",
   "max_output_tokens": 16384,
-  "temperature": 0.1
+  "temperature": 0.1,
+  "permission_mode": "full-access"
 }

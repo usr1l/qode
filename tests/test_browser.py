@@ -8,15 +8,26 @@ from unittest.mock import patch
 from server import HarnessServer
 from local_harness.network import NetworkPolicy
 from local_harness.runtime import CancelledError
+from local_harness.permissions import validate_mode
 
 
 class FakeRuntime:
     def __init__(self):
         self.calls = []
         self.network = None
+        self.permission_mode = 'full-access'
+        self.decisions = []
 
     def status(self):
-        return {"ready": True, "busy": False, "version": "0.163.0", "model": "fixture"}
+        return {"ready": True, "busy": False, "version": "0.163.0", "model": "fixture", "permission_mode": self.permission_mode}
+
+    def set_permission_mode(self, mode):
+        self.permission_mode = validate_mode(mode)
+
+    def resolve_approval(self, request_id, decision):
+        if decision not in ('accept', 'decline', 'cancel'):
+            raise ValueError('Invalid approval decision')
+        self.decisions.append((request_id, decision))
 
     def chat(self, prompt, instructions, session_id=None, images=None, cancel_event=None):
         if cancel_event is not None and cancel_event.is_set():
@@ -81,10 +92,24 @@ class BrowserIntegrationTests(unittest.TestCase):
         self.assertEqual(result["interruption"], "native")
 
     def test_cross_origin_cannot_chat_cancel_or_change_network(self):
-        for route, body in [("/chat", {"prompt": "x"}), ("/cancel", {}), ("/network", {"mode": "offline"})]:
+        for route, body in [("/chat", {"prompt": "x"}), ("/cancel", {}), ("/network", {"mode": "offline"}),
+                            ('/permissions', {'mode': 'full-access'}), ('/approval', {'id': 'x', 'decision': 'accept'})]:
             code, _ = self.request(route, body, origin="https://untrusted.example")
             self.assertEqual(code, 403)
         self.assertEqual(self.runtime.calls, [])
+        self.assertEqual(self.runtime.decisions, [])
+
+    def test_permissions_use_explicit_controls_and_survive_page_reads(self):
+        self.assertEqual(self.request('/status')[1]['permission_mode'], 'full-access')
+        self.assertEqual(self.request('/permissions', {'mode': 'read-only'})[0], 200)
+        self.assertEqual(self.request('/status')[1]['permission_mode'], 'read-only')
+        for body in ({'mode': 'invalid'}, {'mode': 'full-access', 'extra': True}, []):
+            self.assertEqual(self.request('/permissions', body)[0], 400)
+        self.assertEqual(self.request('/chat', {'prompt': 'x', 'permission_mode': 'full-access'})[0], 400)
+        self.assertEqual(self.runtime.permission_mode, 'read-only')
+        self.assertEqual(self.request('/approval', {'id': 'fixture', 'decision': 'accept'})[0], 200)
+        self.assertEqual(self.request('/approval', {'id': 'fixture', 'decision': 'invalid'})[0], 400)
+        self.assertEqual(self.runtime.decisions, [('fixture', 'accept')])
 
     def test_untrusted_image_url_and_unknown_fields_never_reach_runtime(self):
         for body in [{"prompt": "x", "images": ["https://example.com/image.jpg"]},
@@ -166,6 +191,7 @@ class BrowserIntegrationTests(unittest.TestCase):
         try:
             self.assertTrue(entered.wait(1))
             self.assertEqual(self.request("/network", {"mode": "offline"})[0], 409)
+            self.assertEqual(self.request('/permissions', {'mode': 'read-only'})[0], 409)
             self.assertEqual(self.request("/chat", {"prompt": "second"})[0], 409)
             self.assertTrue(self.runtime.network)
             self.assertEqual(self.server.network.status()["mode"], "auto")
@@ -203,7 +229,7 @@ class BrowserIntegrationTests(unittest.TestCase):
         self.assertFalse(version["reload_enabled"])
         self.assertEqual(len(version["revision"]), 64)
         self.assertEqual(self.runtime.calls, [])
-        for route in ("/", "/assets/app.js", "/assets/workspace.js", "/assets/styles.css"):
+        for route in ("/", "/assets/app.js", "/assets/workspace.js", "/assets/permissions.js", "/assets/styles.css"):
             with urlopen(self.origin + route, timeout=3) as response:
                 self.assertEqual(response.status, 200)
                 self.assertTrue(response.read())

@@ -1,6 +1,6 @@
 # File access and operation policy
 
-Updated 2026-10-23. These are retained product requirements, not a claim that file tools exist. The old custom-harness implementation schedule has been retired. See [HANDOFF.md](HANDOFF.md) for actual capabilities and [../AGENTS.md](../AGENTS.md) for development guidance.
+Updated 2026-10-28. These are retained product requirements, not a claim that file tools exist. The old custom-harness implementation schedule has been retired. See [HANDOFF.md](HANDOFF.md) for actual capabilities and [../AGENTS.md](../AGENTS.md) for development guidance.
 
 ## Current boundary
 
@@ -8,9 +8,11 @@ The application integrates the pinned Codex runtime for text and supplied-image 
 
 Codex read-only filesystem mode can still allow sandboxed commands. It does not implement a separate prohibition on execute, nor does write access distinguish editing from deletion. Future tool integration must enforce the chosen operation policy on every native or custom execution path. The model and task content cannot increase permissions. Reject unsupported requests before effects.
 
+The user selected Codex-style permission presets with Full access as the default on 2026-10-28. The implemented presets are Full access (no native sandbox or approval prompts), Default permissions (workspace write with on-request approvals), and Read-only (read-only sandbox with on-request approvals). These explicit presets supersede the earlier proposal for separate edit/delete/execute switches for this milestone. They do not enable action tools. Full access remains bounded by the operating system account; it cannot enforce an Offline shell policy on its own.
+
 ## Retained access decisions
 
-The intended read scope includes mounted locations readable by the OS account. A selected task/search folder does not silently narrow that scope to a project allowlist. Do not crawl all drives automatically. Reading, writing, deleting, executing commands, and transmitting data are distinct operations and need explicit user controls.
+The intended read scope includes mounted locations readable by the OS account. A selected task/search folder does not silently narrow that scope to a project allowlist. Do not crawl all drives automatically. The selected permission preset explicitly controls the available operations; model/task content cannot change it. Keep network mode separate and verify enforcement when tools are connected.
 
 Future bounded read/search tools must identify actual paths and line ranges, report truncation and skipped files, distinguish no matches from failures, and reject invalid arguments. Handle Windows/WSL paths, spaces, Unicode, BOM/CRLF, symlinks and traversal cycles, unavailable mounts, binary content, and oversized results. Broad read access must be tested using controlled fixtures outside the project.
 

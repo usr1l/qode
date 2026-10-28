@@ -22,6 +22,7 @@ import uuid
 from .config import RuntimeConfig
 from .conversations import HistoryError, query_history, thread_messages, thread_summary
 from .relay import LocalResponsesAdapter, STREAM_IDLE_TIMEOUT_MS
+from .permissions import ApprovalQueue, APPROVAL_METHODS, native_policy, validate_mode
 
 PINNED_VERSION = "0.163.0"
 MAX_IMAGE_BYTES = 40 * 1024 * 1024
@@ -124,6 +125,8 @@ class Runtime:
         self._process = None
         self._progress = None
         self._network_access = False
+        self._permission_mode = config.permission_mode
+        self._approvals = ApprovalQueue()
         self._state_dir = Path(config.state_dir)
         self._codex_home = self._state_dir / "codex"
         self._workspace = self._state_dir / "workspace"
@@ -137,12 +140,32 @@ class Runtime:
                     "model": self.config.model, "last_error": self._last_error,
                     "session_id": self._session_id, "active_progress": progress,
                     "tools_enabled": False, "telemetry_enabled": False,
+                    "permission_mode": self._permission_mode,
+                    "workspace": str(self._workspace), "approvals": self._approvals.snapshot(),
                     "network_access": self._network_access, "web_search_enabled": False,
                     "instruction_policy": self.config.instruction_policy,
                     "agent_name": "Qode", "context_tokens": self.config.context_tokens,
                     "effective_context_tokens": self.config.effective_context_tokens,
                     "auto_compact_token_limit": self.config.auto_compact_token_limit,
                     "max_output_tokens": self.config.max_output_tokens, "temperature": self.config.temperature}
+
+    def set_permission_mode(self, mode):
+        validate_mode(mode)
+        with self._state_lock:
+            if self._busy:
+                raise BusyError("Finish or stop the active request before changing permissions.")
+            self._permission_mode = mode
+
+    def resolve_approval(self, request_id, decision):
+        with self._state_lock:
+            if not self._busy or self._cancel.is_set():
+                raise BusyError("This approval is no longer pending.")
+            try:
+                self._approvals.decide(request_id, decision)
+            except LookupError as exc:
+                raise BusyError(str(exc)) from exc
+            if decision == "cancel":
+                self._cancel.set()
 
     def set_network_access(self, enabled):
         if not isinstance(enabled, bool):
@@ -191,14 +214,15 @@ class Runtime:
         return {**thread_summary(thread), "messages": thread_messages(thread)}
 
     def _settings(self, endpoint=None):
+        sandbox, approval, _ = native_policy(self._permission_mode, self._workspace, self._network_access)
         return {
             "model": self.config.model, "model_provider": "local_harness",
             "model_context_window": self.config.context_tokens,
             "model_auto_compact_token_limit": self.config.auto_compact_token_limit,
             "model_reasoning_effort": self.config.reasoning_effort,
             "model_reasoning_summary": "none", "web_search": "disabled",
-            "check_for_update_on_startup": False, "approval_policy": "never",
-            "approvals_reviewer": "user", "sandbox_mode": "read-only",
+            "check_for_update_on_startup": False, "approval_policy": approval,
+            "approvals_reviewer": "user", "sandbox_mode": sandbox,
             "project_doc_max_bytes": 0,
             "analytics": {"enabled": False}, "feedback": {"enabled": False},
             "otel": {"exporter": "none", "trace_exporter": "none", "metrics_exporter": "none"},
@@ -360,6 +384,9 @@ class Runtime:
                 self._session_id = session_id
                 self._progress = {"phase": "starting", "events": 0, "started": time.monotonic()}
                 network_access = self._network_access
+                permission_mode = self._permission_mode
+                self._approvals.clear()
+            sandbox, approval, sandbox_policy = native_policy(permission_mode, self._workspace, network_access)
             if self._cancel.is_set():
                 raise CancelledError("Chat cancelled", session_id=self._session_id)
             self.start()
@@ -431,6 +458,8 @@ class Runtime:
             def next_message(rpc_deadline=None):
                 nonlocal usage, completed_turn, interrupt_sent, cancel_started, turn_id
                 while True:
+                    for response in self._approvals.responses(cancelled=self._cancel.is_set()):
+                        send(response)
                     if self._cancel.is_set():
                         if not turn_submitted:
                             raise CancelledError("Chat cancelled before model submission", session_id=self._session_id)
@@ -460,6 +489,18 @@ class Runtime:
                     if isinstance(message, Exception):
                         raise message
                     if "id" in message and "method" in message:
+                        if message["method"] in APPROVAL_METHODS:
+                            params = message.get("params")
+                            with self._state_lock:
+                                self._approvals.add(message["id"], message["method"], params,
+                                                    self._session_id, turn_id, self._workspace)
+                                if permission_mode == "full-access":
+                                    request = self._approvals.snapshot()[-1]
+                                    self._approvals.decide(request["id"], "accept")
+                                    for response in self._approvals.responses(cancelled=self._cancel.is_set()):
+                                        send(response)
+                                    self._approvals.resolved(message["id"])
+                            continue
                         # No host tool, authorization, or auth-refresh requests are granted.
                         send({"id": message["id"], "error": {"code": -32601, "message": "Host actions are disabled"}})
                         raise HarnessError("Codex requested a disabled host action", session_id=self._session_id)
@@ -470,6 +511,10 @@ class Runtime:
                         return message
                     method = message.get("method", "")
                     params = message.get("params") or {}
+                    if method == "serverRequest/resolved":
+                        if params.get("threadId") == self._session_id:
+                            self._approvals.resolved(params.get("requestId"))
+                        continue
                     with self._state_lock:
                         self._progress["events"] += 1
                     if method == "turn/started":
@@ -515,8 +560,8 @@ class Runtime:
                                    "capabilities": {"experimentalApi": True}})
             send({"method": "initialized"})
             thread_params = {"model": self.config.model, "modelProvider": "local_harness",
-                             "cwd": str(self._workspace), "approvalPolicy": "never", "approvalsReviewer": "user",
-                             "sandbox": "read-only",
+                             "cwd": str(self._workspace), "approvalPolicy": approval, "approvalsReviewer": "user",
+                             "sandbox": sandbox,
                              "config": self._settings(adapter.endpoint)}
             if session_id:
                 thread_params.update(threadId=session_id, excludeTurns=True)
@@ -534,9 +579,9 @@ class Runtime:
                                             "effort": self.config.reasoning_effort, "summary": "none",
                                             "collaborationMode": {"mode": "default", "settings": {
                                                 "model": self.config.model, "reasoning_effort": self.config.reasoning_effort,
-                                                "developer_instructions": "Your name is Qode.\n\n" + instructions}},
-                                            "approvalPolicy": "never", "approvalsReviewer": "user",
-                                            "sandboxPolicy": {"type": "readOnly", "networkAccess": network_access}})
+                                                "developer_instructions": "Your name is Qode. Shell, file-change, and web tools are disabled in this version. Selected permissions do not enable tools.\n\n" + instructions}},
+                                            "approvalPolicy": approval, "approvalsReviewer": "user",
+                                            "sandboxPolicy": sandbox_policy})
             turn_id = result.get("turn", {}).get("id")
             if not turn_id:
                 raise HarnessError("Codex did not return a turn ID", session_id=native_id)
@@ -589,4 +634,5 @@ class Runtime:
                 self._process = None
                 self._busy = False
                 self._progress = None
+                self._approvals.clear()
             self._turn_lock.release()
