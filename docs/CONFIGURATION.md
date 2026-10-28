@@ -51,7 +51,7 @@ SDK 1.5.0 does not expose three required fields in its public typed configuratio
 
 ## Runtime boundaries
 
-`flight_chat.py` serves the loopback browser interface and validates input. `local_harness/config.py` owns settings, `runtime.py` speaks to pinned Codex over stdio app-server, `relay.py` adapts local Responses requests, and `network.py` manages availability policy. Codex owns saved history and the turn lifecycle. This repository has no parallel agent loop or transcript database.
+`cli.py` defines the `qode` options, loads the selected configuration in the supervised worker, and dispatches startup. `server.py` serves the loopback browser interface and validates input through `HarnessServer`; `run_server()` owns server startup and cleanup. `flight_chat.py` is a compatibility wrapper forwarding older invocations to `cli.main()`. `local_harness/config.py` owns settings, `runtime.py` speaks to pinned Codex over stdio app-server, `relay.py` adapts local Responses requests, and `network.py` manages availability policy. Codex owns saved history and the turn lifecycle. This repository has no parallel agent loop or transcript database.
 
 The runtime accepts text and supplied images. Model commands, file mutation, browser automation, subagent delegation, and web tools remain disabled. Native read-only mode alone permits commands, so the adapter also removes action tools and rejects action requests. It uses experimental empty environments and per-turn settings in the pinned protocol; upgrade checks must exercise the actual binary.
 
@@ -67,7 +67,7 @@ Native state defaults to `~/.local/state/local-llm-harness/runtime`, separate fr
 
 The browser stores selection, unsent text drafts, and per-chat instructions in local storage under `qode.workspace.v1`, scoped to the browser profile and origin. It does not duplicate native conversation history there. Image drafts are kept only in page memory. Exported chats may contain private content; keep them outside Git. Clear site data to remove browser drafts; that does not remove native conversations.
 
-`./qode` supervises the Python server through `scripts/dev_server.py`. Development reload watches `flight_chat.py`, `local_harness/*.py`, and `ui/` HTML/CSS/JS. `/version` combines the loaded backend revision and current asset contents. The page polls every 1.5 seconds and reloads after an active request settles, preserving text drafts and selection. Unsent images or unavailable browser draft storage pause page reload. Backend changes reserve an idle server, close its owned runtime cleanly, and restart it; startup errors wait for another Python edit before retrying. The read-only history timeout is separate from unlimited model generation. `--no-reload` disables watching and automatic page refresh. Configuration, launch scripts, and supervisor edits require manual restart.
+`./qode` forwards to `cli.py`, which validates arguments and supervises the Python server through `scripts/dev_server.py`. The supervisor starts `cli.py` in worker mode, where it calls `server.run_server()`. Development reload watches `server.py`, `cli.py`, `local_harness/*.py`, and `ui/` HTML/CSS/JS. `/version` combines the loaded backend revision and current asset contents. The page polls every 1.5 seconds and reloads after an active request settles, preserving text drafts and selection. Unsent images or unavailable browser draft storage pause page reload. Backend changes reserve an idle server, close its owned runtime cleanly, and return exit code 75 so the supervisor restarts it; startup errors wait for another Python edit before retrying. The read-only history timeout is separate from unlimited model generation. `--no-reload` disables watching and automatic page refresh. Configuration, launch scripts, and supervisor edits require manual restart.
 
 To remove all app conversations, first export anything needed, stop the app, confirm the configured `state_dir`, and remove only that application-owned directory. Its saved IDs will become unusable. Do not delete `~/.codex` or model weights as part of this cleanup. Clearing the browser view or unloading Qwen does not delete saved conversations.
 
@@ -76,7 +76,7 @@ To remove all app conversations, first export anything needed, stop the app, con
 Run the default suite in Ubuntu and enable native tests when runtime integration changes. Both commands are in the user guide. Additional checks:
 
 ```bash
-python3 -m py_compile flight_chat.py local_harness/config.py local_harness/runtime.py local_harness/network.py local_harness/relay.py scripts/load_model.py
+python3 -m py_compile cli.py server.py flight_chat.py local_harness/config.py local_harness/runtime.py local_harness/network.py local_harness/relay.py scripts/load_model.py scripts/dev_server.py
 node tests/test_browser_ui.js
 bash -n start-flight.sh qode
 git diff --check

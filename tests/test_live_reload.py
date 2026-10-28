@@ -24,8 +24,10 @@ class LiveReloadTests(unittest.TestCase):
             root.mkdir()
             for name in ("local_harness", "ui", "scripts"):
                 shutil.copytree(source / name, root / name, ignore=shutil.ignore_patterns("__pycache__"))
-            backend = root / "flight_chat.py"
-            original = (source / "flight_chat.py").read_text()
+            for name in ("cli.py", "qode", "start-flight.sh"):
+                shutil.copy2(source / name, root / name)
+            backend = root / "server.py"
+            original = (source / "server.py").read_text()
             backend.write_text(original)
             executable = Path(directory) / "codex"
             executable.write_text(FAKE_CODEX.replace('if "--version"', 'FEATURES = ' + repr(DISABLED_FEATURES) + '\nif "--version"'))
@@ -37,7 +39,7 @@ class LiveReloadTests(unittest.TestCase):
                 port = probe.getsockname()[1]
             log_path = Path(directory) / "server.log"
             with log_path.open("w") as log:
-                process = subprocess.Popen([sys.executable, str(root / "scripts/dev_server.py"),
+                process = subprocess.Popen([str(root / "qode"),
                                             "--config", str(config), "--port", str(port)],
                                            stdout=log, stderr=log, start_new_session=True)
             def version():
@@ -62,7 +64,12 @@ class LiveReloadTests(unittest.TestCase):
                 wait_for(lambda: "Waiting for a Python code change" in log_path.read_text())
                 self.assertIsNone(process.poll())
                 backend.write_text(original + "\n# fixed backend change\n")
-                wait_for(lambda: version() != second)
+                third = wait_for(lambda: (current := version()) != second and current)
+                cli = root / "cli.py"
+                cli.write_text(cli.read_text() + "\n# CLI source change\n")
+                wait_for(lambda: version() != third)
+                requests = (Path(directory) / "state/codex/requests.jsonl").read_text()
+                self.assertNotIn('"turn/start"', requests)
             finally:
                 process.send_signal(signal.SIGINT)
                 process.wait(timeout=8)
@@ -72,7 +79,7 @@ class LiveReloadTests(unittest.TestCase):
             root = Path(directory)
             (root / "ui").mkdir()
             (root / "local_harness").mkdir()
-            backend, frontend = root / "flight_chat.py", root / "ui/app.js"
+            backend, frontend = root / "server.py", root / "ui/app.js"
             backend.write_text("# first")
             frontend.write_text("// first")
             reload = LiveReload(root)

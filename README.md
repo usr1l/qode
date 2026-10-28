@@ -187,6 +187,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 `ln` refuses to replace an existing command. Keep `~/.local/bin` on PATH through your shell's startup file if your distribution does not already add it. Then run `qode` from any directory. `qode --help` lists launcher options, including `--config` and `--port`. This installs the command only; prerequisites and model loading remain separate.
 
+The command-line entry point is `cli.py`. From the checkout, `python3 cli.py --help` lists the same options. `--config PATH` selects the saved settings file, `--port NUMBER` selects the browser port, and `--no-reload` disables development reload. Model-loading commands remain the separate procedure above.
+
 On the documented laptop, `Start Local Harness.cmd` provides the same launch from Windows. It currently contains a specific distribution and checkout path. Both launchers start the app only; neither starts LM Studio nor loads Qwen.
 
 If the app is already running from this checkout, use that instance. A second launch cannot bind the same port. Check <http://127.0.0.1:8765/health>; its `checkout` should match the repository you intend to run.
@@ -236,7 +238,7 @@ Saved messages are restored from Codex when you select a chat or reload the page
 
 ## Development reload
 
-`./qode` enables live reload by default. Saving HTML, CSS, or JavaScript under `ui/` refreshes the browser automatically. Saving `flight_chat.py` or Python files under `local_harness/` restarts the Python server, then refreshes the browser. Detection normally takes about one to two seconds, plus runtime startup for a backend change. No additional dependency is required.
+`./qode` enables live reload by default. Saving HTML, CSS, or JavaScript under `ui/` refreshes the browser automatically. Saving `server.py`, `cli.py`, or Python files under `local_harness/` restarts the Python server, then refreshes the browser. Detection normally takes about one to two seconds, plus runtime startup for a backend change. No additional dependency is required.
 
 Reload waits for an active reply or interruption cleanup to finish. The selected conversation and unsent text are restored afterward. An unsent image pauses automatic page reload; send or remove it, then refresh. If Python cannot start after an edit, the launcher prints the error and waits for another Python change before retrying. Ctrl+C still stops the launcher.
 

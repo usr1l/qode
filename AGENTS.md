@@ -27,7 +27,9 @@ the harness are managed separately.
 
 ### Existing layout
 
-- `flight_chat.py`: local HTTP routes and browser server lifecycle.
+- `cli.py`: terminal argument parsing and application entry point.
+- `server.py`: local HTTP routes and browser server lifecycle.
+- `flight_chat.py`: compatibility entry point for older commands.
 - `ui/`: browser markup, styles, message controls, and conversation sidebar.
 - `local_harness/conversations.py`: bounded native history reads and display conversion.
 - `local_harness/live_reload.py`: source revisions and idle backend reload coordination.
@@ -141,7 +143,7 @@ Place automated tests under `tests/`. Keep test fixtures separate from
 personal files and runtime data.
 
 Introduce focused modules as functionality grows. Avoid putting
-unrelated behavior into `flight_chat.py` or a generic utility module.
+unrelated behavior into `server.py`, `cli.py`, or a generic utility module.
 Create directories when needed; avoid empty scaffolding.
 
 Preserve existing entry points and browser behavior unless the task
@@ -269,7 +271,7 @@ implementation inside the test.
 Run applicable commands from the repository root on Linux, including WSL2:
 
 ```bash
-python3 -m py_compile flight_chat.py
+python3 -m py_compile cli.py server.py flight_chat.py
 python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
 bash -n start-flight.sh qode

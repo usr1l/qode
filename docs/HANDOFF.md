@@ -12,7 +12,8 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 
 ## Implemented boundaries
 
-- `flight_chat.py`: loopback browser/HTTP interface, validated prompt/image input, native conversation IDs, Stop, resume, export, and network-mode controls.
+- `cli.py`: `qode` argument parsing, startup dispatch, and the `main()` command entry point.
+- `server.py`: loopback browser/HTTP interface, validated prompt/image input, native conversation IDs, Stop, resume, export, and network-mode controls. `flight_chat.py` remains a compatibility wrapper for older commands.
 - `local_harness/config.py`: strict application JSON settings and environment overrides, isolated runtime state, and pinned executable selection.
 - `local_harness/runtime.py`: owned stdio app-server processes, native thread continuation and interruption, output-aware compaction, and action-tool restrictions. Model turns have no total response deadline.
 - `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, generation without read deadlines, transport keepalives, and no provider redirects.
@@ -42,6 +43,14 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-27: conventional server and CLI names
+
+The user approved separating the web server and command-line responsibilities. `server.py` now owns the HTTP handlers and `run_server()` startup/cleanup. `cli.py` owns `main()`, parses the existing `--config`, `--port`, and `--no-reload` options, and delegates to the reload supervisor or supervised worker. The installed `qode` launcher and Windows/WSL shortcut reach `cli.py` through the compatible shell entry point. `flight_chat.py` is an eight-line compatibility wrapper for older direct commands. There is no additional `main.py`; `cli.main()` is the command entry point. Model-management subcommands are still proposed, not implemented by this naming change.
+
+Reload now watches `server.py` and `cli.py`. The supervisor starts workers through `cli.py`; the server requests a restart with return code 75. Invalid command arguments exit before supervision begins. Tests exercise the actual `qode` launcher from a temporary checkout, custom config/port forwarding, backend and CLI reload, syntax-error recovery, and absence of model turn submission during startup. Help was verified from outside the checkout for the installed launcher, direct CLI, shell compatibility entry point, and legacy Python wrapper without requiring a working config or Codex executable.
+
+All 49 Python tests passed with pinned-native checks enabled. Browser handler checks, Python compilation, launcher shell syntax, and diff whitespace checks passed. Read-only health/status requests still identified the intended checkout and a ready, idle runtime. No GPU inference or browser automation was performed. Restart the foreground `qode` launcher once after this change to update any already-running supervisor; the existing server can continue through the compatibility wrapper in the meantime.
 
 ### 2026-10-27: settings styling
 

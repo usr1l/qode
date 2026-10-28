@@ -5,7 +5,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from unittest.mock import patch
 
-from flight_chat import HarnessServer
+from server import HarnessServer
 from local_harness.network import NetworkPolicy
 from local_harness.runtime import CancelledError
 
