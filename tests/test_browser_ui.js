@@ -13,17 +13,22 @@ class Element {
   }
   append(...items) { this.children.push(...items); }
   replaceChildren(...items) { this.children = items; }
-  addEventListener(name, handler) { this.listeners[name] = handler; }
+  addEventListener(name, handler) { (this.listeners[name] ||= []).push(handler); }
+  dispatch(name, event = {}) { for (const handler of this.listeners[name] || []) handler(event); }
   setAttribute(name, value) { this.attributes[name] = value; }
   removeAttribute(name) { delete this.attributes[name]; }
-  focus() {}
+  focus() { this.focusCount = (this.focusCount || 0) + 1; }
+  click() { if (!this.disabled) { this.clickCount = (this.clickCount || 0) + 1; return this.onclick?.(); } }
   set innerHTML(_) { throw Error('HTML injection must not be used'); }
 }
 
 async function harness(storage = new Map()) {
   const elements = new Map();
+  const html = fs.readFileSync(path.join(__dirname, '../ui/index.html'), 'utf8');
+  const markup = new Map([...html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)].map(match => [match[1], match[0]]));
   const get = id => {
-    if (!elements.has(id)) elements.set(id, new Element());
+    assert.ok(markup.has(id), 'Missing HTML element: ' + id);
+    if (!elements.has(id)) { const element = new Element(); element.hidden = /\shidden[\s>]/.test(markup.get(id)); elements.set(id, element); }
     return elements.get(id);
   };
   const state = {calls: [], reloads: 0, revision: 'first', storage, permissionMode: 'full-access', approvals: []};
@@ -73,7 +78,7 @@ async function harness(storage = new Map()) {
       throw Error('Unexpected route ' + route);
     },
   });
-  for (const name of ['app.js', 'permissions.js', 'workspace.js']) {
+  for (const name of ['app.js', 'permissions.js', 'composer.js', 'workspace.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui', name), 'utf8'), context);
   }
   await new Promise(setImmediate); // Drain startup fetch promises.
@@ -195,6 +200,69 @@ async function main() {
   await image.run('checkForUpdates()');
   assert.equal(image.state.reloads, 0, 'An unsent image must not be discarded by hot reload');
   assert.match(image.get('status').textContent, /attached image/);
-  console.log('Browser checks passed: settings tabs, keyboard navigation, draft preservation, native history, sidebar selection, pagination, Stop/resume, safe rendering, and deferred hot reload.');
+
+  const composer = await harness(), c = composer.get;
+  const key = (name, extra = {}) => c('prompt').onkeydown({key: name, preventDefault() {}, ...extra});
+  const type = text => { c('prompt').value = text; c('prompt').dispatch('input'); };
+  c('prompt').value = 'Preserve this draft'; composer.run("attachment='data:image/jpeg;base64,/9j/';");
+  c('composer-menu-toggle').click();
+  assert.equal(c('composer-menu').hidden, false);
+  c('composer-attach').click();
+  assert.equal(c('file').clickCount, 1, 'The menu dispatches to the existing image picker');
+  assert.equal(c('prompt').value, 'Preserve this draft');
+  assert.equal(c('composer-menu').hidden, true);
+  c('composer-menu-toggle').click(); c('composer-permissions').click();
+  assert.equal(c('composer-permission-panel').hidden, false);
+  await c('permission-options').children[2].click();
+  assert.equal(c('permission-label').textContent, 'Read-only');
+  assert.equal(c('settings-permission-options').children[2].attributes['aria-pressed'], 'true');
+  assert.equal(c('composer-menu').hidden, true);
+
+  const permissionPosts = composer.state.calls.filter(call => call.route === '/permissions').length;
+  type('/');
+  assert.equal(c('slash-menu').hidden, false); assert.equal(c('slash-options').children.length, 6);
+  key('ArrowDown'); assert.equal(c('prompt').attributes['aria-activedescendant'], 'slash-option-1');
+  key('Enter');
+  assert.equal(c('prompt').value, ''); assert.equal(c('composer-permission-panel').hidden, false);
+  assert.equal(composer.state.calls.filter(call => call.route === '/permissions').length, permissionPosts,
+    'The permissions command opens controls without granting access');
+  type('/settings'); key('Enter', {isComposing: true});
+  assert.equal(c('prompt').value, '/settings', 'IME composition must not execute commands');
+  key('Enter'); assert.equal(c('settings-panel').hidden, false); assert.equal(c('prompt').value, '');
+  assert.equal(composer.run('attachment'), 'data:image/jpeg;base64,/9j/');
+  assert.equal(c('session').value, 'saved-session');
+  composer.run("showWorkspaceTab('chat')");
+  type('/attach'); key('Enter'); assert.equal(c('file').clickCount, 2);
+  assert.equal(composer.run('attachment'), 'data:image/jpeg;base64,/9j/');
+  type('/help'); await c('send').onclick(); assert.match(c('status').textContent, /\/permissions/);
+  let exports = 0; c('export').onclick = () => { exports++; };
+  type('/export'); key('Enter'); assert.equal(exports, 1);
+  type('/unknown'); await c('send').onclick();
+  assert.match(c('status').textContent, /Unknown command/); assert.equal(c('prompt').value, '/unknown');
+  assert.equal(c('slash-empty').hidden, false);
+  key('Escape'); assert.equal(c('slash-menu').hidden, true); assert.equal(c('prompt').value, '/unknown');
+  for (const text of ['/usr/local/bin/qode', 'Explain /settings', '/settings\nExplain this command', '/settings\n', ' /settings']) {
+    type(text); assert.equal(c('slash-menu').hidden, true);
+    assert.equal(composer.run('runSlashSubmission()'), false);
+    assert.equal(c('prompt').value, text);
+  }
+  type('Draft preserved through the command menu');
+  c('composer-menu-toggle').click(); c('composer-commands').click();
+  assert.equal(c('slash-menu').hidden, false);
+  c('slash-options').children[2].click();
+  assert.equal(c('session').value, '');
+  assert.equal(composer.run("drafts.get('saved-session').prompt"), 'Draft preserved through the command menu');
+  await composer.run("openThread('saved-session')");
+  assert.equal(c('prompt').value, 'Draft preserved through the command menu');
+  assert.equal(composer.run('attachment'), 'data:image/jpeg;base64,/9j/');
+  type('/new'); key('Enter'); assert.equal(c('session').value, '');
+  assert.equal(composer.state.calls.filter(call => call.route === '/chat').length, 0, 'Slash actions never submit model turns');
+  type('/settings'); composer.run('setBusy(true)');
+  assert.equal(c('composer-menu-toggle').disabled, true); assert.equal(c('slash-menu').hidden, true);
+  await c('send').onclick(); assert.equal(c('prompt').value, '/settings');
+  assert.equal(c('settings-panel').hidden, true);
+  composer.run('setBusy(false)');
+  assert.equal(composer.state.calls.filter(call => call.route === '/chat').length, 0);
+  console.log('Browser checks passed: unified composer menu, slash actions/filtering/keyboard navigation, permission synchronization, safe rendering, drafts, history, pagination, Stop/resume, and deferred reload.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

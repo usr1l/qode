@@ -12,19 +12,13 @@ function lockPermissions() {
   const locked = busy || runtimeInfo.busy || loadingThread || changingPermissions || permissionUnavailable;
   for (const button of permissionButtons) button.disabled = locked;
   $('send').disabled = locked;
-  $('permission-picker').setAttribute('aria-disabled', String(locked));
-  if (locked) $('permission-picker').open = false;
+  lockComposerControls();
 }
-$('permission-trigger').onclick = event => {
-  if (busy || runtimeInfo.busy || loadingThread || changingPermissions || permissionUnavailable) event.preventDefault();
-};
-window.addEventListener('click', event => {
-  if (!$('permission-picker').contains(event.target)) $('permission-picker').open = false;
-});
 function displayPermissions() {
   const current = permissionModes.find(mode => mode.id === permissionMode);
   $('permission-label').textContent = current?.label || 'Permissions unavailable';
-  $('permission-trigger').setAttribute('aria-label', 'Permissions: ' + (current?.label || 'unavailable'));
+  $('permission-menu-label').textContent = current?.label || 'Unavailable';
+  $('composer-menu-toggle').setAttribute('aria-label', 'Add image and actions, ' + (current?.label || 'permissions unavailable'));
   $('permission-status').textContent = current ? current.label + ' selected. Execution tools are not enabled yet.' :
     'Cannot verify permissions. Reconnect before changing the access level.';
   for (const button of permissionButtons) {
@@ -33,7 +27,7 @@ function displayPermissions() {
   }
   lockPermissions();
 }
-async function changePermissions(mode) {
+async function changePermissions(mode, focusComposer = false) {
   if (busy || runtimeInfo.busy || loadingThread || changingPermissions || permissionUnavailable || mode === permissionMode) return;
   changingPermissions = true; lockPermissions();
   try {
@@ -45,7 +39,7 @@ async function changePermissions(mode) {
     status('Permissions updated for this application session.');
   } catch (error) { status('Cannot change permissions: ' + error.message); }
   finally {
-    changingPermissions = false; displayPermissions(); $('permission-picker').open = false;
+    changingPermissions = false; displayPermissions(); closeComposerMenu(focusComposer);
   }
 }
 for (const id of ['permission-options', 'settings-permission-options']) {
@@ -57,7 +51,7 @@ for (const id of ['permission-options', 'settings-permission-options']) {
     description.className = 'permission-description'; description.textContent = mode.description;
     copy.append(title, description);
     const check = document.createElement('span'); check.className = 'permission-check'; check.setAttribute('aria-hidden', 'true');
-    button.lastCheck = check; button.append(copy, check); button.onclick = () => changePermissions(mode.id);
+    button.lastCheck = check; button.append(copy, check); button.onclick = () => changePermissions(mode.id, id === 'permission-options');
     button.disabled = true; $(id).append(button); permissionButtons.push(button); return button;
   });
   buttons.forEach((button, index) => {
@@ -66,8 +60,9 @@ for (const id of ['permission-options', 'settings-permission-options']) {
         Home: 0, End: buttons.length - 1}[event.key];
       if (next !== undefined) { event.preventDefault(); buttons[next].focus(); }
       if (event.key === 'Escape' && id === 'permission-options') {
-        $('permission-picker').open = false; $('permission-trigger').focus();
+        closeComposerMenu(true);
       }
+      if (event.key === 'ArrowLeft' && id === 'permission-options') showComposerPermissions(false, true);
     };
   });
 }

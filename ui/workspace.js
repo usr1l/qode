@@ -38,6 +38,7 @@ function showSidebar(open) {
   $('toggle-threads').setAttribute('aria-expanded', String(open));
 }
 function showWorkspaceTab(name, focus = false) {
+  closeComposerMenu(); closeSlashMenu();
   for (const tab of ['chat', 'settings']) {
     const selected = tab === name;
     $(tab + '-panel').hidden = !selected;

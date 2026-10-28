@@ -229,7 +229,7 @@ class BrowserIntegrationTests(unittest.TestCase):
         self.assertFalse(version["reload_enabled"])
         self.assertEqual(len(version["revision"]), 64)
         self.assertEqual(self.runtime.calls, [])
-        for route in ("/", "/assets/app.js", "/assets/workspace.js", "/assets/permissions.js", "/assets/styles.css"):
+        for route in ("/", "/assets/app.js", "/assets/workspace.js", "/assets/permissions.js", "/assets/composer.js", "/assets/styles.css"):
             with urlopen(self.origin + route, timeout=3) as response:
                 self.assertEqual(response.status, 200)
                 self.assertTrue(response.read())

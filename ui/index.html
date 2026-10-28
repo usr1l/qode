@@ -36,19 +36,39 @@
 <div class="compose-area">
 <section class="composer" aria-label="Write a message">
 <div class="field-heading"><label for="prompt">Message</label><span class="shortcut">Ctrl+Enter to send</span></div>
-<textarea id="prompt" placeholder="Ask anything, or paste a screenshot with Ctrl+V."></textarea>
-<div class="attachment-preview"><img id="preview" alt="Selected image preview" hidden><button id="remove">Remove image</button></div>
-<div class="composer-tools">
-<details id="permission-picker" class="permission-picker">
-<summary id="permission-trigger" aria-label="Change permissions"><span id="permission-label">Full access</span><span class="picker-chevron" aria-hidden="true"></span></summary>
-<div id="permission-options" class="permission-options" role="group" aria-label="Permissions"></div>
-</details>
-<span class="capability-note">Execution tools not enabled yet</span>
+<div class="prompt-field">
+<div id="slash-menu" class="command-palette" hidden>
+<div class="palette-heading">Commands <span>↑ ↓ to navigate · Enter to select · Esc to close</span></div>
+<div id="slash-options" role="listbox" aria-label="Slash commands"></div>
+<p id="slash-empty" class="note" hidden>No matching commands.</p>
 </div>
+<textarea id="prompt" aria-autocomplete="list" aria-controls="slash-options" placeholder="Ask anything, type / for commands, or paste an image."></textarea>
+</div>
+<div class="attachment-preview"><img id="preview" alt="Selected image preview" hidden><button id="remove">Remove image</button></div>
 <div class="composer-footer">
-<div class="file-control"><label for="file" class="sr-only">Attach image</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></div>
+<div class="composer-actions" id="composer-actions">
+<button id="composer-menu-toggle" class="composer-menu-toggle secondary" aria-label="Add image and actions, Full access" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-menu" title="Attachments and actions">
+<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+<span id="permission-label">Full access</span>
+</button>
+<div id="composer-menu" class="composer-menu" hidden>
+<div id="composer-menu-main" role="menu" aria-label="Attachments and actions">
+<button id="composer-attach" class="composer-menu-item" role="menuitem"><span>Add image</span><kbd>/attach</kbd></button>
+<button id="composer-permissions" class="composer-menu-item" role="menuitem" aria-controls="composer-permission-panel"><span>Permissions</span><span class="menu-value" id="permission-menu-label">Full access</span></button>
+<button id="composer-commands" class="composer-menu-item" role="menuitem"><span>Commands</span><kbd>/</kbd></button>
+</div>
+<div id="composer-permission-panel" hidden>
+<button id="composer-menu-back" class="menu-back secondary">← Permissions</button>
+<div id="permission-options" class="permission-options" role="group" aria-label="Permissions"></div>
+<p class="capability-note">Execution tools not enabled yet</p>
+</div>
+</div>
+<input id="file" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Attach image" hidden>
+</div>
+<div class="send-actions">
 <button id="send">Send</button>
 <button id="stop" disabled>Stop</button>
+</div>
 </div>
 </section>
 </div>
@@ -86,4 +106,4 @@
 </section>
 </main>
 </div>
-<script src="/assets/app.js"></script><script src="/assets/permissions.js"></script><script src="/assets/workspace.js"></script></body></html>
+<script src="/assets/app.js"></script><script src="/assets/permissions.js"></script><script src="/assets/composer.js"></script><script src="/assets/workspace.js"></script></body></html>

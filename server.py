@@ -196,6 +196,7 @@ class Handler(BaseHTTPRequestHandler):
             assets = {"/assets/app.js": ("app.js", "text/javascript; charset=utf-8"),
                       "/assets/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
                       "/assets/permissions.js": ("permissions.js", "text/javascript; charset=utf-8"),
+                      "/assets/composer.js": ("composer.js", "text/javascript; charset=utf-8"),
                       "/assets/styles.css": ("styles.css", "text/css; charset=utf-8")}
             if parsed.path in assets:
                 name, content_type = assets[parsed.path]
