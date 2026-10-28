@@ -20,6 +20,7 @@ function restoreDraft() {
   if (draft?.instructions !== undefined) $('system').value = draft.instructions;
   removeImage();
   if (draft?.image) { attachment = draft.image; $('preview').src = attachment; $('preview').hidden = false; }
+  resizeComposerPrompt();
 }
 function restoreWorkspace() {
   try {
@@ -44,6 +45,7 @@ function showWorkspaceTab(name, focus = false) {
     $(tab + '-panel').hidden = !selected;
   }
   $('chat-tab').hidden = name !== 'settings';
+  if (name === 'chat') resizeComposerPrompt();
   if (focus) $(name === 'settings' ? 'settings-title' : 'prompt').focus();
 }
 $('chat-tab').onclick = () => showWorkspaceTab('chat', true);

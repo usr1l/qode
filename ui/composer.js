@@ -13,6 +13,11 @@ let composerMenuReturn = 'composer-menu-toggle';
 function composerLocked() {
   return busy || runtimeInfo.busy || loadingThread || changingPermissions;
 }
+function resizeComposerPrompt() {
+  const prompt = $('prompt');
+  prompt.style.height = 'auto';
+  prompt.style.height = Math.max(44, Math.min(prompt.scrollHeight || 44, 220)) + 'px';
+}
 function closeComposerMenu(focus = false) {
   $('composer-menu').hidden = true;
   $('composer-menu-toggle').setAttribute('aria-expanded', 'false');
@@ -43,6 +48,7 @@ function lockComposerControls() {
   $('composer-permissions').disabled = locked || permissionUnavailable;
   $('permission-trigger').disabled = locked || permissionUnavailable;
   if (locked) { closeComposerMenu(); closeSlashMenu(); }
+  resizeComposerPrompt();
 }
 function closeSlashMenu() {
   slashOpen = false; $('slash-menu').hidden = true;
@@ -79,7 +85,7 @@ function updateSlashMenu() {
 function runComposerCommand(command, consumeSlash = false) {
   if (composerLocked()) return;
   if (command.name === 'permissions' && permissionUnavailable) return status('Permissions are unavailable. Reconnect and try again.');
-  if (consumeSlash) { $('prompt').value = ''; saveDraft(); }
+  if (consumeSlash) { $('prompt').value = ''; resizeComposerPrompt(); saveDraft(); }
   closeSlashMenu(); closeComposerMenu(); $('prompt').focus(); command.run();
 }
 function runSlashSubmission() {
@@ -142,6 +148,7 @@ menuItems.forEach((id, index) => {
   };
 });
 $('prompt').addEventListener('input', updateSlashMenu);
+$('prompt').addEventListener('input', resizeComposerPrompt);
 $('prompt').addEventListener('blur', closeSlashMenu);
 $('composer-actions').addEventListener('focusout', event => {
   if (event.relatedTarget && !$('composer-actions').contains(event.relatedTarget)) closeComposerMenu();

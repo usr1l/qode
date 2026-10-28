@@ -7,7 +7,7 @@ const vm = require('node:vm');
 class Element {
   constructor() {
     this.value = ''; this.children = []; this.textContent = ''; this.attributes = {};
-    this.listeners = {};
+    this.listeners = {}; this.style = {};
     const names = new Set();
     this.classList = {contains: name => names.has(name), toggle: (name, on) => on ? names.add(name) : names.delete(name)};
   }

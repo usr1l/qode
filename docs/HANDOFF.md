@@ -45,6 +45,14 @@ The integration check explicitly loaded alias `local-harness-qwen` from the exis
 
 ## Verification
 
+### 2026-10-28: wide action-panel formatting
+
+The user compared the narrow Qode popup with the native composer's wide grouped action panel and requested matching the formatting while allowing different styling. Both the action and slash panels now anchor above the entire composer, sharing its width instead of being positioned above the small left toolbar. The action menu has Add/Controls labels, compact icon/title/description rows, muted shortcuts, rounded hover states, and bounded scrolling. On narrow screens descriptions are hidden, leaving icons, labels, and shortcuts. The permissions submenu uses the same wide panel and inline descriptions on larger screens. Existing actions, IDs, permission decisions, and menu keyboard handling remain unchanged; no unavailable plugin, goal, or browser actions were added.
+
+The empty composer is shorter. Its textarea grows from a compact initial height to a bounded maximum as text changes, is restored from a draft, or becomes visible again after Settings. Long drafts then scroll inside the textarea. This change adds no runtime capabilities.
+
+The shipped browser handler suite passed for all existing menu/slash actions, permission synchronization, draft/image preservation, navigation, export, Stop/resume, and reload. Whitespace checks passed. Read-only HTTP checks confirmed that the live server serves the exact updated HTML, CSS, and composer script. No backend behavior changed, so native/runtime tests were not repeated. The user continues to perform visual checks; browser automation remains unused.
+
 ### 2026-10-28: reference-style composer and thread actions
 
 The user supplied a Codex composer screenshot after requesting thread settings move out of the header. The composer now uses a rounded charcoal surface, the Work with Qode placeholder, a plus-only menu trigger, an orange shield/access control, the actual configured model label, and one circular Send/Stop action that follows turn state. The visible Message heading, keyboard-hint row, footer divider, and rectangular green Send/Stop buttons were removed. Slash commands, image attachment, permission synchronization, and busy locks still use their existing handlers. The model label is informational; this change does not implement model switching or voice input.
