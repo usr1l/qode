@@ -42,19 +42,12 @@ function showWorkspaceTab(name, focus = false) {
   for (const tab of ['chat', 'settings']) {
     const selected = tab === name;
     $(tab + '-panel').hidden = !selected;
-    $(tab + '-tab').setAttribute('aria-selected', String(selected));
-    $(tab + '-tab').tabIndex = selected ? 0 : -1;
   }
-  if (focus) $(name + '-tab').focus();
+  $('chat-tab').hidden = name !== 'settings';
+  if (focus) $(name === 'settings' ? 'settings-title' : 'prompt').focus();
 }
-for (const name of ['chat', 'settings']) {
-  $(name + '-tab').onclick = () => showWorkspaceTab(name);
-  $(name + '-tab').onkeydown = event => {
-    const next = {ArrowLeft: name === 'chat' ? 'settings' : 'chat',
-      ArrowRight: name === 'chat' ? 'settings' : 'chat', Home: 'chat', End: 'settings'}[event.key];
-    if (next) { event.preventDefault(); showWorkspaceTab(next, true); }
-  };
-}
+$('chat-tab').onclick = () => showWorkspaceTab('chat', true);
+$('settings-tab').onclick = () => showWorkspaceTab('settings', true);
 function updateThreadControls() {
   $('threads-refresh').disabled = busy || loadingThread || loadingList;
   $('threads-more').disabled = busy || loadingThread || loadingList;

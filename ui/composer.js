@@ -8,6 +8,7 @@ const composerCommands = [
   {name: 'help', description: 'Show available commands', run: () => status('Commands: ' + composerCommands.map(item => '/' + item.name).join(', ') + '. Type / to choose a command.')},
 ];
 let slashMatches = [], slashIndex = 0, slashOpen = false, slashFromTyping = false, dismissedSlash = null;
+let composerMenuReturn = 'composer-menu-toggle';
 
 function composerLocked() {
   return busy || runtimeInfo.busy || loadingThread || changingPermissions;
@@ -15,12 +16,14 @@ function composerLocked() {
 function closeComposerMenu(focus = false) {
   $('composer-menu').hidden = true;
   $('composer-menu-toggle').setAttribute('aria-expanded', 'false');
-  if (focus) $('composer-menu-toggle').focus();
+  $('permission-trigger').setAttribute('aria-expanded', 'false');
+  if (focus) $(composerMenuReturn).focus();
 }
 function showComposerPermissions(open, focus = false) {
   if (open && permissionUnavailable) return;
   $('composer-menu-main').hidden = open;
   $('composer-permission-panel').hidden = !open;
+  $('permission-trigger').setAttribute('aria-expanded', String(open));
   if (focus) {
     if (open) (permissionButtons.find(button => button.permissionMode === permissionMode) || permissionButtons[0]).focus();
     else $('composer-permissions').focus();
@@ -28,6 +31,7 @@ function showComposerPermissions(open, focus = false) {
 }
 function openComposerMenu(permissions = false) {
   if (composerLocked() || (permissions && permissionUnavailable)) return;
+  composerMenuReturn = permissions ? 'permission-trigger' : 'composer-menu-toggle';
   closeSlashMenu(); showComposerPermissions(permissions);
   $('composer-menu').hidden = false;
   $('composer-menu-toggle').setAttribute('aria-expanded', 'true');
@@ -35,8 +39,9 @@ function openComposerMenu(permissions = false) {
 }
 function lockComposerControls() {
   const locked = !!composerLocked();
-  for (const id of ['composer-menu-toggle', 'composer-attach', 'composer-commands']) $(id).disabled = locked;
+  for (const id of ['composer-menu-toggle', 'composer-attach', 'composer-commands', 'settings-tab', 'export']) $(id).disabled = locked;
   $('composer-permissions').disabled = locked || permissionUnavailable;
+  $('permission-trigger').disabled = locked || permissionUnavailable;
   if (locked) { closeComposerMenu(); closeSlashMenu(); }
 }
 function closeSlashMenu() {
@@ -110,14 +115,20 @@ function handleComposerKey(event) {
   return false;
 }
 $('composer-menu-toggle').onclick = () => $('composer-menu').hidden ? openComposerMenu() : closeComposerMenu();
+$('permission-trigger').onclick = () => !$('composer-menu').hidden && !$('composer-permission-panel').hidden ? closeComposerMenu() : openComposerMenu(true);
 $('composer-menu-toggle').onkeydown = event => {
   if (event.key === 'ArrowDown') { event.preventDefault(); openComposerMenu(); $('composer-attach').focus(); }
+};
+$('permission-trigger').onkeydown = event => {
+  if (event.key === 'ArrowDown') { event.preventDefault(); openComposerMenu(true); }
 };
 $('composer-attach').onclick = () => runComposerCommand(composerCommands[0]);
 $('composer-permissions').onclick = () => { if (!composerLocked()) showComposerPermissions(true, true); };
 $('composer-menu-back').onclick = () => showComposerPermissions(false, true);
 $('composer-commands').onclick = () => { openSlashMenu(); $('prompt').focus(); };
-const menuItems = ['composer-attach', 'composer-permissions', 'composer-commands'];
+const exportChat = $('export').onclick;
+$('export').onclick = () => { if (!composerLocked()) { closeComposerMenu(); exportChat(); } };
+const menuItems = ['composer-attach', 'composer-permissions', 'composer-commands', 'settings-tab', 'export'];
 menuItems.forEach((id, index) => {
   $(id).onkeydown = event => {
     if (event.key === 'Escape') closeComposerMenu(true);

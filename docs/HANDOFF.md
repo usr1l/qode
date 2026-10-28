@@ -45,6 +45,14 @@ The integration check explicitly loaded alias `local-harness-qwen` from the exis
 
 ## Verification
 
+### 2026-10-28: reference-style composer and thread actions
+
+The user supplied a Codex composer screenshot after requesting thread settings move out of the header. The composer now uses a rounded charcoal surface, the Work with Qode placeholder, a plus-only menu trigger, an orange shield/access control, the actual configured model label, and one circular Send/Stop action that follows turn state. The visible Message heading, keyboard-hint row, footer divider, and rectangular green Send/Stop buttons were removed. Slash commands, image attachment, permission synchronization, and busy locks still use their existing handlers. The model label is informational; this change does not implement model switching or voice input.
+
+Thread settings and Export chat now live in the plus menu. A Back to chat button appears while the settings view is open, and settings navigation preserves the selected conversation and unsent draft/image. The former tab-strip semantics and keyboard handlers were replaced with ordinary menu navigation and heading/prompt focus; the internal view-switch helper and control IDs remain compatible. The orange access button opens the same permission submenu directly. Popup keyboard navigation now includes the relocated thread actions, with focus returning to the control that opened the menu.
+
+All 15 targeted Python browser/network tests and the shipped JavaScript handler checks passed. Handler coverage includes settings/back navigation with preserved draft/image/session, direct access selection, actual export JSON construction through both menu and slash paths, and Send/Stop visibility during interruption. Whitespace checks passed. Read-only HTTP checks confirmed the live server serves the exact updated HTML, CSS, and composer script. Backend runtime policy did not change; no native-model test or inference prompt was run. Browser automation remains disabled at the user's request; visual matching is for manual review.
+
 ### 2026-10-28: unified composer menu and slash commands
 
 The user requested consolidating access controls and the file chooser into a ChatGPT-style popup and adding `/` functionality. A single plus/access button now opens Add image, Permissions, and Commands. The native image picker is hidden until explicitly opened; permissions reuse the existing authoritative backend and Settings controls. Its submenu retains the execution-tools-disabled note. Menu selection, Escape, outside clicks, and keyboard focus leaving the menu close it; mode selection and Escape return focus to the trigger. Responsive popup widths and scrolling keep actions available on narrow screens.

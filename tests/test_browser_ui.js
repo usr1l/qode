@@ -31,7 +31,7 @@ async function harness(storage = new Map()) {
     if (!elements.has(id)) { const element = new Element(); element.hidden = /\shidden[\s>]/.test(markup.get(id)); elements.set(id, element); }
     return elements.get(id);
   };
-  const state = {calls: [], reloads: 0, revision: 'first', storage, permissionMode: 'full-access', approvals: []};
+  const state = {calls: [], reloads: 0, revision: 'first', storage, permissionMode: 'full-access', approvals: [], downloads: []};
   const reply = (value, ok = true) => ({ok, json: async () => value});
   const chats = [
     {id: 'saved-session', title: '<script>untrusted title</script>', updated_at: 100},
@@ -43,6 +43,9 @@ async function harness(storage = new Map()) {
     localStorage: {getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value)},
     location: {reload: () => { state.reloads++; }},
     setInterval: () => {},
+    Blob,
+    URL: {createObjectURL: blob => { state.downloads.push(blob); return 'blob:fixture'; }, revokeObjectURL() {}},
+    setTimeout: handler => handler(),
     fetch: async (route, options) => {
       const body = options ? JSON.parse(options.body) : null;
       state.calls.push({route, body});
@@ -88,6 +91,7 @@ async function harness(storage = new Map()) {
 async function main() {
   const app = await harness(), {get, state, run} = app;
   assert.equal(get('permission-label').textContent, 'Full access');
+  assert.equal(get('composer-model').textContent, 'fixture');
   assert.equal(get('permission-options').children[0].attributes['aria-pressed'], 'true');
   await get('settings-permission-options').children[2].onclick();
   assert.equal(get('permission-label').textContent, 'Read-only');
@@ -114,9 +118,7 @@ async function main() {
   get('settings-tab').onclick();
   assert.equal(get('chat-panel').hidden, true);
   assert.equal(get('settings-panel').hidden, false);
-  assert.equal(get('settings-tab').attributes['aria-selected'], 'true');
-  assert.equal(get('settings-tab').tabIndex, 0);
-  assert.equal(get('chat-tab').tabIndex, -1);
+  assert.equal(get('chat-tab').hidden, false);
   get('system').value = 'Instructions edited in Settings';
   get('chat-tab').onclick();
   assert.equal(get('settings-panel').hidden, true);
@@ -126,16 +128,18 @@ async function main() {
   assert.equal(run('attachment'), 'data:image/jpeg;base64,/9j/');
   assert.equal(get('session').value, 'saved-session');
   assert.equal(state.calls.length, callsBeforeSettings, 'Tab switching must not fetch or submit anything');
-  let prevented = false;
-  get('chat-tab').onkeydown({key: 'ArrowRight', preventDefault: () => { prevented = true; }});
-  assert.ok(prevented);
+  get('composer-menu-toggle').click(); get('settings-tab').click();
   assert.equal(get('settings-panel').hidden, false);
-  get('settings-tab').onkeydown({key: 'Home', preventDefault() {}});
+  assert.equal(get('chat-tab').hidden, false);
+  assert.ok(get('settings-title').focusCount > 0);
+  get('chat-tab').click();
   assert.equal(get('chat-panel').hidden, false);
+  assert.equal(get('chat-tab').hidden, true);
   run('removeImage()');
   get('prompt').value = 'Long task';
   const pending = get('send').onclick();
   assert.equal(get('stop').disabled, false);
+  assert.equal(get('stop').hidden, false); assert.equal(get('send').hidden, true);
   assert.ok(get('permission-options').children.every(button => button.disabled));
   const permissionCallCount = state.calls.filter(call => call.route === '/permissions').length;
   await get('permission-options').children[0].onclick();
@@ -150,6 +154,7 @@ async function main() {
   await get('stop').onclick(); await pending;
   assert.equal(get('session').value, 'saved-session');
   assert.equal(get('send').disabled, false); assert.equal(get('stop').disabled, true);
+  assert.equal(get('send').hidden, false); assert.equal(get('stop').hidden, true);
   assert.match(get('status').textContent, /continue/);
   const partial = get('chat').children.at(-1);
   assert.equal(partial.children[0].textContent, 'Qode (interrupted)');
@@ -202,6 +207,8 @@ async function main() {
   assert.match(image.get('status').textContent, /attached image/);
 
   const composer = await harness(), c = composer.get;
+  const markup = fs.readFileSync(path.join(__dirname, '../ui/index.html'), 'utf8');
+  assert.doesNotMatch(markup.match(/<header[\s\S]*?<\/header>/)[0], /id="(?:settings-tab|export)"/);
   const key = (name, extra = {}) => c('prompt').onkeydown({key: name, preventDefault() {}, ...extra});
   const type = text => { c('prompt').value = text; c('prompt').dispatch('input'); };
   c('prompt').value = 'Preserve this draft'; composer.run("attachment='data:image/jpeg;base64,/9j/';");
@@ -217,6 +224,10 @@ async function main() {
   assert.equal(c('permission-label').textContent, 'Read-only');
   assert.equal(c('settings-permission-options').children[2].attributes['aria-pressed'], 'true');
   assert.equal(c('composer-menu').hidden, true);
+  c('permission-trigger').click();
+  assert.equal(c('composer-permission-panel').hidden, false);
+  assert.equal(c('permission-trigger').attributes['aria-expanded'], 'true');
+  c('permission-trigger').click(); assert.equal(c('composer-menu').hidden, true);
 
   const permissionPosts = composer.state.calls.filter(call => call.route === '/permissions').length;
   type('/');
@@ -235,8 +246,12 @@ async function main() {
   type('/attach'); key('Enter'); assert.equal(c('file').clickCount, 2);
   assert.equal(composer.run('attachment'), 'data:image/jpeg;base64,/9j/');
   type('/help'); await c('send').onclick(); assert.match(c('status').textContent, /\/permissions/);
-  let exports = 0; c('export').onclick = () => { exports++; };
-  type('/export'); key('Enter'); assert.equal(exports, 1);
+  type('/export'); key('Enter'); assert.equal(composer.state.downloads.length, 1);
+  const exported = JSON.parse(await composer.state.downloads[0].text());
+  assert.equal(exported.session_id, 'saved-session');
+  assert.ok(exported.messages.length > 0);
+  c('composer-menu-toggle').click(); c('export').click();
+  assert.equal(composer.state.downloads.length, 2); assert.equal(c('composer-menu').hidden, true);
   type('/unknown'); await c('send').onclick();
   assert.match(c('status').textContent, /Unknown command/); assert.equal(c('prompt').value, '/unknown');
   assert.equal(c('slash-empty').hidden, false);

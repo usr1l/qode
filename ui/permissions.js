@@ -18,7 +18,7 @@ function displayPermissions() {
   const current = permissionModes.find(mode => mode.id === permissionMode);
   $('permission-label').textContent = current?.label || 'Permissions unavailable';
   $('permission-menu-label').textContent = current?.label || 'Unavailable';
-  $('composer-menu-toggle').setAttribute('aria-label', 'Add image and actions, ' + (current?.label || 'permissions unavailable'));
+  $('permission-trigger').setAttribute('aria-label', 'Permissions: ' + (current?.label || 'unavailable'));
   $('permission-status').textContent = current ? current.label + ' selected. Execution tools are not enabled yet.' :
     'Cannot verify permissions. Reconnect before changing the access level.';
   for (const button of permissionButtons) {
@@ -71,6 +71,8 @@ function updatePermissions(info) {
   permissionUnavailable = !valid;
   if (!changingPermissions && valid) permissionMode = info.permission_mode;
   if (!valid) permissionMode = null;
+  $('composer-model').textContent = info.model || 'Local model';
+  $('composer-model').title = 'Configured model: ' + (info.model || 'unavailable');
   displayPermissions();
   $('permission-workspace').textContent = info.workspace ? 'Current workspace: ' + info.workspace : '';
   renderApprovals(info.approvals || []);
