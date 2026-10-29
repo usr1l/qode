@@ -11,7 +11,7 @@ let slashMatches = [], slashIndex = 0, slashOpen = false, slashFromTyping = fals
 let composerMenuReturn = 'composer-menu-toggle';
 
 function composerLocked() {
-  return busy || runtimeInfo.busy || loadingThread || changingPermissions || changingModel;
+  return busy || runtimeInfo.busy || loadingThread || changingPermissions || modelSettingsBusy();
 }
 function resizeComposerPrompt() {
   const prompt = $('prompt');
@@ -37,7 +37,7 @@ function showComposerPermissions(open, focus = false) {
 function openComposerMenu(permissions = false) {
   if (composerLocked() || (permissions && permissionUnavailable)) return;
   composerMenuReturn = permissions ? 'permission-trigger' : 'composer-menu-toggle';
-  closeModelMenu(); closeSlashMenu(); showComposerPermissions(permissions);
+  closeEffortMenu(); closeModelMenu(); closeSlashMenu(); showComposerPermissions(permissions);
   $('composer-menu').hidden = false;
   $('composer-menu-toggle').setAttribute('aria-expanded', 'true');
   if (permissions) showComposerPermissions(true, true);
@@ -73,7 +73,7 @@ function renderSlashMenu() {
 }
 function openSlashMenu(fromTyping = false, query = '') {
   if (composerLocked()) return;
-  closeModelMenu(); closeComposerMenu(); slashFromTyping = fromTyping;
+  closeEffortMenu(); closeModelMenu(); closeComposerMenu(); slashFromTyping = fromTyping;
   slashMatches = composerCommands.filter(command => command.name.startsWith(query.toLowerCase()));
   slashIndex = 0; slashOpen = true; $('slash-menu').hidden = false; renderSlashMenu();
 }

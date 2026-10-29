@@ -31,7 +31,7 @@ async function harness(storage = new Map()) {
     if (!elements.has(id)) { const element = new Element(); element.hidden = /\shidden[\s>]/.test(markup.get(id)); elements.set(id, element); }
     return elements.get(id);
   };
-  const state = {calls: [], reloads: 0, revision: 'first', storage, permissionMode: 'full-access', approvals: [], downloads: [], model: 'fixture'};
+  const state = {calls: [], reloads: 0, revision: 'first', storage, permissionMode: 'full-access', approvals: [], downloads: [], model: 'fixture', effort: 'medium'};
   const reply = (value, ok = true) => ({ok, json: async () => value});
   const chats = [
     {id: 'saved-session', title: '<script>untrusted title</script>', updated_at: 100},
@@ -49,15 +49,17 @@ async function harness(storage = new Map()) {
     fetch: async (route, options) => {
       const body = options ? JSON.parse(options.body) : null;
       state.calls.push({route, body});
-      if (route === '/status') return reply({ready: true, version: 'fixture', model: state.model, network: {},
+      if (route === '/status') return reply({ready: true, version: 'fixture', model: state.model, reasoning_effort: state.effort, network: {},
         permission_mode: state.permissionMode, approvals: state.approvals});
       if (route === '/models') {
         if (state.failInventory) return reply({error: 'Local server unavailable'}, false);
         return reply({selected: state.model, context_tokens: 32768, models: [
           {key: 'q4-a', name: 'First Q4 model', quantization: 'Q4_K_M', size_bytes: 6e9, available: true,
-            loaded: true, selected: state.model === 'fixture'},
+            loaded: true, selected: state.model === 'fixture', reasoning: {default: 'medium', options:
+              [{value: 'none', label: 'Off'}, {value: 'low', label: 'Low'}, {value: 'medium', label: 'Medium'}, {value: 'xhigh', label: 'Extra high'}]}},
           {key: 'q4-b', name: '<script>Second Q4 model</script>', quantization: 'Q4_K_M', size_bytes: 17e9,
-            available: true, loaded: state.model === 'second-instance', selected: state.model === 'second-instance'},
+            available: true, loaded: state.model === 'second-instance', selected: state.model === 'second-instance',
+            reasoning: {default: 'medium', options: [{value: 'none', label: 'Off'}, {value: 'medium', label: 'On'}]}},
           {key: 'q4-small', name: 'Small context', quantization: 'Q4_K_M', available: false, loaded: false, selected: false},
           {key: 'q8-hidden', name: 'Hidden Q8 model', quantization: 'Q8_0', available: true, loaded: false, selected: false},
         ]});
@@ -66,7 +68,13 @@ async function harness(storage = new Map()) {
         if (state.holdModel) await new Promise(resolve => { state.finishModel = resolve; });
         if (state.failModel) return reply({error: 'Fixture load failure'}, false);
         state.model = body.key === 'q4-b' ? 'second-instance' : 'fixture';
-        return reply({model: state.model});
+        if (state.model === 'second-instance' && !['none', 'medium'].includes(state.effort)) state.effort = 'medium';
+        return reply({model: state.model, reasoning_effort: state.effort});
+      }
+      if (route === '/effort') {
+        if (state.holdEffort) await new Promise(resolve => { state.finishEffort = resolve; });
+        if (state.failEffort) return reply({error: 'Fixture effort failure'}, false);
+        state.effort = body.effort; return reply({reasoning_effort: state.effort});
       }
       if (route === '/permissions') {
         if (state.failPermissions) return reply({error: 'Fixture failure'}, false);
@@ -153,11 +161,48 @@ async function testModelSwitcher() {
   assert.equal(get('model-menu').hidden, true);
 }
 
+async function testEffortSelector() {
+  const {get, state, run} = await harness();
+  assert.equal(get('effort-label').textContent, 'Medium');
+  get('prompt').value = 'Keep draft during effort change';
+  run("attachment='data:image/jpeg;base64,/9j/';");
+  const previousHistory = run('JSON.stringify(history)');
+  await get('effort-trigger').click();
+  assert.equal(get('effort-menu').hidden, false);
+  assert.equal(get('model-menu').hidden, true);
+  assert.deepEqual(get('effort-options').children.map(button => button.children[0].textContent), ['Off', 'Low', 'Medium', 'Extra high']);
+  state.holdEffort = true;
+  const pending = get('effort-options').children[3].click();
+  assert.equal(get('send').disabled, true);
+  assert.equal(get('composer-model').disabled, true);
+  assert.equal(get('clear').disabled, true);
+  assert.equal(get('stop').hidden, true);
+  state.finishEffort(); await pending;
+  assert.equal(get('effort-label').textContent, 'Extra high');
+  assert.equal(run('runtimeInfo.model'), 'fixture');
+  assert.equal(get('prompt').value, 'Keep draft during effort change');
+  assert.equal(run('JSON.stringify(history)'), previousHistory);
+  assert.equal(run('attachment'), 'data:image/jpeg;base64,/9j/');
+  assert.equal(get('session').value, 'saved-session');
+  assert.equal(state.calls.filter(call => call.route === '/model' || call.route === '/chat').length, 0);
+  state.holdEffort = false; state.failEffort = true;
+  await get('effort-trigger').click(); await get('effort-options').children[1].click();
+  assert.equal(get('effort-label').textContent, 'Extra high');
+  assert.match(get('status').textContent, /Cannot change reasoning effort/);
+  await get('composer-model').click(); await get('model-options').children[1].click();
+  assert.equal(get('effort-label').textContent, 'On');
+  await get('effort-trigger').click();
+  assert.deepEqual(get('effort-options').children.map(button => button.children[0].textContent), ['Off', 'On']);
+  get('effort-options').children[0].onkeydown({key: 'Escape', preventDefault() {}});
+  assert.equal(get('effort-menu').hidden, true);
+}
+
 async function main() {
+  await testEffortSelector();
   await testModelSwitcher();
   const app = await harness(), {get, state, run} = app;
   assert.equal(get('permission-label').textContent, 'Full access');
-  assert.equal(get('model-label').textContent, 'fixture');
+  assert.equal(get('model-label').textContent, 'First Q4 model · Q4_K_M');
   assert.equal(get('permission-options').children[0].attributes['aria-pressed'], 'true');
   await get('settings-permission-options').children[2].onclick();
   assert.equal(get('permission-label').textContent, 'Read-only');
@@ -344,6 +389,6 @@ async function main() {
   assert.equal(c('settings-panel').hidden, true);
   composer.run('setBusy(false)');
   assert.equal(composer.state.calls.filter(call => call.route === '/chat').length, 0);
-  console.log('Browser checks passed: model switching and Q4 filtering, unified composer menu, slash actions/filtering/keyboard navigation, permission synchronization, safe rendering, drafts, history, pagination, Stop/resume, and deferred reload.');
+  console.log('Browser checks passed: separate reasoning effort, model switching and Q4 filtering, unified composer menu, slash actions/filtering/keyboard navigation, permission synchronization, safe rendering, drafts, history, pagination, Stop/resume, and deferred reload.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -54,7 +54,8 @@ def leading_instructions(payload):
 
 class LocalResponsesAdapter:
     """Per-turn loopback forwarder with a single fixed local upstream target."""
-    def __init__(self, endpoint, instruction_policy="leading", max_output_tokens=16384, temperature=0.1):
+    def __init__(self, endpoint, instruction_policy="leading", max_output_tokens=16384, temperature=0.1,
+                 reasoning_effort=None):
         upstream = urlsplit(endpoint)
         self._connections = set()
         self._lock = threading.Lock()
@@ -100,6 +101,8 @@ class LocalResponsesAdapter:
                         raise ValueError("Invalid provider output token limit")
                     payload["max_output_tokens"] = min(requested_cap, max_output_tokens)
                     payload["temperature"] = temperature
+                    if reasoning_effort is not None:
+                        payload["reasoning"] = {**(payload.get("reasoning") or {}), "effort": reasoning_effort}
                     body = json.dumps(payload, separators=(",", ":")).encode()
                 except (ValueError, TypeError) as exc:
                     self.send_error(400, str(exc))

@@ -128,8 +128,8 @@ class HarnessServer(ThreadingHTTPServer):
     def cancel(self):
         with self._request_lock:
             request = self._active_request
-            if request is not None and request["phase"] == "loading_model":
-                return False  # LM Studio's native load endpoint has no cancellation operation.
+            if request is not None and request["phase"] in {"loading_model", "updating_effort"}:
+                return False  # These settings operations do not run an interruptible native turn.
             if request is not None:
                 request["cancel"].set()
             # Keep the reservation while stopping, so this cannot cancel a later turn.
@@ -148,6 +148,23 @@ class HarnessServer(ThreadingHTTPServer):
             raise HarnessError("Model switching is unavailable for this backend.")
         return self.models.inventory(self.runtime.status()["model"])
 
+    def set_reasoning_effort(self, effort):
+        request = {"cancel": threading.Event(), "started": time.monotonic(), "phase": "updating_effort"}
+        with self._request_lock:
+            if self._reloading or self._active_request is not None or self.runtime.status().get("busy"):
+                raise BusyError("Finish the active request before changing reasoning effort.")
+            if self.models is None:
+                raise HarnessError("Model capabilities are unavailable for this backend.")
+            selected = self.runtime.status()["model"]
+            self._active_request = request
+        try:
+            validated = self.models.validate_effort(effort, selected)
+            self.runtime.set_reasoning_effort(validated)
+            return {"reasoning_effort": self.runtime.status()["reasoning_effort"]}
+        finally:
+            with self._request_lock:
+                self._active_request = None
+
     def select_model(self, key):
         request = {"cancel": threading.Event(), "started": time.monotonic(), "phase": "loading_model"}
         with self._request_lock:
@@ -158,9 +175,12 @@ class HarnessServer(ThreadingHTTPServer):
             selected = self.runtime.status()["model"]
             self._active_request = request
         try:
-            identifier = self.models.select(key, selected)
-            self.runtime.set_model(identifier)
-            return {"model": identifier}
+            selection = self.models.select(key, selected)
+            current = self.runtime.status().get("reasoning_effort")
+            allowed = [o["value"] for o in selection["reasoning"]["options"]]
+            effort = current if current in allowed else selection["reasoning"]["default"]
+            self.runtime.set_model(selection["model"], reasoning_effort=effort)
+            return {"model": selection["model"], "reasoning_effort": self.runtime.status().get("reasoning_effort")}
         finally:
             with self._request_lock:
                 self._active_request = None
@@ -260,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if not self.allowed_host() or origin != "http://" + self.headers.get("Host", ""):
             return self.json_reply({"error": "Only requests from this local browser page are accepted."}, 403)
-        if self.path not in {"/chat", "/cancel", "/network", "/permissions", "/approval", "/model"}:
+        if self.path not in {"/chat", "/cancel", "/network", "/permissions", "/approval", "/model", "/effort"}:
             return self.json_reply({"error": "Not found"}, 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -269,6 +289,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 raise ValueError("Expected JSON.")
             body = json.loads(self.rfile.read(size))
+            if self.path == "/effort":
+                if not isinstance(body, dict) or set(body) != {"effort"}:
+                    raise ValueError("Specify only reasoning effort.")
+                return self.json_reply(self.server.set_reasoning_effort(body["effort"]))
             if self.path == "/model":
                 if not isinstance(body, dict) or set(body) != {"key"}:
                     raise ValueError("Specify only the downloaded model key.")

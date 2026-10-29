@@ -146,16 +146,25 @@ class Runtime:
                     "network_access": self._network_access, "web_search_enabled": False,
                     "instruction_policy": self.config.instruction_policy,
                     "agent_name": "Qode", "context_tokens": self.config.context_tokens,
+                    "reasoning_effort": self.config.reasoning_effort,
                     "effective_context_tokens": self.config.effective_context_tokens,
                     "auto_compact_token_limit": self.config.auto_compact_token_limit,
                     "max_output_tokens": self.config.max_output_tokens, "temperature": self.config.temperature}
 
-    def set_model(self, model):
+    def set_model(self, model, *, reasoning_effort=None):
         """Change subsequent native turns without replacing the thread or its history."""
         with self._state_lock:
             if self._busy:
                 raise BusyError("Finish or stop the active request before switching models.")
-            self.config = replace(self.config, model=model)
+            self.config = replace(self.config, model=model,
+                                  reasoning_effort=(self.config.reasoning_effort if reasoning_effort is None
+                                                    else reasoning_effort))
+
+    def set_reasoning_effort(self, effort):
+        with self._state_lock:
+            if self._busy:
+                raise BusyError("Finish or stop the active request before changing reasoning effort.")
+            self.config = replace(self.config, reasoning_effort=effort)
 
     def set_permission_mode(self, mode):
         validate_mode(mode)
@@ -402,7 +411,7 @@ class Runtime:
                 raise CancelledError("Chat cancelled", session_id=self._session_id)
             adapter = LocalResponsesAdapter(self.config.endpoint,
                                             self.config.instruction_policy, self.config.max_output_tokens,
-                                            self.config.temperature)
+                                            self.config.temperature, reasoning_effort=self.config.reasoning_effort)
             messages = queue.Queue(maxsize=1024)
             stderr = deque(maxlen=20)
             process = subprocess.Popen([self._executable, "--no-daemon", "--strict-config", "-c",

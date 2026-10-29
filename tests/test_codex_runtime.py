@@ -194,12 +194,18 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(any(row["method"] == "turn/start" for row in self.requests()))
         first = self.runtime.chat("hello", instructions="Be brief")
         self.runtime.set_model("another-q4")
+        self.runtime.set_reasoning_effort("none")
         second = self.runtime.chat("again", session_id=first["session_id"])
         self.assertEqual(first["text"], "ANSWER")  # Item snapshots are not duplicated.
         self.assertEqual(second["session_id"], first["session_id"])
         turns = [row["params"] for row in self.requests() if row["method"] == "turn/start"]
         self.assertEqual(len(turns), 2)
         self.assertEqual(turns[1]["collaborationMode"]["settings"]["model"], "another-q4")
+        self.assertEqual(turns[1]["effort"], "none")
+        self.assertEqual(self.runtime.status()["reasoning_effort"], "none")
+        with self.assertRaises(ValueError):
+            self.runtime.set_model("invalid-effort-model", reasoning_effort="")
+        self.assertEqual(self.runtime.status()["model"], "another-q4")
         self.assertTrue(all(row["environments"] == [] for row in turns))
         self.assertTrue(all(row["sandboxPolicy"] == {"type": "readOnly", "networkAccess": False} for row in turns))
         self.assertTrue(any(row["method"] == "thread/resume" for row in self.requests()))
@@ -448,10 +454,12 @@ class RelayTests(unittest.TestCase):
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         relay = LocalResponsesAdapter(f"http://127.0.0.1:{server.server_port}/v1",
-                                      instruction_policy="preserve", max_output_tokens=20, temperature=0.2)
+                                      instruction_policy="preserve", max_output_tokens=20, temperature=0.2,
+                                      reasoning_effort="none")
         try:
             for requested_cap, expected in ((7, 7), (100, 20)):
-                payload = {"max_output_tokens": requested_cap, "input": [{"role": "developer", "content": "keep position"}]}
+                payload = {"max_output_tokens": requested_cap, "input": [{"role": "developer", "content": "keep position"}],
+                           "reasoning": {"effort": "high", "summary": "none"}}
                 client = http.client.HTTPConnection("127.0.0.1", relay._server.server_port, timeout=3)
                 client.request("POST", "/v1/responses", body=json.dumps(payload), headers={"Content-Type": "application/json"})
                 response = client.getresponse()
@@ -462,6 +470,7 @@ class RelayTests(unittest.TestCase):
                 self.assertEqual(requests[-1][1]["input"], payload["input"])
                 self.assertEqual(requests[-1][1]["max_output_tokens"], expected)
                 self.assertEqual(requests[-1][1]["temperature"], 0.2)
+                self.assertEqual(requests[-1][1]["reasoning"], {"effort": "none", "summary": "none"})
             client = http.client.HTTPConnection("127.0.0.1", relay._server.server_port, timeout=3)
             client.request("POST", "/v1/responses", body=json.dumps({"redirect": True}), headers={"Content-Type": "application/json"})
             response = client.getresponse()
@@ -607,6 +616,7 @@ class NativePolicyTests(unittest.TestCase):
                 runtime.set_network_access(False)
                 runtime.set_permission_mode('read-only')
                 runtime.set_model('another-q4')
+                runtime.set_reasoning_effort('none')
                 second = runtime.chat("Native fake provider second turn", instructions="Updated instruction set", session_id=first["session_id"])
                 self.assertEqual(first["session_id"], second["session_id"])
                 self.assertEqual(second["text"], "FAKE_PROVIDER_OK")
@@ -619,6 +629,8 @@ class NativePolicyTests(unittest.TestCase):
                 self.assertEqual(len(requests), 3)
                 self.assertEqual(requests[0]['model'], 'qwen')
                 self.assertEqual(requests[1]['model'], 'another-q4')
+                self.assertEqual(requests[0]['reasoning']['effort'], 'medium')
+                self.assertEqual(requests[1]['reasoning']['effort'], 'none')
                 self.assertFalse(canary.exists())
                 for request in requests:
                     self.assertLessEqual({tool.get("name") for tool in request.get("tools", [])}, {"request_user_input"})
@@ -638,8 +650,10 @@ class NativePolicyTests(unittest.TestCase):
                 self.assertEqual(len(rejected), 2)
                 self.assertTrue(all("unsupported" in str(item.get("output")).lower() for item in rejected))
                 runtime.set_permission_mode('default')
+                runtime.set_reasoning_effort('xhigh')
                 runtime.chat('Native workspace policy', session_id=first['session_id'])
                 self.assertIn('workspace-write', requests[-1]['instructions'])
+                self.assertEqual(requests[-1]['reasoning']['effort'], 'xhigh')
             finally:
                 server.shutdown()
                 server.server_close()

@@ -9,7 +9,7 @@ let approvalSignature = '', approvalSubmitting = new Set();
 const permissionButtons = [];
 
 function lockPermissions() {
-  const locked = busy || runtimeInfo.busy || loadingThread || changingPermissions || changingModel || permissionUnavailable;
+  const locked = busy || runtimeInfo.busy || loadingThread || changingPermissions || modelSettingsBusy() || permissionUnavailable;
   for (const button of permissionButtons) button.disabled = locked;
   $('send').disabled = locked;
   lockComposerControls();

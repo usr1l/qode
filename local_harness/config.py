@@ -1,6 +1,6 @@
 """Validated application settings, independent of the user's Codex configuration."""
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 import ipaddress
 import json
 import math
@@ -25,6 +25,7 @@ class RuntimeConfig:
     max_output_tokens: int = 16384
     temperature: float = 0.1
     permission_mode: str = "full-access"
+    model_aliases: dict = field(default_factory=dict)
 
     def __post_init__(self):
         validate_mode(self.permission_mode)
@@ -34,6 +35,14 @@ class RuntimeConfig:
                 raise ValueError(f"{name} must be a nonempty string")
         if len(self.model) > 256 or any(c in self.model for c in "\r\n"):
             raise ValueError("model must be a single identifier of at most 256 characters")
+        if not isinstance(self.model_aliases, dict) or len(self.model_aliases) > 64:
+            raise ValueError("model_aliases must be an object of at most 64 descriptor-to-model mappings")
+        for alias, base in self.model_aliases.items():
+            if any(not isinstance(value, str) or not value.strip() or len(value) > 256
+                   or any(c in value for c in "\r\n\x00") for value in (alias, base)):
+                raise ValueError("model_aliases must map valid model identifiers")
+            if base in self.model_aliases:
+                raise ValueError("model_aliases must point directly to base models without chains or cycles")
         try:
             endpoint = urlsplit(self.endpoint)
             host = endpoint.hostname

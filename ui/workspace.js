@@ -39,7 +39,7 @@ function showSidebar(open) {
   $('toggle-threads').setAttribute('aria-expanded', String(open));
 }
 function showWorkspaceTab(name, focus = false) {
-  closeModelMenu(); closeComposerMenu(); closeSlashMenu();
+  closeEffortMenu(); closeModelMenu(); closeComposerMenu(); closeSlashMenu();
   for (const tab of ['chat', 'settings']) {
     const selected = tab === name;
     $(tab + '-panel').hidden = !selected;
@@ -51,8 +51,8 @@ function showWorkspaceTab(name, focus = false) {
 $('chat-tab').onclick = () => showWorkspaceTab('chat', true);
 $('settings-tab').onclick = () => showWorkspaceTab('settings', true);
 function updateThreadControls() {
-  $('threads-refresh').disabled = busy || runtimeInfo.busy || changingModel || loadingThread || loadingList;
-  $('threads-more').disabled = busy || runtimeInfo.busy || changingModel || loadingThread || loadingList;
+  $('threads-refresh').disabled = busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread || loadingList;
+  $('threads-more').disabled = busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread || loadingList;
   renderThreads();
 }
 function renderThreads() {
@@ -61,7 +61,7 @@ function renderThreads() {
   if (!sessionId && history.length) visible.unshift({id: null, title: $('chat-title').textContent});
   for (const thread of visible) {
     const button = document.createElement('button'); button.className = 'thread';
-    button.disabled = busy || runtimeInfo.busy || changingModel || loadingThread;
+    button.disabled = busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread;
     button.setAttribute('aria-current', String(thread.id === sessionId)); button.title = thread.title;
     const title = document.createElement('span'); title.className = 'thread-title'; title.textContent = thread.title;
     const date = document.createElement('span'); date.className = 'thread-date';
@@ -86,7 +86,7 @@ async function refreshThreads(append = false) {
   finally { loadingList = false; updateThreadControls(); }
 }
 async function openThread(id) {
-  if (busy || runtimeInfo.busy || changingModel || loadingThread) return;
+  if (busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread) return;
   saveDraft(); loadingThread = true; setBusy(false); status('Opening conversation...');
   try {
     const response = await fetch('/thread?id=' + encodeURIComponent(id)), result = await response.json();
@@ -98,7 +98,7 @@ async function openThread(id) {
   finally { loadingThread = false; setBusy(false); maybeReload(); }
 }
 $('clear').onclick = () => {
-  if (busy || runtimeInfo.busy || changingModel || loadingThread) return;
+  if (busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread) return;
   saveDraft(); history = []; useSession(null); $('chat-title').textContent = 'New chat'; restoreDraft(); persistWorkspace();
   render(); renderThreads(); showSidebar(false); showWorkspaceTab('chat'); status('New conversation. Previous chats remain in the sidebar.'); $('prompt').focus();
 };
@@ -112,7 +112,7 @@ $('sidebar-close').onclick = $('sidebar-backdrop').onclick = () => showSidebar(f
 $('prompt').addEventListener('input', saveDraft);
 $('system').addEventListener('input', saveDraft);
 function maybeReload() {
-  if (!reloadPending || busy || runtimeInfo.busy || changingModel || loadingThread) return;
+  if (!reloadPending || busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread) return;
   if (attachment) return status('Code updated. Send or remove the attached image, then refresh the page.');
   if (saveDraft()) location.reload();
   else status('Code updated. Copy your draft before refreshing; browser draft storage is unavailable.');
@@ -130,7 +130,7 @@ async function checkForUpdates() {
 }
 async function initialize() {
   const saved = restoreWorkspace();
-  await refreshRuntime(); await refreshThreads();
+  await refreshRuntime(); fetchModels(); await refreshThreads();
   if (saved?.selected) await openThread(saved.selected);
   else if (!saved && threads.length) await openThread(threads[0].id);
   else { restoreDraft(); render(); }

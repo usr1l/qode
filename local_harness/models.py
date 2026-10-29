@@ -13,6 +13,21 @@ class ModelError(HarnessError):
     pass
 
 
+def reasoning_options(model):
+    """Translate LM Studio's public capability values to Responses effort values."""
+    reasoning = (model.get("capabilities") or {}).get("reasoning") or {}
+    allowed = reasoning.get("allowed_options", [])
+    labels = {"none": "Off", "low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra high"}
+    graded = [value for value in ("low", "medium", "high", "xhigh") if value in allowed]
+    values = (["none"] if "off" in allowed else []) + graded
+    if "on" in allowed and not graded:
+        values.append("medium")
+        labels["medium"] = "On"
+    default = {"off": "none", "on": "medium"}.get(reasoning.get("default"), reasoning.get("default"))
+    return {"options": [{"value": value, "label": labels[value]} for value in values],
+            "default": default if default in values else values[0] if values else None}
+
+
 class LMStudioModels:
     """Native REST transport, without proxies, redirects, or remote fallback."""
 
@@ -67,29 +82,62 @@ class ModelManager:
             raise ModelError("Invalid LM Studio loaded-instance inventory.")
         return instances
 
+    def _groups(self, models):
+        groups = {}
+        for model in models:
+            if model.get("type") == "llm":
+                key = self.config.model_aliases.get(model["key"], model["key"])
+                groups.setdefault(key, []).append(model)
+        return groups
+
+    @staticmethod
+    def _preferred(members):
+        # Explicit aliases share weights; prefer the descriptor exposing effort levels.
+        return max(members, key=lambda m: len(reasoning_options(m)["options"]))
+
+    def _selected_member(self, members, selected):
+        return next((m for m in members if selected == m["key"] or
+                     any(i["id"] == selected for i in self._instances(m))), None)
+
     def inventory(self, selected):
         result = []
-        for model in self._catalog():
-            if model.get("type") != "llm":
-                continue
-            instances = self._instances(model)
-            current = selected == model.get("key") or any(i.get("id") == selected for i in instances)
+        for key, members in self._groups(self._catalog()).items():
+            model = next((m for m in members if m["key"] == key), members[0])
+            active = self._selected_member(members, selected)
+            preferred = active or self._preferred(members)
+            instances = [i for m in members for i in self._instances(m)]
             maximum = model.get("max_context_length", 0)
-            result.append({"key": model["key"], "name": model.get("display_name") or model["key"],
+            result.append({"key": key, "name": model.get("display_name") or key,
                            "quantization": (model.get("quantization") or {}).get("name", ""),
                            "size_bytes": model.get("size_bytes", 0),
-                           "loaded": bool(instances), "selected": current,
+                           "loaded": bool(instances), "selected": active is not None,
+                           "reasoning": reasoning_options(preferred),
                            "available": isinstance(maximum, int) and maximum >= self.config.context_tokens,
                            "max_context_tokens": maximum})
         return {"models": result, "selected": selected, "context_tokens": self.config.context_tokens}
+
+    def validate_effort(self, effort, selected):
+        row = next((m for m in self.inventory(selected)["models"] if m["selected"]), None)
+        if row is None:
+            raise ValueError("Select a model before changing reasoning effort.")
+        if not isinstance(effort, str) or effort not in [o["value"] for o in row["reasoning"]["options"]]:
+            raise ValueError("Choose a reasoning effort supported by the selected model.")
+        return effort
 
     def select(self, key, selected):
         if not isinstance(key, str) or not key or len(key) > 256 or any(c in key for c in "\r\n\x00"):
             raise ValueError("Specify a valid downloaded model key.")
         models = self._catalog()
-        target = next((m for m in models if m.get("key") == key and m.get("type") == "llm"), None)
-        if target is None:
+        groups = self._groups(models)
+        canonical = self.config.model_aliases.get(key, key)
+        members = groups.get(canonical)
+        if not members:
             raise ValueError("Choose a downloaded language model from the model list.")
+        target = (next((m for m in members if m["key"] == key), None) if key in self.config.model_aliases
+                  else self._preferred(members))
+        if target is None:
+            raise ValueError("The selected descriptor is no longer available in LM Studio.")
+        target_key = target["key"]
         maximum = target.get("max_context_length", 0)
         if not isinstance(maximum, int) or maximum < self.config.context_tokens:
             raise ValueError("This model cannot support the configured context window. No model was unloaded.")
@@ -98,9 +146,9 @@ class ModelManager:
                       and i["config"]["context_length"] >= self.config.context_tokens]
         if compatible:
             instance = next((i for i in compatible if i.get("id") == selected), compatible[0])
-            if self._unverified_key == key:
+            if self._unverified_key == target_key:
                 self._unverified_key = None
-            return instance["id"]
+            return {"model": instance["id"], "reasoning": reasoning_options(target)}
         if self._unverified_key is not None:
             raise ModelError("The previous load has not been verified. Check LM Studio before retrying. "
                              "Refresh and select that model once it finishes loading; restart Qode after resolving a failed load.")
@@ -113,7 +161,7 @@ class ModelManager:
                 continue
             for instance in self._instances(model):
                 identifier = instance.get("id")
-                if model is target or identifier == selected:
+                if model in members or identifier == selected:
                     unload.append(identifier)
                 else:
                     raise ModelError("Another model is loaded in LM Studio. Unload it there before loading this model.")
@@ -123,21 +171,21 @@ class ModelManager:
             raise ModelError("LM Studio still has a language model loaded. Refresh before switching.")
 
         try:
-            self._unverified_key = key
+            self._unverified_key = target_key
             loaded = self.backend.request("/load", {
-                "model": key, "context_length": self.config.context_tokens,
+                "model": target_key, "context_length": self.config.context_tokens,
                 "flash_attention": True, "offload_kv_cache_to_gpu": True,
                 "echo_load_config": True,
             })
             identifier = loaded.get("instance_id")
             # Confirm actual server state, rather than trusting a load acknowledgement.
-            refreshed = next((m for m in self._catalog() if m.get("key") == key), {})
+            refreshed = next((m for m in self._catalog() if m.get("key") == target_key), {})
             confirmed = next((i for i in self._instances(refreshed) if i.get("id") == identifier), {})
             if (not isinstance(identifier, str) or not identifier
                     or confirmed.get("config", {}).get("context_length", 0) < self.config.context_tokens):
                 raise ModelError("The loaded instance did not confirm the required context window.")
             self._unverified_key = None
-            return identifier
+            return {"model": identifier, "reasoning": reasoning_options(refreshed)}
         except (ModelError, TypeError) as exc:
             raise ModelError("Model loading did not finish with a verified instance. The previous selection is unchanged, "
                              "but its instance may have been unloaded. Check LM Studio and refresh before retrying.") from exc

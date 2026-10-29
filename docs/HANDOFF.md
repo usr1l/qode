@@ -1,6 +1,6 @@
 # Qode: current handoff
 
-Updated 2026-10-28, user-local date. Verify source and Git state before relying on recorded observations.
+Updated 2026-10-29, user-local date. Verify source and Git state before relying on recorded observations.
 
 ## Current direction
 
@@ -45,6 +45,14 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-29: separate reasoning effort and model identity
+
+The composer now has a separate reasoning-effort button beside the model button. Its options use LM Studio's capability metadata rather than assuming every model supports the same effort levels. Off maps to Responses `none`, binary On to `medium`, and graded choices retain their values. The effort endpoint validates the selected model's live capabilities, reserves the shared busy state, changes subsequent turns only, and never loads/unloads a model. The runtime status includes current effort, and the relay explicitly forwards it through `reasoning.effort`. Conversation IDs, retained native history, unsent drafts, and images remain intact. Unsupported effort choices preserve the previous setting; model selection preserves a supported value or uses the new model's advertised default. Session changes remain temporary.
+
+The user's local model descriptor points to the same Qwen3.8 UD Q4 file as the base entry. A new validated user-config `model_aliases` map groups such verified descriptors under the base name. The existing descriptor-to-base mapping was added to the private WSL config while preserving its other fields. The server's picker inventory now contains one Qwen3.8 Q4 row plus Qwen3.5 Q4. Selecting the grouped Qwen3.8 entry uses its reasoning-capable descriptor behind the scenes; Medium is an effort option rather than another model row. Existing base instances retain their own On/Off capabilities until explicitly replaced. No weights or descriptors were changed, and Q8 remains a frontend-only filter. The mapping is explicit rather than inferred from names, sizes, or parameter counts.
+
+All 67 Python tests passed, including the installed pinned Codex with a fake provider. The native test changed effort from Medium to Off to Extra high in the same conversation and verified the corresponding outbound values with prior text/image context retained. Alias fixtures cover deduplication, preferred descriptor loading, actual selected-member capabilities, separate models with similar names, and invalid mappings. HTTP fixtures cover independent effort updates, unsupported/invalid choices, same-origin validation, and busy conflicts. Browser handler tests cover the separate menus, model-specific choices, draft/image/thread preservation, busy controls, failed updates, Q8 filtering, and supported defaults after model changes. Read-only live inventory confirms the grouped Q4 names and expected capability options. HTTP checks confirmed the serving checkout and exact updated HTML, model script, and CSS; Python/launcher syntax and whitespace checks passed. Visual layout and real GPU reasoning behavior remain manual checks.
 
 ### 2026-10-28: local model picker
 

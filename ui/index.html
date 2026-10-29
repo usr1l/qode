@@ -89,6 +89,14 @@
 <p class="model-note">Q4 models only. Changes apply to this app session. Your conversation stays open; the selected model reads its retained context on the next message.</p>
 </div>
 </div>
+<div class="effort-control" id="effort-control">
+<button id="effort-trigger" class="composer-model effort-trigger" aria-label="Reasoning effort" aria-haspopup="menu" aria-expanded="false" aria-controls="effort-menu"><span id="effort-label">Effort</span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+<div id="effort-menu" class="model-menu effort-menu" hidden>
+<div class="model-menu-heading">Reasoning effort</div>
+<div id="effort-options" role="menu" aria-label="Reasoning effort"></div>
+<p id="effort-status" class="model-note" role="status">Select a model to see its supported options.</p>
+</div>
+</div>
 <button id="send" class="round-action" aria-label="Send message" title="Send message (Ctrl+Enter)"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
 <button id="stop" class="round-action" aria-label="Stop generation" title="Stop generation" disabled hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
 </div>

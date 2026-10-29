@@ -21,12 +21,18 @@ class FakeRuntime:
         self.permission_mode = 'full-access'
         self.decisions = []
         self.model = "fixture"
+        self.reasoning_effort = "medium"
 
     def status(self):
-        return {"ready": True, "busy": False, "version": "0.163.0", "model": self.model, "permission_mode": self.permission_mode}
+        return {"ready": True, "busy": False, "version": "0.163.0", "model": self.model,
+                "permission_mode": self.permission_mode, "reasoning_effort": self.reasoning_effort}
 
-    def set_model(self, value):
+    def set_model(self, value, *, reasoning_effort=None):
         self.model = value
+        self.reasoning_effort = reasoning_effort or self.reasoning_effort
+
+    def set_reasoning_effort(self, effort):
+        self.reasoning_effort = effort
 
     def set_permission_mode(self, mode):
         self.permission_mode = validate_mode(mode)
@@ -101,7 +107,7 @@ class BrowserIntegrationTests(unittest.TestCase):
     def test_cross_origin_cannot_chat_cancel_or_change_network(self):
         for route, body in [("/chat", {"prompt": "x"}), ("/cancel", {}), ("/network", {"mode": "offline"}),
                             ('/permissions', {'mode': 'full-access'}), ('/approval', {'id': 'x', 'decision': 'accept'}),
-                            ('/model', {'key': 'q4'})]:
+                            ('/model', {'key': 'q4'}), ('/effort', {'effort': 'none'})]:
             code, _ = self.request(route, body, origin="https://untrusted.example")
             self.assertEqual(code, 403)
         self.assertEqual(self.runtime.calls, [])
@@ -114,9 +120,21 @@ class BrowserIntegrationTests(unittest.TestCase):
         for body in ({'key': 'missing'}, {'key': 'q4', 'endpoint': 'https://untrusted.example'}, []):
             self.assertEqual(self.request('/model', body)[0], 400)
         self.assertEqual(self.runtime.model, 'fixture')
-        self.assertEqual(self.request('/model', {'key': 'q4'}), (200, {'model': 'loaded-q4'}))
+        self.runtime.reasoning_effort = 'xhigh'  # Binary model selects its supported default.
+        self.assertEqual(self.request('/model', {'key': 'q4'}), (200, {'model': 'loaded-q4', 'reasoning_effort': 'medium'}))
         self.assertEqual(self.request('/status')[1]['model'], 'loaded-q4')
         self.assertEqual(self.request('/thread?id=fixture-session')[1]['messages'][0]['text'], 'Earlier message')
+
+    def test_effort_changes_without_switching_model_and_validates_capabilities(self):
+        backend = Backend([model('q4', loaded_instances=[instance('fixture')])])
+        self.server.models = ModelManager(RuntimeConfig(), backend)
+        self.assertEqual(self.request('/effort', {'effort': 'none'}), (200, {'reasoning_effort': 'none'}))
+        self.assertEqual(self.runtime.model, 'fixture')
+        self.assertFalse(any(path for path, _ in backend.calls))
+        for body in ({'effort': 'xhigh'}, {'effort': 'invalid'}, {'effort': []},
+                     {'effort': 'medium', 'model': 'q4'}, []):
+            self.assertEqual(self.request('/effort', body)[0], 400)
+        self.assertEqual(self.runtime.reasoning_effort, 'none')
 
     def test_loading_reservation_blocks_other_mutations_and_reload(self):
         entered, release = threading.Event(), threading.Event()
@@ -137,6 +155,7 @@ class BrowserIntegrationTests(unittest.TestCase):
             self.assertEqual(status['active_progress']['phase'], 'loading_model')
             self.assertFalse(self.server.begin_reload())
             for route, body in [('/chat', {'prompt': 'blocked'}), ('/model', {'key': 'q4'}),
+                                ('/effort', {'effort': 'none'}),
                                 ('/permissions', {'mode': 'read-only'}), ('/network', {'mode': 'offline'})]:
                 self.assertEqual(self.request(route, body)[0], 409)
             self.assertEqual(self.request('/cancel', {})[1], {'cancelled': False})
@@ -161,6 +180,7 @@ class BrowserIntegrationTests(unittest.TestCase):
     def test_untrusted_image_url_and_unknown_fields_never_reach_runtime(self):
         for body in [{"prompt": "x", "images": ["https://example.com/image.jpg"]},
                      {"prompt": "x", "endpoint": "https://example.com"},
+                     {"prompt": "x", "reasoning_effort": "xhigh"},
                      {"prompt": ""}, []]:
             self.assertEqual(self.request("/chat", body)[0], 400)
         self.assertEqual(self.runtime.calls, [])
