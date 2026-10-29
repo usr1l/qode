@@ -46,6 +46,10 @@ The integration check explicitly loaded alias `local-harness-qwen` from the exis
 
 ## Verification
 
+### 2026-10-29: cancelled invoice retried after freeing RAM
+
+At the user's request, only the previously interrupted `invoice_rounding` request was rerun, using the exact original prompt, temperature zero, thinking off, and 160-output-token cap. It completed in 10.466 seconds without cancellation; free RAM started at 2,934.0 MiB and the sampled minimum was 2,216.7 MiB. Its answer still gave subtotal 75.95 and total 74.00 instead of 74.65 and 72.73. This establishes completion with the additional RAM, while the arithmetic failure persists under the original thinking-off settings. The earlier thinking-on retry remains the separate correct result. Evidence: `qwen38-q5-smoke/retry-freed-ram-2259.json` under the external evidence directory below. The Q5 model remained loaded, idle, queue zero, 8K context and four configured slots; no model or application settings were changed.
+
 ### 2026-10-29: later user-loaded Q5 sequential smoke checks
 
 The user downloaded and loaded `qwen3.8-27b@q5_k_m`, then requested tests. Windows Python exercised Windows LM Studio directly at its existing `172.17.240.1:1234` address. No model was loaded/unloaded by the test, no server was restarted, and no saved application or model settings were changed. The verified load had 8,192 context, four configured parallel slots, GPU ratio 0.2769230769, Flash Attention, GPU KV offload, MTP on, eval batch 2048, and physical batch 512. The public SDK snapshot did not report K/V quantization, so do not infer it. Only one benchmark request ran at a time.
