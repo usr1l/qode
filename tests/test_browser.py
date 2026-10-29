@@ -9,6 +9,9 @@ from server import HarnessServer
 from local_harness.network import NetworkPolicy
 from local_harness.runtime import CancelledError
 from local_harness.permissions import validate_mode
+from local_harness.models import ModelManager
+from local_harness.config import RuntimeConfig
+from test_models import Backend, model, instance
 
 
 class FakeRuntime:
@@ -17,9 +20,13 @@ class FakeRuntime:
         self.network = None
         self.permission_mode = 'full-access'
         self.decisions = []
+        self.model = "fixture"
 
     def status(self):
-        return {"ready": True, "busy": False, "version": "0.163.0", "model": "fixture", "permission_mode": self.permission_mode}
+        return {"ready": True, "busy": False, "version": "0.163.0", "model": self.model, "permission_mode": self.permission_mode}
+
+    def set_model(self, value):
+        self.model = value
 
     def set_permission_mode(self, mode):
         self.permission_mode = validate_mode(mode)
@@ -93,11 +100,51 @@ class BrowserIntegrationTests(unittest.TestCase):
 
     def test_cross_origin_cannot_chat_cancel_or_change_network(self):
         for route, body in [("/chat", {"prompt": "x"}), ("/cancel", {}), ("/network", {"mode": "offline"}),
-                            ('/permissions', {'mode': 'full-access'}), ('/approval', {'id': 'x', 'decision': 'accept'})]:
+                            ('/permissions', {'mode': 'full-access'}), ('/approval', {'id': 'x', 'decision': 'accept'}),
+                            ('/model', {'key': 'q4'})]:
             code, _ = self.request(route, body, origin="https://untrusted.example")
             self.assertEqual(code, 403)
         self.assertEqual(self.runtime.calls, [])
         self.assertEqual(self.runtime.decisions, [])
+
+    def test_model_routes_validate_selection_and_keep_history(self):
+        backend = Backend([model('q4', loaded_instances=[instance('loaded-q4')]), model('q8', 'Q8_0')])
+        self.server.models = ModelManager(RuntimeConfig(), backend)
+        self.assertEqual([m['key'] for m in self.request('/models')[1]['models']], ['q4', 'q8'])
+        for body in ({'key': 'missing'}, {'key': 'q4', 'endpoint': 'https://untrusted.example'}, []):
+            self.assertEqual(self.request('/model', body)[0], 400)
+        self.assertEqual(self.runtime.model, 'fixture')
+        self.assertEqual(self.request('/model', {'key': 'q4'}), (200, {'model': 'loaded-q4'}))
+        self.assertEqual(self.request('/status')[1]['model'], 'loaded-q4')
+        self.assertEqual(self.request('/thread?id=fixture-session')[1]['messages'][0]['text'], 'Earlier message')
+
+    def test_loading_reservation_blocks_other_mutations_and_reload(self):
+        entered, release = threading.Event(), threading.Event()
+        backend = Backend([model('q4')])
+        self.server.models = ModelManager(RuntimeConfig(), backend)
+        original = backend.request
+        def request(path, body=None):
+            if path == '/load':
+                entered.set()
+                release.wait(2)
+            return original(path, body)
+        backend.request = request
+        worker, results = self.start_request('/model', {'key': 'q4'})
+        try:
+            self.assertTrue(entered.wait(1))
+            status = self.request('/status')[1]
+            self.assertTrue(status['busy'])
+            self.assertEqual(status['active_progress']['phase'], 'loading_model')
+            self.assertFalse(self.server.begin_reload())
+            for route, body in [('/chat', {'prompt': 'blocked'}), ('/model', {'key': 'q4'}),
+                                ('/permissions', {'mode': 'read-only'}), ('/network', {'mode': 'offline'})]:
+                self.assertEqual(self.request(route, body)[0], 409)
+            self.assertEqual(self.request('/cancel', {})[1], {'cancelled': False})
+        finally:
+            release.set()
+            worker.join(3)
+        self.assertEqual(results[0][0], 200)
+        self.assertEqual(self.runtime.calls, [])
 
     def test_permissions_use_explicit_controls_and_survive_page_reads(self):
         self.assertEqual(self.request('/status')[1]['permission_mode'], 'full-access')

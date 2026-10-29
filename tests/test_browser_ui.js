@@ -31,7 +31,7 @@ async function harness(storage = new Map()) {
     if (!elements.has(id)) { const element = new Element(); element.hidden = /\shidden[\s>]/.test(markup.get(id)); elements.set(id, element); }
     return elements.get(id);
   };
-  const state = {calls: [], reloads: 0, revision: 'first', storage, permissionMode: 'full-access', approvals: [], downloads: []};
+  const state = {calls: [], reloads: 0, revision: 'first', storage, permissionMode: 'full-access', approvals: [], downloads: [], model: 'fixture'};
   const reply = (value, ok = true) => ({ok, json: async () => value});
   const chats = [
     {id: 'saved-session', title: '<script>untrusted title</script>', updated_at: 100},
@@ -49,8 +49,25 @@ async function harness(storage = new Map()) {
     fetch: async (route, options) => {
       const body = options ? JSON.parse(options.body) : null;
       state.calls.push({route, body});
-      if (route === '/status') return reply({ready: true, version: 'fixture', model: 'fixture', network: {},
+      if (route === '/status') return reply({ready: true, version: 'fixture', model: state.model, network: {},
         permission_mode: state.permissionMode, approvals: state.approvals});
+      if (route === '/models') {
+        if (state.failInventory) return reply({error: 'Local server unavailable'}, false);
+        return reply({selected: state.model, context_tokens: 32768, models: [
+          {key: 'q4-a', name: 'First Q4 model', quantization: 'Q4_K_M', size_bytes: 6e9, available: true,
+            loaded: true, selected: state.model === 'fixture'},
+          {key: 'q4-b', name: '<script>Second Q4 model</script>', quantization: 'Q4_K_M', size_bytes: 17e9,
+            available: true, loaded: state.model === 'second-instance', selected: state.model === 'second-instance'},
+          {key: 'q4-small', name: 'Small context', quantization: 'Q4_K_M', available: false, loaded: false, selected: false},
+          {key: 'q8-hidden', name: 'Hidden Q8 model', quantization: 'Q8_0', available: true, loaded: false, selected: false},
+        ]});
+      }
+      if (route === '/model') {
+        if (state.holdModel) await new Promise(resolve => { state.finishModel = resolve; });
+        if (state.failModel) return reply({error: 'Fixture load failure'}, false);
+        state.model = body.key === 'q4-b' ? 'second-instance' : 'fixture';
+        return reply({model: state.model});
+      }
       if (route === '/permissions') {
         if (state.failPermissions) return reply({error: 'Fixture failure'}, false);
         state.permissionMode = body.mode; return reply({permission_mode: body.mode});
@@ -81,17 +98,66 @@ async function harness(storage = new Map()) {
       throw Error('Unexpected route ' + route);
     },
   });
-  for (const name of ['app.js', 'permissions.js', 'composer.js', 'workspace.js']) {
+  for (const name of ['app.js', 'permissions.js', 'composer.js', 'models.js', 'workspace.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui', name), 'utf8'), context);
   }
   await new Promise(setImmediate); // Drain startup fetch promises.
   return {...state, state, get, context, run: source => vm.runInContext(source, context)};
 }
 
+async function testModelSwitcher() {
+  const {get, state, run} = await harness();
+  get('prompt').value = 'Preserved draft';
+  get('system').value = 'Preserved instructions';
+  run("attachment='data:image/jpeg;base64,/9j/';");
+  const previousHistory = run('JSON.stringify(history)');
+  await get('composer-model').click();
+  assert.equal(get('model-menu').hidden, false);
+  assert.equal(get('model-options').children.length, 3);
+  assert.equal(get('model-options').children[1].children[0].children[0].textContent, '<script>Second Q4 model</script>');
+  assert.equal(get('model-options').children[2].disabled, true);
+  get('model-options').children[0].onkeydown({key: 'ArrowDown', preventDefault() {}});
+  assert.ok(get('model-options').children[1].focusCount);
+  state.holdModel = true;
+  const switching = get('model-options').children[1].click();
+  assert.equal(get('send').disabled, true);
+  assert.equal(get('composer-model').disabled, true);
+  assert.equal(get('permission-trigger').disabled, true);
+  assert.equal(get('clear').disabled, true);
+  assert.equal(get('stop').hidden, true);
+  assert.ok(get('threads').children.every(button => button.disabled));
+  assert.match(get('model-label').textContent, /Loading model/);
+  const before = state.calls.length;
+  await run("changePermissions('read-only'); openThread('other-session');");
+  await get('send').onclick();
+  assert.equal(state.calls.length, before, 'No competing operations during model loading');
+  state.finishModel(); await switching;
+  assert.equal(run('runtimeInfo.model'), 'second-instance');
+  assert.match(get('model-label').textContent, /Second Q4 model/);
+  assert.equal(get('prompt').value, 'Preserved draft');
+  assert.equal(get('system').value, 'Preserved instructions');
+  assert.equal(get('session').value, 'saved-session');
+  assert.equal(run('attachment'), 'data:image/jpeg;base64,/9j/');
+  assert.equal(run('JSON.stringify(history)'), previousHistory);
+  assert.equal(get('composer-model').disabled, false);
+  state.holdModel = false; state.failModel = true;
+  await get('composer-model').click();
+  await get('model-options').children[0].click();
+  assert.equal(run('runtimeInfo.model'), 'second-instance');
+  assert.match(get('status').textContent, /Cannot switch models/);
+  state.failInventory = true;
+  await get('composer-model').click();
+  assert.equal(get('model-options').children.length, 0);
+  assert.match(get('models-status').textContent, /Cannot list models/);
+  get('composer-menu-toggle').click();
+  assert.equal(get('model-menu').hidden, true);
+}
+
 async function main() {
+  await testModelSwitcher();
   const app = await harness(), {get, state, run} = app;
   assert.equal(get('permission-label').textContent, 'Full access');
-  assert.equal(get('composer-model').textContent, 'fixture');
+  assert.equal(get('model-label').textContent, 'fixture');
   assert.equal(get('permission-options').children[0].attributes['aria-pressed'], 'true');
   await get('settings-permission-options').children[2].onclick();
   assert.equal(get('permission-label').textContent, 'Read-only');
@@ -278,6 +344,6 @@ async function main() {
   assert.equal(c('settings-panel').hidden, true);
   composer.run('setBusy(false)');
   assert.equal(composer.state.calls.filter(call => call.route === '/chat').length, 0);
-  console.log('Browser checks passed: unified composer menu, slash actions/filtering/keyboard navigation, permission synchronization, safe rendering, drafts, history, pagination, Stop/resume, and deferred reload.');
+  console.log('Browser checks passed: model switching and Q4 filtering, unified composer menu, slash actions/filtering/keyboard navigation, permission synchronization, safe rendering, drafts, history, pagination, Stop/resume, and deferred reload.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

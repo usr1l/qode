@@ -9,7 +9,7 @@ let approvalSignature = '', approvalSubmitting = new Set();
 const permissionButtons = [];
 
 function lockPermissions() {
-  const locked = busy || runtimeInfo.busy || loadingThread || changingPermissions || permissionUnavailable;
+  const locked = busy || runtimeInfo.busy || loadingThread || changingPermissions || changingModel || permissionUnavailable;
   for (const button of permissionButtons) button.disabled = locked;
   $('send').disabled = locked;
   lockComposerControls();
@@ -28,7 +28,7 @@ function displayPermissions() {
   lockPermissions();
 }
 async function changePermissions(mode, focusComposer = false) {
-  if (busy || runtimeInfo.busy || loadingThread || changingPermissions || permissionUnavailable || mode === permissionMode) return;
+  if (composerLocked() || permissionUnavailable || mode === permissionMode) return;
   changingPermissions = true; lockPermissions();
   try {
     const response = await fetch('/permissions', {method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -71,8 +71,7 @@ function updatePermissions(info) {
   permissionUnavailable = !valid;
   if (!changingPermissions && valid) permissionMode = info.permission_mode;
   if (!valid) permissionMode = null;
-  $('composer-model').textContent = info.model || 'Local model';
-  $('composer-model').title = 'Configured model: ' + (info.model || 'unavailable');
+  updateModelLabel();
   displayPermissions();
   $('permission-workspace').textContent = info.workspace ? 'Current workspace: ' + info.workspace : '';
   renderApprovals(info.approvals || []);

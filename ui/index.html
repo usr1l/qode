@@ -80,7 +80,15 @@
 <input id="file" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Attach image" hidden>
 </div>
 <div class="send-actions">
-<span id="composer-model" class="composer-model" aria-label="Configured model">Local model</span>
+<div class="model-control" id="model-control">
+<button id="composer-model" class="composer-model" aria-label="Choose a local model" aria-haspopup="menu" aria-expanded="false" aria-controls="model-menu"><span id="model-label">Local model</span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+<div id="model-menu" class="model-menu" hidden>
+<div class="model-menu-heading"><span>Local models</span><button id="models-refresh" class="secondary">Refresh</button></div>
+<p id="models-status" class="model-note" role="status"></p>
+<div id="model-options" role="menu" aria-label="Downloaded Q4 models"></div>
+<p class="model-note">Q4 models only. Changes apply to this app session. Your conversation stays open; the selected model reads its retained context on the next message.</p>
+</div>
+</div>
 <button id="send" class="round-action" aria-label="Send message" title="Send message (Ctrl+Enter)"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
 <button id="stop" class="round-action" aria-label="Stop generation" title="Stop generation" disabled hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
 </div>
@@ -104,7 +112,7 @@
 </div></details>
 <details><summary><span class="setting-label"><span class="setting-title">Instructions and context</span><span class="setting-description">Set how Qode responds in this conversation.</span></span></summary><div class="details-body">
 <label for="system">Instructions sent with every message</label><textarea id="system">Answer clearly and concisely. If uncertain, say so. When an image is attached, describe only what you can actually see.</textarea>
-<p class="note">Codex maintains the conversation in a local session. The configured model controls reasoning and context limits. Keep your local model service running; this application does not load or switch models.</p>
+<p class="note">Codex maintains the conversation in a local session. Use the model menu beside Send to select a downloaded Q4 model from LM Studio. Keep the local model service running. Switching preserves this conversation and uses the configured context window.</p>
 <p class="note">Select a conversation on the left to restore its saved messages and continue it. Unsent drafts stay in this browser. Conversation history is stored locally by Codex.</p>
 </div></details>
 <details><summary><span class="setting-label"><span class="setting-title">Resume a conversation</span><span class="setting-description">Open a saved chat using its conversation ID.</span></span></summary><div class="details-body">
@@ -121,4 +129,4 @@
 </section>
 </main>
 </div>
-<script src="/assets/app.js"></script><script src="/assets/permissions.js"></script><script src="/assets/composer.js"></script><script src="/assets/workspace.js"></script></body></html>
+<script src="/assets/app.js"></script><script src="/assets/permissions.js"></script><script src="/assets/composer.js"></script><script src="/assets/models.js"></script><script src="/assets/workspace.js"></script></body></html>

@@ -37,6 +37,7 @@ the harness are managed separately.
 - `local_harness/runtime.py`: pinned Codex app-server integration.
 - `local_harness/relay.py`: bounded local Responses-provider compatibility.
 - `local_harness/network.py`: Auto/Offline internet availability policy.
+- `local_harness/models.py`: explicit LM Studio inventory, load/unload, and context verification.
 - `tests/`: deterministic runtime, HTTP, and network-policy checks.
 - `qode`: user-facing Linux launcher, including installed symlinks.
 - `start-flight.sh`: compatible browser-helper entry point without model loading.

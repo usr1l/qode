@@ -6,6 +6,7 @@ The read-only sandbox is additional protection, not the execution prohibition.
 """
 
 import base64
+from dataclasses import replace
 from collections import deque
 import json
 import os
@@ -148,6 +149,13 @@ class Runtime:
                     "effective_context_tokens": self.config.effective_context_tokens,
                     "auto_compact_token_limit": self.config.auto_compact_token_limit,
                     "max_output_tokens": self.config.max_output_tokens, "temperature": self.config.temperature}
+
+    def set_model(self, model):
+        """Change subsequent native turns without replacing the thread or its history."""
+        with self._state_lock:
+            if self._busy:
+                raise BusyError("Finish or stop the active request before switching models.")
+            self.config = replace(self.config, model=model)
 
     def set_permission_mode(self, mode):
         validate_mode(mode)

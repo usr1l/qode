@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 from local_harness import Runtime, RuntimeConfig
 from local_harness.network import NetworkPolicy
 from local_harness.live_reload import LiveReload
+from local_harness.models import ModelManager
 from local_harness.runtime import BusyError, CancelledError, HarnessError
 
 HOST, PORT = "127.0.0.1", 8765
@@ -80,8 +81,9 @@ def validate_chat(body):
 class HarnessServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, runtime, network=None, live_reload=None):
+    def __init__(self, address, runtime, network=None, live_reload=None, models=None):
         self.runtime = runtime
+        self.models = models
         self.network = network or NetworkPolicy("offline")
         self._request_lock = threading.RLock()
         self._active_request = None
@@ -126,6 +128,8 @@ class HarnessServer(ThreadingHTTPServer):
     def cancel(self):
         with self._request_lock:
             request = self._active_request
+            if request is not None and request["phase"] == "loading_model":
+                return False  # LM Studio's native load endpoint has no cancellation operation.
             if request is not None:
                 request["cancel"].set()
             # Keep the reservation while stopping, so this cannot cancel a later turn.
@@ -138,6 +142,28 @@ class HarnessServer(ThreadingHTTPServer):
                 raise BusyError("Finish or stop the active request before changing permissions.")
             self.runtime.set_permission_mode(mode)
             return {"permission_mode": self.runtime.status()["permission_mode"]}
+
+    def model_inventory(self):
+        if self.models is None:
+            raise HarnessError("Model switching is unavailable for this backend.")
+        return self.models.inventory(self.runtime.status()["model"])
+
+    def select_model(self, key):
+        request = {"cancel": threading.Event(), "started": time.monotonic(), "phase": "loading_model"}
+        with self._request_lock:
+            if self._reloading or self._active_request is not None or self.runtime.status().get("busy"):
+                raise BusyError("Finish the active request before switching models.")
+            if self.models is None:
+                raise HarnessError("Model switching is unavailable for this backend.")
+            selected = self.runtime.status()["model"]
+            self._active_request = request
+        try:
+            identifier = self.models.select(key, selected)
+            self.runtime.set_model(identifier)
+            return {"model": identifier}
+        finally:
+            with self._request_lock:
+                self._active_request = None
 
     def chat(self, prompt, instructions, *, session_id=None, images=None):
         request = {"cancel": threading.Event(), "started": time.monotonic(),
@@ -197,6 +223,7 @@ class Handler(BaseHTTPRequestHandler):
                       "/assets/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
                       "/assets/permissions.js": ("permissions.js", "text/javascript; charset=utf-8"),
                       "/assets/composer.js": ("composer.js", "text/javascript; charset=utf-8"),
+                      "/assets/models.js": ("models.js", "text/javascript; charset=utf-8"),
                       "/assets/styles.css": ("styles.css", "text/css; charset=utf-8")}
             if parsed.path in assets:
                 name, content_type = assets[parsed.path]
@@ -211,6 +238,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json_reply({"application": "local-llm-harness", "checkout": str(Path(__file__).resolve().parent)})
             if parsed.path == "/status":
                 return self.json_reply(self.server.status())
+            if parsed.path == "/models":
+                return self.json_reply(self.server.model_inventory())
             if parsed.path == "/screenshots":
                 return self.json_reply({"files": screenshot_files()})
             if parsed.path == "/image":
@@ -231,7 +260,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if not self.allowed_host() or origin != "http://" + self.headers.get("Host", ""):
             return self.json_reply({"error": "Only requests from this local browser page are accepted."}, 403)
-        if self.path not in {"/chat", "/cancel", "/network", "/permissions", "/approval"}:
+        if self.path not in {"/chat", "/cancel", "/network", "/permissions", "/approval", "/model"}:
             return self.json_reply({"error": "Not found"}, 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -240,6 +269,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 raise ValueError("Expected JSON.")
             body = json.loads(self.rfile.read(size))
+            if self.path == "/model":
+                if not isinstance(body, dict) or set(body) != {"key"}:
+                    raise ValueError("Specify only the downloaded model key.")
+                return self.json_reply(self.server.select_model(body["key"]))
             if self.path == "/permissions":
                 if not isinstance(body, dict) or set(body) != {"mode"}:
                     raise ValueError("Specify only permission mode.")
@@ -276,7 +309,8 @@ def run_server(config: RuntimeConfig, *, port=PORT, reload_enabled=True):
     runtime = Runtime(config)
     runtime.start()
     live_reload = LiveReload(Path(__file__).resolve().parent, enabled=reload_enabled)
-    server = HarnessServer((HOST, port), runtime, NetworkPolicy(config.network_mode), live_reload)
+    server = HarnessServer((HOST, port), runtime, NetworkPolicy(config.network_mode), live_reload,
+                           models=ModelManager(config))
     print(f"Open Qode at http://127.0.0.1:{port} in your browser.")
     print("Keep this terminal open. Ctrl+C stops this browser helper, not LM Studio.")
     print("The configured local model server must already be running.")

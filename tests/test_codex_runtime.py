@@ -193,11 +193,13 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(self.runtime.start()["ready"])
         self.assertFalse(any(row["method"] == "turn/start" for row in self.requests()))
         first = self.runtime.chat("hello", instructions="Be brief")
+        self.runtime.set_model("another-q4")
         second = self.runtime.chat("again", session_id=first["session_id"])
         self.assertEqual(first["text"], "ANSWER")  # Item snapshots are not duplicated.
         self.assertEqual(second["session_id"], first["session_id"])
         turns = [row["params"] for row in self.requests() if row["method"] == "turn/start"]
         self.assertEqual(len(turns), 2)
+        self.assertEqual(turns[1]["collaborationMode"]["settings"]["model"], "another-q4")
         self.assertTrue(all(row["environments"] == [] for row in turns))
         self.assertTrue(all(row["sandboxPolicy"] == {"type": "readOnly", "networkAccess": False} for row in turns))
         self.assertTrue(any(row["method"] == "thread/resume" for row in self.requests()))
@@ -604,6 +606,7 @@ class NativePolicyTests(unittest.TestCase):
                 first = runtime.chat("Native fake provider first turn", instructions="First instruction set", images=[image_data])
                 runtime.set_network_access(False)
                 runtime.set_permission_mode('read-only')
+                runtime.set_model('another-q4')
                 second = runtime.chat("Native fake provider second turn", instructions="Updated instruction set", session_id=first["session_id"])
                 self.assertEqual(first["session_id"], second["session_id"])
                 self.assertEqual(second["text"], "FAKE_PROVIDER_OK")
@@ -614,6 +617,8 @@ class NativePolicyTests(unittest.TestCase):
                 self.assertIn("Native fake provider second turn", restored_text)
                 self.assertIn("FAKE_PROVIDER_OK", restored_text)
                 self.assertEqual(len(requests), 3)
+                self.assertEqual(requests[0]['model'], 'qwen')
+                self.assertEqual(requests[1]['model'], 'another-q4')
                 self.assertFalse(canary.exists())
                 for request in requests:
                     self.assertLessEqual({tool.get("name") for tool in request.get("tools", [])}, {"request_user_input"})
