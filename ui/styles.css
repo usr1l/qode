@@ -207,3 +207,9 @@ select{width:100%;min-width:0;max-width:100%;height:38px;padding:7px 10px;border
 .message.user{margin-left:12px}.message{padding:14px}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
+
+.model-loading-card{padding:14px 18px;margin-bottom:10px;border:1px solid #45494f;border-radius:18px;background:#25272b;color:#e7e9ed;font-size:13px}
+.model-loading-heading{display:flex;justify-content:space-between;gap:12px}.model-loading-heading span{color:#969aa4;font-variant-numeric:tabular-nums}
+.model-loading-card p{margin:8px 0;line-height:1.5}.model-loading-card progress{width:100%;height:6px;accent-color:#8fcab7}
+.model-loading-card details{font-size:12px;color:#aeb4c0}.model-loading-card summary{padding:7px 0;cursor:pointer}
+.model-loading-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.model-loading-actions button{font-size:12px;min-height:32px;padding:5px 10px;border-radius:9px}

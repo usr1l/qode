@@ -35,7 +35,9 @@ class LiveReload:
 
     def backend_revision(self):
         return self._digest([self.root / "server.py", self.root / "cli.py",
-                             *(self.root / "local_harness").glob("*.py")])
+                             *(self.root / "local_harness").glob("*.py"),
+                             self.root / "scripts/model_service/service.mjs",
+                             self.root / "scripts/model_service/probe.mjs"])
 
     def version(self):
         assets = [path for path in (self.root / "ui").glob("*") if path.suffix in {".html", ".css", ".js"}]

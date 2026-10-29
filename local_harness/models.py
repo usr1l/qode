@@ -5,6 +5,9 @@ import json
 from urllib.parse import urlsplit
 
 from .runtime import HarnessError
+from .model_transport import ModelAdapter, host_memory
+from .model_profile import profile_mismatches
+import time
 
 MAX_RESPONSE = 2 * 1024 * 1024
 
@@ -62,10 +65,12 @@ class LMStudioModels:
 
 
 class ModelManager:
-    def __init__(self, config, backend=None):
+    def __init__(self, config, backend=None, adapter=None, probe=None):
         self.config = config
         self.backend = backend or LMStudioModels(config.endpoint)
-        self._unverified_key = None
+        self.adapter = adapter or ModelAdapter(config)
+        self.probe = probe or (lambda: host_memory(config))
+        self._state_cache = None
 
     def _catalog(self):
         models = self.backend.request("").get("models")
@@ -104,7 +109,7 @@ class ModelManager:
         for key, members in self._groups(self._catalog()).items():
             model = next((m for m in members if m["key"] == key), members[0])
             active = self._selected_member(members, selected)
-            preferred = active or self._preferred(members)
+            preferred = active or next((m for m in members if m["key"] == self.config.model_load_presets.get(key)), None) or self._preferred(members)
             instances = [i for m in members for i in self._instances(m)]
             maximum = model.get("max_context_length", 0)
             result.append({"key": key, "name": model.get("display_name") or key,
@@ -124,68 +129,69 @@ class ModelManager:
             raise ValueError("Choose a reasoning effort supported by the selected model.")
         return effort
 
-    def select(self, key, selected):
+    def resolve(self, key):
         if not isinstance(key, str) or not key or len(key) > 256 or any(c in key for c in "\r\n\x00"):
             raise ValueError("Specify a valid downloaded model key.")
         models = self._catalog()
-        groups = self._groups(models)
         canonical = self.config.model_aliases.get(key, key)
-        members = groups.get(canonical)
+        members = self._groups(models).get(canonical)
         if not members:
             raise ValueError("Choose a downloaded language model from the model list.")
-        target = (next((m for m in members if m["key"] == key), None) if key in self.config.model_aliases
-                  else self._preferred(members))
+        preferred = self.config.model_load_presets.get(canonical)
+        target_key = preferred if key == canonical and preferred else key
+        target = next((m for m in members if m["key"] == target_key), None)
+        if target is None and key == canonical and not preferred:
+            target = self._preferred(members)
         if target is None:
-            raise ValueError("The selected descriptor is no longer available in LM Studio.")
-        target_key = target["key"]
+            raise ValueError("The configured native preset is unavailable in LM Studio.")
         maximum = target.get("max_context_length", 0)
         if not isinstance(maximum, int) or maximum < self.config.context_tokens:
-            raise ValueError("This model cannot support the configured context window. No model was unloaded.")
-        instances = self._instances(target)
-        compatible = [i for i in instances if isinstance(i.get("config", {}).get("context_length"), int)
-                      and i["config"]["context_length"] >= self.config.context_tokens]
-        if compatible:
-            instance = next((i for i in compatible if i.get("id") == selected), compatible[0])
-            if self._unverified_key == target_key:
-                self._unverified_key = None
-            return {"model": instance["id"], "reasoning": reasoning_options(target)}
-        if self._unverified_key is not None:
-            raise ModelError("The previous load has not been verified. Check LM Studio before retrying. "
-                             "Refresh and select that model once it finishes loading; restart Qode after resolving a failed load.")
+            raise ValueError("This model cannot support Qode's configured context window.")
+        return {"key": canonical, "target": target, "members": members, "models": models}
 
-        # Only the selected instance and the explicitly chosen target may be replaced.
-        # Never evict an unrelated model or load another large model alongside it.
-        unload = []
-        for model in models:
-            if model.get("type") != "llm":
-                continue
-            for instance in self._instances(model):
-                identifier = instance.get("id")
-                if model in members or identifier == selected:
-                    unload.append(identifier)
-                else:
-                    raise ModelError("Another model is loaded in LM Studio. Unload it there before loading this model.")
-        for identifier in unload:
-            self.backend.request("/unload", {"instance_id": identifier})
-        if any(self._instances(m) for m in self._catalog() if m.get("type") == "llm"):
-            raise ModelError("LM Studio still has a language model loaded. Refresh before switching.")
+    def verify_instance(self, identifier, model_key=None):
+        snapshots = self.adapter.call("snapshot")
+        snapshot = next((s for s in snapshots if s["info"].get("identifier") == identifier), None)
+        if snapshot is None:
+            raise ModelError("The selected instance is not loaded in LM Studio.")
+        info, config = snapshot["info"], snapshot["config"]
+        actual_key = info.get("modelKey") or info.get("path")
+        if model_key is not None and actual_key != model_key:
+            raise ModelError("Loaded instance does not match the requested native preset.")
+        context = config.get("contextLength")
+        mismatches = []
+        if not isinstance(context, int) or context < self.config.context_tokens:
+            mismatches.append("contextLength")
+        if (model_key or actual_key) in self.config.model_load_presets.values():
+            mismatches.extend(profile_mismatches(config, self.config.context_tokens))
+        return {"identifier": identifier, "config": config, "mismatches": sorted(set(mismatches))}
 
+    def state(self, selected, *, refresh=False):
+        if not refresh and self._state_cache and self._state_cache[0] == selected and time.monotonic() - self._state_cache[1] < 2:
+            return dict(self._state_cache[2])
+        result = {"configured": selected, "connected": False, "loaded": False, "ready": False,
+                  "verified": False, "checked_at": time.time(), "context_tokens": None}
         try:
-            self._unverified_key = target_key
-            loaded = self.backend.request("/load", {
-                "model": target_key, "context_length": self.config.context_tokens,
-                "flash_attention": True, "offload_kv_cache_to_gpu": True,
-                "echo_load_config": True,
-            })
-            identifier = loaded.get("instance_id")
-            # Confirm actual server state, rather than trusting a load acknowledgement.
-            refreshed = next((m for m in self._catalog() if m.get("key") == target_key), {})
-            confirmed = next((i for i in self._instances(refreshed) if i.get("id") == identifier), {})
-            if (not isinstance(identifier, str) or not identifier
-                    or confirmed.get("config", {}).get("context_length", 0) < self.config.context_tokens):
-                raise ModelError("The loaded instance did not confirm the required context window.")
-            self._unverified_key = None
-            return {"model": identifier, "reasoning": reasoning_options(refreshed)}
-        except (ModelError, TypeError) as exc:
-            raise ModelError("Model loading did not finish with a verified instance. The previous selection is unchanged, "
-                             "but its instance may have been unloaded. Check LM Studio and refresh before retrying.") from exc
+            models = self._catalog()
+            result["connected"] = True
+            model = next((m for m in models if m.get("type") == "llm" and
+                          (m.get("key") == selected or any(i["id"] == selected for i in self._instances(m)))), None)
+            if model:
+                instance = next((i for i in self._instances(model) if i["id"] == selected), None)
+                if instance is None and model["key"] == selected:
+                    instance = next(iter(self._instances(model)), None)
+                result["name"] = model.get("display_name") or model["key"]
+                result["key"] = model["key"]
+                if instance:
+                    result.update(loaded=True, identifier=instance["id"])
+                    verified = self.verify_instance(instance["id"], model["key"])
+                    result.update(verified=True, context_tokens=verified["config"].get("contextLength"),
+                                  ready=not verified["mismatches"], mismatches=verified["mismatches"])
+            if not result["loaded"]:
+                result["message"] = "Select a model to load it or use an existing instance."
+            elif not result["ready"]:
+                result["message"] = "Loaded settings do not match Qode: " + ", ".join(result.get("mismatches", []))
+        except Exception as exc:
+            result["message"] = str(exc)[:1000]
+        self._state_cache = (selected, time.monotonic(), result)
+        return dict(result)

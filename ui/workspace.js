@@ -85,8 +85,8 @@ async function refreshThreads(append = false) {
   } catch (error) { $('threads-message').textContent = 'Cannot load chats: ' + error.message; }
   finally { loadingList = false; updateThreadControls(); }
 }
-async function openThread(id) {
-  if (busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread) return;
+async function openThread(id, restoring = false) {
+  if (busy || loadingThread || !restoring && (runtimeInfo.busy || modelSettingsBusy())) return;
   saveDraft(); loadingThread = true; setBusy(false); status('Opening conversation...');
   try {
     const response = await fetch('/thread?id=' + encodeURIComponent(id)), result = await response.json();
@@ -131,7 +131,7 @@ async function checkForUpdates() {
 async function initialize() {
   const saved = restoreWorkspace();
   await refreshRuntime(); fetchModels(); await refreshThreads();
-  if (saved?.selected) await openThread(saved.selected);
+  if (saved?.selected) await openThread(saved.selected, !!runtimeInfo.model_operation && !runtimeInfo.turn_busy);
   else if (!saved && threads.length) await openThread(threads[0].id);
   else { restoreDraft(); render(); }
   await checkForUpdates();
@@ -139,4 +139,4 @@ async function initialize() {
 window.addEventListener('beforeunload', saveDraft);
 window.addEventListener('keydown', event => { if (event.key === 'Escape') showSidebar(false); });
 initialize();
-setInterval(() => { if (busy) refreshRuntime(); checkForUpdates(); }, 1500);
+setInterval(() => { if (busy || runtimeInfo.model_operation && activeModelPhases.has(runtimeInfo.model_operation.phase)) refreshRuntime(); checkForUpdates(); }, 1500);

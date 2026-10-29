@@ -15,6 +15,7 @@ from local_harness import Runtime, RuntimeConfig
 from local_harness.network import NetworkPolicy
 from local_harness.live_reload import LiveReload
 from local_harness.models import ModelManager
+from local_harness.model_operations import ModelOperations
 from local_harness.runtime import BusyError, CancelledError, HarnessError
 
 HOST, PORT = "127.0.0.1", 8765
@@ -84,6 +85,7 @@ class HarnessServer(ThreadingHTTPServer):
     def __init__(self, address, runtime, network=None, live_reload=None, models=None):
         self.runtime = runtime
         self.models = models
+        self._model_operations = ModelOperations(models, runtime) if models is not None else None
         self.network = network or NetworkPolicy("offline")
         self._request_lock = threading.RLock()
         self._active_request = None
@@ -94,7 +96,7 @@ class HarnessServer(ThreadingHTTPServer):
 
     def begin_reload(self):
         with self._request_lock:
-            if self._active_request is not None or self.runtime.status().get("busy"):
+            if self._active_request is not None or self.runtime.status().get("busy") or self.model_busy():
                 return False
             self._reloading = True
             return True
@@ -103,23 +105,44 @@ class HarnessServer(ThreadingHTTPServer):
         with self._request_lock:
             state = dict(self.runtime.status())
             request = self._active_request
+            state["turn_busy"] = bool(state.get("busy") or request)
+            if self.models is not None:
+                state["model_operation"] = self.model_operations().snapshot()
+                state["busy"] = bool(state.get("busy") or self.model_busy())
             if request is not None:
                 state["cancel_requested"] = request["cancel"].is_set()
-                if not state.get("busy"):
+                if not state.get("active_progress"):
                     state["active_progress"] = {
                         "phase": request["phase"],
                         "elapsed_seconds": round(time.monotonic() - request["started"], 1),
                     }
                 state["busy"] = True
-                # A status poll must not wait on the active connectivity probe.
-                state["network"] = dict(self._network_status)
-                return state
-        state["network"] = self.network.status(refresh=True)
+            network = dict(self._network_status)
+        # Slow provider probes never hold the mutation/cancellation lock.
+        if self.models is not None:
+            if state.get("busy"):
+                cached = self.models._state_cache
+                state["model_state"] = dict(cached[2]) if cached and cached[0] == state["model"] else {
+                    "configured": state["model"], "ready": False, "loaded": False,
+                    "connected": None, "message": "Model state is being checked."}
+            else:
+                state["model_state"] = self.models.state(state["model"])
+        state["network"] = network if state.get("busy") else self.network.status(refresh=True)
         return state
+
+    def model_operations(self):
+        if self.models is None:
+            raise HarnessError("Model switching is unavailable for this backend.")
+        if self._model_operations is None:
+            self._model_operations = ModelOperations(self.models, self.runtime)
+        return self._model_operations
+
+    def model_busy(self):
+        return self._model_operations is not None and self._model_operations.busy
 
     def set_network_mode(self, mode):
         with self._request_lock:
-            if self._active_request is not None or self.runtime.status().get("busy"):
+            if self._active_request is not None or self.runtime.status().get("busy") or self.model_busy():
                 raise BusyError("Finish or stop the active request before changing network mode.")
             self.network.set_mode(mode)
             self._network_status = self.network.status(refresh=True)
@@ -138,7 +161,7 @@ class HarnessServer(ThreadingHTTPServer):
 
     def set_permission_mode(self, mode):
         with self._request_lock:
-            if self._active_request is not None or self.runtime.status().get("busy"):
+            if self._active_request is not None or self.runtime.status().get("busy") or self.model_busy():
                 raise BusyError("Finish or stop the active request before changing permissions.")
             self.runtime.set_permission_mode(mode)
             return {"permission_mode": self.runtime.status()["permission_mode"]}
@@ -151,7 +174,7 @@ class HarnessServer(ThreadingHTTPServer):
     def set_reasoning_effort(self, effort):
         request = {"cancel": threading.Event(), "started": time.monotonic(), "phase": "updating_effort"}
         with self._request_lock:
-            if self._reloading or self._active_request is not None or self.runtime.status().get("busy"):
+            if self._reloading or self._active_request is not None or self.runtime.status().get("busy") or self.model_busy():
                 raise BusyError("Finish the active request before changing reasoning effort.")
             if self.models is None:
                 raise HarnessError("Model capabilities are unavailable for this backend.")
@@ -165,36 +188,30 @@ class HarnessServer(ThreadingHTTPServer):
             with self._request_lock:
                 self._active_request = None
 
-    def select_model(self, key):
-        request = {"cancel": threading.Event(), "started": time.monotonic(), "phase": "loading_model"}
+    def select_model(self, key, assessment_id=None, accept_warnings=False):
         with self._request_lock:
             if self._reloading or self._active_request is not None or self.runtime.status().get("busy"):
                 raise BusyError("Finish the active request before switching models.")
-            if self.models is None:
-                raise HarnessError("Model switching is unavailable for this backend.")
-            selected = self.runtime.status()["model"]
-            self._active_request = request
-        try:
-            selection = self.models.select(key, selected)
-            current = self.runtime.status().get("reasoning_effort")
-            allowed = [o["value"] for o in selection["reasoning"]["options"]]
-            effort = current if current in allowed else selection["reasoning"]["default"]
-            self.runtime.set_model(selection["model"], reasoning_effort=effort)
-            return {"model": selection["model"], "reasoning_effort": self.runtime.status().get("reasoning_effort")}
-        finally:
-            with self._request_lock:
-                self._active_request = None
+            return self.model_operations().start(key, assessment_id=assessment_id, accept_warnings=accept_warnings)
 
     def chat(self, prompt, instructions, *, session_id=None, images=None):
         request = {"cancel": threading.Event(), "started": time.monotonic(),
-                   "phase": "checking_network"}
+                   "phase": "checking_model" if self.models is not None else "checking_network"}
         with self._request_lock:
             if self._reloading:
                 raise BusyError("Qode is reloading changed code. Try again when it reconnects.")
-            if self._active_request is not None or self.runtime.status().get("busy"):
+            if self._active_request is not None or self.runtime.status().get("busy") or self.model_busy():
                 raise BusyError("Another request is active. Finish or stop it first.")
             self._active_request = request
         try:
+            if self.models is not None:
+                state = self.models.state(self.runtime.status()["model"], refresh=True)
+                with self._request_lock:
+                    if request["cancel"].is_set():
+                        raise CancelledError("Request cancelled before model submission.")
+                    if not state["ready"]:
+                        raise HarnessError("Select a loaded model with compatible settings before sending a message.")
+                    request["phase"] = "checking_network"
             network = self.network.status(refresh=True)
             with self._request_lock:
                 self._network_status = network
@@ -244,6 +261,7 @@ class Handler(BaseHTTPRequestHandler):
                       "/assets/permissions.js": ("permissions.js", "text/javascript; charset=utf-8"),
                       "/assets/composer.js": ("composer.js", "text/javascript; charset=utf-8"),
                       "/assets/models.js": ("models.js", "text/javascript; charset=utf-8"),
+                      "/assets/model_loading.js": ("model_loading.js", "text/javascript; charset=utf-8"),
                       "/assets/styles.css": ("styles.css", "text/css; charset=utf-8")}
             if parsed.path in assets:
                 name, content_type = assets[parsed.path]
@@ -280,7 +298,8 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if not self.allowed_host() or origin != "http://" + self.headers.get("Host", ""):
             return self.json_reply({"error": "Only requests from this local browser page are accepted."}, 403)
-        if self.path not in {"/chat", "/cancel", "/network", "/permissions", "/approval", "/model", "/effort"}:
+        if self.path not in {"/chat", "/cancel", "/network", "/permissions", "/approval", "/model", "/effort",
+                             "/model/preflight", "/model/cancel", "/model/reconcile"}:
             return self.json_reply({"error": "Not found"}, 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -289,14 +308,31 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 raise ValueError("Expected JSON.")
             body = json.loads(self.rfile.read(size))
+            if self.path == "/model/preflight":
+                if not isinstance(body, dict) or set(body) != {"key"}:
+                    raise ValueError("Specify only the downloaded model key.")
+                if self.server.model_busy() or self.server.runtime.status().get("busy"):
+                    raise BusyError("Finish the active request before checking another load.")
+                return self.json_reply(self.server.model_operations().preflight(body["key"]))
+            if self.path in {"/model/cancel", "/model/reconcile"}:
+                allowed = {"id"} if self.path == "/model/cancel" else {"id", "confirm_stopped"}
+                if not isinstance(body, dict) or "id" not in body or set(body) - allowed:
+                    raise ValueError("Specify the current operation ID.")
+                operations = self.server.model_operations()
+                if self.path == "/model/cancel":
+                    return self.json_reply(operations.cancel(body["id"]))
+                confirmed = body.get("confirm_stopped", False)
+                if not isinstance(confirmed, bool):
+                    raise ValueError("confirm_stopped must be a boolean")
+                return self.json_reply(operations.reconcile(body["id"], confirm_stopped=confirmed))
             if self.path == "/effort":
                 if not isinstance(body, dict) or set(body) != {"effort"}:
                     raise ValueError("Specify only reasoning effort.")
                 return self.json_reply(self.server.set_reasoning_effort(body["effort"]))
             if self.path == "/model":
-                if not isinstance(body, dict) or set(body) != {"key"}:
-                    raise ValueError("Specify only the downloaded model key.")
-                return self.json_reply(self.server.select_model(body["key"]))
+                if not isinstance(body, dict) or "key" not in body or set(body) - {"key", "assessment_id", "accept_warnings"}:
+                    raise ValueError("Specify the model key and optional reviewed memory assessment.")
+                return self.json_reply(self.server.select_model(body["key"], body.get("assessment_id"), body.get("accept_warnings", False)), 202)
             if self.path == "/permissions":
                 if not isinstance(body, dict) or set(body) != {"mode"}:
                     raise ValueError("Specify only permission mode.")
@@ -347,6 +383,8 @@ def run_server(config: RuntimeConfig, *, port=PORT, reload_enabled=True):
         print("\nBrowser helper stopped.")
     finally:
         server.cancel()
+        if server._model_operations:
+            server._model_operations.close()
         runtime.close()
         server.server_close()
         live_reload.close()

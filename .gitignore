@@ -7,6 +7,7 @@ venv/
 .ruff_cache/
 .coverage
 htmlcov/
+node_modules/
 
 # Credentials and machine-specific configuration
 .env

@@ -1,11 +1,25 @@
 import copy
 import http.server
 import json
+import queue
+import tempfile
 import threading
+import time
 import unittest
+from unittest.mock import patch
+from pathlib import Path
 
 from local_harness.config import RuntimeConfig
 from local_harness.models import LMStudioModels, ModelError, ModelManager
+from local_harness.model_operations import ModelOperations
+from local_harness.model_transport import AdapterError
+from local_harness.runtime import BusyError
+
+GIB = 1024 ** 3
+SDK_CONFIG = {"contextLength": 32768, "autoFit": False, "gpu": {"ratio": .22}, "flashAttention": True,
+    "evalBatchSize": 2048, "offloadKVCacheToGpu": True, "llamaKCacheQuantizationType": "q8_0",
+    "llamaVCacheQuantizationType": "q8_0", "maxParallelPredictions": 1,
+    "speculativeDraftMtp": False, "speculativeDraftSimple": False}
 
 
 def model(key, quantization="Q4_K_M", **extra):
@@ -18,112 +32,221 @@ def instance(identifier, context=32768):
     return {"id": identifier, "config": {"context_length": context}}
 
 
+def healthy_host():
+    return {"available_ram": 16 * GIB, "gpus": [{"available": 6 * GIB}]}
+
+
 class Backend:
     def __init__(self, models):
-        self.models = models
-        self.calls = []
-        self.fail_load = False
-        self.loaded_context = 32768
-
+        self.models, self.calls = models, []
     def request(self, path, body=None):
         self.calls.append((path, body))
-        if not path:
-            return {"models": copy.deepcopy(self.models)}
-        if path == "/unload":
-            for entry in self.models:
-                entry["loaded_instances"] = [i for i in entry["loaded_instances"] if i["id"] != body["instance_id"]]
-            return {"instance_id": body["instance_id"]}
-        if self.fail_load:
-            raise ModelError("Fixture load failure")
-        entry = next(m for m in self.models if m["key"] == body["model"])
-        entry["loaded_instances"] = [instance("chosen-instance", self.loaded_context)]
-        return {"instance_id": "chosen-instance"}
+        if path:
+            raise AssertionError("Lifecycle mutations must use the SDK, not REST")
+        return {"models": copy.deepcopy(self.models)}
+
+
+class FakeAdapter:
+    def __init__(self, backend):
+        self.backend, self.calls = backend, []
+        self.entered, self.release = threading.Event(), threading.Event()
+        self.release.set()
+        self.ignore_cancel = False
+        self.fail_load = False
+        self.server_failure = False
+        self.loaded_context = 32768
+        self.estimate = {"memory": {"totalBytes": GIB, "totalVramBytes": GIB // 2, "confidence": "high"}, "passesGuardrails": True}
+        self.requests = {}
+    def call(self, action, **args):
+        self.calls.append((action, args))
+        if action == 'estimate': return copy.deepcopy(self.estimate)
+        if action == 'snapshot':
+            return [{"info": {"identifier": i['id'], "modelKey": m['key']},
+                     "config": {**SDK_CONFIG, "contextLength": i['config']['context_length'], **i.get('sdk_config', {})}}
+                    for m in self.backend.models for i in m['loaded_instances']]
+        if action == 'unload':
+            for m in self.backend.models: m['loaded_instances'] = [i for i in m['loaded_instances'] if i['id'] != args['identifier']]
+            return {"unloaded": args['identifier']}
+        if action == 'cancel':
+            request = self.requests.get(args['operation_id'])
+            if request and not self.ignore_cancel:
+                request['cancel'].set(); self.release.set()
+            return {"requested": bool(request)}
+        raise AssertionError(action)
+    def begin(self, action, *, request_id=None, progress=None, **args):
+        self.calls.append((action, args)); self.entered.set()
+        request_id = request_id or 'rpc-load'
+        result, cancel = queue.Queue(), threading.Event()
+        self.requests[request_id] = {'cancel': cancel}
+        def run():
+            if progress: progress(.25)
+            self.release.wait(3)
+            if cancel.is_set(): result.put({'result': {'outcome': 'cancelled'}}); return
+            if self.fail_load: result.put({'error': 'Fixture transport failure'}); return
+            if self.server_failure: result.put({'result': {'outcome':'failed','error':'LM Studio rejected the model load'}}); return
+            entry = next(m for m in self.backend.models if m['key'] == args['key'])
+            entry['loaded_instances'].append(instance(args['identifier'], self.loaded_context))
+            result.put({'result': {'outcome': 'loaded'}})
+        threading.Thread(target=run, daemon=True).start()
+        return request_id, result
+    def finish(self, identifier, result, timeout):
+        value = result.get(timeout=timeout)
+        if 'error' in value: raise AdapterError(value['error'])
+        return value['result']
+    def close(self): self.release.set()
+
+
+class Runtime:
+    def __init__(self, selected='qode'): self.selected, self.effort = selected, 'medium'
+    def status(self): return {'model': self.selected, 'reasoning_effort': self.effort}
+    def set_model(self, selected, *, reasoning_effort=None): self.selected, self.effort = selected, reasoning_effort or self.effort
 
 
 class ModelTests(unittest.TestCase):
-    def manager(self, models):
-        backend = Backend(models)
-        return ModelManager(RuntimeConfig(), backend), backend
+    def manager(self, models, **settings):
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
+        backend = Backend(models); adapter = FakeAdapter(backend)
+        config = RuntimeConfig(state_dir=temp.name, model_load_timeout=1, model_cancel_grace=1, **settings)
+        manager = ModelManager(config, backend, adapter, healthy_host)
+        return manager, backend
+    def operations(self, manager, selected='qode'):
+        operations = ModelOperations(manager, Runtime(selected)); self.addCleanup(operations.close); return operations
+    def wait(self, operations, phase=None):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            value = operations.snapshot()
+            if phase and value['phase'] == phase or not phase and not operations.busy: return value
+            time.sleep(.01)
+        self.fail(str(operations.snapshot()))
 
-    def test_backend_accepts_language_models_regardless_of_quantization(self):
-        manager, backend = self.manager([model("q4"), model("q8", "Q8_0", loaded_instances=[instance("existing-q8")]),
-                                        model("embed", type="embedding")])
-        self.assertEqual([m["key"] for m in manager.inventory("qwen")["models"]], ["q4", "q8"])
-        self.assertEqual(manager.select("q8", "qwen")["model"], "existing-q8")
-        for key in ("embed", "missing", "../model.gguf", [], "q4\n"):
-            with self.assertRaises(ValueError):
-                manager.select(key, "qwen")
+    def test_backend_quantization_is_not_restricted_and_rest_is_read_only(self):
+        manager, backend = self.manager([model('q4'), model('q8', 'Q8_0', loaded_instances=[instance('existing-q8')]), model('embedding', type='embedding')])
+        self.assertEqual([m['key'] for m in manager.inventory('qode')['models']], ['q4', 'q8'])
+        operations = self.operations(manager); operations.start('q8')
+        self.assertEqual(self.wait(operations)['phase'], 'succeeded')
+        self.assertEqual(operations.runtime.selected, 'existing-q8')
+        self.assertFalse(any(action == 'load' for action, _ in manager.adapter.calls))
+        for key in ('embedding', 'missing', [], 'q4\n'):
+            with self.assertRaises(ValueError):manager.resolve(key)
         self.assertFalse(any(path for path, _ in backend.calls))
 
-    def test_verified_aliases_share_one_row_and_keep_descriptor_effort_controls(self):
-        base = model('base', display_name='Model Q4', loaded_instances=[instance('old-base', 8192)])
-        preset = model('preset-medium', display_name='Model Medium', capabilities={
-            'reasoning': {'allowed_options': ['off', 'low', 'medium', 'xhigh', 'on'], 'default': 'medium'}})
-        backend = Backend([base, preset, model('other-model')])
-        manager = ModelManager(RuntimeConfig(model_aliases={'preset-medium': 'base'}), backend)
-        rows = manager.inventory('old-base')['models']
-        self.assertEqual([m['key'] for m in rows], ['base', 'other-model'])
-        self.assertEqual(rows[0]['name'], 'Model Q4')
-        self.assertTrue(rows[0]['loaded'])
-        self.assertEqual([o['label'] for o in rows[0]['reasoning']['options']], ['Off', 'On'])
-        selected = manager.select('base', 'old-base')
-        self.assertEqual(selected['model'], 'chosen-instance')
-        self.assertEqual([o['value'] for o in selected['reasoning']['options']], ['none', 'low', 'medium', 'xhigh'])
-        self.assertEqual(next(body['model'] for path, body in backend.calls if path == '/load'), 'preset-medium')
-        self.assertEqual(manager.validate_effort('xhigh', 'chosen-instance'), 'xhigh')
-        self.assertEqual(manager.inventory('chosen-instance')['models'][0]['name'], 'Model Q4')
+    def test_preferred_native_preset_and_reasoning_controls_share_one_row(self):
+        preset = model('preset', capabilities={'reasoning': {'allowed_options': ['off','low','medium','xhigh','on'], 'default':'medium'}})
+        manager, _ = self.manager([model('base'), preset], model_aliases={'preset':'base'}, model_load_presets={'base':'preset'})
+        rows = manager.inventory('qode')['models']; self.assertEqual(len(rows),1); self.assertEqual(rows[0]['name'],'base')
+        operations = self.operations(manager); operations.start('base'); self.assertEqual(self.wait(operations)['phase'],'succeeded')
+        self.assertEqual(next(a['key'] for action,a in manager.adapter.calls if action=='load'),'preset')
+        self.assertEqual(manager.validate_effort('xhigh', operations.runtime.selected),'xhigh')
+        self.assertEqual(len(manager.inventory(operations.runtime.selected)['models']),1)
+        self.assertFalse(any('config' in args for action,args in manager.adapter.calls if action=='load'))
 
-    def test_unknown_aliases_and_invalid_alias_configuration_do_not_merge_models(self):
-        manager, _ = self.manager([model('one'), model('another', display_name='one')])
-        self.assertEqual(len(manager.inventory('one')['models']), 2)
-        for aliases in ([], {'one': 'one'}, {'one': 'two', 'two': 'three'}, {'one': []}):
-            with self.assertRaises(ValueError):
-                RuntimeConfig(model_aliases=aliases)
-        with self.assertRaisesRegex(ValueError, 'Select a model'):
-            manager.validate_effort('medium', 'unknown-instance')
+    def test_switch_unloads_selected_instance_then_checks_actual_settings(self):
+        manager, backend = self.manager([model('old',loaded_instances=[instance('qode')]),model('new')])
+        operations = self.operations(manager); operations.start('new'); job=self.wait(operations)
+        self.assertEqual(job['phase'],'succeeded'); self.assertEqual(job['previous_key'],'old')
+        actions=[a for a,_ in manager.adapter.calls]; self.assertLess(actions.index('unload'),actions.index('load'))
+        self.assertTrue(manager.state(operations.runtime.selected)['ready'])
+        self.assertEqual(backend.models[0]['loaded_instances'],[])
 
-    def test_compatible_instance_is_reused_without_lifecycle_mutation(self):
-        manager, backend = self.manager([model("q4", loaded_instances=[instance("qode")])])
-        self.assertTrue(manager.inventory("qode")["models"][0]["selected"])
-        self.assertEqual(manager.select("q4", "qode")["model"], "qode")
-        self.assertFalse(any(path for path, _ in backend.calls))
+    def test_memory_warnings_require_review_and_recheck_after_unload(self):
+        manager, backend = self.manager([model('old',loaded_instances=[instance('qode')]), model('new')])
+        manager.probe=lambda:{'available_ram':3*GIB,'gpus':[{'available':6*GIB}]}
+        manager.adapter.estimate['memory']['totalBytes']=4*GIB
+        operations=self.operations(manager); operations.start('new'); job=self.wait(operations)
+        self.assertEqual(job['phase'],'needs_confirmation'); self.assertTrue(backend.models[0]['loaded_instances'])
+        with self.assertRaises(ValueError):operations.start('new',accept_warnings=True)
+        operations.start('new',assessment_id=job['assessment']['id'],accept_warnings=True)
+        self.assertEqual(self.wait(operations)['phase'],'succeeded')
 
-    def test_replaces_selected_instance_before_loading_and_verifies_context(self):
-        manager, backend = self.manager([model("old", loaded_instances=[instance("qode")]), model("new")])
-        self.assertEqual(manager.select("new", "qode")["model"], "chosen-instance")
-        changes = [(path, body) for path, body in backend.calls if path]
-        self.assertEqual(changes[0], ("/unload", {"instance_id": "qode"}))
-        self.assertEqual(changes[1][0], "/load")
-        self.assertEqual(changes[1][1]["context_length"], 32768)
-        self.assertEqual(manager.inventory("chosen-instance")["models"][1]["selected"], True)
+    def test_cancellation_is_scoped_and_waits_for_loader_completion(self):
+        manager, backend=self.manager([model('new')]); manager.adapter.release.clear()
+        operations=self.operations(manager); job=operations.start('new'); self.assertTrue(manager.adapter.entered.wait(1))
+        with self.assertRaises(ValueError):operations.cancel('stale-id')
+        operations.cancel(job['id']); self.assertEqual(self.wait(operations)['phase'],'cancelled')
+        self.assertFalse(backend.models[0]['loaded_instances']); self.assertEqual(operations.runtime.selected,'qode')
 
-    def test_target_with_insufficient_loaded_context_is_reloaded(self):
-        manager, backend = self.manager([model("q4", loaded_instances=[instance("existing", 8192)])])
-        self.assertEqual(manager.select("q4", "qode")["model"], "chosen-instance")
-        self.assertEqual(backend.calls[1], ("/unload", {"instance_id": "existing"}))
+    def test_low_ram_requests_cancellation_and_timeout_stays_unknown(self):
+        manager,_=self.manager([model('new')]); manager.adapter.release.clear()
+        operations=self.operations(manager); assessment=operations.preflight('new')
+        manager.probe=lambda:{'available_ram':512*1024**2,'gpus':[{'available':6*GIB}]}
+        # Explicitly review current warnings before attempting the guarded load.
+        assessment=operations.preflight('new'); operations.start('new',assessment_id=assessment['id'],accept_warnings=True)
+        job=self.wait(operations); self.assertEqual(job['phase'],'cancelled'); self.assertIn('critical',job['cancel_reason'])
+        manager.adapter.ignore_cancel=True; manager.adapter.release.clear(); manager.probe=healthy_host
+        job=operations.start('new'); self.assertEqual(self.wait(operations, 'unknown')['phase'],'unknown')
+        with self.assertRaises(BusyError):operations.start('new')
+        operations.reconcile(job['id'],confirm_stopped=True); self.assertFalse(operations.busy)
 
-    def test_small_context_and_unrelated_loaded_instances_have_no_side_effects(self):
-        for models in ([model("small", max_context_length=8192)],
-                       [model("q4"), model("other", loaded_instances=[instance("external")])]):
-            manager, backend = self.manager(models)
-            with self.assertRaises((ValueError, ModelError)):
-                manager.select(models[0]["key"], "qode")
-            self.assertFalse(any(path for path, _ in backend.calls))
+    def test_failed_load_wrong_profile_and_restart_recovery(self):
+        manager,_=self.manager([model('native')],model_load_presets={'native':'native'})
+        manager.adapter.loaded_context=8192
+        operations=self.operations(manager); operations.start('native'); job=self.wait(operations)
+        self.assertEqual(job['phase'],'failed'); self.assertEqual(operations.runtime.selected,'qode')
+        self.assertFalse(manager.state(job['identifier'])['ready'])
+        operations._update(phase='loading')
+        restarted=ModelOperations(manager,Runtime()); self.assertEqual(restarted.snapshot()['phase'],'unknown')
+        restarted._update(cancel_requested=True); self.assertEqual(restarted.reconcile(job['id'])['phase'],'cancelled')
 
-    def test_failed_load_or_wrong_actual_context_is_not_success(self):
-        for fail in (True, False):
-            manager, backend = self.manager([model("old", loaded_instances=[instance("qode")]), model("new")])
-            backend.fail_load = fail
-            backend.loaded_context = 8192
-            with self.assertRaisesRegex(ModelError, "previous selection is unchanged"):
-                manager.select("new", "qode")
-            self.assertEqual(backend.models[0]["loaded_instances"], [])
-            self.assertEqual(len([p for p, _ in backend.calls if p == "/load"]), 1)
-            with self.assertRaisesRegex(ModelError, "previous load has not been verified"):
-                manager.select("new", "qode")
-            self.assertEqual(len([p for p, _ in backend.calls if p == "/load"]), 1)
-            backend.models[1]["loaded_instances"] = [instance("late-loaded")]
-            self.assertEqual(manager.select("new", "qode")["model"], "late-loaded")
+    def test_unrelated_models_and_invalid_configuration_have_no_effects(self):
+        manager,backend=self.manager([model('new'),model('external',loaded_instances=[instance('other')])])
+        operations=self.operations(manager); operations.start('new'); self.assertEqual(self.wait(operations)['phase'],'failed')
+        self.assertFalse(any(a in ('load','unload') for a,_ in manager.adapter.calls))
+        for aliases in ([], {'one':'one'}, {'one':'two','two':'three'}, {'one':[]}):
+            with self.assertRaises(ValueError):RuntimeConfig(model_aliases=aliases)
+        with self.assertRaises(ValueError):RuntimeConfig(model_host_probe={'node':'node.exe'})
+        self.assertEqual(len(backend.models[1]['loaded_instances']),1)
+
+    def test_late_completion_is_verified_before_recovery_and_old_cancel_cannot_hit_new_job(self):
+        manager,_=self.manager([model('new')])
+        operations=self.operations(manager)
+        operations.start('new'); first=self.wait(operations)
+        operations._update(phase='unknown')
+        self.assertEqual(operations.reconcile(first['id'])['phase'],'succeeded')
+        operations.start('new'); second=self.wait(operations)
+        self.assertNotEqual(first['id'],second['id'])
+        with self.assertRaises(ValueError):operations.cancel(first['id'])
+
+    def test_new_warning_after_unloading_keeps_previous_recovery_target(self):
+        manager,backend=self.manager([model('old',loaded_instances=[instance('qode')]),model('new')])
+        calls=[]
+        def probe():
+            calls.append(True)
+            return healthy_host() if len(calls)==1 else {'error':'probe disconnected'}
+        manager.probe=probe
+        operations=self.operations(manager); operations.start('new'); job=self.wait(operations)
+        self.assertEqual(job['phase'],'needs_confirmation')
+        self.assertEqual(job['previous_key'],'old')
+        self.assertEqual(backend.models[0]['loaded_instances'],[])
+        self.assertFalse(any(a=='load' for a,_ in manager.adapter.calls))
+
+    def test_failed_owned_instance_can_be_replaced_with_previous_model_explicitly(self):
+        manager,backend=self.manager([model('old',loaded_instances=[instance('qode')]),model('new')])
+        manager.adapter.loaded_context=8192
+        operations=self.operations(manager);operations.start('new');job=self.wait(operations)
+        self.assertEqual(job['phase'],'failed'); self.assertTrue(job['owned_loaded'])
+        manager.adapter.loaded_context=32768
+        operations.start(job['previous_key']); self.assertEqual(self.wait(operations)['phase'],'succeeded')
+        self.assertEqual(backend.models[1]['loaded_instances'],[])
+
+    def test_server_rejection_is_failed_and_recovery_never_targets_another_host(self):
+        manager,_=self.manager([model('new')]);manager.adapter.server_failure=True
+        operations=self.operations(manager); operations.start('new'); job=self.wait(operations)
+        self.assertEqual(job['phase'],'failed')
+        operations._update(phase='unknown',endpoint='http://127.0.0.1:9999/v1')
+        before=len(manager.adapter.calls)
+        with self.assertRaisesRegex(ModelError,'different endpoint'):operations.reconcile(job['id'])
+        self.assertEqual(len(manager.adapter.calls),before)
+        self.assertEqual(operations.reconcile(job['id'],confirm_stopped=True)['phase'],'cancelled')
+
+    def test_failed_operation_save_cannot_start_or_reserve_a_load(self):
+        manager,_=self.manager([model('new')])
+        operations=self.operations(manager)
+        with patch.object(Path,'replace',side_effect=OSError('Fixture disk failure')):
+            with self.assertRaises(OSError):operations.start('new')
+        self.assertFalse(operations.busy)
+        self.assertIsNone(operations.snapshot())
+        self.assertFalse(any(a in ('load','unload') for a,_ in manager.adapter.calls))
+        operations.start('new');self.assertEqual(self.wait(operations)['phase'],'succeeded')
 
     def test_native_rest_transport_and_redirect_rejection(self):
         received = []

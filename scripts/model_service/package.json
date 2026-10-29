@@ -1,0 +1,7 @@
+{
+  "name": "qode-model-service",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "dependencies": {"@lmstudio/sdk": "2.0.0", "yaml": "2.8.1"}
+}

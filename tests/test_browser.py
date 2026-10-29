@@ -1,6 +1,8 @@
 import json
 import threading
 import unittest
+import tempfile
+import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from unittest.mock import patch
@@ -11,7 +13,7 @@ from local_harness.runtime import CancelledError
 from local_harness.permissions import validate_mode
 from local_harness.models import ModelManager
 from local_harness.config import RuntimeConfig
-from test_models import Backend, model, instance
+from test_models import Backend, FakeAdapter, healthy_host, model, instance
 
 
 class FakeRuntime:
@@ -65,6 +67,8 @@ class FakeRuntime:
 
 class BrowserIntegrationTests(unittest.TestCase):
     def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.config = RuntimeConfig(state_dir=self.temp.name)
         self.runtime = FakeRuntime()
         self.network = NetworkPolicy("auto", probe=lambda: False)
         self.server = HarnessServer(("127.0.0.1", 0), self.runtime, self.network)
@@ -73,9 +77,12 @@ class BrowserIntegrationTests(unittest.TestCase):
         self.origin = f"http://127.0.0.1:{self.server.server_address[1]}"
 
     def tearDown(self):
+        if self.server._model_operations:
+            self.server._model_operations.close()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(2)
+        self.temp.cleanup()
 
     def request(self, route, body=None, origin=None):
         headers = {"Content-Type": "application/json", "Origin": origin or self.origin}
@@ -107,7 +114,8 @@ class BrowserIntegrationTests(unittest.TestCase):
     def test_cross_origin_cannot_chat_cancel_or_change_network(self):
         for route, body in [("/chat", {"prompt": "x"}), ("/cancel", {}), ("/network", {"mode": "offline"}),
                             ('/permissions', {'mode': 'full-access'}), ('/approval', {'id': 'x', 'decision': 'accept'}),
-                            ('/model', {'key': 'q4'}), ('/effort', {'effort': 'none'})]:
+                            ('/model', {'key': 'q4'}), ('/effort', {'effort': 'none'}),
+                            ('/model/preflight', {'key': 'q4'}), ('/model/cancel', {'id': 'x'}), ('/model/reconcile', {'id': 'x'})]:
             code, _ = self.request(route, body, origin="https://untrusted.example")
             self.assertEqual(code, 403)
         self.assertEqual(self.runtime.calls, [])
@@ -115,19 +123,22 @@ class BrowserIntegrationTests(unittest.TestCase):
 
     def test_model_routes_validate_selection_and_keep_history(self):
         backend = Backend([model('q4', loaded_instances=[instance('loaded-q4')]), model('q8', 'Q8_0')])
-        self.server.models = ModelManager(RuntimeConfig(), backend)
+        self.server.models = ModelManager(self.config, backend, FakeAdapter(backend), healthy_host)
         self.assertEqual([m['key'] for m in self.request('/models')[1]['models']], ['q4', 'q8'])
         for body in ({'key': 'missing'}, {'key': 'q4', 'endpoint': 'https://untrusted.example'}, []):
             self.assertEqual(self.request('/model', body)[0], 400)
         self.assertEqual(self.runtime.model, 'fixture')
         self.runtime.reasoning_effort = 'xhigh'  # Binary model selects its supported default.
-        self.assertEqual(self.request('/model', {'key': 'q4'}), (200, {'model': 'loaded-q4', 'reasoning_effort': 'medium'}))
+        code, job = self.request('/model', {'key': 'q4'})
+        self.assertEqual(code, 202)
+        self.wait_model()
+        self.assertEqual(self.runtime.reasoning_effort, 'medium')
         self.assertEqual(self.request('/status')[1]['model'], 'loaded-q4')
         self.assertEqual(self.request('/thread?id=fixture-session')[1]['messages'][0]['text'], 'Earlier message')
 
     def test_effort_changes_without_switching_model_and_validates_capabilities(self):
         backend = Backend([model('q4', loaded_instances=[instance('fixture')])])
-        self.server.models = ModelManager(RuntimeConfig(), backend)
+        self.server.models = ModelManager(self.config, backend, FakeAdapter(backend), healthy_host)
         self.assertEqual(self.request('/effort', {'effort': 'none'}), (200, {'reasoning_effort': 'none'}))
         self.assertEqual(self.runtime.model, 'fixture')
         self.assertFalse(any(path for path, _ in backend.calls))
@@ -136,34 +147,58 @@ class BrowserIntegrationTests(unittest.TestCase):
             self.assertEqual(self.request('/effort', body)[0], 400)
         self.assertEqual(self.runtime.reasoning_effort, 'none')
 
+    def wait_model(self):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            state = self.request('/status')[1]
+            if not self.server.model_busy(): return state
+            time.sleep(.01)
+        self.fail('Model operation did not finish')
+
     def test_loading_reservation_blocks_other_mutations_and_reload(self):
-        entered, release = threading.Event(), threading.Event()
         backend = Backend([model('q4')])
-        self.server.models = ModelManager(RuntimeConfig(), backend)
-        original = backend.request
-        def request(path, body=None):
-            if path == '/load':
-                entered.set()
-                release.wait(2)
-            return original(path, body)
-        backend.request = request
-        worker, results = self.start_request('/model', {'key': 'q4'})
+        adapter = FakeAdapter(backend); adapter.release.clear()
+        self.server.models = ModelManager(self.config, backend, adapter, healthy_host)
+        code, job = self.request('/model', {'key': 'q4'})
+        self.assertEqual(code, 202); self.assertTrue(adapter.entered.wait(1))
         try:
-            self.assertTrue(entered.wait(1))
-            status = self.request('/status')[1]
-            self.assertTrue(status['busy'])
-            self.assertEqual(status['active_progress']['phase'], 'loading_model')
+            state = self.request('/status')[1]
+            self.assertTrue(state['busy'])
+            self.assertEqual(state['model_operation']['phase'], 'loading')
             self.assertFalse(self.server.begin_reload())
             for route, body in [('/chat', {'prompt': 'blocked'}), ('/model', {'key': 'q4'}),
-                                ('/effort', {'effort': 'none'}),
-                                ('/permissions', {'mode': 'read-only'}), ('/network', {'mode': 'offline'})]:
+                                ('/effort', {'effort': 'none'}), ('/permissions', {'mode': 'read-only'}),
+                                ('/network', {'mode': 'offline'})]:
                 self.assertEqual(self.request(route, body)[0], 409)
-            self.assertEqual(self.request('/cancel', {})[1], {'cancelled': False})
+            self.assertEqual(self.request('/model/cancel', {'id': 'old-job'})[0], 400)
+            self.assertEqual(self.request('/model/cancel', {'id': job['id']})[0], 200)
+            self.assertEqual(self.wait_model()['model_operation']['phase'], 'cancelled')
         finally:
-            release.set()
-            worker.join(3)
-        self.assertEqual(results[0][0], 200)
+            adapter.release.set()
         self.assertEqual(self.runtime.calls, [])
+
+    def test_model_readiness_is_separate_from_codex_and_prevents_submission(self):
+        backend=Backend([model('q4')]); self.server.models=ModelManager(self.config,backend,FakeAdapter(backend),healthy_host)
+        state=self.request('/status')[1]
+        self.assertTrue(state['ready']); self.assertFalse(state['model_state']['ready'])
+        self.assertEqual(self.request('/chat', {'prompt':'do not submit'})[0],502)
+        self.assertEqual(self.runtime.calls,[])
+
+    def test_cancel_and_status_remain_available_during_model_readiness_probe(self):
+        backend=Backend([model('q4')]); self.server.models=ModelManager(self.config,backend,FakeAdapter(backend),healthy_host)
+        entered,release=threading.Event(),threading.Event()
+        def state(*args,**kwargs):
+            entered.set();release.wait(3);return {'ready':True}
+        self.server.models.state=state
+        worker,results=self.start_request('/chat',{'prompt':'cancel before model verification'})
+        try:
+            self.assertTrue(entered.wait(1))
+            self.assertEqual(self.request('/status')[1]['active_progress']['phase'],'checking_model')
+            self.assertEqual(self.request('/cancel',{})[1],{'cancelled':True})
+        finally:
+            release.set();worker.join(3)
+        self.assertEqual(results[0][0],409)
+        self.assertEqual(self.runtime.calls,[])
 
     def test_permissions_use_explicit_controls_and_survive_page_reads(self):
         self.assertEqual(self.request('/status')[1]['permission_mode'], 'full-access')

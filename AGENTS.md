@@ -37,7 +37,10 @@ the harness are managed separately.
 - `local_harness/runtime.py`: pinned Codex app-server integration.
 - `local_harness/relay.py`: bounded local Responses-provider compatibility.
 - `local_harness/network.py`: Auto/Offline internet availability policy.
-- `local_harness/models.py`: explicit LM Studio inventory, load/unload, and context verification.
+- `local_harness/models.py`: explicit LM Studio inventory, canonical grouping, and loaded-settings verification.
+- `local_harness/model_operations.py`: durable model operations, memory preflight, cancellation, and recovery.
+- `local_harness/model_transport.py`: bounded Node adapter and inference-host probe boundaries.
+- `scripts/model_service/`: pinned LM Studio SDK adapter and explicit native preset setup.
 - `tests/`: deterministic runtime, HTTP, and network-policy checks.
 - `qode`: user-facing Linux launcher, including installed symlinks.
 - `start-flight.sh`: compatible browser-helper entry point without model loading.
@@ -101,8 +104,10 @@ has not been verified in this project's current integration checks.
 
 Run the application and pinned Linux Codex runtime inside WSL2. Keep the
 checkout and app configuration on the Linux filesystem. In this deployment,
-Windows LM Studio owns inference and a separate Windows Python environment
-runs the loader. Do not reuse a virtual environment across operating systems
+Windows LM Studio owns inference. Qode's Linux Node adapter controls explicit
+model operations; a configured Windows Node probe measures host memory. The
+legacy operator loader uses a separate Windows Python environment. Do not
+reuse a virtual environment across operating systems
 or accidentally install the Windows Codex package from a WSL shell.
 
 For NAT networking, discover the Windows host address from the WSL default

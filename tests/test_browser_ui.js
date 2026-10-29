@@ -50,7 +50,9 @@ async function harness(storage = new Map()) {
       const body = options ? JSON.parse(options.body) : null;
       state.calls.push({route, body});
       if (route === '/status') return reply({ready: true, version: 'fixture', model: state.model, reasoning_effort: state.effort, network: {},
-        permission_mode: state.permissionMode, approvals: state.approvals});
+        permission_mode: state.permissionMode, approvals: state.approvals, model_operation: state.modelJob,
+        busy: ['preparing','unloading','loading','cancelling','verifying','unknown'].includes(state.modelJob?.phase),
+        model_state: state.modelState});
       if (route === '/models') {
         if (state.failInventory) return reply({error: 'Local server unavailable'}, false);
         return reply({selected: state.model, context_tokens: 32768, models: [
@@ -64,12 +66,18 @@ async function harness(storage = new Map()) {
           {key: 'q8-hidden', name: 'Hidden Q8 model', quantization: 'Q8_0', available: true, loaded: false, selected: false},
         ]});
       }
+      if (route === '/model/preflight') return reply({id:'assessment-'+body.key, key:body.key, target:body.key,
+        previous_key:'q4-a', warnings:state.memoryWarning?['Insufficient estimated memory headroom']:[],
+        estimate:{memory:{totalBytes:8e9,totalVramBytes:3e9,confidence:'high'}},host:{available_ram:12e9,gpus:[{available:5e9}]}});
+      if (route === '/model/cancel') { state.modelJob={...state.modelJob,phase:'cancelled',message:'Cancelled'}; return reply(state.modelJob); }
+      if (route === '/model/reconcile') { if(body.confirm_stopped)state.modelJob.phase='cancelled'; return reply(state.modelJob); }
       if (route === '/model') {
         if (state.holdModel) await new Promise(resolve => { state.finishModel = resolve; });
         if (state.failModel) return reply({error: 'Fixture load failure'}, false);
         state.model = body.key === 'q4-b' ? 'second-instance' : 'fixture';
         if (state.model === 'second-instance' && !['none', 'medium'].includes(state.effort)) state.effort = 'medium';
-        return reply({model: state.model, reasoning_effort: state.effort});
+        state.modelJob={id:'model-job', key:body.key, previous_key:'q4-a', phase:'succeeded', message:'Model loaded'};
+        return reply(state.modelJob);
       }
       if (route === '/effort') {
         if (state.holdEffort) await new Promise(resolve => { state.finishEffort = resolve; });
@@ -106,7 +114,7 @@ async function harness(storage = new Map()) {
       throw Error('Unexpected route ' + route);
     },
   });
-  for (const name of ['app.js', 'permissions.js', 'composer.js', 'models.js', 'workspace.js']) {
+  for (const name of ['app.js', 'permissions.js', 'composer.js', 'models.js', 'model_loading.js', 'workspace.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui', name), 'utf8'), context);
   }
   await new Promise(setImmediate); // Drain startup fetch promises.
@@ -128,6 +136,7 @@ async function testModelSwitcher() {
   assert.ok(get('model-options').children[1].focusCount);
   state.holdModel = true;
   const switching = get('model-options').children[1].click();
+  await new Promise(setImmediate);
   assert.equal(get('send').disabled, true);
   assert.equal(get('composer-model').disabled, true);
   assert.equal(get('permission-trigger').disabled, true);
@@ -139,7 +148,7 @@ async function testModelSwitcher() {
   await run("changePermissions('read-only'); openThread('other-session');");
   await get('send').onclick();
   assert.equal(state.calls.length, before, 'No competing operations during model loading');
-  state.finishModel(); await switching;
+  await new Promise(setImmediate); state.finishModel(); await switching; await new Promise(setImmediate);
   assert.equal(run('runtimeInfo.model'), 'second-instance');
   assert.match(get('model-label').textContent, /Second Q4 model/);
   assert.equal(get('prompt').value, 'Preserved draft');
@@ -152,7 +161,7 @@ async function testModelSwitcher() {
   await get('composer-model').click();
   await get('model-options').children[0].click();
   assert.equal(run('runtimeInfo.model'), 'second-instance');
-  assert.match(get('status').textContent, /Cannot switch models/);
+  assert.match(get('status').textContent, /Cannot change model/);
   state.failInventory = true;
   await get('composer-model').click();
   assert.equal(get('model-options').children.length, 0);
@@ -189,7 +198,7 @@ async function testEffortSelector() {
   await get('effort-trigger').click(); await get('effort-options').children[1].click();
   assert.equal(get('effort-label').textContent, 'Extra high');
   assert.match(get('status').textContent, /Cannot change reasoning effort/);
-  await get('composer-model').click(); await get('model-options').children[1].click();
+  await get('composer-model').click(); await get('model-options').children[1].click(); await new Promise(setImmediate);
   assert.equal(get('effort-label').textContent, 'On');
   await get('effort-trigger').click();
   assert.deepEqual(get('effort-options').children.map(button => button.children[0].textContent), ['Off', 'On']);
@@ -197,7 +206,41 @@ async function testEffortSelector() {
   assert.equal(get('effort-menu').hidden, true);
 }
 
+async function testLoadingLifecycle() {
+  const {get, state, run} = await harness();
+  state.memoryWarning = true;
+  get('prompt').value = 'Do not lose this draft';
+  await get('composer-model').click(); await get('model-options').children[1].click();
+  assert.equal(get('model-loading-title').textContent, 'Review memory estimate');
+  assert.equal(state.calls.filter(call => call.route === '/model').length, 0);
+  assert.equal(get('model-load-anyway').hidden, false);
+  assert.equal(get('model-loading-warnings').children[0].textContent, 'Insufficient estimated memory headroom');
+  await get('model-load-anyway').click(); await new Promise(setImmediate);
+  assert.equal(state.calls.find(call => call.route === '/model').body.accept_warnings, true);
+  assert.equal(get('prompt').value, 'Do not lose this draft');
+  state.modelJob = {id: 'pending-job', key:'q4-a', phase:'loading', progress:.4, elapsed_seconds:2, message:'Loading'};
+  await run('refreshRuntime()');
+  assert.equal(get('model-load-cancel').disabled, false);
+  assert.equal(get('model-loading-progress').value, .4);
+  assert.equal(get('send').disabled, true);
+  const modelCalls = state.calls.filter(call => call.route === '/model').length;
+  await run('refreshRuntime()');
+  assert.equal(state.calls.filter(call => call.route === '/model').length, modelCalls, 'Polling never restarts loads');
+  await get('model-load-cancel').click();
+  assert.equal(state.calls.filter(call => call.route === '/model/cancel').at(-1).body.id, 'pending-job');
+  state.modelJob = {id:'unknown-job',key:'q4-a',phase:'unknown',message:'Outcome unknown'};
+  await run('refreshRuntime()');
+  assert.equal(get('model-load-refresh').hidden, false);
+  assert.equal(get('model-load-retry').hidden, true);
+  assert.equal(get('send').disabled, true);
+  await get('model-load-confirm').click();
+  assert.equal(state.calls.filter(call => call.route === '/model/reconcile').at(-1).body.confirm_stopped, true);
+  state.modelState={connected:true,loaded:false,ready:false}; await run('refreshRuntime()');
+  assert.equal(get('send').disabled, true, 'Runtime ready does not imply model ready');
+}
+
 async function main() {
+  await testLoadingLifecycle();
   await testEffortSelector();
   await testModelSwitcher();
   const app = await harness(), {get, state, run} = app;

@@ -19,7 +19,9 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `local_harness/runtime.py`: owned stdio app-server processes, native thread continuation and interruption, output-aware compaction, and action-tool restrictions. Model turns have no total response deadline.
 - `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, generation without read deadlines, transport keepalives, and no provider redirects.
 - `local_harness/network.py`: Auto/Offline policy with a bounded connectivity probe; loss of internet availability does not disable the local model connection.
-- `local_harness/models.py`: explicit native LM Studio model inventory and switching. The browser picker shows Q4 variants only; the backend accepts other downloaded language-model quantizations.
+- `local_harness/models.py`: native LM Studio inventory, canonical model grouping, reasoning capabilities, and loaded-settings verification. The browser picker shows Q4 variants only; the backend accepts other downloaded language-model quantizations.
+- `local_harness/model_operations.py`: durable model load/unload, advisory memory preflight, scoped cancellation, and explicit recovery.
+- `local_harness/model_transport.py` and `scripts/model_service/`: pinned Node SDK transport, fixed inference-host probe, and explicit native preset setup.
 - `qode` and compatible `start-flight.sh`: start this checkout only. They do not start LM Studio or load models. The Windows shortcut still invokes the WSL launcher.
 - `scripts/load_model.py`: separate operator command to load the configured local alias using the tested laptop profile. It requires an explicit model key and an optional pinned SDK; application startup remains separate.
 - `tests/`: fixture-based HTTP, networking, protocol, and permission-boundary checks. Native-runtime tests use a fake local Responses provider rather than GPU inference.
@@ -45,6 +47,18 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-29: native presets and asynchronous model operations
+
+Qode now loads through the pinned official Node SDK 2.0.0 adapter, using the explicitly configured server and local device only. It sends no per-load settings or TTL overrides and never calls the legacy Python loader. The one-time preset writer backs up existing descriptors, preserves unrelated YAML/reasoning fields, and refuses identity conflicts or escaping paths. The private laptop configuration prefers the existing Qwen3.8 Q4 descriptor and a new Qwen3.5 9B Q4 descriptor with the agreed full native load profile. Model weights were preserved. Alias mappings now use LM Studio's current qualified Q4 keys; the picker presents exactly two canonical Q4 rows despite additional externally downloaded formats. Q8 remains accepted by the backend and absent from the browser picker.
+
+Model changes have durable operation IDs, asynchronous status/progress, scoped Cancel, and explicit Retry/Restore previous actions. Preflight shows estimates and measured Windows-host RAM/GPU memory separately, with warning review before mutation and another check after unloading. Unknown telemetry/low-confidence estimates require review. A one-second host-memory sampling loop requests cancellation below the configured critical floor, initially 1 GiB; probes have their own bounded waits. Cancellation waits for SDK channel cleanup and verifies the owned instance, while transport failures and unresolved cleanup remain unknown. Restart/reconciliation does not start another load. No automatic restoration or shared inference-service termination occurs. Reserves and load-only deadlines are configurable; generation retains its unlimited-response policy.
+
+The composer has a separate loading card with stage, progress, memory details, and recovery controls. Codex readiness and verified model readiness are distinct, and unavailable/incompatible instances cannot receive chat submissions. Model operations reserve competing mutations and defer reload while preserving drafts and native conversation IDs. Status and Stop remain available while checking model readiness. [CONFIGURATION.md](CONFIGURATION.md) documents installation, settings, APIs, ownership, and recovery. README updates remain deferred at the user's request.
+
+Verification: all 77 Python tests passed with pinned-native Codex tests enabled against a fake local Responses provider. Browser handler checks and the Node model-service behavior suite passed, including warning review, stale cancellation IDs, channel-disposal waiting, server rejection, restart/unknown recovery, failed durable saves, profile mismatch, preset preservation, and nonblocking Stop during readiness probes. Python compilation, JavaScript syntax, launcher syntax, and whitespace checks passed. Read-only checks confirmed the serving checkout and matching assets, both native preset estimates, Windows-host telemetry, and the two canonical Q4 picker rows. Both estimates reported low confidence and zero estimated context bytes, so they do not establish 32K peak-memory fit.
+
+The bounded live Qwen3.5 load/cancel check remains pending at the user's explicit request to leave the unrelated Q5 instance running. No live model was loaded or unloaded by this implementation turn, including after another activity unloaded Q5. Other recorded SDK benchmark cancellations do not establish Qode's full load/cancel integration. Visual checks remain manual at the user's request.
 
 ### 2026-10-29: cancelled invoice retried after freeing RAM
 
@@ -214,4 +228,4 @@ The `agent-plans/phase-a` packet, old A0 task note, prior planning/runtime-dispa
 
 ## Next work
 
-Subsequent work should address concrete user needs: browser-visible restored history, controlled read/search tools, actual internet tools under Auto/Offline policy, and measured context expansion. Do not treat 64K/128K workflows, dynamic expansion, native Windows execution, or a general-purpose coding agent as already verified.
+The next verification checkpoint is the deferred live Qwen3.5 native-preset load/cancel check and manual inspection of the loading controls. Browser-visible restored history is implemented. Subsequent feature work should address controlled read/search tools, actual internet tools under Auto/Offline policy, and measured context expansion. Do not treat 64K/128K workflows, dynamic expansion, native Windows execution, or a general-purpose coding agent as already verified.

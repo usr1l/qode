@@ -11,7 +11,7 @@ const permissionButtons = [];
 function lockPermissions() {
   const locked = busy || runtimeInfo.busy || loadingThread || changingPermissions || modelSettingsBusy() || permissionUnavailable;
   for (const button of permissionButtons) button.disabled = locked;
-  $('send').disabled = locked;
+  $('send').disabled = locked || !!runtimeInfo.model_state && !runtimeInfo.model_state.ready;
   lockComposerControls();
 }
 function displayPermissions() {

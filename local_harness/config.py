@@ -26,6 +26,14 @@ class RuntimeConfig:
     temperature: float = 0.1
     permission_mode: str = "full-access"
     model_aliases: dict = field(default_factory=dict)
+    model_load_presets: dict = field(default_factory=dict)
+    model_service_node: str = "node"
+    model_host_probe: dict = field(default_factory=dict)
+    model_load_timeout: float = 180
+    model_cancel_grace: float = 30
+    model_ram_reserve_mb: int = 2048
+    model_vram_reserve_mb: int = 512
+    model_critical_ram_mb: int = 1024
 
     def __post_init__(self):
         validate_mode(self.permission_mode)
@@ -43,6 +51,29 @@ class RuntimeConfig:
                 raise ValueError("model_aliases must map valid model identifiers")
             if base in self.model_aliases:
                 raise ValueError("model_aliases must point directly to base models without chains or cycles")
+        if not isinstance(self.model_load_presets, dict) or len(self.model_load_presets) > 64:
+            raise ValueError("model_load_presets must map base models to their native presets")
+        for base, preset in self.model_load_presets.items():
+            if (not isinstance(base, str) or not isinstance(preset, str)
+                    or any(not value or len(value) > 256 or any(c in value for c in "\r\n\x00") for value in (base, preset))
+                    or self.model_aliases.get(preset, preset) != base):
+                raise ValueError("Each load preset must belong to its configured model alias group")
+        if not isinstance(self.model_service_node, str) or not self.model_service_node or "\x00" in self.model_service_node:
+            raise ValueError("model_service_node must name the Linux Node executable")
+        if (not isinstance(self.model_host_probe, dict)
+                or set(self.model_host_probe) - {"endpoint", "node", "nvidia_smi"}
+                or any(not isinstance(v, str) or not v or "\x00" in v for v in self.model_host_probe.values())):
+            raise ValueError("Invalid model_host_probe configuration")
+        if self.model_host_probe and not {"endpoint", "node"} <= set(self.model_host_probe):
+            raise ValueError("Bind model_host_probe to its endpoint and Windows Node executable")
+        for name in ("model_load_timeout", "model_cancel_grace"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 1 <= value <= 3600:
+                raise ValueError(name + " must be between 1 and 3600 seconds")
+        for name in ("model_ram_reserve_mb", "model_vram_reserve_mb", "model_critical_ram_mb"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 65536:
+                raise ValueError(name + " must be an integer from 0 through 65536")
         try:
             endpoint = urlsplit(self.endpoint)
             host = endpoint.hostname

@@ -26,6 +26,21 @@
 <div id="approvals" aria-live="polite" aria-label="Approval requests"></div>
 </section>
 <div class="compose-area">
+<section id="model-loading-card" class="model-loading-card" aria-labelledby="model-loading-title" hidden>
+<div class="model-loading-heading"><strong id="model-loading-title">Preparing model</strong><span id="model-loading-elapsed"></span></div>
+<p id="model-loading-message" role="status"></p>
+<progress id="model-loading-progress" max="1" aria-label="Model loading progress"></progress>
+<details id="model-loading-memory"><summary>Memory assessment</summary><p id="model-loading-numbers"></p><div id="model-loading-warnings"></div></details>
+<div class="model-loading-actions">
+<button id="model-load-cancel" class="secondary">Cancel</button>
+<button id="model-load-anyway">Load anyway</button>
+<button id="model-load-retry" class="secondary">Retry</button>
+<button id="model-load-restore" class="secondary">Restore previous</button>
+<button id="model-load-refresh" class="secondary">Refresh state</button>
+<button id="model-load-confirm" class="secondary">I stopped it in LM Studio</button>
+<button id="model-load-dismiss" class="secondary">Dismiss</button>
+</div>
+</section>
 <section class="composer" aria-label="Write a message">
 <label for="prompt" class="sr-only">Message</label>
 <div class="prompt-field">
@@ -137,4 +152,4 @@
 </section>
 </main>
 </div>
-<script src="/assets/app.js"></script><script src="/assets/permissions.js"></script><script src="/assets/composer.js"></script><script src="/assets/models.js"></script><script src="/assets/workspace.js"></script></body></html>
+<script src="/assets/app.js"></script><script src="/assets/permissions.js"></script><script src="/assets/composer.js"></script><script src="/assets/models.js"></script><script src="/assets/model_loading.js"></script><script src="/assets/workspace.js"></script></body></html>

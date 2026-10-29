@@ -134,21 +134,9 @@ async function openModelMenu(focus = false) {
       [...$('model-options').children].find(button => !button.disabled) || $('models-refresh')).focus();
   }
 }
-async function changeModel(key) {
-  if (composerLocked() || !modelInventory?.models.some(model => model.key === key && model.available)) return;
-  changingModel = true; closeModelMenu(); setBusy(false);
-  status('Loading the selected model. Your conversation and draft are preserved.');
-  try {
-    const response = await fetch('/model', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key})});
-    const result = await response.json(); if (!response.ok) throw Error(result.error);
-    runtimeInfo.model = result.model;
-    runtimeInfo.reasoning_effort = result.reasoning_effort;
-    status('Model switched for this app session. Continue in the same conversation.');
-  } catch (error) { status('Cannot switch models: ' + error.message); }
-  finally {
-    changingModel = false; modelInventory = null;
-    await refreshRuntime(); await fetchModels(); setBusy(false); $('prompt').focus(); maybeReload();
-  }
+function changeModel(key) {
+  if (!modelInventory?.models.some(model => model.key === key && model.available)) return;
+  return requestModelChange(key);
 }
 $('composer-model').onclick = () => $('model-menu').hidden ? openModelMenu() : closeModelMenu();
 $('composer-model').onkeydown = event => {
