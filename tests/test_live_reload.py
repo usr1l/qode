@@ -39,7 +39,7 @@ class LiveReloadTests(unittest.TestCase):
                 port = probe.getsockname()[1]
             log_path = Path(directory) / "server.log"
             with log_path.open("w") as log:
-                process = subprocess.Popen([str(root / "qode"),
+                process = subprocess.Popen([str(root / "qode"), "web",
                                             "--config", str(config), "--port", str(port)],
                                            stdout=log, stderr=log, start_new_session=True)
             def version():

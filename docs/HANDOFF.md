@@ -4,7 +4,7 @@ Updated 2026-10-30, user-local date. Verify source and Git state before relying 
 
 ## Current direction
 
-The user retired the three-agent implementation plan and requested immediate integration of the existing Codex runtime. This application now uses pinned Codex CLI 0.163.0 through local stdio app-server. Keep application configuration, browser presentation, explicit controls, and provider compatibility here; reuse native turns, context, and session persistence. Do not build another agent loop.
+The application uses pinned Codex CLI 0.163.0 directly for its terminal UI and through local stdio app-server for the browser. `qode` opens the native terminal; `qode web` starts the browser. Keep application configuration, browser presentation, explicit controls, and provider compatibility here; reuse native turns, context, terminal controls, and session persistence. Do not build another agent loop.
 
 Linux is the application target; WSL2 with Windows-hosted inference is a deployment option. The verified laptop checkout remains in Ubuntu WSL at `/home/tkny/projects/local-llm-harness`; native Windows LM Studio owns its local model inference. Native Linux inference has not received an end-to-end integration check. The integration work originated on `feat/agent-roadmap`; the baseline before this integration was `3ea50e8`. The user authorized promoting the audited feature work to local `dev`; no push is part of this task.
 
@@ -17,6 +17,8 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `local_harness/config.py`: strict application JSON settings and environment overrides, isolated runtime state, and pinned executable selection.
 - `local_harness/permissions.py`: native permission presets, scoped approval requests, and single-use user decisions. Full access is the user-selected default; tool activation remains separate.
 - `local_harness/runtime.py`: owned stdio app-server processes, native thread continuation and interruption, output-aware compaction, and action-tool restrictions. Model turns have no total response deadline.
+- `local_harness/terminal.py`: native TUI process, shared local relay, loaded-model checks, native clarification questions, and foreground Ctrl+C handling. `Runtime.prepare_terminal()` supplies shared configuration and a local model catalog.
+- `local_harness/state.py`: application-owned state, atomic configuration writes, and an OS file lock allowing one frontend per state directory.
 - `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, generation without read deadlines, transport keepalives, and no provider redirects.
 - `local_harness/network.py`: Auto/Offline policy with a bounded connectivity probe; loss of internet availability does not disable the local model connection.
 - `local_harness/models.py`: native LM Studio inventory, canonical model grouping, reasoning capabilities, and loaded-settings verification. The browser picker shows Q4 variants only; the backend accepts other downloaded language-model quantizations.
@@ -26,7 +28,7 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `scripts/load_model.py`: separate operator command to load the configured local alias using the tested laptop profile. It requires an explicit model key and an optional pinned SDK; application startup remains separate.
 - `tests/`: fixture-based HTTP, networking, protocol, and permission-boundary checks. Native-runtime tests use a fake local Responses provider rather than GPU inference.
 
-The initial surface supports text and explicitly supplied images. Command execution, file mutation, browser automation, subagent delegation, and model web/network tools are not enabled. Native `request_user_input` may be advertised but remains unsupported. Command/file approval callbacks now use scoped user decisions, while unknown host actions remain rejected. The retained future access policy is [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md).
+The initial surface supports text and explicitly supplied images. Command execution, file mutation, browser automation, subagent delegation, and model web/network tools are not enabled. Native `request_user_input` works in the terminal; the browser still lacks question controls. Browser command/file approval callbacks use scoped user decisions, while unknown host actions remain rejected. The retained future access policy is [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md).
 
 Native read-only mode alone does not prohibit commands. The pinned integration also disables execution/extension features and uses empty environments on new and resumed turns. Those environment fields are experimental in this version, so the pin and actual native-protocol checks are part of the integration contract. Do not upgrade without repeating those checks.
 
@@ -47,6 +49,44 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-30: native terminal interface
+
+The terminal reuses the installed Codex TUI through the same isolated state,
+provider identity, generation settings, and private workspace. `qode resume`
+includes native app-server sessions; terminal sessions are readable through
+the browser's native history API. See [TERMINAL.md](TERMINAL.md).
+
+Native PTY fixtures use a fake local provider. They verify clarification
+answers, action-tool refusal, shared history, Ctrl+C provider disconnection,
+and a subsequent response in the same terminal. `worktrees` had to be disabled
+explicitly because the native TUI otherwise exposed worktree/MCP tools. The
+terminal exposes only `request_user_input`. No GPU inference, personal setting
+change, or model load/unload is part of this implementation verification.
+
+All four new native PTY scenarios pass, including blocked-readiness cancellation
+and browser-to-terminal resume by ID. Independent cleanup probes verified a
+launcher/child that ignores SIGTERM and a launcher that exits before its child;
+both leave no active child, restore the foreground terminal, and release the
+state lease. Native Codex can independently request a local chat title after
+the main generation is interrupted.
+
+Both complete 101-test runs passed 100 and exposed an existing timing race
+in `test_model_start_returns_before_inventory_and_can_be_cancelled`. An isolated
+archive of unchanged baseline `f95dbb7` reproduced it 4 times in 20 runs: the
+test helper can return a stale `preparing` snapshot after completion. The model
+operation implementation and that test were left unchanged. Both JavaScript
+suites, Python/shell syntax, and whitespace checks pass.
+
+Only one frontend may use a given state directory. Close the browser server
+before opening the terminal, or exit the terminal before `qode web`. Model
+loading remains explicit through the existing loader or browser controls.
+Terminal sessions require restart after code changes; browser hot reload
+remains supported. Legacy launchers continue to select the browser.
+
+README.md is owned by another active documentation thread and was intentionally
+left unchanged here. Its startup command needs to distinguish `qode` from
+`qode web`; this checkpoint's current command reference is TERMINAL.md.
 
 ### 2026-10-30: extensible model benchmark reference
 

@@ -11,6 +11,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from local_harness.live_reload import LiveReload
+from local_harness.state import FRONTEND_BUSY_EXIT_CODE
 
 
 def main(argv=None):
@@ -21,11 +22,11 @@ def main(argv=None):
         while True:
             revision = watcher.backend_revision()
             process = subprocess.Popen(
-                [sys.executable, str(ROOT / "cli.py"), *arguments],
+                [sys.executable, str(ROOT / "cli.py"), "web", *arguments],
                 env={**os.environ, "QODE_RELOAD_SUPERVISED": "1"}, start_new_session=True,
             )
             code = process.wait()
-            if not watcher.enabled or code == 0:
+            if not watcher.enabled or code in (0, FRONTEND_BUSY_EXIT_CODE):
                 return code
             if code == 75:
                 continue
@@ -44,4 +45,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from cli import main as launch
+    raise SystemExit(launch(["web", *sys.argv[1:]]))

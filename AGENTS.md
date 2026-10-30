@@ -155,6 +155,15 @@ Create directories when needed; avoid empty scaffolding.
 Preserve existing entry points and browser behavior unless the task
 requires changing them.
 
+`qode` opens the native Codex terminal; `qode web` opens the browser server.
+Reuse native terminal rendering, input, interruption, and session persistence.
+Keep shared provider policy in `Runtime` and the Responses relay. Preserve the
+single-frontend state lease until cross-process model control is implemented.
+Legacy `start-flight.sh` and `flight_chat.py` explicitly select the browser.
+Native terminal integration requires `worktrees=false` as well as the existing
+disabled action features. Recheck actual advertised tools and malicious action
+refusals with the pinned binary when changing those settings.
+
 Keep visible conversation history in the native runtime. Browser storage may
 cache selection and unsent drafts, but must not become another authoritative
 session store. Do not fetch remote resources or open paths while displaying

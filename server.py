@@ -366,6 +366,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def run_server(config: RuntimeConfig, *, port=PORT, reload_enabled=True):
+    """Hold the shared state lease across browser startup, turns, and shutdown."""
+    from local_harness.state import frontend_lease
+
+    with frontend_lease(config.state_dir):
+        return _run_server(config, port=port, reload_enabled=reload_enabled)
+
+
+def _run_server(config: RuntimeConfig, *, port=PORT, reload_enabled=True):
     """Serve the browser application; return 75 when its supervisor should reload."""
     runtime = Runtime(config)
     runtime.start()

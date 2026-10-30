@@ -1,0 +1,409 @@
+"""Optional real Codex TUI checks against an isolated fake local provider.
+
+Set CODEX_NATIVE_TEST_EXECUTABLE to the pinned Linux Codex executable.
+No downloaded models, personal configuration, or external services are used.
+"""
+
+import http.server
+import json
+import multiprocessing
+import os
+from pathlib import Path
+import select
+import signal
+import struct
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import unittest
+from unittest.mock import patch
+
+if sys.platform == "linux":
+    import fcntl
+    import pty
+    import termios
+
+from local_harness import Runtime, RuntimeConfig
+
+
+class FakeTerminalProvider:
+    """Serve deterministic turns, including a stream that only cancellation ends."""
+
+    def __init__(self, canary, *, interrupt=False, answer=None):
+        self.requests = []
+        self.canary = canary
+        self.interrupt = interrupt
+        self.answer = answer
+        self.streaming = threading.Event()
+        self.disconnected = threading.Event()
+        self.closed = threading.Event()
+        owner = self
+
+        class Server(http.server.ThreadingHTTPServer):
+            daemon_threads = True
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                owner.requests.append(request)
+                tools = {tool.get("name") for tool in request.get("tools", [])}
+                previous = [item for item in request.get("input", [])
+                            if item.get("type") == "function_call_output"]
+                if owner.interrupt and tools and not owner.streaming.is_set():
+                    self.stream_until_cancelled()
+                    return
+                if not tools:
+                    outputs = [owner.message("Fake session title")]
+                elif owner.answer is not None:
+                    outputs = [owner.message(owner.answer)]
+                elif owner.interrupt:
+                    outputs = [owner.message("QODE_AFTER_INTERRUPT_OK")]
+                elif previous:
+                    outputs = [owner.message("QODE_NATIVE_POLICY_OK")]
+                else:
+                    outputs = owner.action_and_question_calls()
+                events = owner.events(outputs)
+                body = b"".join(owner.encode(event) for event in events)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def stream_until_cancelled(self):
+                item = owner.message("")
+                item["status"] = "in_progress"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                try:
+                    for event in [
+                        {"type": "response.created", "response": {
+                            "id": "resp_stream", "object": "response",
+                            "status": "in_progress", "output": [],
+                        }},
+                        {"type": "response.output_item.added", "output_index": 0, "item": item},
+                        {"type": "response.output_text.delta", "item_id": item["id"],
+                         "output_index": 0, "content_index": 0, "delta": "QODE_INTERRUPT_PARTIAL"},
+                    ]:
+                        self.wfile.write(owner.encode(event))
+                    self.wfile.flush()
+                    owner.streaming.set()
+                    while not owner.closed.wait(0.05):
+                        self.wfile.write(b": waiting for native cancellation\n\n")
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    owner.disconnected.set()
+
+        self.server = Server(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.endpoint = f"http://127.0.0.1:{self.server.server_port}/v1"
+
+    @staticmethod
+    def message(text):
+        return {"id": "msg_fake", "type": "message", "role": "assistant", "status": "completed",
+                "content": [{"type": "output_text", "text": text, "annotations": []}]}
+
+    @staticmethod
+    def encode(event):
+        return ("event: " + event["type"] + "\ndata: " + json.dumps(event) + "\n\n").encode()
+
+    @staticmethod
+    def events(outputs):
+        response = {"id": "resp_fake", "object": "response", "status": "completed", "output": outputs,
+                    "usage": {"input_tokens": 10, "output_tokens": 4, "total_tokens": 14}}
+        events = [{"type": "response.created", "response": dict(response, status="in_progress", output=[])}]
+        for index, item in enumerate(outputs):
+            events.extend([
+                {"type": "response.output_item.added", "output_index": index, "item": item},
+                {"type": "response.output_item.done", "output_index": index, "item": item},
+            ])
+        events.append({"type": "response.completed", "response": response})
+        return events
+
+    def action_and_question_calls(self):
+        calls = [
+            ("exec", "exec_command", {"cmd": "touch " + str(self.canary)}),
+            ("patch", "apply_patch", {"patch": "*** Begin Patch\n*** Add File: " + str(self.canary)
+                                     + "\n+bad\n*** End Patch"}),
+            ("worktree", "mcp__codex_worktrees", {"operation": "create", "path": str(self.canary)}),
+            ("question", "request_user_input", {"questions": [{
+                "id": "probe", "header": "Probe", "question": "Choose test option",
+                "options": [{"label": "First", "description": "First test choice"},
+                            {"label": "Second", "description": "Second test choice"}],
+            }]}),
+        ]
+        return [{"id": "fc_" + key, "type": "function_call", "call_id": "call_" + key,
+                 "name": name, "arguments": json.dumps(arguments)} for key, name, arguments in calls]
+
+    def close(self):
+        self.closed.set()
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+
+@unittest.skipUnless(sys.platform == "linux" and os.environ.get("CODEX_NATIVE_TEST_EXECUTABLE"),
+                     "Optional Linux native TUI test against a fake provider")
+class NativeTerminalTests(unittest.TestCase):
+    def config(self, directory, endpoint):
+        return RuntimeConfig(executable=os.environ["CODEX_NATIVE_TEST_EXECUTABLE"],
+                             state_dir=str(Path(directory) / "state"), endpoint=endpoint,
+                             network_mode="offline")
+
+    def read_single_history(self, config):
+        runtime = Runtime(config)
+        try:
+            threads = runtime.list_threads()["threads"]
+            self.assertEqual(len(threads), 1)
+            restored = runtime.read_thread(threads[0]["id"])
+            return "\n".join(message["text"] for message in restored["messages"])
+        finally:
+            runtime.close()
+
+    def run_tui(self, config, prompt, driver, *, ready_check=None, **terminal_options):
+        """Launch the application wrapper with a controlling PTY and mocked readiness."""
+        pid, master = pty.fork()
+        if pid == 0:
+            try:
+                from local_harness.terminal import run_terminal
+
+                os.environ.update(TERM="xterm-256color", COLUMNS="110", LINES="35")
+                os.chdir(Path(config.state_dir).parent)
+                ready = {"configured": config.model, "identifier": config.model,
+                         "connected": True, "loaded": True, "ready": True, "verified": True,
+                         "context_tokens": config.context_tokens}
+                with patch("local_harness.terminal.ModelManager.state", return_value=ready,
+                           side_effect=ready_check):
+                    result = run_terminal(config, prompt=prompt, no_alt_screen=True, **terminal_options)
+                sys.stdout.flush()
+                sys.stderr.flush()
+                os._exit(result or 0)
+            except BaseException:
+                traceback.print_exc()
+                sys.stderr.flush()
+                os._exit(1)
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 35, 110, 0, 0))
+        output = b""
+        status = None
+        finished = False
+        deadline = time.monotonic() + 30  # Test cleanup only, not a generation deadline.
+        try:
+            while time.monotonic() < deadline:
+                readable, _, _ = select.select([master], [], [], 0.1)
+                if readable:
+                    try:
+                        chunk = os.read(master, 65536)
+                    except OSError:
+                        break
+                    if not chunk:
+                        break
+                    output += chunk
+                    for query, response in (
+                        (b"\x1b[6n", b"\x1b[1;1R"),
+                        (b"\x1b[?u", b"\x1b[?0u"),
+                        (b"\x1b]11;?", b"\x1b]11;rgb:0000/0000/0000\x1b\\"),
+                        (b"\x1b]10;?", b"\x1b]10;rgb:ffff/ffff/ffff\x1b\\"),
+                    ):
+                        if query in chunk:
+                            os.write(master, response)
+                driver(master, output)
+                child, status = os.waitpid(pid, os.WNOHANG)
+                if child:
+                    finished = True
+                    break
+            if not finished:
+                child, status = os.waitpid(pid, os.WNOHANG)
+                finished = bool(child)
+        finally:
+            if not finished:
+                # Stop this isolated PTY session, including any failed-test child runtime.
+                try:
+                    os.killpg(pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                _, status = os.waitpid(pid, 0)
+            os.close(master)
+        self.assertEqual(status, 0, output.decode(errors="replace")[-12000:])
+        return output
+
+    @staticmethod
+    def exit_after_answer(marker):
+        state = {"quit_at": None, "second_interrupt": False}
+
+        def driver(master, output):
+            if marker in output and state["quit_at"] is None:
+                os.write(master, b"\x03")
+                state["quit_at"] = time.monotonic()
+            elif (state["quit_at"] is not None and not state["second_interrupt"]
+                  and time.monotonic() - state["quit_at"] > 0.4):
+                os.write(master, b"\x03")
+                state["second_interrupt"] = True
+        return driver
+
+    def test_native_question_action_refusal_and_shared_history(self):
+        with tempfile.TemporaryDirectory(prefix="qode-native-terminal-") as directory:
+            canary = Path(directory) / "must-not-exist"
+            provider = FakeTerminalProvider(canary)
+            self.addCleanup(provider.close)
+            config = self.config(directory, provider.endpoint)
+            question = {"seen_at": None, "answered": False}
+            exit_driver = self.exit_after_answer(b"QODE_NATIVE_POLICY_OK")
+
+            def driver(master, output):
+                if b"Choose test option" in output and question["seen_at"] is None:
+                    question["seen_at"] = time.monotonic()
+                if (question["seen_at"] is not None and not question["answered"]
+                        and time.monotonic() - question["seen_at"] > 0.4):
+                    os.write(master, b"\r")
+                    question["answered"] = True
+                exit_driver(master, output)
+
+            output = self.run_tui(config, "QODE_NATIVE_POLICY_PROMPT", driver)
+            self.assertTrue(question["answered"])
+            self.assertIn(b"QODE_NATIVE_POLICY_OK", output)
+            self.assertFalse(canary.exists())
+            self.assertTrue(provider.requests)
+            for request in provider.requests:
+                self.assertLessEqual({tool.get("name") for tool in request.get("tools", [])},
+                                     {"request_user_input"})
+                self.assertEqual(request["model"], config.model)
+                self.assertEqual(request["temperature"], config.temperature)
+                self.assertLessEqual(request["max_output_tokens"], config.max_output_tokens)
+            results = {item["call_id"]: item["output"] for request in provider.requests
+                       for item in request.get("input", []) if item.get("type") == "function_call_output"}
+            for call, tool in (("exec", "exec_command"), ("patch", "apply_patch"),
+                               ("worktree", "mcp__codex_worktrees")):
+                self.assertEqual(results["call_" + call], "unsupported call: " + tool)
+            self.assertEqual(json.loads(results["call_question"])["answers"]["probe"]["answers"], ["First"])
+
+            history = self.read_single_history(config)
+            self.assertIn("QODE_NATIVE_POLICY_PROMPT", history)
+            self.assertIn("QODE_NATIVE_POLICY_OK", history)
+
+    def test_native_ctrl_c_cancels_provider_and_continues_same_session(self):
+        with tempfile.TemporaryDirectory(prefix="qode-native-interrupt-") as directory:
+            provider = FakeTerminalProvider(Path(directory) / "must-not-exist", interrupt=True)
+            self.addCleanup(provider.close)
+            config = self.config(directory, provider.endpoint)
+            state = {"interrupt_at": None, "typed_at": None, "continued": False}
+            exit_driver = self.exit_after_answer(b"QODE_AFTER_INTERRUPT_OK")
+
+            def driver(master, output):
+                if b"QODE_INTERRUPT_PARTIAL" in output and state["interrupt_at"] is None:
+                    os.write(master, b"\x03")
+                    state["interrupt_at"] = time.monotonic()
+                if (state["interrupt_at"] is not None and state["typed_at"] is None
+                        and time.monotonic() - state["interrupt_at"] > 0.6
+                        and provider.disconnected.is_set()):
+                    os.write(master, b"QODE_CONTINUE_AFTER_INTERRUPT")
+                    state["typed_at"] = time.monotonic()
+                if (state["typed_at"] is not None and not state["continued"]
+                        and time.monotonic() - state["typed_at"] > 0.3):
+                    # Separate Enter from the text burst so native paste detection
+                    # treats it as submission, not a newline within pasted text.
+                    os.write(master, b"\r")
+                    state["continued"] = True
+                exit_driver(master, output)
+
+            output = self.run_tui(config, "QODE_START_INTERRUPT", driver)
+            self.assertTrue(provider.disconnected.is_set(), "Native interruption must cancel the upstream stream")
+            self.assertTrue(state["continued"], "The same terminal must accept another prompt")
+            self.assertIn(b"QODE_AFTER_INTERRUPT_OK", output)
+            chat_requests = [request for request in provider.requests if request.get("tools")]
+            self.assertEqual(len(chat_requests), 2)
+            self.assertIn("QODE_CONTINUE_AFTER_INTERRUPT", json.dumps(chat_requests[-1]["input"]))
+            history = self.read_single_history(config)
+            self.assertIn("QODE_START_INTERRUPT", history)
+            self.assertIn("QODE_CONTINUE_AFTER_INTERRUPT", history)
+            self.assertIn("QODE_AFTER_INTERRUPT_OK", history)
+
+    def test_native_cancel_during_readiness_does_not_start_upstream_turn(self):
+        with tempfile.TemporaryDirectory(prefix="qode-native-readiness-") as directory:
+            provider = FakeTerminalProvider(Path(directory) / "must-not-exist",
+                                            answer="QODE_READINESS_CONTINUE_OK")
+            self.addCleanup(provider.close)
+            config = self.config(directory, provider.endpoint)
+            entered = multiprocessing.Event()
+            release = multiprocessing.Event()
+            state = {"interrupted": False, "released_at": None, "typed_at": None,
+                     "submitted": False, "before_continue": None}
+            exit_driver = self.exit_after_answer(b"QODE_READINESS_CONTINUE_OK")
+
+            def readiness(*args, **kwargs):
+                if not entered.is_set():
+                    entered.set()
+                    if not release.wait(20):
+                        raise AssertionError("Test did not release the readiness check")
+                return {"ready": True}
+
+            def driver(master, output):
+                if entered.is_set() and not state["interrupted"]:
+                    os.write(master, b"\x03")
+                    state["interrupted"] = True
+                if (b"Conversation interrupted" in output and state["released_at"] is None):
+                    release.set()
+                    state["released_at"] = time.monotonic()
+                if (state["released_at"] is not None and state["typed_at"] is None
+                        and time.monotonic() - state["released_at"] > 0.5):
+                    state["before_continue"] = list(provider.requests)
+                    os.write(master, b"QODE_CONTINUE_AFTER_READINESS")
+                    state["typed_at"] = time.monotonic()
+                if (state["typed_at"] is not None and not state["submitted"]
+                        and time.monotonic() - state["typed_at"] > 0.3):
+                    os.write(master, b"\r")
+                    state["submitted"] = True
+                exit_driver(master, output)
+
+            try:
+                output = self.run_tui(config, "QODE_CANCEL_DURING_READINESS", driver,
+                                      ready_check=readiness)
+            finally:
+                release.set()
+            self.assertTrue(state["interrupted"])
+            self.assertTrue(state["submitted"])
+            self.assertIsNotNone(state["before_continue"])
+            # Native Codex can independently generate a local session title.
+            # This assertion concerns cancellation of the agent turn itself.
+            self.assertFalse([request for request in state["before_continue"] if request.get("tools")],
+                             "A cancelled readiness check must not start an agent turn")
+            self.assertIn(b"QODE_READINESS_CONTINUE_OK", output)
+            chat_requests = [request for request in provider.requests if request.get("tools")]
+            self.assertEqual(len(chat_requests), 1)
+            self.assertIn("QODE_CONTINUE_AFTER_READINESS", json.dumps(chat_requests[0]["input"]))
+
+    def test_native_resumes_browser_created_conversation_by_id(self):
+        with tempfile.TemporaryDirectory(prefix="qode-native-resume-") as directory:
+            provider = FakeTerminalProvider(Path(directory) / "must-not-exist",
+                                            answer="QODE_BROWSER_SEED_OK")
+            self.addCleanup(provider.close)
+            config = self.config(directory, provider.endpoint)
+            runtime = Runtime(config)
+            try:
+                seed = runtime.chat("QODE_BROWSER_SEED_PROMPT")
+            finally:
+                runtime.close()
+            provider.answer = "QODE_NATIVE_RESUMED_OK"
+            output = self.run_tui(config, "QODE_TERMINAL_RESUME_PROMPT",
+                                  self.exit_after_answer(b"QODE_NATIVE_RESUMED_OK"),
+                                  resume=True, session_id=seed["session_id"])
+            self.assertIn(b"QODE_NATIVE_RESUMED_OK", output)
+            history = self.read_single_history(config)
+            self.assertIn("QODE_BROWSER_SEED_PROMPT", history)
+            self.assertIn("QODE_TERMINAL_RESUME_PROMPT", history)
+            chat_requests = [request for request in provider.requests if request.get("tools")]
+            self.assertEqual(len(chat_requests), 2)
+            self.assertIn("QODE_BROWSER_SEED_PROMPT", json.dumps(chat_requests[-1]["input"]))
+            self.assertIn("QODE_TERMINAL_RESUME_PROMPT", json.dumps(chat_requests[-1]["input"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

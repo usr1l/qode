@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
-"""Compatibility entry point. Use qode or python3 cli.py for new commands."""
+"""Compatibility entry point for the browser interface. Prefer qode web."""
 
-from cli import main
+import sys
+
+from cli import main as qode_main
+
+
+def main(argv=None):
+    return qode_main(["web", *(sys.argv[1:] if argv is None else argv)])
 
 
 if __name__ == "__main__":

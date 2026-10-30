@@ -24,6 +24,7 @@ from .config import RuntimeConfig
 from .conversations import HistoryError, query_history, thread_messages, thread_summary
 from .relay import LocalResponsesAdapter, STREAM_IDLE_TIMEOUT_MS
 from .permissions import ApprovalQueue, APPROVAL_METHODS, native_policy, validate_mode
+from .state import atomic_write, prepare_state_directory
 
 PINNED_VERSION = "0.163.0"
 MAX_IMAGE_BYTES = 40 * 1024 * 1024
@@ -41,8 +42,18 @@ DISABLED_FEATURES = (
     "realtime_conversation", "daemon_auto_start", "api_key_model_discovery",
     "api_key_cyber_access_programs", "unbounded_connection_retries", "guardian_approval",
     "enable_request_compression", "workspace_dependencies", "in_app_updates",
-    "tool_suggest", "plugin_sharing", "system_proxy_fallback", "respect_system_proxy",
+    "tool_suggest", "plugin_sharing", "system_proxy_fallback", "respect_system_proxy", "worktrees",
 )
+QODE_INSTRUCTIONS = (
+    "Your name is Qode. Shell, file-change, and web tools are disabled in this version. "
+    "Selected permissions do not enable tools."
+)
+
+
+def _toml_value(value):
+    if isinstance(value, dict):
+        return "{ " + ", ".join(json.dumps(k) + " = " + _toml_value(v) for k, v in value.items()) + " }"
+    return json.dumps(value)
 
 
 class HarnessError(RuntimeError):
@@ -240,6 +251,7 @@ class Runtime:
             "model_reasoning_summary": "none", "web_search": "disabled",
             "check_for_update_on_startup": False, "approval_policy": approval,
             "approvals_reviewer": "user", "sandbox_mode": sandbox,
+            "sandbox_workspace_write": {"network_access": self._network_access},
             "project_doc_max_bytes": 0,
             "analytics": {"enabled": False}, "feedback": {"enabled": False},
             "otel": {"exporter": "none", "trace_exporter": "none", "metrics_exporter": "none"},
@@ -262,11 +274,10 @@ class Runtime:
             raise ConfigurationError("Codex executable was not found; configure CODEX_EXECUTABLE")
         # Keep the original NVM launcher directory, before resolving its symlink.
         self._executable = os.path.abspath(found)
-        marker = self._state_dir / ".local-harness-state"
-        if self._state_dir.exists() and not marker.is_file() and any(self._state_dir.iterdir()):
-            raise ConfigurationError("state_dir must be empty or belong to this application")
-        self._state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        marker.touch(mode=0o600, exist_ok=True)
+        try:
+            prepare_state_directory(self._state_dir)
+        except ValueError as exc:
+            raise ConfigurationError(str(exc)) from exc
         for directory in (self._codex_home, self._workspace, self._state_dir / "home", self._state_dir / "tmp"):
             directory.mkdir(mode=0o700, exist_ok=True)
         self._env = {
@@ -278,17 +289,45 @@ class Runtime:
             "NO_PROXY": "*", "no_proxy": "*",
         }
         # The app owns only this isolated configuration; no user config is read.
-        def toml_value(value):
-            if isinstance(value, dict):
-                return "{ " + ", ".join(json.dumps(k) + " = " + toml_value(v) for k, v in value.items()) + " }"
-            return json.dumps(value)
-        config_text = "\n".join(key + " = " + toml_value(value) for key, value in self._settings().items()) + "\n"
-        config_path = self._codex_home / "config.toml"
-        temporary = self._codex_home / "config.toml.new"
-        with temporary.open("w", encoding="utf-8") as stream:
-            stream.write(config_text)
-        temporary.chmod(0o600)
-        temporary.replace(config_path)
+        config_text = "\n".join(key + " = " + _toml_value(value) for key, value in self._settings().items()) + "\n"
+        atomic_write(self._codex_home / "config.toml", config_text)
+
+    def prepare_terminal(self, endpoint):
+        """Validate native policy and prepare a TUI using this application's history.
+
+        The relay URL and terminal-only overrides belong to the child process,
+        never the persistent config used by browser history queries.
+        """
+        self.start()
+        model = {
+            "slug": self.config.model, "display_name": self.config.model,
+            "description": "Configured Qode local model",
+            "default_reasoning_level": self.config.reasoning_effort,
+            "supported_reasoning_levels": [{"effort": self.config.reasoning_effort,
+                                             "description": "Configured Qode reasoning effort"}],
+            "shell_type": "disabled", "visibility": "list", "supported_in_api": True,
+            "priority": 0, "support_verbosity": False,
+            "truncation_policy": {"mode": "tokens", "limit": 10000},
+            "experimental_supported_tools": [], "base_instructions": QODE_INSTRUCTIONS,
+            "context_window": self.config.context_tokens, "max_context_window": self.config.context_tokens,
+            "input_modalities": ["text", "image"], "tool_mode": "direct",
+            "include_apps_usage_instructions": False, "default_reasoning_summary": "none",
+            "node_repl_disabled": True,
+        }
+        catalog = self._codex_home / "qode-models.json"
+        atomic_write(catalog, json.dumps({"models": [model]}) + "\n")
+        settings = self._settings(endpoint)
+        settings["model_catalog_json"] = str(catalog)
+        settings["features"]["default_mode_request_user_input"] = True
+        arguments = [self._executable, "--no-daemon", "--strict-config"]
+        for key, value in settings.items():
+            arguments.extend(["-c", key + "=" + _toml_value(value)])
+        environment = dict(self._env)
+        environment.pop("NO_COLOR", None)
+        for key in ("TERM", "COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "NO_COLOR"):
+            if key in os.environ:
+                environment[key] = os.environ[key]
+        return arguments, environment, self._workspace
 
     def start(self):
         """Validate the pinned executable and policy; do not contact a model."""
@@ -596,7 +635,7 @@ class Runtime:
                                             "effort": self.config.reasoning_effort, "summary": "none",
                                             "collaborationMode": {"mode": "default", "settings": {
                                                 "model": self.config.model, "reasoning_effort": self.config.reasoning_effort,
-                                                "developer_instructions": "Your name is Qode. Shell, file-change, and web tools are disabled in this version. Selected permissions do not enable tools.\n\n" + instructions}},
+                                                "developer_instructions": QODE_INSTRUCTIONS + "\n\n" + instructions}},
                                             "approvalPolicy": approval, "approvalsReviewer": "user",
                                             "sandboxPolicy": sandbox_policy})
             turn_id = result.get("turn", {}).get("id")

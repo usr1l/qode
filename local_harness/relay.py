@@ -53,9 +53,9 @@ def leading_instructions(payload):
 
 
 class LocalResponsesAdapter:
-    """Per-turn loopback forwarder with a single fixed local upstream target."""
+    """Loopback forwarder with a single fixed local upstream target."""
     def __init__(self, endpoint, instruction_policy="leading", max_output_tokens=16384, temperature=0.1,
-                 reasoning_effort=None):
+                 reasoning_effort=None, before_request=None):
         upstream = urlsplit(endpoint)
         self._connections = set()
         self._lock = threading.Lock()
@@ -75,6 +75,13 @@ class LocalResponsesAdapter:
 
             def log_message(self, *args):
                 pass
+
+            def client_disconnected(self):
+                try:
+                    readable, _, _ = select.select([self.connection], [], [], 0)
+                    return bool(readable and not self.connection.recv(1, socket.MSG_PEEK))
+                except OSError:
+                    return True
 
             def do_POST(self):
                 if self.path != "/v1/responses":
@@ -103,9 +110,15 @@ class LocalResponsesAdapter:
                     payload["temperature"] = temperature
                     if reasoning_effort is not None:
                         payload["reasoning"] = {**(payload.get("reasoning") or {}), "effort": reasoning_effort}
+                    if before_request is not None:
+                        before_request(payload)
                     body = json.dumps(payload, separators=(",", ":")).encode()
                 except (ValueError, TypeError) as exc:
                     self.send_error(400, str(exc))
+                    return
+                # Readiness checks can outlive a native interruption. Do not send
+                # that cancelled prompt after the check eventually returns.
+                if owner._closed.is_set() or self.client_disconnected():
                     return
                 connection_type = http.client.HTTPSConnection if upstream.scheme == "https" else http.client.HTTPConnection
                 connection = connection_type(upstream.hostname, upstream.port, timeout=CONNECT_TIMEOUT_SECONDS)
@@ -116,13 +129,9 @@ class LocalResponsesAdapter:
 
                 def watch_client():
                     while not done.wait(0.1):
-                        try:
-                            readable, _, _ = select.select([self.connection], [], [], 0)
-                            if readable and not self.connection.recv(1, socket.MSG_PEEK):
-                                aborted.set()
-                                owner._disconnect(connection)
-                                return
-                        except OSError:
+                        if self.client_disconnected():
+                            aborted.set()
+                            owner._disconnect(connection)
                             return
 
                 threading.Thread(target=watch_client, daemon=True).start()
