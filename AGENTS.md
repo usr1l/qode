@@ -41,6 +41,9 @@ the harness are managed separately.
 - `local_harness/file_parser.py` and `file_workers.py`: bounded document workers and private OCR cache.
 - `local_harness/file_mcp.py`: the application-owned read-only MCP server.
 - `local_harness/inference.py`: shared chat/OCR inference reservation.
+- `local_harness/native_edits.py`: pinned native patch capabilities, task environments and diff display.
+- `local_harness/edit_policy.py`: text patch format, path and size checks before native execution.
+- `local_harness/patch_protocol.py`: native patch/function compatibility at the local provider boundary.
 - `local_harness/network.py`: Auto/Offline internet availability policy.
 - `local_harness/models.py`: explicit LM Studio inventory, canonical grouping, and loaded-settings verification.
 - `local_harness/model_operations.py`: durable model operations, memory preflight, cancellation, and recovery.
@@ -58,7 +61,7 @@ the harness are managed separately.
 - `docs/HANDOFF.md`: current implementation state, verification, and next work.
 - `docs/CONFIGURATION.md`: settings, data locations, and runtime boundaries.
 - `docs/FILE_ACCESS_PLAN.md`: detailed file-access behavior and retained decisions.
-- `docs/WORKSPACE_FILES.md`: implemented read/search/OCR interfaces, limits and verification.
+- `docs/WORKSPACE_FILES.md`: implemented read/search/OCR and text-edit interfaces, limits and verification.
 - `docs/HARNESS_COMPARISON.md`: runtime-selection evidence and its limits.
 - `AGENTS.md`: persistent instructions for developing this repository.
 

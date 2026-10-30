@@ -1,6 +1,7 @@
 import unittest
 
 from local_harness.permissions import ApprovalQueue
+from local_harness.edit_policy import MAX_EDIT_DIFF_CHARS
 
 
 class ApprovalQueueTests(unittest.TestCase):
@@ -46,3 +47,18 @@ class ApprovalQueueTests(unittest.TestCase):
         self.queue.clear()
         with self.assertRaises(LookupError):
             self.queue.decide(request['id'], 'accept')
+
+    def test_file_approvals_require_complete_bounded_native_changes(self):
+        changes = [{'path': '/workspace/example.txt', 'kind': {'type': 'update'},
+                    'diff': '@@\n-before\n+<untrusted>\n'}]
+        for invalid in (None, [], [{'path': '/a', 'kind': {'type': 'add'}, 'diff': 'x' * (MAX_EDIT_DIFF_CHARS + 1)}]):
+            with self.assertRaises(ValueError):
+                self.queue.add(12, 'item/fileChange/requestApproval', self.params,
+                               'thread', 'turn', '/workspace', changes=invalid)
+            self.assertEqual(self.queue.snapshot(), [])
+        self.queue.add(12, 'item/fileChange/requestApproval', self.params,
+                       'thread', 'turn', '/workspace', changes=changes)
+        request = self.queue.snapshot()[0]
+        self.assertEqual(request['changes'], changes)
+        self.assertEqual(request['kind'], 'file')
+        self.assertEqual(self.queue.responses(), [])

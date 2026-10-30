@@ -7,6 +7,8 @@ import subprocess
 import threading
 import time
 
+from .native_edits import native_file_activity
+
 HISTORY_TIMEOUT_SECONDS = 15
 MAX_HISTORY_BYTES = 12 * 1024 * 1024
 
@@ -103,6 +105,15 @@ def thread_file_activity(thread):
     jobs = {}
     for turn in thread.get("turns", []):
         for item in turn.get("items", []):
+            if item.get("type") == "fileChange":
+                try:
+                    activity = native_file_activity(item)
+                except ValueError as exc:
+                    activity = {"handle": str(item.get("id") or "saved-edit-" + str(len(jobs)))[:200], "tool": "apply_patch",
+                                "status": "display unavailable", "error": str(exc)[:500]}
+                if activity:
+                    jobs[("native", activity["handle"])] = activity
+                continue
             if item.get("type") != "mcpToolCall" or item.get("server") != "qode_files":
                 continue
             result = item.get("result") or {}

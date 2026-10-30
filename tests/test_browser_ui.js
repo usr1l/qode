@@ -70,6 +70,7 @@ async function harness(storage = new Map()) {
       }
       if (route === '/status') return reply({ready: true, version: 'fixture', model: state.model, reasoning_effort: state.effort, network: {},
         permission_mode: state.permissionMode, approvals: state.approvals, model_operation: state.modelJob,
+        file_activity: state.fileActivity || [],
         busy: ['preparing','unloading','loading','cancelling','verifying','unknown'].includes(state.modelJob?.phase),
         model_state: state.modelState});
       if (route === '/models') {
@@ -123,7 +124,7 @@ async function harness(storage = new Map()) {
         [chats[1], {id: 'older-session', title: 'Older chat'}] : chats, next_cursor: route.includes('?') ? null : 'older'});
       if (route.startsWith('/thread?')) {
         const id = decodeURIComponent(route.split('=')[1]), chat = chats.find(item => item.id === id);
-        return chat ? reply({...chat, workspace: {path: state.workspaces[id] || null}, messages: [{role: 'user', text: 'Previous ' + id},
+        return chat ? reply({...chat, workspace: {path: state.workspaces[id] || null}, file_activity: state.savedActivity?.[id] || [], messages: [{role: 'user', text: 'Previous ' + id},
           {role: 'assistant', text: '<script>untrusted reply</script>'}]}) : reply({error: 'Not found'}, false);
       }
       if (route === '/chat') {
@@ -354,7 +355,61 @@ async function testWorkspaceFiles() {
   assert.equal(state.calls.filter(c => c.route === '/chat').length, 0);
 }
 
+async function testNativeFileChanges() {
+  const {get, state, run} = await harness();
+  const changes = [
+    {path: '/fixture/<img>.py', kind: {type: 'update', move_path: '/outside/<script>.py'}, diff: '-old\n+<script>untrusted diff</script>'},
+    {path: '/fixture/new.txt', kind: {type: 'add'}, diff: '+new text'},
+    {path: '/fixture/old.txt', kind: {type: 'delete'}, diff: '-old text'},
+  ];
+  get('prompt').value = 'Unsent edit follow-up'; get('system').value = 'Preserved instructions';
+  run("attachment='data:image/jpeg;base64,/9j/'; setBusy(true)");
+  state.fileActivity = [{handle: 'native-edit', tool: 'apply_patch', status: 'inProgress', result: {changes}}];
+  await run('refreshRuntime()');
+  let activity = get('file-activity').children[0];
+  assert.equal(activity.children[0].textContent, 'File changes: In progress');
+  assert.equal(activity.children[1].children[0].textContent, 'Update: /fixture/<img>.py');
+  assert.equal(activity.children[1].children[1].textContent, 'Move to: /outside/<script>.py');
+  assert.equal(activity.children[1].children[2].textContent, changes[0].diff);
+  assert.equal(activity.children[2].children[0].textContent, 'Add: /fixture/new.txt');
+  assert.equal(activity.children[3].children[0].textContent, 'Delete: /fixture/old.txt');
+  assert.equal(get('workspace-chip').disabled, true);
+  assert.ok(get('permission-options').children.every(button => button.disabled));
+  assert.equal(get('prompt').value, 'Unsent edit follow-up');
+  assert.equal(get('system').value, 'Preserved instructions');
+  assert.equal(run('attachment'), 'data:image/jpeg;base64,/9j/');
+  activity.open = true;
+  for (const [status, label] of [['completed', 'Completed'], ['failed', 'Failed'], ['declined', 'Denied']]) {
+    state.fileActivity[0].status = status; await run('refreshRuntime()');
+    activity = get('file-activity').children[0];
+    assert.equal(activity.children[0].textContent, 'File changes: ' + label);
+    assert.equal(activity.open, true, 'Expanded edit activity survives status updates');
+  }
+  state.approvals = [{id: 'file-approval', kind: 'file', cwd: '/fixture', reason: 'Outside selected workspace',
+    changes, decision: null, allowed_decisions: ['accept', 'decline', 'cancel']}];
+  await run('refreshRuntime()');
+  const approval = get('approvals').children[0];
+  assert.equal(approval.children[0].textContent, 'Approve file changes?');
+  assert.equal(approval.children[2].children[2].textContent, changes[0].diff);
+  const actions = approval.children.find(child => child.className === 'approval-actions');
+  assert.deepEqual(actions.children.map(button => button.textContent), ['Allow once', 'Deny', 'Cancel turn']);
+  assert.equal(state.calls.filter(call => call.route === '/approval').length, 0, 'Displaying a proposal does not approve it');
+  await actions.children[1].click();
+  assert.deepEqual(state.calls.filter(call => call.route === '/approval').map(call => call.body), [{id: 'file-approval', decision: 'decline'}]);
+  assert.equal(get('prompt').value, 'Unsent edit follow-up');
+  state.approvals = []; run('setBusy(false)');
+  state.savedActivity = {'other-session': [{...state.fileActivity[0], status: 'completed'}]};
+  await run("openThread('other-session')");
+  assert.equal(get('file-activity').children[0].children[0].textContent, 'File changes: Completed');
+  assert.equal(get('file-activity').children[0].children[1].children[2].textContent, changes[0].diff);
+  assert.match(get('permission-status').textContent, /Text\/code editing requires a workspace; command execution is disabled/);
+  assert.match(get('permission-options').children[0].children[0].children[1].textContent, /wherever this OS account can write/);
+  assert.match(get('permission-options').children[1].children[0].children[1].textContent, /selected workspace/);
+  assert.match(get('permission-options').children[2].children[0].children[1].textContent, /ask before every/);
+}
+
 async function main() {
+  await testNativeFileChanges();
   await testWorkspaceFiles();
   await testCancelledPreflightIsolation();
   await testLoadingLifecycle();

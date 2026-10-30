@@ -9,11 +9,13 @@ import threading
 import uuid
 
 
-def resolve_path(value, workspace=None):
+def resolve_path(value, workspace=None, *, strict=True):
     if not isinstance(value, str) or not value.strip() or len(value) > 4096 or "\x00" in value:
         raise ValueError("Specify a filesystem path of at most 4096 characters.")
     value = value.strip()
     if re.match(r"^[A-Za-z]:[\\/]", value):
+        if not strict and not Path("/mnt/" + value[0].lower()).is_dir():
+            raise ValueError("The Windows drive is not mounted.")
         value = "/mnt/" + value[0].lower() + "/" + value[3:].replace("\\", "/")
     elif value.startswith("\\\\") or value.startswith("//"):
         parts = value.replace("\\", "/").lstrip("/").split("/")
@@ -25,7 +27,7 @@ def resolve_path(value, workspace=None):
         if not workspace:
             raise ValueError("Choose workspace or provide an absolute path.")
         path = Path(workspace) / path
-    return path.resolve(strict=True)
+    return path.resolve(strict=strict)
 
 
 def checked_directory(value):

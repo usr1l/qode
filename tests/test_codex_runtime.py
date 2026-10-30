@@ -51,6 +51,13 @@ for line in sys.stdin:
         if value['result']['decision'] == 'cancel':
             notification("turn/completed", {"threadId": sid, "turn": {"id": turn_id, "status": "interrupted", "items": []}})
             continue
+        if prompt == "FILE_LIFECYCLE":
+            notification("item/completed", {"threadId": sid, "turnId": turn_id,
+                "item": {"type": "fileChange", "id": "proposed", "status": "declined",
+                         "changes": [{"path": "/fixture/outside", "kind": {"type": "add"}, "diff": "<untrusted>\n"}]}})
+            while not (home / "release-resolution").exists(): time.sleep(.01)
+            notification("serverRequest/resolved", {"threadId": sid, "requestId": 100})
+            while not (home / "release-finish").exists(): time.sleep(.01)
         item = {"id": "answer", "type": "agentMessage", "text": value['result']['decision'], "phase": "final_answer"}
         notification("item/completed", {"threadId": sid, "turnId": turn_id, "item": item})
         notification("turn/completed", {"threadId": sid, "turn": {"id": turn_id, "status": "completed", "items": [item]}})
@@ -98,8 +105,12 @@ for line in sys.stdin:
             sys.exit()
         if prompt == "DENIED":
             emit({"id": 100, "method": "item/commandExecution/requestApproval", "params": {}}); continue
-        if prompt in ("APPROVAL", "FILE_APPROVAL", "WRONG_APPROVAL"):
-            emit({"id": 100, "method": "item/fileChange/requestApproval" if prompt == "FILE_APPROVAL" else "item/commandExecution/requestApproval",
+        if prompt in ("APPROVAL", "FILE_APPROVAL", "WRONG_APPROVAL", "FILE_LIFECYCLE"):
+            if prompt != "APPROVAL":
+                notification("item/started", {"threadId": sid, "turnId": turn_id,
+                    "item": {"type": "fileChange", "id": "proposed", "status": "inProgress",
+                             "changes": [{"path": "/fixture/outside", "kind": {"type": "add"}, "diff": "<untrusted>\n"}]}})
+            emit({"id": 100, "method": "item/fileChange/requestApproval" if prompt != "APPROVAL" else "item/commandExecution/requestApproval",
                   "params": {"threadId": sid if prompt != "WRONG_APPROVAL" else "other-thread", "turnId": turn_id,
                              "itemId": "proposed", "command": "echo '<untrusted>'", "cwd": os.getcwd(),
                              "grantRoot": "/fixture/outside", "reason": "Fixture request"}})
@@ -243,7 +254,9 @@ class RuntimeTests(unittest.TestCase):
             self.assertTrue(self.runtime.status()['tools_enabled'])
 
     def test_scoped_approval_decisions_and_cancellation(self):
-        for prompt, decision in [('APPROVAL', 'accept'), ('FILE_APPROVAL', 'decline'), ('APPROVAL', 'cancel')]:
+        self.runtime.start()
+        self.runtime.workspaces.select(str(self.base))
+        for prompt, decision in [('FILE_APPROVAL', 'accept'), ('FILE_APPROVAL', 'decline'), ('FILE_APPROVAL', 'cancel')]:
             with self.subTest(prompt=prompt, decision=decision):
                 results, errors = [], []
                 def chat():
@@ -258,6 +271,7 @@ class RuntimeTests(unittest.TestCase):
                         time.sleep(.01)
                     requests = self.runtime.status()['approvals']
                     self.assertTrue(requests)
+                    self.assertEqual(requests[0]['changes'][0]['diff'], '<untrusted>\n')
                     self.assertTrue(worker.is_alive(), 'Approval must wait for an explicit decision')
                     with self.assertRaises(BusyError):
                         self.runtime.set_permission_mode('full-access')
@@ -279,8 +293,12 @@ class RuntimeTests(unittest.TestCase):
                     self.runtime.resolve_approval(requests[0]['id'], 'accept')
         with self.assertRaises(HarnessError):
             self.runtime.chat('WRONG_APPROVAL')
+        with self.assertRaisesRegex(HarnessError, 'Command execution is disabled'):
+            self.runtime.chat('APPROVAL')
         self.runtime.set_permission_mode('full-access')
-        self.assertEqual(self.runtime.chat('APPROVAL')['text'], 'accept')
+        self.assertEqual(self.runtime.chat('FILE_APPROVAL')['text'], 'accept')
+        with self.assertRaisesRegex(HarnessError, 'Command execution is disabled'):
+            self.runtime.chat('APPROVAL')
 
     def test_history_lists_and_reads_native_messages_without_new_turns(self):
         first = self.runtime.chat("hello")
@@ -302,6 +320,37 @@ class RuntimeTests(unittest.TestCase):
                 "id": first["session_id"], "cwd": "/other", "modelProvider": "local_harness"}}):
             with self.assertRaises(HarnessError):
                 self.runtime.read_thread(first["session_id"])
+
+    def test_completed_edits_release_baselines_but_keep_unresolved_approval_review(self):
+        self.runtime.start(); self.runtime.workspaces.select(str(self.base))
+        results, errors = [], []
+        def chat():
+            try: results.append(self.runtime.chat('FILE_LIFECYCLE'))
+            except Exception as exc: errors.append(exc)
+        worker = threading.Thread(target=chat, daemon=True); worker.start()
+        def wait_for(predicate):
+            deadline = time.monotonic() + 3
+            while not predicate() and worker.is_alive() and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertTrue(predicate(), errors)
+        try:
+            wait_for(lambda: bool(self.runtime.status()['approvals']))
+            approval = self.runtime.status()['approvals'][0]
+            self.assertTrue(self.runtime._native_reviews)
+            self.runtime.resolve_approval(approval['id'], 'decline')
+            wait_for(lambda: not self.runtime._native_reviews)
+            self.assertIn(approval['id'], self.runtime._approval_reviews)
+            self.assertTrue(worker.is_alive())
+            (self.runtime._codex_home / 'release-resolution').touch()
+            wait_for(lambda: not self.runtime._approval_reviews)
+            self.assertTrue(worker.is_alive(), 'Resolution must release baselines before the turn ends')
+        finally:
+            (self.runtime._codex_home / 'release-resolution').touch()
+            (self.runtime._codex_home / 'release-finish').touch()
+            worker.join(3)
+            if worker.is_alive(): self.runtime.cancel(); worker.join(3)
+        self.assertFalse(errors)
+        self.assertEqual(results[0]['text'], 'decline')
 
     def test_generation_outlives_startup_timeout(self):
         self.runtime.start()

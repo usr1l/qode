@@ -1,8 +1,8 @@
 // Permission state is authoritative on the local server, never in model content.
 const permissionModes = [
-  {id: 'full-access', label: 'Full access', description: 'Read, change files, and run commands without approval prompts.'},
-  {id: 'default', label: 'Default permissions', description: 'Work in the sandbox; ask before exceeding its boundaries.'},
-  {id: 'read-only', label: 'Read-only', description: 'Inspect files in the sandbox; ask before making changes.'},
+  {id: 'full-access', label: 'Full access', description: 'Change text/code files wherever this OS account can write, without approval prompts.'},
+  {id: 'default', label: 'Default permissions', description: 'Change text/code files in the selected workspace; ask before changing files outside it.'},
+  {id: 'read-only', label: 'Read-only', description: 'Read files; ask before every text/code file change.'},
 ];
 let permissionMode = null, changingPermissions = false, permissionUnavailable = true;
 let approvalSignature = '', approvalSubmitting = new Set();
@@ -19,7 +19,7 @@ function displayPermissions() {
   $('permission-label').textContent = current?.label || 'Permissions unavailable';
   $('permission-menu-label').textContent = current?.label || 'Unavailable';
   $('permission-trigger').setAttribute('aria-label', 'Permissions: ' + (current?.label || 'unavailable'));
-  $('permission-status').textContent = current ? current.label + ' selected. Execution tools are not enabled yet.' :
+  $('permission-status').textContent = current ? current.label + ' selected. Text/code editing requires a workspace; command execution is disabled.' :
     'Cannot verify permissions. Reconnect before changing the access level.';
   for (const button of permissionButtons) {
     button.setAttribute('aria-pressed', String(button.permissionMode === permissionMode));
@@ -73,7 +73,7 @@ function updatePermissions(info) {
   if (!valid) permissionMode = null;
   updateModelLabel();
   displayPermissions();
-  $('permission-workspace').textContent = 'The selected folder supplies relative paths. Absolute reads may access OS-readable mounted locations.';
+  $('permission-workspace').textContent = 'The selected folder supplies relative paths and the write boundary for Default permissions. Absolute reads may access OS-readable mounted locations.';
   renderApprovals(info.approvals || []);
 }
 async function decideApproval(id, decision) {
@@ -99,6 +99,7 @@ function renderApprovals(requests) {
       'Working directory: ' + request.cwd, request.reason,
       request.additional_permissions ? 'Requested permissions: ' + request.additional_permissions : ''].filter(Boolean).join('\n\n');
     card.append(title, details);
+    appendFileChanges(card, request.changes || []);
     if (request.decision) {
       const result = document.createElement('p'); result.textContent = {accept: 'Approved once', decline: 'Denied', cancel: 'Cancelled'}[request.decision];
       card.append(result);

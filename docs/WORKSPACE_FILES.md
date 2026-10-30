@@ -1,9 +1,9 @@
-# Workspace reading, search and OCR
+# Workspace reading, search, OCR and text editing
 
 Qode uses pinned Codex 0.163.0 for the agent loop, tool orchestration, conversation
-history, compaction, resume and interruption. This feature adds one owned MCP
-server, application controls, parser workers and prediction-only OCR. It does not
-fork Codex or introduce another conversation store.
+history, compaction, resume, interruption and text patches. This feature adds one
+owned read-only MCP server, application controls, parser workers and
+prediction-only OCR. It does not fork Codex or introduce another conversation store.
 
 ## User controls and state
 
@@ -39,8 +39,9 @@ directory traversal deduplicates inode identities and stops cycles.
 - `search_files`: literal text search, optional case sensitivity and filename glob.
 - `collect_file_result`: collect a pending handle owned by the current turn.
 
-No shell, mutations, document code, macros, formula evaluation, arbitrary MCP
-configuration, external document links or model network tools are enabled.
+The MCP server exposes no mutations. Shell, document code, macros, formula
+evaluation, arbitrary MCP configuration, external document links and model
+network tools remain disabled. Text/code editing uses native Codex apply_patch.
 All permission presets retain the approved broad read scope. Codex's sandbox
 preset applies to native capabilities; this owned read service separately
 implements that read policy. It does not claim OS sandbox isolation.
@@ -73,6 +74,61 @@ an asynchronous prediction-only job, preserves the composer draft and supports
 Stop. That direct transcription lives in the OCR cache and current activity;
 it does not synthesize a parallel chat transcript. Native tool activity restores
 from Codex history when reopening a conversation.
+
+## Native text/code editing
+
+Select a workspace to enable native apply_patch. It creates, updates, moves and
+deletes UTF-8 text/code files. Editing Office documents, PDFs and images is
+unsupported; their read/extraction behavior is unchanged. No command execution
+or new agent loop is enabled.
+
+The existing preset applies to every patch. Full access permits supported text
+changes wherever the OS account can write without approval prompts. Default
+permissions allows changes inside the selected workspace and asks before changes
+outside it. Its implicit /tmp and TMPDIR writable exceptions are disabled.
+Read-only asks before making changes. Approval cards contain complete native
+paths, operation kinds and diffs, with Allow once, Deny and Cancel turn actions.
+Tool content cannot choose a preset or approve itself. A missing or oversized
+review diff fails closed. Before Allow once is sent, source identities/content and
+destination absence are rechecked; a stale proposal is declined and must be
+requested again. Stop interrupts pending native work; completed changes
+remain completed and are not automatically rolled back.
+
+Before a complete patch reaches Codex, Qode resolves relative and Windows/WSL
+paths, follows symlinks to make their actual targets explicit, checks existing
+files for UTF-8 text, and validates limits. Hard-linked files, binary/control
+content, existing create/move destinations and duplicate resolved targets are
+rejected. Application-owned runtime state and the serving application directory
+are protected, including through path aliases. Protecting serving files prevents
+file edits from invoking Qode's automatic code reload. A separate development
+checkout can still be edited under the selected preset. These checks do not grant
+write authority; the frozen native permission
+preset and explicit approval decisions remain authoritative.
+
+A patch is limited to 16,000 characters including resolved headers, 16 file
+actions and 128 KiB of aggregate original file bytes. Native diffs are displayed
+in full up to 300,000 characters with a 1 MiB serialized display limit. These edit
+limits are separate from the read/search output budget. Native patch context
+checking preserves externally changed text when an update no longer applies.
+Approval rechecks do not lock files against external changes after the check.
+Multi-file patches are native operations, not an application-level transaction;
+inspect completed/failed activity before retrying and do not assume rollback.
+
+The native thread cwd and saved conversation ownership stay in the private
+application directory. A local native environment retains that private cwd and
+uses the selected task folder as its workspace root. Validated patch headers use
+absolute task paths. Existing conversations gain editing on their next turn after
+a folder is selected, with their original IDs and history. Reopening a conversation
+restores file-change diffs without reading the changed files.
+
+An application-owned model catalog describes native tool capabilities for the
+actual selected local alias. It never changes the provider or loads a model.
+The pinned runtime requires freeform apply_patch input; the relay advertises only
+that tool to LM Studio as a JSON function with a single patch string. It translates
+tool history and complete response items back to the native representation.
+Streamed JSON arguments stay buffered until the complete patch passes validation;
+duplicate lifecycle events reuse that validation. Other custom tools are not
+mapped. Keepalives and cancellation continue while argument chunks arrive.
 
 ## Limits and continuation
 
@@ -172,13 +228,17 @@ cache/model identities, cache/save failures and UI request races.
 Pinned-native tests use a fake local Responses provider. They exercise existing
 history gaining MCP tools, real MCP calls and pending collection, forbidden
 mutation attempts, namespace rejection/mapping, cancellation and transport waits.
-They do not measure live Qwen OCR accuracy or establish LM Studio server-side
-cancellation. Live namespace acceptance and end-to-end OCR remain unverified.
+Native edit fixtures also exercise preset approvals, rejected changes, mounted
+paths, protected application state, bounded text patches, history/alias resume,
+pending-approval cancellation and disabled command execution. They do not measure
+live Qwen patch/OCR quality or establish LM Studio server-side cancellation.
+Live tool compatibility, namespace acceptance and end-to-end OCR remain unverified.
 No model load/unload or shared service restart was performed for this feature.
 Visual checks remain with the user. The broader README revision stays deferred.
 
 Primary protocol references:
 [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp),
+[Codex app-server file-change approvals](https://learn.chatgpt.com/docs/app-server),
 [LM Studio image input](https://lmstudio.ai/docs/typescript/llm-prediction/image-input),
 [prediction cancellation](https://lmstudio.ai/docs/typescript/llm-prediction/cancelling-predictions).
 The checked-in pins and installed SDK declarations govern version-specific use.

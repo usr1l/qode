@@ -24,7 +24,7 @@
 <div class="empty-state"><h2>What would you like to work on?</h2><p>Ask a question, work through some code, or explore an image.</p></div>
 <div id="chat" aria-live="polite"></div>
 <div id="approvals" aria-live="polite" aria-label="Approval requests"></div>
-<div id="file-activity" aria-live="polite" aria-label="Read and search activity"></div>
+<div id="file-activity" aria-live="polite" aria-label="Read, search and file change activity"></div>
 </section>
 <div class="compose-area">
 <section id="model-loading-card" class="model-loading-card" aria-labelledby="model-loading-title" hidden>
@@ -92,7 +92,7 @@
 <div id="composer-permission-panel" hidden>
 <button id="composer-menu-back" class="menu-back secondary">← Permissions</button>
 <div id="permission-options" class="permission-options" role="group" aria-label="Permissions"></div>
-<p class="capability-note">Execution tools not enabled yet</p>
+<p class="capability-note">Text/code editing enabled; command execution disabled</p>
 </div>
 </div>
 <input id="file" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Attach image" hidden>
@@ -130,7 +130,7 @@
 <details><summary><span class="setting-label"><span class="setting-title">Permissions and approvals</span><span class="setting-description">Choose the access level for subsequent turns.</span></span></summary><div class="details-body">
 <div id="settings-permission-options" class="permission-options" role="group" aria-label="Permission mode"></div>
 <p class="note" id="permission-status" role="status">Checking permissions...</p>
-<p class="note">Changes apply to this application session. The saved configuration sets the startup default. Read-only file tools are available in all presets. Shell and file changes remain disabled.</p>
+<p class="note">Changes apply to this application session. The saved configuration sets the startup default. Read tools are available in all presets. The selected permissions control text/code changes. Command execution remains disabled.</p>
 <p class="note" id="permission-workspace"></p>
 </div></details>
 <details><summary><span class="setting-label"><span class="setting-title">Choose from your screenshots</span><span class="setting-description">Attach an image from your screenshot folder.</span></span></summary><div class="details-body">

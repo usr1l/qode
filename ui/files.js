@@ -88,8 +88,16 @@ function renderFileActivity(jobs) {
   for (const job of jobs || []) {
     const details = document.createElement('details'), summary = document.createElement('summary');
     details.className = 'file-activity'; details.activityHandle = job.handle; details.open = opened.has(job.handle);
-    summary.textContent = job.tool + ': ' + job.status; details.append(summary);
+    const editStatus = {inProgress: 'In progress', completed: 'Completed', failed: 'Failed', declined: 'Denied'};
+    summary.textContent = job.tool === 'apply_patch' ? 'File changes: ' + (editStatus[job.status] || job.status) : job.tool + ': ' + job.status;
+    details.append(summary);
     const result = job.result || {}, metadata = document.createElement('pre');
+    if (job.tool === 'apply_patch') {
+      appendFileChanges(details, result.changes || []);
+      if (job.error) { metadata.textContent = job.error; details.append(metadata); }
+      box.append(details);
+      continue;
+    }
     metadata.textContent = [result.path, result.extraction, result.coverage,
       'Partial: ' + !!result.partial + '; truncated: ' + !!result.truncated,
       ...['continuation', 'ocr_continuation', 'embedded_images_unsearched', 'failures', 'ocr_failures', 'cache_failures', 'uncached_scans', 'unsearched']
@@ -108,6 +116,24 @@ function renderFileActivity(jobs) {
       button.onclick = () => requestPageOCR(result.path, page); details.append(button);
     }
     box.append(details);
+  }
+}
+function appendFileChanges(container, changes) {
+  if (!Array.isArray(changes)) return;
+  for (const change of changes) {
+    if (!change || typeof change.path !== 'string') continue;
+    const details = document.createElement('details'), summary = document.createElement('summary');
+    const kind = typeof change.kind === 'string' ? change.kind : change.kind?.type;
+    details.className = 'file-change'; details.open = true;
+    summary.textContent = ({add: 'Add', update: 'Update', delete: 'Delete'}[kind] || 'Change') + ': ' + change.path;
+    details.append(summary);
+    if (typeof change.kind?.move_path === 'string') {
+      const destination = document.createElement('p'); destination.textContent = 'Move to: ' + change.kind.move_path;
+      details.append(destination);
+    }
+    const diff = document.createElement('pre'); diff.className = 'file-change-diff';
+    diff.textContent = typeof change.diff === 'string' ? change.diff : 'No textual diff was provided.';
+    details.append(diff); container.append(details);
   }
 }
 async function requestPageOCR(path, page) {

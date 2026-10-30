@@ -1,8 +1,10 @@
-"""Permission presets and scoped native approval requests; no tool execution."""
+"""Permission presets and scoped native approval requests."""
 
 import json
 import threading
 import uuid
+
+from .native_edits import validate_file_changes
 
 
 MODES = {"full-access": ("danger-full-access", "never"),
@@ -24,7 +26,8 @@ def native_policy(mode, workspace, network_access=False):
         policy = {"type": "dangerFullAccess"}
     elif mode == "default":
         policy = {"type": "workspaceWrite", "writableRoots": [str(workspace)],
-                  "networkAccess": network_access}
+                  "networkAccess": network_access, "excludeSlashTmp": True,
+                  "excludeTmpdirEnvVar": True}
     else:
         policy = {"type": "readOnly", "networkAccess": network_access}
     return sandbox, approval, policy
@@ -41,7 +44,7 @@ class ApprovalQueue:
         with self._lock:
             self._requests.clear()
 
-    def add(self, rpc_id, method, params, thread_id, turn_id, workspace):
+    def add(self, rpc_id, method, params, thread_id, turn_id, workspace, *, changes=None):
         if (method not in APPROVAL_METHODS or not thread_id or not turn_id
                 or not isinstance(params, dict) or params.get("threadId") != thread_id
                 or params.get("turnId") != turn_id or not isinstance(params.get("itemId"), str)):
@@ -68,6 +71,8 @@ class ApprovalQueue:
                    "additional_permissions": bounded(json.dumps(params["additionalPermissions"], ensure_ascii=False)
                                                      if params.get("additionalPermissions") else ""),
                    "allowed_decisions": allowed}
+        if kind == "file":
+            request["changes"] = validate_file_changes(changes)
         with self._lock:
             if len(self._requests) >= 32 or any(row[0] == rpc_id for row in self._requests.values()):
                 raise ValueError("Too many or duplicate approval requests.")
@@ -102,7 +107,10 @@ class ApprovalQueue:
             return responses
 
     def resolved(self, rpc_id):
+        removed = []
         with self._lock:
             for key, row in list(self._requests.items()):
                 if row[0] == rpc_id:
                     del self._requests[key]
+                    removed.append(key)
+        return removed

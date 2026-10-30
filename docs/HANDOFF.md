@@ -1,6 +1,6 @@
 # Qode: current handoff
 
-Updated 2026-10-29, user-local date. Verify source and Git state before relying on recorded observations.
+Updated 2026-10-30, user-local date. Verify source and Git state before relying on recorded observations.
 
 ## Current direction
 
@@ -18,6 +18,7 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `local_harness/permissions.py`: native permission presets, scoped approval requests, and single-use user decisions. Full access is the user-selected default; tool activation remains separate.
 - `local_harness/runtime.py`: owned stdio app-server processes, native thread continuation and interruption, output-aware compaction, and action-tool restrictions. Model turns have no total response deadline.
 - `local_harness/workspaces.py`, `file_tools.py`, `file_workers.py`, `file_parser.py`, `file_mcp.py` and `inference.py`: separate task-folder bindings, read-only MCP jobs, bounded document extraction, private OCR retention and serialized chat/OCR inference. `ui/files.js` owns the picker, source previews and activity.
+- `local_harness/native_edits.py`, `edit_policy.py` and `patch_protocol.py`: native Codex patch capabilities/environments, validation before file effects, complete diff display and local-provider function compatibility.
 - `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, generation without read deadlines, transport keepalives, and no provider redirects.
 - `local_harness/network.py`: Auto/Offline policy with a bounded connectivity probe; loss of internet availability does not disable the local model connection.
 - `local_harness/models.py`: native LM Studio inventory, canonical model grouping, reasoning capabilities, and loaded-settings verification. The browser picker shows Q4 variants only; the backend accepts other downloaded language-model quantizations.
@@ -27,9 +28,9 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `scripts/load_model.py`: separate operator command to load the configured local alias using the tested laptop profile. It requires an explicit model key and an optional pinned SDK; application startup remains separate.
 - `tests/`: fixture-based HTTP, networking, protocol, and permission-boundary checks. Native-runtime tests use a fake local Responses provider rather than GPU inference.
 
-The surface supports text, explicitly supplied images and one application-owned read-only file MCP server. Command execution, file mutation, arbitrary MCP servers, browser automation, subagent delegation, and model web/network tools remain disabled. Native `request_user_input` may be advertised but remains unsupported. Command/file approval callbacks use scoped user decisions, while unknown host actions remain rejected. The access policy is [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md); the implemented workspace/extraction contract is [WORKSPACE_FILES.md](WORKSPACE_FILES.md).
+The surface supports text, explicitly supplied images, one application-owned read-only file MCP server and native text/code patches. Command execution, arbitrary MCP servers, browser automation, subagent delegation, and model web/network tools remain disabled. Native `request_user_input` may be advertised but remains unsupported. File approval callbacks require complete native diffs and scoped user decisions; command approvals and unknown host actions remain rejected. The access policy is [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md); the workspace/extraction/editing contract is [WORKSPACE_FILES.md](WORKSPACE_FILES.md).
 
-Native read-only mode alone does not prohibit commands. The pinned integration also disables execution/extension features and uses empty environments on new and resumed turns. Those environment fields are experimental in this version, so the pin and actual native-protocol checks are part of the integration contract. Do not upgrade without repeating those checks.
+Native read-only mode alone does not prohibit commands. The pinned integration disables execution/extension features independently. Bound conversations use an explicit local environment with private cwd and task workspace roots; unbound conversations use empty environments. Those fields and the native model catalog are pin-specific, so actual native-protocol checks are part of the integration contract. Do not upgrade without repeating those checks.
 
 ## Network and privacy
 
@@ -48,6 +49,42 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-30: native text/code editing
+
+The user expanded file access to text/code editing. Bound conversations now use
+Codex's native apply_patch for UTF-8 creation, updates, moves and deletion under
+the existing Full access, Default and Read-only presets. Native session IDs,
+private cwd and history are preserved. The application-owned catalog enables the
+pinned native tool for the actual local alias; a narrow relay mapping converts
+its freeform input to a JSON function for the provider. Streaming arguments are
+validated before native execution, with keepalives and interruption retained.
+
+Patch checks resolve task/Windows paths, reject non-text or oversized changes,
+and protect private runtime state and the serving application directory.
+Complete native diffs appear in live activity, approval cards and saved history.
+Pending approvals recheck source identity/content and absent destinations; stale
+proposals are declined. Completed edits release private review baselines while
+unresolved approvals retain theirs. Stop does not roll back completed patches;
+native multi-file edits are not transactional, and files can still change after
+approval revalidation. Command execution and arbitrary MCP remain disabled.
+
+Controlled pinned-runtime fixtures verify create/update/move/delete, preset
+boundaries, symlink targets, stale create/delete/move approvals, Stop during
+revalidation, model-alias changes and resumed history. Task AGENTS.md and
+.codex/config.toml fixtures cannot enable commands or additional MCP servers.
+Guard fixtures cover mounted Windows paths, unavailable drives, Unicode,
+hard links, malformed patch headers, bounds and protected application paths.
+
+Validation: all 148 Python tests passed with the pinned Codex 0.163.0 executable
+and fake providers, with no skipped tests. Browser-handler, model-service and OCR
+JavaScript suites passed. Python compilation, JavaScript and launcher syntax,
+and whitespace checks passed.
+
+Live Qwen editing/OCR behavior, LM Studio compatibility and server-side
+cancellation remain unverified. Visual checks remain with the user. No shared
+model operations or service restarts were performed. The benchmark worktree was
+preserved; nothing was pushed or merged and the README revision remains deferred.
 
 ### 2026-10-30: workspace and model-operation audit fixes
 
@@ -301,4 +338,4 @@ The `agent-plans/phase-a` packet, old A0 task note, prior planning/runtime-dispa
 
 ## Next work
 
-The next verification checkpoint is the deferred live Qwen3.5 native-preset load/cancel check and manual inspection of the loading controls. Browser-visible restored history is implemented. Subsequent feature work should address controlled read/search tools, actual internet tools under Auto/Offline policy, and measured context expansion. Do not treat 64K/128K workflows, dynamic expansion, native Windows execution, or a general-purpose coding agent as already verified.
+The next verification checkpoints are the deferred live Qwen3.5 native-preset load/cancel check, Qwen OCR and native text-editing smoke checks, and manual inspection of the loading, workspace and file-change controls. Run live checks only when they will not disrupt other model work. Read/search, native history restoration and bounded text/code editing are implemented. Internet tools and measured context expansion remain separate future work. Do not treat 64K/128K workflows, dynamic expansion, native Windows execution, command execution, or general-purpose coding workflows as already verified. The broader README revision remains deferred.

@@ -17,6 +17,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from .patch_protocol import NativePatchResponse, provider_patch_request
+
 CONNECT_TIMEOUT_SECONDS = 10
 KEEPALIVE_SECONDS = 10
 STREAM_IDLE_TIMEOUT_MS = 60000
@@ -107,7 +109,8 @@ def leading_instructions(payload):
 class LocalResponsesAdapter:
     """Per-turn loopback forwarder with a single fixed local upstream target."""
     def __init__(self, endpoint, instruction_policy="leading", max_output_tokens=16384, temperature=0.1,
-                 reasoning_effort=None, inference_lock=None, cancel=None, model_instance=None, model_adapter=None):
+                 reasoning_effort=None, inference_lock=None, cancel=None, model_instance=None, model_adapter=None,
+                 edit_validator=None):
         upstream = urlsplit(endpoint)
         self._connections = set()
         self._lock = threading.Lock()
@@ -161,6 +164,8 @@ class LocalResponsesAdapter:
                         payload["reasoning"] = {**(payload.get("reasoning") or {}), "effort": reasoning_effort}
                     if model_instance:
                         payload["model"] = model_instance["identifier"]
+                    payload, patch_enabled = provider_patch_request(payload)
+                    patch_response = NativePatchResponse(patch_enabled, edit_validator)
                     if owner._flat_tools:
                         payload = flatten_owned_tools(payload)
                     body = json.dumps(payload, separators=(",", ":")).encode()
@@ -286,12 +291,17 @@ class LocalResponsesAdapter:
                     headers_sent = True
                     self.close_connection = True
                     if response.getheader("Content-Type", "").split(";", 1)[0] == "text/event-stream":
-                        self.forward_events(response, connection, done)
+                        self.forward_events(response, connection, done, patch_response)
                     else:
                         raw = response.read(16 * 1024 * 1024 + 1)
                         if len(raw) > 16 * 1024 * 1024:
                             raise OSError("Provider response exceeded its limit.")
-                        self.wfile.write(json.dumps(restore_owned_tools(json.loads(raw))).encode() if owner._flat_tools else raw)
+                        if response.status == 200:
+                            parsed = json.loads(raw)
+                            if owner._flat_tools:
+                                parsed = restore_owned_tools(parsed)
+                            raw = json.dumps(patch_response.response(parsed), ensure_ascii=False).encode()
+                        self.wfile.write(raw)
                         self.wfile.flush()
                 except (OSError, http.client.HTTPException, RuntimeError, ValueError) as exc:
                     self.close_connection = True
@@ -315,7 +325,7 @@ class LocalResponsesAdapter:
                     with owner._lock:
                         owner._connections.discard(connection)
 
-            def forward_events(self, response, connection, done):
+            def forward_events(self, response, connection, done, patch_response):
                 events = queue.Queue(maxsize=1)
 
                 def put(value):
@@ -348,6 +358,7 @@ class LocalResponsesAdapter:
 
                 reader = threading.Thread(target=read_events, daemon=True)
                 reader.start()
+                last_forwarded = time.monotonic()
                 try:
                     while not done.is_set():
                         try:
@@ -360,8 +371,15 @@ class LocalResponsesAdapter:
                             raise event
                         # Insert keepalives only between complete SSE events.
                         # Codex ignores ping events but resets its transport idle timer.
-                        self.wfile.write(restore_event(event) if owner._flat_tools and event != KEEPALIVE else event)
+                        event = restore_event(event) if owner._flat_tools and event != KEEPALIVE else event
+                        event = patch_response.event(event)
+                        if event is None:
+                            if time.monotonic() - last_forwarded < KEEPALIVE_SECONDS:
+                                continue
+                            event = KEEPALIVE
+                        self.wfile.write(event)
                         self.wfile.flush()
+                        last_forwarded = time.monotonic()
                 finally:
                     done.set()
                     owner._disconnect(connection)
