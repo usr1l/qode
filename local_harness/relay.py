@@ -14,12 +14,64 @@ import re
 import select
 import socket
 import threading
+import time
 from urllib.parse import urlsplit
 
 CONNECT_TIMEOUT_SECONDS = 10
 KEEPALIVE_SECONDS = 10
 STREAM_IDLE_TIMEOUT_MS = 60000
 KEEPALIVE = b'event: ping\ndata: {"type":"ping"}\n\n'
+
+OWNED_NAMESPACE = "mcp__qode_files"
+OWNED_TOOLS = {"find_files", "read_file", "search_files", "collect_file_result"}
+
+
+def flatten_owned_tools(payload):
+    """Only the application's four MCP tools may cross this compatibility map."""
+    result = copy.deepcopy(payload)
+    tools = []
+    for tool in result.get("tools", []):
+        if tool.get("type") == "namespace" and tool.get("name") == OWNED_NAMESPACE:
+            for function in tool.get("tools", []):
+                if function.get("type") != "function" or function.get("name") not in OWNED_TOOLS:
+                    raise ValueError("Unowned function in file namespace.")
+                tools.append({**function, "name": OWNED_NAMESPACE + "__" + function["name"]})
+        else:
+            tools.append(tool)
+    result["tools"] = tools
+    for item in result.get("input", []):
+        if isinstance(item, dict) and item.get("type") == "function_call" and item.get("namespace") == OWNED_NAMESPACE:
+            if item.get("name") not in OWNED_TOOLS:
+                raise ValueError("Unowned namespaced history call.")
+            item["name"] = OWNED_NAMESPACE + "__" + item["name"]
+            item.pop("namespace", None)
+    choice = result.get("tool_choice")
+    if isinstance(choice, dict) and choice.get("namespace") == OWNED_NAMESPACE and choice.get("name") in OWNED_TOOLS:
+        choice["name"] = OWNED_NAMESPACE + "__" + choice["name"]
+        choice.pop("namespace", None)
+    return result
+
+
+def restore_owned_tools(value):
+    if isinstance(value, list):
+        return [restore_owned_tools(v) for v in value]
+    if isinstance(value, dict):
+        result = {k: restore_owned_tools(v) for k, v in value.items()}
+        name = result.get("name", "")
+        if result.get("type") == "function_call" and isinstance(name, str) and name.startswith(OWNED_NAMESPACE + "__"):
+            name = name[len(OWNED_NAMESPACE) + 2:]
+            if name in OWNED_TOOLS:
+                result.update(name=name, namespace=OWNED_NAMESPACE)
+        return result
+    return value
+
+
+def restore_event(event):
+    lines = event.decode("utf-8").splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("data:") and line[5:].strip() != "[DONE]":
+            lines[index] = "data: " + json.dumps(restore_owned_tools(json.loads(line[5:])))
+    return ("\n".join(lines) + "\n\n").encode()
 
 
 def leading_instructions(payload):
@@ -55,11 +107,12 @@ def leading_instructions(payload):
 class LocalResponsesAdapter:
     """Per-turn loopback forwarder with a single fixed local upstream target."""
     def __init__(self, endpoint, instruction_policy="leading", max_output_tokens=16384, temperature=0.1,
-                 reasoning_effort=None):
+                 reasoning_effort=None, inference_lock=None, cancel=None, model_instance=None, model_adapter=None):
         upstream = urlsplit(endpoint)
         self._connections = set()
         self._lock = threading.Lock()
         self._closed = threading.Event()
+        self._flat_tools = False
         owner = self
 
         class Server(http.server.ThreadingHTTPServer):
@@ -96,6 +149,9 @@ class LocalResponsesAdapter:
                         raise ValueError("Provider request must be an object")
                     if instruction_policy == "leading":
                         payload = leading_instructions(payload)
+                    # Resource helpers have no supported application surface.
+                    payload["tools"] = [t for t in payload.get("tools", []) if t.get("name") not in {
+                        "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"}]
                     requested_cap = payload.get("max_output_tokens", max_output_tokens)
                     if isinstance(requested_cap, bool) or not isinstance(requested_cap, int) or requested_cap < 1:
                         raise ValueError("Invalid provider output token limit")
@@ -103,6 +159,10 @@ class LocalResponsesAdapter:
                     payload["temperature"] = temperature
                     if reasoning_effort is not None:
                         payload["reasoning"] = {**(payload.get("reasoning") or {}), "effort": reasoning_effort}
+                    if model_instance:
+                        payload["model"] = model_instance["identifier"]
+                    if owner._flat_tools:
+                        payload = flatten_owned_tools(payload)
                     body = json.dumps(payload, separators=(",", ":")).encode()
                 except (ValueError, TypeError) as exc:
                     self.send_error(400, str(exc))
@@ -127,41 +187,123 @@ class LocalResponsesAdapter:
 
                 threading.Thread(target=watch_client, daemon=True).start()
                 headers_sent = False
+                acquired = False
+                def ping():
+                    nonlocal headers_sent
+                    if not headers_sent:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.send_header("Connection", "close")
+                        self.end_headers()
+                        headers_sent = True
+                    self.wfile.write(KEEPALIVE)
+                    self.wfile.flush()
+
+                def wait_response():
+                    # Slow prefill can precede upstream headers. Keep native transport alive.
+                    replies = queue.Queue(maxsize=1)
+                    def read_headers():
+                        try:
+                            replies.put(connection.getresponse())
+                        except (OSError, http.client.HTTPException) as exc:
+                            replies.put(exc)
+                    reader = threading.Thread(target=read_headers, daemon=True)
+                    reader.start()
+                    while True:
+                        try:
+                            reply = replies.get(timeout=KEEPALIVE_SECONDS)
+                            reader.join(timeout=.1)
+                            if isinstance(reply, Exception):
+                                raise reply
+                            return reply
+                        except queue.Empty:
+                            if owner._closed.is_set() or aborted.is_set():
+                                raise OSError("Provider request cancelled.")
+                            if payload.get("stream"):
+                                ping()
                 try:
+                    last_ping = time.monotonic()
+                    if inference_lock:
+                        while not inference_lock.acquire(timeout=.05):
+                            if owner._closed.is_set() or aborted.is_set() or cancel and cancel.is_set():
+                                return
+                            if payload.get("stream") and time.monotonic() - last_ping >= KEEPALIVE_SECONDS:
+                                ping()
+                                last_ping = time.monotonic()
+                        acquired = True
+                    if owner._closed.is_set() or aborted.is_set() or cancel and cancel.is_set():
+                        return
+                    if model_instance and model_adapter:
+                        snapshots = model_adapter.call("snapshot")
+                        if not any(s["info"].get("instanceReference") == model_instance["instance_reference"]
+                                   and s["info"].get("identifier") == model_instance["identifier"] for s in snapshots):
+                            raise OSError("The frozen model instance was replaced.")
                     connection.connect()
                     connection._local_harness_socket = connection.sock
-                    if owner._closed.is_set() or aborted.is_set():
+                    if owner._closed.is_set() or aborted.is_set() or cancel and cancel.is_set():
                         return
                     # No generation/read deadline, including prefill before headers.
                     connection.sock.settimeout(None)
                     connection.request("POST", upstream.path.rstrip("/") + "/responses", body=body,
                                        headers={"Content-Type": "application/json", "Accept": "text/event-stream"})
                     connection._local_harness_socket = connection.sock
-                    response = connection.getresponse()
+                    response = wait_response()
+                    # Retry only a rejected schema, before any prediction output exists.
+                    if response.status == 400 and not owner._flat_tools and any(
+                            t.get("type") == "namespace" and t.get("name") == OWNED_NAMESPACE for t in payload.get("tools", [])):
+                        error_body = response.read(65537)
+                        if len(error_body) <= 65536 and re.search(br"namespace|namespaced", error_body, re.I) and re.search(br"unsupported|unknown|invalid|not supported", error_body, re.I):
+                            owner._flat_tools = True
+                            connection.close()
+                            connection.connect()
+                            connection.sock.settimeout(None)
+                            connection._local_harness_socket = connection.sock
+                            body = json.dumps(flatten_owned_tools(payload)).encode()
+                            connection.request("POST", upstream.path.rstrip("/") + "/responses", body=body,
+                                               headers={"Content-Type": "application/json", "Accept": "text/event-stream"})
+                            response = wait_response()
+                        else:
+                            raise OSError("Provider rejected the file-tool schema.")
                     if 300 <= response.status < 400:
+                        if headers_sent:
+                            raise OSError("Local model redirects are disabled.")
                         self.send_error(502, "Local model redirects are disabled")
                         self.close_connection = True
                         return
-                    self.send_response(response.status)
-                    self.send_header("Content-Type", response.getheader("Content-Type", "application/json"))
-                    self.send_header("Connection", "close")
-                    self.end_headers()
+                    if headers_sent and response.status != 200:
+                        raise OSError("Local model request failed (HTTP " + str(response.status) + ").")
+                    if not headers_sent:
+                        self.send_response(response.status)
+                        self.send_header("Content-Type", response.getheader("Content-Type", "application/json"))
+                        self.send_header("Connection", "close")
+                        self.end_headers()
                     headers_sent = True
                     self.close_connection = True
                     if response.getheader("Content-Type", "").split(";", 1)[0] == "text/event-stream":
                         self.forward_events(response, connection, done)
                     else:
-                        while chunk := response.read1(65536):
-                            self.wfile.write(chunk)
-                            self.wfile.flush()
-                except (OSError, http.client.HTTPException):
+                        raw = response.read(16 * 1024 * 1024 + 1)
+                        if len(raw) > 16 * 1024 * 1024:
+                            raise OSError("Provider response exceeded its limit.")
+                        self.wfile.write(json.dumps(restore_owned_tools(json.loads(raw))).encode() if owner._flat_tools else raw)
+                        self.wfile.flush()
+                except (OSError, http.client.HTTPException, RuntimeError, ValueError) as exc:
                     self.close_connection = True
                     if not headers_sent:
                         try:
-                            self.send_error(502, "Local model endpoint unavailable")
+                            self.send_error(502, str(exc)[:300] or "Local model endpoint unavailable")
+                        except OSError:
+                            pass
+                    else:
+                        try:
+                            self.wfile.write(("event: error\ndata: " + json.dumps({"type": "error",
+                                              "code": "provider_unavailable", "message": str(exc)[:300]}) + "\n\n").encode())
+                            self.wfile.flush()
                         except OSError:
                             pass
                 finally:
+                    if acquired:
+                        inference_lock.release()
                     done.set()
                     connection.close()
                     with owner._lock:
@@ -212,7 +354,7 @@ class LocalResponsesAdapter:
                             raise event
                         # Insert keepalives only between complete SSE events.
                         # Codex ignores ping events but resets its transport idle timer.
-                        self.wfile.write(event)
+                        self.wfile.write(restore_event(event) if owner._flat_tools and event != KEEPALIVE else event)
                         self.wfile.flush()
                 finally:
                     done.set()

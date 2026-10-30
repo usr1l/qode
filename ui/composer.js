@@ -6,12 +6,13 @@ const composerCommands = [
   {name: 'settings', description: 'Open Settings', run: () => showWorkspaceTab('settings', true)},
   {name: 'export', description: 'Download this conversation as JSON', run: () => $('export').click()},
   {name: 'help', description: 'Show available commands', run: () => status('Commands: ' + composerCommands.map(item => '/' + item.name).join(', ') + '. Type / to choose a command.')},
+  {name: 'workspace', description: 'Choose a folder for this conversation', run: () => openWorkspacePicker()},
 ];
 let slashMatches = [], slashIndex = 0, slashOpen = false, slashFromTyping = false, dismissedSlash = null;
 let composerMenuReturn = 'composer-menu-toggle';
 
 function composerLocked() {
-  return busy || runtimeInfo.busy || loadingThread || changingPermissions || modelSettingsBusy();
+  return busy || runtimeInfo.busy || loadingThread || changingPermissions || workspaceChanging || modelSettingsBusy();
 }
 function resizeComposerPrompt() {
   const prompt = $('prompt');
@@ -49,6 +50,7 @@ function lockComposerControls() {
   $('permission-trigger').disabled = locked || permissionUnavailable;
   if (locked) { closeComposerMenu(); closeSlashMenu(); }
   lockModelControls();
+  lockWorkspaceControls();
   resizeComposerPrompt();
 }
 function closeSlashMenu() {
@@ -135,7 +137,7 @@ $('composer-menu-back').onclick = () => showComposerPermissions(false, true);
 $('composer-commands').onclick = () => { openSlashMenu(); $('prompt').focus(); };
 const exportChat = $('export').onclick;
 $('export').onclick = () => { if (!composerLocked()) { closeComposerMenu(); exportChat(); } };
-const menuItems = ['composer-attach', 'composer-permissions', 'composer-commands', 'settings-tab', 'export'];
+const menuItems = ['composer-attach', 'composer-workspace', 'composer-permissions', 'composer-commands', 'settings-tab', 'export'];
 menuItems.forEach((id, index) => {
   $(id).onkeydown = event => {
     if (event.key === 'Escape') closeComposerMenu(true);

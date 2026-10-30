@@ -7,6 +7,7 @@ import mimetypes
 import os
 import threading
 import time
+import uuid
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -17,6 +18,9 @@ from local_harness.live_reload import LiveReload
 from local_harness.models import ModelManager
 from local_harness.model_operations import ModelOperations
 from local_harness.runtime import BusyError, CancelledError, HarnessError
+from local_harness.workspaces import browse_directory, resolve_path
+from local_harness.file_workers import parse_source, fingerprint, verify_source
+from local_harness.file_tools import FileTools
 
 HOST, PORT = "127.0.0.1", 8765
 SCREENSHOTS = Path("/mnt/c/Users/zheng/OneDrive/Pictures/Screenshots 1")
@@ -90,6 +94,8 @@ class HarnessServer(ThreadingHTTPServer):
         self._request_lock = threading.RLock()
         self._active_request = None
         self._reloading = False
+        self._workspace_activity = []
+        self._workspace_worker = None
         self.live_reload = live_reload or LiveReload(Path(__file__).resolve().parent, enabled=False)
         self._network_status = self.network.status()
         super().__init__(address, Handler)
@@ -104,6 +110,7 @@ class HarnessServer(ThreadingHTTPServer):
     def status(self):
         with self._request_lock:
             state = dict(self.runtime.status())
+            state["file_activity"] = [*state.get("file_activity", []), *self._workspace_activity][-32:]
             request = self._active_request
             state["turn_busy"] = bool(state.get("busy") or request)
             if self.models is not None:
@@ -139,6 +146,120 @@ class HarnessServer(ThreadingHTTPServer):
 
     def model_busy(self):
         return self._model_operations is not None and self._model_operations.busy
+
+    def freeze_model(self, state=None):
+        if self.models is None:
+            raise HarnessError("The selected LM Studio instance cannot be verified.")
+        state = state or self.models.state(self.runtime.status()["model"], refresh=True)
+        if not state["ready"]:
+            raise HarnessError("Select a loaded model with compatible settings before starting inference.")
+        snapshots = self.models.adapter.call("snapshot")
+        snapshot = next((s for s in snapshots if s["info"].get("identifier") == state["identifier"]), None)
+        if snapshot is None or not snapshot["info"].get("instanceReference"):
+            raise HarnessError("Cannot freeze the selected loaded model instance.")
+        info = snapshot["info"]
+        return {"identifier": info["identifier"], "instance_reference": info["instanceReference"],
+                "model_key": info.get("modelKey"), "vision": bool(info.get("vision"))}
+
+    def start_page_ocr(self, body):
+        if (not isinstance(body, dict) or set(body) - {"path", "page", "session_id", "request_id"}
+                or not isinstance(body.get("request_id"), str) or not 1 <= len(body["request_id"]) <= 128
+                or not isinstance(body.get("path"), str)
+                or isinstance(body.get("page"), bool) or not isinstance(body.get("page"), int) or body["page"] < 1):
+            raise ValueError("Specify an absolute source path, positive page, and request identity.")
+        if not isinstance(self.runtime, Runtime):
+            raise HarnessError("OCR is unavailable for this backend.")
+        request = {"cancel": threading.Event(), "started": time.monotonic(), "phase": "workspace_ocr"}
+        job = {"handle": uuid.uuid4().hex, "tool": "read_file", "status": "pending", "session_id": body.get("session_id")}
+        with self._request_lock:
+            if self._reloading or self._active_request or self.runtime.status().get("busy") or self.model_busy():
+                raise BusyError("Finish or stop active work before starting OCR.")
+            self._active_request = request
+            self._workspace_activity = [job]
+            workspace = self.runtime.workspaces.get(body.get("session_id"))["path"]
+            permission = self.runtime.status()["permission_mode"]
+
+        def work():
+            files = None
+            try:
+                if body.get("session_id") is not None:
+                    self.runtime.read_thread(body["session_id"])
+                path = resolve_path(body["path"], workspace)
+                model = self.freeze_model()
+                files = FileTools(self.runtime.config.state_dir, workspace, permission, model,
+                                  self.models.adapter, self.runtime._inference_lock, request["cancel"])
+                result = files.read(path, ocr_page=body["page"])
+                with self._request_lock:
+                    job.update(status="cancelled" if request["cancel"].is_set() else "completed", result=result)
+            except Exception as exc:
+                with self._request_lock:
+                    job.update(status="cancelled" if request["cancel"].is_set() else "failed", error=str(exc)[:1000])
+            finally:
+                if files:
+                    files.close()
+                with self._request_lock:
+                    self._active_request = None
+        self._workspace_worker = threading.Thread(target=work, name="qode-page-ocr", daemon=True)
+        self._workspace_worker.start()
+        return {"handle": job["handle"], "status": "pending", "request_id": body["request_id"]}
+
+    def workspace_request(self, action, body):
+        allowed = {"browse": {"path", "offset", "request_id"}, "select": {"path", "session_id", "request_id"},
+                   "current": {"session_id", "request_id"},
+                   "preview": {"path", "locator", "fingerprint", "request_id"}}
+        if not isinstance(body, dict) or set(body) - allowed[action]:
+            raise ValueError("Invalid workspace request.")
+        store = getattr(self.runtime, "workspaces", None)
+        if store is None:
+            raise HarnessError("Workspace bindings are unavailable for this backend.")
+        request_id = body.get("request_id")
+        if not isinstance(request_id, str) or not request_id or len(request_id) > 128:
+            raise ValueError("Specify a workspace request identity.")
+        request = {"cancel": threading.Event(), "started": time.monotonic(), "phase": "workspace_" + action}
+        with self._request_lock:
+            if self._reloading or self._active_request or self.runtime.status().get("busy") or self.model_busy():
+                raise BusyError("Finish or stop active work before changing or browsing the workspace.")
+            self._active_request = request
+        try:
+            session = body.get("session_id")
+            if session is not None:
+                self.runtime._validate_session_id(session)
+                self.runtime.read_thread(session)  # Verify application ownership before binding.
+            if action == "current":
+                result = {"workspace": store.get(session)}
+            elif action == "browse":
+                result = browse_directory(body.get("path"), body.get("offset", 0))
+            elif action == "select":
+                result = {"workspace": store.select(body.get("path"), session)}
+            else:
+                locator = body.get("locator", {})
+                if (not isinstance(locator, dict) or len(json.dumps(locator)) > 4096
+                        or set(locator) - {"page", "line", "part", "paragraph", "table", "row", "cell", "sheet"}):
+                    raise ValueError("Invalid source locator.")
+                for key in ("page", "line", "paragraph", "table", "row"):
+                    if key in locator and (isinstance(locator[key], bool) or not isinstance(locator[key], int) or locator[key] < 1):
+                        raise ValueError("Invalid source location: " + key)
+                path = resolve_path(body.get("path"))
+                source = fingerprint(path, request["cancel"])
+                if body.get("fingerprint") and body["fingerprint"] != source["sha256"]:
+                    raise ValueError("Source changed since extraction. Read it again.")
+                page = locator.get("page", 1)
+                if isinstance(page, bool) or not isinstance(page, int) or page < 1:
+                    raise ValueError("Invalid page.")
+                cursor = {"at": page} if path.suffix.lower() == ".pdf" else {"at": locator.get("line", 1)} if "line" in locator else {}
+                result = parse_source(path, request["cancel"], cursor=cursor)
+                result.update(path=str(path), fingerprint=source["sha256"], extraction="native",
+                              coverage="Preview only. This action never starts OCR or follows document links.")
+                if not request["cancel"].is_set() and path.suffix.lower() in {".pdf", ".png", ".jpg", ".jpeg", ".webp"}:
+                    rendered = parse_source(path, request["cancel"], action="render", page=page)
+                    if rendered.get("image"):
+                        result["image"] = "data:image/png;base64," + rendered["image"]
+                    result["failures"].extend(rendered["failures"])
+                result["partial"] |= not verify_source(path, source, request["cancel"])
+            return {**result, "request_id": request_id}
+        finally:
+            with self._request_lock:
+                self._active_request = None
 
     def set_network_mode(self, mode):
         with self._request_lock:
@@ -205,6 +326,7 @@ class HarnessServer(ThreadingHTTPServer):
                 raise BusyError("Another request is active. Finish or stop it first.")
             self._active_request = request
         try:
+            model_instance = None
             if self.models is not None:
                 state = self.models.state(self.runtime.status()["model"], refresh=True)
                 with self._request_lock:
@@ -213,6 +335,8 @@ class HarnessServer(ThreadingHTTPServer):
                     if not state["ready"]:
                         raise HarnessError("Select a loaded model with compatible settings before sending a message.")
                     request["phase"] = "checking_network"
+                if isinstance(self.runtime, Runtime):
+                    model_instance = self.freeze_model(state)
             network = self.network.status(refresh=True)
             with self._request_lock:
                 self._network_status = network
@@ -221,8 +345,9 @@ class HarnessServer(ThreadingHTTPServer):
                 self.runtime.set_network_access(network["effective"] == "online")
                 request["phase"] = "starting_runtime"
             # The same Event closes the gap between preflight and native startup.
+            kwargs = {"model_instance": model_instance, "model_adapter": self.models.adapter if self.models else None} if isinstance(self.runtime, Runtime) else {}
             return self.runtime.chat(prompt, instructions, session_id=session_id,
-                                     images=images, cancel_event=request["cancel"])
+                                     images=images, cancel_event=request["cancel"], **kwargs)
         finally:
             with self._request_lock:
                 self._active_request = None
@@ -259,6 +384,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_bytes((UI_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
             assets = {"/assets/app.js": ("app.js", "text/javascript; charset=utf-8"),
                       "/assets/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
+                      "/assets/files.js": ("files.js", "text/javascript; charset=utf-8"),
                       "/assets/permissions.js": ("permissions.js", "text/javascript; charset=utf-8"),
                       "/assets/composer.js": ("composer.js", "text/javascript; charset=utf-8"),
                       "/assets/models.js": ("models.js", "text/javascript; charset=utf-8"),
@@ -300,7 +426,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed_host() or origin != "http://" + self.headers.get("Host", ""):
             return self.json_reply({"error": "Only requests from this local browser page are accepted."}, 403)
         if self.path not in {"/chat", "/cancel", "/network", "/permissions", "/approval", "/model", "/effort",
-                             "/model/preflight", "/model/cancel", "/model/reconcile"}:
+                             "/model/preflight", "/model/cancel", "/model/reconcile",
+                             "/workspace/current", "/workspace/browse", "/workspace/select", "/workspace/preview", "/workspace/ocr"}:
             return self.json_reply({"error": "Not found"}, 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -309,6 +436,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 raise ValueError("Expected JSON.")
             body = json.loads(self.rfile.read(size))
+            if self.path == "/workspace/ocr":
+                return self.json_reply(self.server.start_page_ocr(body), 202)
+            if self.path.startswith("/workspace/"):
+                return self.json_reply(self.server.workspace_request(self.path.rsplit("/", 1)[1], body))
             if self.path == "/model/preflight":
                 if not isinstance(body, dict) or set(body) != {"key"}:
                     raise ValueError("Specify only the downloaded model key.")
@@ -358,6 +489,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json_reply({"error": str(e)}, 400)
         except CancelledError as e:
             self.json_reply({"error": str(e), "session_id": e.session_id,
+                             "file_activity": self.server.runtime.status().get("file_activity", []),
                              "partial_text": e.partial_text, "interruption": e.interruption}, e.status_code)
         except Exception as e:
             # Runtime exceptions contain bounded public errors, never raw prompts.
@@ -384,6 +516,8 @@ def run_server(config: RuntimeConfig, *, port=PORT, reload_enabled=True):
         print("\nBrowser helper stopped.")
     finally:
         server.cancel()
+        if server._workspace_worker:
+            server._workspace_worker.join(timeout=10)
         if server._model_operations:
             server._model_operations.close()
         runtime.close()

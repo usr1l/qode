@@ -92,7 +92,7 @@ SDK 1.5.0 does not expose three required fields in its public typed configuratio
 
 `cli.py` defines the `qode` options, loads the selected configuration in the supervised worker, and dispatches startup. `server.py` serves the loopback browser interface and validates input through `HarnessServer`; `run_server()` owns server startup and cleanup. `flight_chat.py` is a compatibility wrapper forwarding older invocations to `cli.main()`. `local_harness/config.py` owns settings, `runtime.py` speaks to pinned Codex over stdio app-server, `relay.py` adapts local Responses requests, and `network.py` manages availability policy. Codex owns saved history and the turn lifecycle. This repository has no parallel agent loop or transcript database.
 
-The runtime accepts text and supplied images. Model commands, file mutation, browser automation, subagent delegation, and web tools remain disabled. `local_harness/permissions.py` maps Full access to `danger-full-access` plus `never`, Default permissions to `workspace-write` plus `on-request`, and Read-only to `read-only` plus `on-request`. The mapping reaches both thread creation/resume and each turn. The current workspace is the application's private runtime workspace, displayed in Settings; choosing a task workspace belongs to the shell integration step.
+The runtime accepts text, supplied images and the owned read-only workspace tools. Model commands, file mutation, arbitrary MCP servers, browser automation, subagent delegation, and web tools remain disabled. `local_harness/permissions.py` maps Full access to `danger-full-access` plus `never`, Default permissions to `workspace-write` plus `on-request`, and Read-only to `read-only` plus `on-request`. The mapping reaches both thread creation/resume and each turn. Codex keeps the application's private runtime workspace. Task-folder bindings are separate persistent metadata and never change native history ownership; see [WORKSPACE_FILES.md](WORKSPACE_FILES.md).
 
 Permission selection does not register execution tools. The adapter still removes action tools through feature flags and experimental empty environments, rejects action events, and denies unknown callbacks. Supported native command/file approval callbacks are scoped to the current thread and turn. Restricted modes wait for explicit decisions through the origin-protected `/approval` endpoint; Full access answers supported requests directly. Decision IDs are opaque, single-use, invalidated at turn completion/cancellation, and never confer persistent command rules. Native network-only approval requests and permission-grant requests remain unsupported. The runtime protocol reader owns all replies so Stop can interrupt a pending approval. Upgrade checks must exercise the actual pinned binary.
 
@@ -106,7 +106,7 @@ Auto uses a short TCP check to `1.1.1.1:443`, cached for 30 seconds when needed,
 
 Telemetry, analytics, feedback export, remote plugins, and web search are disabled independently. The app mode is not a host firewall or a complete audit of LM Studio traffic.
 
-Native state defaults to `~/.local/state/local-llm-harness/runtime`, separate from the user's normal Codex profile. It can contain prompts, answers, and images. The conversation sidebar uses native `thread/list` and `thread/read`, filtered to the private workspace and local provider. It loads 40 conversations per page and bounds a native history response to 12 MiB; exceeding the display bound reports an error without truncating or changing native history. Only text and embedded PNG/JPEG/WebP images are rendered. History viewing never opens local file paths or retrieves remote image URLs. Reads do not start model turns.
+Native state defaults to `~/.local/state/local-llm-harness/runtime`, separate from the user's normal Codex profile. It can contain prompts, answers, and images. The conversation sidebar uses native `thread/list` and `thread/read`, filtered to the private workspace and local provider. It loads 40 conversations per page and bounds a native history response to 12 MiB; exceeding the display bound reports an error without truncating or changing native history. Text, embedded PNG/JPEG/WebP images and owned file-tool activity are rendered. History viewing never opens local file paths or retrieves remote image URLs. Reads do not start model turns.
 
 The browser stores selection, unsent text drafts, and per-chat instructions in local storage under `qode.workspace.v1`, scoped to the browser profile and origin. It does not duplicate native conversation history there. Image drafts are kept only in page memory. Exported chats may contain private content; keep them outside Git. Clear site data to remove browser drafts; that does not remove native conversations.
 
@@ -127,3 +127,34 @@ git diff --check
 ```
 
 Keep model loading/live GPU checks separate from default tests. Use temporary fixtures for denied operations, cancellation, provider failures, and configuration validation. Verify the serving checkout before browser testing and preserve messages before refreshing or replacing the helper. Keep the repository local until remote setup or pushing is authorized.
+
+
+## Workspace dependencies and private state
+
+Install file-parser dependencies into the Linux Python environment that starts
+Qode. Workers use that same interpreter. For a checkout-local environment in
+Ubuntu/WSL, run:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-files.txt
+source .venv/bin/activate
+./qode
+```
+
+Keep the existing pinned Linux Node SDK installation in scripts/model_service.
+No dependency install loads a model or changes saved model settings. Missing
+parser dependencies produce file-operation failures rather than a fallback
+model or external conversion service.
+
+Task folders live in state_dir/task-workspaces.json; OCR text lives in
+state_dir/ocr-cache. These are separate from native Codex history and the
+private runtime cwd. The workspace picker saves validated bindings immediately;
+failed writes preserve the previous value. New chats inherit the last selected
+folder. Existing unbound chats require a selection or absolute file paths.
+
+Read/search/OCR limits are fixed application policy for this initial slice;
+they introduce no new RuntimeConfig fields. The cache expires after 30 days
+and caps retained data at 128 MiB. See [WORKSPACE_FILES.md](WORKSPACE_FILES.md)
+for source locators, parser/OCR budgets, continuation semantics, API schemas,
+inference ownership and remaining live verification.

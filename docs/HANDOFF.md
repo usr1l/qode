@@ -17,6 +17,7 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `local_harness/config.py`: strict application JSON settings and environment overrides, isolated runtime state, and pinned executable selection.
 - `local_harness/permissions.py`: native permission presets, scoped approval requests, and single-use user decisions. Full access is the user-selected default; tool activation remains separate.
 - `local_harness/runtime.py`: owned stdio app-server processes, native thread continuation and interruption, output-aware compaction, and action-tool restrictions. Model turns have no total response deadline.
+- `local_harness/workspaces.py`, `file_tools.py`, `file_workers.py`, `file_parser.py`, `file_mcp.py` and `inference.py`: separate task-folder bindings, read-only MCP jobs, bounded document extraction, private OCR retention and serialized chat/OCR inference. `ui/files.js` owns the picker, source previews and activity.
 - `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, generation without read deadlines, transport keepalives, and no provider redirects.
 - `local_harness/network.py`: Auto/Offline policy with a bounded connectivity probe; loss of internet availability does not disable the local model connection.
 - `local_harness/models.py`: native LM Studio inventory, canonical model grouping, reasoning capabilities, and loaded-settings verification. The browser picker shows Q4 variants only; the backend accepts other downloaded language-model quantizations.
@@ -26,7 +27,7 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `scripts/load_model.py`: separate operator command to load the configured local alias using the tested laptop profile. It requires an explicit model key and an optional pinned SDK; application startup remains separate.
 - `tests/`: fixture-based HTTP, networking, protocol, and permission-boundary checks. Native-runtime tests use a fake local Responses provider rather than GPU inference.
 
-The initial surface supports text and explicitly supplied images. Command execution, file mutation, browser automation, subagent delegation, and model web/network tools are not enabled. Native `request_user_input` may be advertised but remains unsupported. Command/file approval callbacks now use scoped user decisions, while unknown host actions remain rejected. The retained future access policy is [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md).
+The surface supports text, explicitly supplied images and one application-owned read-only file MCP server. Command execution, file mutation, arbitrary MCP servers, browser automation, subagent delegation, and model web/network tools remain disabled. Native `request_user_input` may be advertised but remains unsupported. Command/file approval callbacks use scoped user decisions, while unknown host actions remain rejected. The access policy is [FILE_ACCESS_PLAN.md](FILE_ACCESS_PLAN.md); the implemented workspace/extraction contract is [WORKSPACE_FILES.md](WORKSPACE_FILES.md).
 
 Native read-only mode alone does not prohibit commands. The pinned integration also disables execution/extension features and uses empty environments on new and resumed turns. Those environment fields are experimental in this version, so the pin and actual native-protocol checks are part of the integration contract. Do not upgrade without repeating those checks.
 
@@ -47,6 +48,46 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-29: workspace, file search and selected-model OCR
+
+Implemented on `feat/workspace-file-search` in the separate
+`/home/tkny/projects/local-llm-harness-worktrees/workspace-file-search` worktree,
+whose initial clean HEAD matched local `dev` at `dcf7d85`. The existing benchmark
+checkout and its uncommitted `docs/MODEL_TESTS.md` edit were preserved.
+
+Codex remains the native agent harness and conversation store. Each turn adds
+only the owned `qode_files` MCP server; existing conversations receive it on
+resume. The private native cwd remains unchanged. Separate atomic folder
+bindings support inheritance and the picker, composer command/chip and Thread
+settings. Reads, searches, previews and OCR preserve the approved broad mounted
+read scope; the workspace supplies relative paths.
+
+Owned workers extract text/code, PDF, DOCX and XLSX with native source locators.
+Image-only PDF pages and PNG/JPEG/WebP use the selected loaded SDK instance for
+bounded OCR. Mixed pages retain native text and expose a direct asynchronous
+OCR action. Recursive search uses native text and valid cached OCR only.
+Activity and explicit source previews report coverage, continuations and
+failures. OCR cache writes are private, fingerprinted, expiring and size-bounded.
+Generation has no total deadline; pending handles keep MCP calls short.
+Inference is serialized, Stop cancels owned work, and uncertain OCR cleanup
+blocks later inference. No feature action loads/unloads a model or stops LM Studio.
+
+Native namespace advertisement and calls were verified with the actual pinned
+Codex binary against fixture providers. An explicit namespace rejection activates
+only the four-function relay mapping, including history and streamed results.
+Fixture tests verify existing native history, real pending-result collection,
+mounted Windows reads, outside-folder access, Unicode, symlink cycles, worker
+termination, document failures, Office locators, mixed/scanned PDFs, cache/model
+replacement, OCR budgets, save failures, stale UI results and inference exclusion.
+
+Validation: the combined 103-test Python suite passed with CODEX_NATIVE_TEST_EXECUTABLE set to the pinned Linux Codex 0.163.0 binary, using controlled fixtures and fake providers. Browser handler, model-service and OCR SDK JavaScript suites passed. Python compilation, JavaScript syntax, launcher syntax and git diff --check passed. The final SDK review corrected normal-fragment handling to use reasoningType=none; interrupted non-reasoning text is retained and covered by the SDK fixture suite. Final focused reruns passed all 17 file tests and three workspace HTTP tests, including long-line excerpts, unknown-transport inference quarantine, and returning completed partial file activity after Stop.
+
+Visual checks remain with the user. Live Qwen OCR accuracy, LM Studio namespace
+acceptance, end-to-end OCR and server-side prediction cancellation remain
+unverified. Shared live inference and the serving benchmark checkout were not
+changed. The broader README revision remains deferred. Nothing was pushed or
+merged into `dev`.
 
 ### 2026-10-29: model-operation audit fixes
 

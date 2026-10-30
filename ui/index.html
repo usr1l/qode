@@ -24,6 +24,7 @@
 <div class="empty-state"><h2>What would you like to work on?</h2><p>Ask a question, work through some code, or explore an image.</p></div>
 <div id="chat" aria-live="polite"></div>
 <div id="approvals" aria-live="polite" aria-label="Approval requests"></div>
+<div id="file-activity" aria-live="polite" aria-label="Read and search activity"></div>
 </section>
 <div class="compose-area">
 <section id="model-loading-card" class="model-loading-card" aria-labelledby="model-loading-title" hidden>
@@ -42,6 +43,7 @@
 </div>
 </section>
 <section class="composer" aria-label="Write a message">
+<button id="workspace-chip" class="workspace-chip secondary" title="Choose workspace">Choose workspace</button>
 <label for="prompt" class="sr-only">Message</label>
 <div class="prompt-field">
 <div id="slash-menu" class="command-palette" hidden>
@@ -69,6 +71,7 @@
 <span class="menu-title">Add image</span><span class="menu-description">Choose an image from your computer</span><kbd>/attach</kbd>
 </button>
 <div class="menu-section-label" role="presentation">Controls</div>
+<button id="composer-workspace" class="composer-menu-item" role="menuitem"><span class="menu-title">Workspace</span><span class="menu-description">Choose the default folder for this chat</span><kbd>/workspace</kbd></button>
 <button id="composer-permissions" class="composer-menu-item" role="menuitem" aria-controls="composer-permission-panel">
 <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3-8 3v6c0 5 8 9 8 9s8-4 8-9V6zM12 8v5m0 3h.01"/></svg>
 <span class="menu-title">Permissions</span><span class="menu-description">Choose what Qode can access</span><span class="menu-value" id="permission-menu-label">Full access</span>
@@ -123,10 +126,11 @@
 <div class="settings-content">
 <div class="settings-heading"><h2 id="settings-title" tabindex="-1">Thread settings</h2><p>Manage instructions, conversations, and connections.</p></div>
 <div class="support">
+<details><summary><span class="setting-label"><span class="setting-title">Workspace</span><span class="setting-description">Default folder for relative reads and searches.</span></span></summary><div class="details-body"><p id="thread-workspace-path">Choose workspace</p><button id="thread-workspace">Choose workspace</button><p class="note">New chats inherit the last selected folder. Selecting a folder does not scan or upload its contents.</p></div></details>
 <details><summary><span class="setting-label"><span class="setting-title">Permissions and approvals</span><span class="setting-description">Choose the access level for subsequent turns.</span></span></summary><div class="details-body">
 <div id="settings-permission-options" class="permission-options" role="group" aria-label="Permission mode"></div>
 <p class="note" id="permission-status" role="status">Checking permissions...</p>
-<p class="note">Changes apply to this application session. The saved configuration sets the startup default. Shell and file tools will be enabled in a later step.</p>
+<p class="note">Changes apply to this application session. The saved configuration sets the startup default. Read-only file tools are available in all presets. Shell and file changes remain disabled.</p>
 <p class="note" id="permission-workspace"></p>
 </div></details>
 <details><summary><span class="setting-label"><span class="setting-title">Choose from your screenshots</span><span class="setting-description">Attach an image from your screenshot folder.</span></span></summary><div class="details-body">
@@ -152,4 +156,13 @@
 </section>
 </main>
 </div>
-<script src="/assets/app.js"></script><script src="/assets/permissions.js"></script><script src="/assets/composer.js"></script><script src="/assets/models.js"></script><script src="/assets/model_loading.js"></script><script src="/assets/workspace.js"></script></body></html>
+<section id="workspace-picker" class="file-dialog" role="dialog" aria-modal="true" aria-labelledby="workspace-picker-title" hidden>
+<div class="file-dialog-body"><div class="file-dialog-heading"><h2 id="workspace-picker-title">Choose workspace</h2><button id="workspace-close" class="secondary">Close</button></div>
+<div id="workspace-locations" class="workspace-navigation"></div>
+<label for="workspace-path">Ubuntu or mounted Windows path</label><div class="settings-control-row"><input id="workspace-path" maxlength="4096" placeholder="C:\Users or /home"><button id="workspace-go">Open path</button></div>
+<nav id="workspace-breadcrumbs" class="workspace-navigation" aria-label="Directory breadcrumbs"></nav><div id="workspace-directories"></div>
+<button id="workspace-more" class="secondary" hidden>More folders</button><p id="workspace-picker-message" role="status"></p><button id="workspace-select">Use this folder</button></div></section>
+<section id="source-preview" class="file-dialog" role="dialog" aria-modal="true" aria-labelledby="source-preview-title" hidden><div class="file-dialog-body">
+<div class="file-dialog-heading"><h2 id="source-preview-title">Source preview</h2><button id="source-preview-close" class="secondary">Close</button></div>
+<img id="source-preview-image" alt="Source page" hidden><pre id="source-preview-text"></pre></div></section>
+<script src="/assets/app.js"></script><script src="/assets/permissions.js"></script><script src="/assets/composer.js"></script><script src="/assets/models.js"></script><script src="/assets/model_loading.js"></script><script src="/assets/files.js"></script><script src="/assets/workspace.js"></script></body></html>

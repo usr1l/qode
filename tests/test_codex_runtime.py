@@ -240,7 +240,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual((turn['sandboxPolicy']['type'], turn['approvalPolicy']), (policy_type, approval))
             self.assertEqual(turn['environments'], [], 'Permission changes must not enable tools')
             self.assertEqual(self.runtime.status()['permission_mode'], mode)
-            self.assertFalse(self.runtime.status()['tools_enabled'])
+            self.assertTrue(self.runtime.status()['tools_enabled'])
 
     def test_scoped_approval_decisions_and_cancellation(self):
         for prompt, decision in [('APPROVAL', 'accept'), ('FILE_APPROVAL', 'decline'), ('APPROVAL', 'cancel')]:
@@ -633,7 +633,9 @@ class NativePolicyTests(unittest.TestCase):
                 self.assertEqual(requests[1]['reasoning']['effort'], 'none')
                 self.assertFalse(canary.exists())
                 for request in requests:
-                    self.assertLessEqual({tool.get("name") for tool in request.get("tools", [])}, {"request_user_input"})
+                    self.assertLessEqual({tool.get("name") for tool in request.get("tools", [])}, {"request_user_input", "mcp__qode_files"})
+                    owned = next(t for t in request["tools"] if t.get("name") == "mcp__qode_files")
+                    self.assertEqual({t["name"] for t in owned["tools"]}, {"find_files", "read_file", "search_files", "collect_file_result"})
                     self.assertEqual(request["max_output_tokens"], 16384)
                     self.assertEqual(request["temperature"], 0.1)
                 history = json.dumps(requests[1]["input"])

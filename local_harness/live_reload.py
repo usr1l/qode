@@ -37,6 +37,7 @@ class LiveReload:
         return self._digest([self.root / "server.py", self.root / "cli.py",
                              *(self.root / "local_harness").glob("*.py"),
                              self.root / "scripts/model_service/service.mjs",
+                             self.root / "scripts/model_service/ocr.mjs",
                              self.root / "scripts/model_service/probe.mjs"])
 
     def version(self):

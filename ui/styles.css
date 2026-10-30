@@ -213,3 +213,16 @@ select{width:100%;min-width:0;max-width:100%;height:38px;padding:7px 10px;border
 .model-loading-card p{margin:8px 0;line-height:1.5}.model-loading-card progress{width:100%;height:6px;accent-color:#8fcab7}
 .model-loading-card details{font-size:12px;color:#aeb4c0}.model-loading-card summary{padding:7px 0;cursor:pointer}
 .model-loading-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.model-loading-actions button{font-size:12px;min-height:32px;padding:5px 10px;border-radius:9px}
+
+.workspace-chip{display:block;max-width:100%;padding:5px 10px;margin:0 0 7px;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-dialog{position:fixed;inset:0;background:#000a;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+.file-dialog[hidden]{display:none}
+.file-dialog-body{width:min(800px,100%);max-height:85vh;overflow:auto;background:var(--panel,#17191f);color:inherit;border:1px solid #5556;border-radius:16px;padding:20px}
+.file-dialog-heading{display:flex;justify-content:space-between;gap:16px;align-items:start}
+.file-dialog-heading h2{font-size:1rem;overflow-wrap:anywhere}
+.workspace-navigation{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.workspace-directory{display:block;width:100%;text-align:left;margin:4px 0;overflow-wrap:anywhere}
+.file-activity{margin:12px 0;border:1px solid #5556;border-radius:10px;padding:10px}
+.file-activity pre,.file-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem}
+.source-link{max-width:100%;text-align:left;overflow-wrap:anywhere}
+#source-preview-image{max-width:100%;height:auto}

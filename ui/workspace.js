@@ -51,8 +51,8 @@ function showWorkspaceTab(name, focus = false) {
 $('chat-tab').onclick = () => showWorkspaceTab('chat', true);
 $('settings-tab').onclick = () => showWorkspaceTab('settings', true);
 function updateThreadControls() {
-  $('threads-refresh').disabled = busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread || loadingList;
-  $('threads-more').disabled = busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread || loadingList;
+  $('threads-refresh').disabled = busy || runtimeInfo.busy || modelSettingsBusy() || workspaceChanging || loadingThread || loadingList;
+  $('threads-more').disabled = busy || runtimeInfo.busy || modelSettingsBusy() || workspaceChanging || loadingThread || loadingList;
   renderThreads();
 }
 function renderThreads() {
@@ -61,7 +61,7 @@ function renderThreads() {
   if (!sessionId && history.length) visible.unshift({id: null, title: $('chat-title').textContent});
   for (const thread of visible) {
     const button = document.createElement('button'); button.className = 'thread';
-    button.disabled = busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread;
+    button.disabled = busy || runtimeInfo.busy || modelSettingsBusy() || workspaceChanging || loadingThread;
     button.setAttribute('aria-current', String(thread.id === sessionId)); button.title = thread.title;
     const title = document.createElement('span'); title.className = 'thread-title'; title.textContent = thread.title;
     const date = document.createElement('span'); date.className = 'thread-date';
@@ -86,21 +86,23 @@ async function refreshThreads(append = false) {
   finally { loadingList = false; updateThreadControls(); }
 }
 async function openThread(id, restoring = false) {
-  if (busy || loadingThread || !restoring && (runtimeInfo.busy || modelSettingsBusy())) return;
+  if (busy || workspaceChanging || loadingThread || !restoring && (runtimeInfo.busy || modelSettingsBusy())) return;
   saveDraft(); loadingThread = true; setBusy(false); status('Opening conversation...');
   try {
     const response = await fetch('/thread?id=' + encodeURIComponent(id)), result = await response.json();
     if (!response.ok) throw Error(result.error);
-    history = result.messages; useSession(result.id); $('chat-title').textContent = result.title;
+    history = result.messages; useSession(result.id); setTaskWorkspace(result.workspace);
+    renderFileActivity(result.file_activity || []); $('chat-title').textContent = result.title;
     if (!threads.some(thread => thread.id === result.id)) threads.unshift(result);
     restoreDraft(); persistWorkspace(); render(); showSidebar(false); showWorkspaceTab('chat'); status('Conversation opened.');
   } catch (error) { $('session').value = sessionId || ''; status('Cannot open conversation: ' + error.message); }
   finally { loadingThread = false; setBusy(false); maybeReload(); }
 }
 $('clear').onclick = () => {
-  if (busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread) return;
+  if (busy || runtimeInfo.busy || modelSettingsBusy() || workspaceChanging || loadingThread) return;
   saveDraft(); history = []; useSession(null); $('chat-title').textContent = 'New chat'; restoreDraft(); persistWorkspace();
   render(); renderThreads(); showSidebar(false); showWorkspaceTab('chat'); status('New conversation. Previous chats remain in the sidebar.'); $('prompt').focus();
+  renderFileActivity([]); loadWorkspaceBinding();
 };
 $('resume').onclick = () => {
   const id = $('session').value.trim(); if (!id) return status('Enter a saved conversation ID.'); return openThread(id);
@@ -112,7 +114,7 @@ $('sidebar-close').onclick = $('sidebar-backdrop').onclick = () => showSidebar(f
 $('prompt').addEventListener('input', saveDraft);
 $('system').addEventListener('input', saveDraft);
 function maybeReload() {
-  if (!reloadPending || busy || runtimeInfo.busy || modelSettingsBusy() || loadingThread) return;
+  if (!reloadPending || busy || runtimeInfo.busy || modelSettingsBusy() || workspaceChanging || loadingThread) return;
   if (attachment) return status('Code updated. Send or remove the attached image, then refresh the page.');
   if (saveDraft()) location.reload();
   else status('Code updated. Copy your draft before refreshing; browser draft storage is unavailable.');
@@ -133,7 +135,7 @@ async function initialize() {
   await refreshRuntime(); fetchModels(); await refreshThreads();
   if (saved?.selected) await openThread(saved.selected, !!runtimeInfo.model_operation && !runtimeInfo.turn_busy);
   else if (!saved && threads.length) await openThread(threads[0].id);
-  else { restoreDraft(); render(); }
+  else { restoreDraft(); render(); await loadWorkspaceBinding(); }
   await checkForUpdates();
 }
 window.addEventListener('beforeunload', saveDraft);

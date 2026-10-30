@@ -1,0 +1,3 @@
+# Bounded file parser workers only; no document executes code or links.
+PyMuPDF==1.26.5
+Pillow==11.3.0

@@ -36,6 +36,11 @@ the harness are managed separately.
 - `local_harness/config.py`: validated application configuration.
 - `local_harness/runtime.py`: pinned Codex app-server integration.
 - `local_harness/relay.py`: bounded local Responses-provider compatibility.
+- `local_harness/workspaces.py`: task-folder bindings and mounted-path validation.
+- `local_harness/file_tools.py`: owned asynchronous read/search/OCR jobs.
+- `local_harness/file_parser.py` and `file_workers.py`: bounded document workers and private OCR cache.
+- `local_harness/file_mcp.py`: the application-owned read-only MCP server.
+- `local_harness/inference.py`: shared chat/OCR inference reservation.
 - `local_harness/network.py`: Auto/Offline internet availability policy.
 - `local_harness/models.py`: explicit LM Studio inventory, canonical grouping, and loaded-settings verification.
 - `local_harness/model_operations.py`: durable model operations, memory preflight, cancellation, and recovery.
@@ -53,6 +58,7 @@ the harness are managed separately.
 - `docs/HANDOFF.md`: current implementation state, verification, and next work.
 - `docs/CONFIGURATION.md`: settings, data locations, and runtime boundaries.
 - `docs/FILE_ACCESS_PLAN.md`: detailed file-access behavior and retained decisions.
+- `docs/WORKSPACE_FILES.md`: implemented read/search/OCR interfaces, limits and verification.
 - `docs/HARNESS_COMPARISON.md`: runtime-selection evidence and its limits.
 - `AGENTS.md`: persistent instructions for developing this repository.
 
@@ -275,11 +281,14 @@ implementation inside the test.
 ### Existing checks
 
 Run applicable commands from the repository root on Linux, including WSL2:
+Use a Linux Python environment with `requirements-files.txt` installed.
 
 ```bash
 python3 -m py_compile cli.py server.py flight_chat.py
 python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
+node tests/test_model_service.js
+node tests/test_ocr.js
 bash -n start-flight.sh qode
 git diff --check
 ```

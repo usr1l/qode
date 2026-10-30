@@ -73,7 +73,7 @@ function updatePermissions(info) {
   if (!valid) permissionMode = null;
   updateModelLabel();
   displayPermissions();
-  $('permission-workspace').textContent = info.workspace ? 'Current workspace: ' + info.workspace : '';
+  $('permission-workspace').textContent = 'The selected folder supplies relative paths. Absolute reads may access OS-readable mounted locations.';
   renderApprovals(info.approvals || []);
 }
 async function decideApproval(id, decision) {

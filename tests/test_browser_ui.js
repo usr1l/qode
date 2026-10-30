@@ -32,6 +32,7 @@ async function harness(storage = new Map()) {
     return elements.get(id);
   };
   const state = {calls: [], reloads: 0, revision: 'first', storage, permissionMode: 'full-access', approvals: [], downloads: [], model: 'fixture', effort: 'medium'};
+  state.workspaces = {}; state.lastWorkspace = null;
   const reply = (value, ok = true) => ({ok, json: async () => value});
   const chats = [
     {id: 'saved-session', title: '<script>untrusted title</script>', updated_at: 100},
@@ -49,6 +50,24 @@ async function harness(storage = new Map()) {
     fetch: async (route, options) => {
       const body = options ? JSON.parse(options.body) : null;
       state.calls.push({route, body});
+      if (route.startsWith('/workspace/')) {
+        const workspace = path => ({path, label: path ? path.split('/').pop() : 'Choose workspace'});
+        if (route === '/workspace/current') return reply({request_id: body.request_id,
+          workspace: workspace(body.session_id ? state.workspaces[body.session_id] : state.lastWorkspace)});
+        if (route === '/workspace/select') {
+          if (state.failWorkspace) return reply({error: 'disk full'}, false);
+          if (state.holdWorkspaceSave) await new Promise(resolve => { state.finishWorkspaceSave = resolve; });
+          state.lastWorkspace = body.path; if (body.session_id) state.workspaces[body.session_id] = body.path;
+          return reply({request_id: body.request_id, workspace: workspace(body.path)});
+        }
+        if (route === '/workspace/browse') {
+          if (state.browseGates?.[body.path]) await state.browseGates[body.path];
+          return reply({request_id: body.request_id, path: body.path || '/home/fixture', locations: [{label:'Ubuntu',path:'/home/fixture'}],
+            breadcrumbs: [{label:'/',path:'/'}], directories:[{name:'<script>folder</script>',path:'/home/fixture/child'}], failures:[], next_offset:null});
+        }
+        if (route === '/workspace/preview') return reply({request_id:body.request_id,path:body.path,
+          extraction:'native',coverage:'Preview only',records:[{locator:{line:2},text:'<script>document</script>'}],failures:[]});
+      }
       if (route === '/status') return reply({ready: true, version: 'fixture', model: state.model, reasoning_effort: state.effort, network: {},
         permission_mode: state.permissionMode, approvals: state.approvals, model_operation: state.modelJob,
         busy: ['preparing','unloading','loading','cancelling','verifying','unknown'].includes(state.modelJob?.phase),
@@ -104,7 +123,7 @@ async function harness(storage = new Map()) {
         [chats[1], {id: 'older-session', title: 'Older chat'}] : chats, next_cursor: route.includes('?') ? null : 'older'});
       if (route.startsWith('/thread?')) {
         const id = decodeURIComponent(route.split('=')[1]), chat = chats.find(item => item.id === id);
-        return chat ? reply({...chat, messages: [{role: 'user', text: 'Previous ' + id},
+        return chat ? reply({...chat, workspace: {path: state.workspaces[id] || null}, messages: [{role: 'user', text: 'Previous ' + id},
           {role: 'assistant', text: '<script>untrusted reply</script>'}]}) : reply({error: 'Not found'}, false);
       }
       if (route === '/chat') {
@@ -121,7 +140,7 @@ async function harness(storage = new Map()) {
       throw Error('Unexpected route ' + route);
     },
   });
-  for (const name of ['app.js', 'permissions.js', 'composer.js', 'models.js', 'model_loading.js', 'workspace.js']) {
+  for (const name of ['app.js', 'permissions.js', 'composer.js', 'models.js', 'model_loading.js', 'files.js', 'workspace.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui', name), 'utf8'), context);
   }
   await new Promise(setImmediate); // Drain startup fetch promises.
@@ -281,7 +300,62 @@ async function testCancelledPreflightIsolation() {
   assert.equal(failure.state.calls.filter(call => call.route === '/model/cancel').at(-1).body.id, 'active-q4-b');
 }
 
+async function testWorkspaceFiles() {
+  const {get, state, run} = await harness();
+  assert.equal(get('workspace-chip').textContent, 'Choose workspace');
+  get('prompt').value = 'Unsent draft'; get('system').value = 'Instructions';
+  run("attachment='data:image/jpeg;base64,/9j/'; openWorkspacePicker()");
+  await new Promise(setImmediate);
+  assert.equal(get('workspace-picker').hidden, false);
+  assert.equal(get('workspace-directories').children[0].textContent, '<script>folder</script>');
+  get('workspace-path').value = '/home/fixture/project';
+  state.failWorkspace = true;
+  await get('workspace-select').click();
+  assert.equal(get('workspace-chip').textContent, 'Choose workspace');
+  assert.match(get('workspace-picker-message').textContent, /disk full/);
+  state.failWorkspace = false;
+  await get('workspace-select').click();
+  assert.equal(get('workspace-chip').textContent, 'project');
+  assert.equal(get('prompt').value, 'Unsent draft');
+  assert.equal(run('attachment'), 'data:image/jpeg;base64,/9j/');
+  assert.equal(get('system').value, 'Instructions');
+  run('openWorkspacePicker()'); await new Promise(setImmediate);
+  get('workspace-path').value = '/home/fixture/closed-while-saving';
+  state.holdWorkspaceSave = true;
+  const saving = get('workspace-select').click();
+  get('workspace-close').click();
+  state.finishWorkspaceSave(); await saving; state.holdWorkspaceSave = false;
+  assert.equal(get('workspace-chip').textContent, 'closed-while-saving');
+  get('clear').click(); await new Promise(setImmediate);
+  assert.equal(get('workspace-chip').textContent, 'closed-while-saving');
+  await run("openThread('other-session')");
+  assert.equal(get('workspace-chip').textContent, 'Choose workspace');
+  run('openWorkspacePicker()'); await new Promise(setImmediate);
+  let release;
+  state.browseGates = {'/old': new Promise(resolve => { release = resolve; })};
+  const old = run("browseWorkspace('/old')");
+  await run("browseWorkspace('/new')");
+  assert.equal(get('workspace-path').value, '/new');
+  release(); await old;
+  assert.equal(get('workspace-path').value, '/new');
+  run('setBusy(true)');
+  assert.equal(get('workspace-picker').hidden, true);
+  assert.equal(get('workspace-chip').disabled, true);
+  const count = state.calls.length;
+  run('openWorkspacePicker()');
+  assert.equal(state.calls.length, count);
+  run('setBusy(false)');
+  run("renderFileActivity([{handle:'h',tool:'read_file',status:'completed',result:{path:'/fixture.txt',coverage:'Native only',records:[{text:'<script>unsafe</script>',locator:{line:2},method:'native'}],failures:[],partial:true}}])");
+  const details = get('file-activity').children[0];
+  assert.equal(details.children[3].textContent, '<script>unsafe</script>');
+  await details.children[2].click();
+  assert.equal(get('source-preview').hidden, false);
+  assert.match(get('source-preview-text').textContent, /<script>document<\/script>/);
+  assert.equal(state.calls.filter(c => c.route === '/chat').length, 0);
+}
+
 async function main() {
+  await testWorkspaceFiles();
   await testCancelledPreflightIsolation();
   await testLoadingLifecycle();
   await testEffortSelector();
@@ -428,7 +502,7 @@ async function main() {
 
   const permissionPosts = composer.state.calls.filter(call => call.route === '/permissions').length;
   type('/');
-  assert.equal(c('slash-menu').hidden, false); assert.equal(c('slash-options').children.length, 6);
+  assert.equal(c('slash-menu').hidden, false); assert.equal(c('slash-options').children.length, 7);
   key('ArrowDown'); assert.equal(c('prompt').attributes['aria-activedescendant'], 'slash-option-1');
   key('Enter');
   assert.equal(c('prompt').value, ''); assert.equal(c('composer-permission-panel').hidden, false);

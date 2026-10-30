@@ -98,6 +98,27 @@ def thread_summary(thread):
             "updated_at": thread.get("updatedAt"), "created_at": thread.get("createdAt")}
 
 
+def thread_file_activity(thread):
+    """Reconstruct tool display from native history without opening any source."""
+    jobs = {}
+    for turn in thread.get("turns", []):
+        for item in turn.get("items", []):
+            if item.get("type") != "mcpToolCall" or item.get("server") != "qode_files":
+                continue
+            result = item.get("result") or {}
+            for part in result.get("content", []):
+                if part.get("type") != "text":
+                    continue
+                try:
+                    value = json.loads(part.get("text", ""))
+                    if isinstance(value, dict) and isinstance(value.get("handle"), str):
+                        previous = jobs.get(value["handle"], {})
+                        jobs[value["handle"]] = {**previous, "tool": previous.get("tool", item.get("tool")), **value}
+                except (ValueError, TypeError):
+                    pass
+    return list(jobs.values())[-32:]
+
+
 def thread_messages(thread):
     """Return text and embedded images only; never open paths or remote URLs."""
     messages = []

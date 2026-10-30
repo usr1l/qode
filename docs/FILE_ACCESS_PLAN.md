@@ -1,10 +1,10 @@
 # File access and operation policy
 
-Updated 2026-10-28. These are retained product requirements, not a claim that file tools exist. The old custom-harness implementation schedule has been retired. See [HANDOFF.md](HANDOFF.md) for actual capabilities and [../AGENTS.md](../AGENTS.md) for development guidance.
+Updated 2026-10-29. Bounded read-only workspace tools are implemented; mutations and shell execution remain deferred. The old custom-harness implementation schedule has been retired. See [HANDOFF.md](HANDOFF.md) for actual capabilities and [../AGENTS.md](../AGENTS.md) for development guidance.
 
 ## Current boundary
 
-The application integrates the pinned Codex runtime for text and supplied-image conversations. Native command, edit, browser-automation, and model network tools are disabled in this first slice. Native sessions may be stored in application-owned local state; that does not grant the model permission to modify arbitrary files.
+The application integrates the pinned Codex runtime for conversations and one application-owned MCP server for find_files, read_file, search_files and collect_file_result. Workspace bindings, document extraction and selected-model OCR are described in [WORKSPACE_FILES.md](WORKSPACE_FILES.md). Native command, edit, browser-automation, arbitrary MCP and model network tools remain disabled. Native sessions may be stored in application-owned local state; that does not grant the model permission to modify arbitrary files.
 
 Codex read-only filesystem mode can still allow sandboxed commands. It does not implement a separate prohibition on execute, nor does write access distinguish editing from deletion. Future tool integration must enforce the chosen operation policy on every native or custom execution path. The model and task content cannot increase permissions. Reject unsupported requests before effects.
 
@@ -14,7 +14,7 @@ The user selected Codex-style permission presets with Full access as the default
 
 The intended read scope includes mounted locations readable by the OS account. A selected task/search folder does not silently narrow that scope to a project allowlist. Do not crawl all drives automatically. The selected permission preset explicitly controls the available operations; model/task content cannot change it. Keep network mode separate and verify enforcement when tools are connected.
 
-Future bounded read/search tools must identify actual paths and line ranges, report truncation and skipped files, distinguish no matches from failures, and reject invalid arguments. Handle Windows/WSL paths, spaces, Unicode, BOM/CRLF, symlinks and traversal cycles, unavailable mounts, binary content, and oversized results. Broad read access must be tested using controlled fixtures outside the project.
+The implemented bounded read/search tools identify actual paths and line ranges, report truncation and skipped files, distinguish no matches from failures, and reject invalid arguments. They handle Windows/WSL paths, spaces, Unicode, BOM/CRLF, symlinks and traversal cycles, unavailable mounts, binary content, and oversized results. Controlled fixtures outside the selected workspace verify broad read access.
 
 Use native runtime facilities where they meet these requirements. Add focused adapters or restricted tools only for demonstrated gaps; do not recreate an agent loop, context manager, or transcript store. Shell-based reading must not silently grant command execution. Plan/read-only operation must prevent indirect mutations too.
 
@@ -26,8 +26,8 @@ Auto and Offline internet modes are separate from model selection. Auto falls ba
 
 The current adapter does not expose web-search or network tools to the model. Before adding them, define allowed destinations and data transmission, apply the selected network mode, and test failure behavior without disabling unrelated host networking. An application setting is not a claim of operating-system or host-wide network isolation.
 
-## Acceptance for future file capabilities
+## Verification and deferred operations
 
 Use temporary fixtures and fake responses first. Verify argument validation, actual denied operations, prompt-injection text, cancellation, paths, bounds, and errors. Then use a short live local-model check for tool compatibility and citations. A model refusal, a valid JSON schema, or an unchanged file without an attempted operation does not prove enforcement.
 
-The first file-capable slice should find/read/search named fixtures in Ubuntu and mounted Windows locations, cite correct evidence, show tool activity, obey limits, and retain no authority to modify those fixtures. Editing, deletion, command execution, remote transmission, and richer document readers require their own implemented controls and checks.
+The implemented slice finds/reads/searches controlled fixtures in Ubuntu and mounted Windows locations, returns source locators and expandable activity, and retains no authority to modify those fixtures. PDF, DOCX, XLSX, PNG, JPEG and WebP have bounded extraction paths. Visual checks, live Qwen OCR accuracy, LM Studio namespace acceptance and server-side cancellation remain unverified. Editing, deletion, command execution and remote transmission still require their own implemented controls and checks.

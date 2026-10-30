@@ -1,6 +1,7 @@
 // Owned stdio adapter. LM Studio owns load defaults and all inference processes.
 import {LMStudioClient} from '@lmstudio/sdk';
 import readline from 'node:readline';
+import {readImage} from './ocr.mjs';
 
 const endpoint = new URL(process.argv[2]);
 if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.pathname.replace(/\/$/, '') !== '/v1') throw Error('Expected /v1 endpoint');
@@ -35,8 +36,9 @@ async function handle(request) {
   }
   const operation = {controller: new AbortController(), transportError: false};
   const client = clientFor(operation);
-  if (action === 'load') operations.set(id, operation);
+  if (action === 'load' || action === 'ocr') operations.set(id, operation);
   try {
+    if (action === 'ocr') return await readImage(client, request, operation, progress => write({id, event: 'progress', progress}));
     if (action === 'estimate') return await client.llm.estimateResourcesUsage(request.key, {}, {deviceIdentifier: null});
     if (action === 'snapshot') return await snapshot(client);
     if (action === 'unload') {
@@ -65,7 +67,7 @@ async function handle(request) {
 readline.createInterface({input: process.stdin, crlfDelay: Infinity}).on('line', line => {
   let request;
   try {
-    if (Buffer.byteLength(line) > 65536) throw Error('Request too large');
+    if (Buffer.byteLength(line) > 12 * 1024 * 1024) throw Error('Request too large');
     request = JSON.parse(line);
     Promise.resolve(handle(request)).then(result => write({id: request.id, result}),
       error => write({id: request.id, error: describe(error)}));

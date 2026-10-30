@@ -3,6 +3,7 @@ import threading
 import unittest
 import tempfile
 import time
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from unittest.mock import patch
@@ -359,7 +360,7 @@ class BrowserIntegrationTests(unittest.TestCase):
         self.assertEqual(self.request("/cancel", {})[1], {"cancelled": True})
         health = self.request("/health")[1]
         self.assertEqual(health["application"], "local-llm-harness")
-        self.assertTrue(health["checkout"].endswith("local-llm-harness"))
+        self.assertEqual(Path(health["checkout"]), Path(__file__).resolve().parents[1])
 
     def test_sidebar_history_routes_and_reload_version_do_not_run_inference(self):
         self.assertEqual(self.request("/threads")[1]["threads"][0]["title"], "Earlier chat")

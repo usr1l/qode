@@ -37,6 +37,7 @@ async function testAdapter() {
   fs.writeFileSync(path.join(sdk, 'package.json'), JSON.stringify({type: 'module', exports: './index.js'}));
   fs.writeFileSync(path.join(sdk, 'index.js'), fakeSdk);
   fs.copyFileSync(path.join(service, 'service.mjs'), path.join(directory, 'service.mjs'));
+  fs.copyFileSync(path.join(service, 'ocr.mjs'), path.join(directory, 'ocr.mjs'));
   const child = spawn(process.execPath, [path.join(directory, 'service.mjs'), 'http://127.0.0.1:1234/v1']);
   const messages = [], waiters = [];
   let errors = '';
