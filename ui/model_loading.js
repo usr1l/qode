@@ -64,11 +64,21 @@ async function requestModelChange(key, assessment = null, acceptWarnings = false
     localModelCard = {...(localModelCard || {}), key, phase: 'preparing', cancelable: false}; renderModelOperation(null);
     const response = await fetch('/model', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({key, assessment_id: assessment.id, accept_warnings: acceptWarnings})});
-    const job = await response.json(); if (!response.ok) throw Error(job.error);
+    const job = await response.json();
+    if (serial !== modelRequestSerial) return;
+    if (!response.ok) throw Error(job.error);
     localModelCard = null; runtimeInfo.model_operation = job; runtimeInfo.busy = activeModelPhases.has(job.phase);
     status('Model change started. Your conversation and draft are preserved.');
-  } catch (error) { localModelCard = {phase: 'failed', key, previous_key: assessment?.previous_key, message: error.message}; status('Cannot change model: ' + error.message); }
-  finally { changingModel = false; await refreshRuntime(); renderModelOperation(runtimeInfo.model_operation); setBusy(false); }
+  } catch (error) {
+    if (serial !== modelRequestSerial) return;
+    localModelCard = {phase: 'failed', key, previous_key: assessment?.previous_key, message: error.message};
+    status('Cannot change model: ' + error.message);
+  } finally {
+    if (serial === modelRequestSerial) {
+      changingModel = false; await refreshRuntime();
+      if (serial === modelRequestSerial) { renderModelOperation(runtimeInfo.model_operation); setBusy(false); }
+    }
+  }
 }
 function currentModelOperation() { return localModelCard || runtimeInfo.model_operation; }
 async function modelOperationAction(route, extra = {}) {

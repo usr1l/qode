@@ -66,14 +66,21 @@ async function harness(storage = new Map()) {
           {key: 'q8-hidden', name: 'Hidden Q8 model', quantization: 'Q8_0', available: true, loaded: false, selected: false},
         ]});
       }
-      if (route === '/model/preflight') return reply({id:'assessment-'+body.key, key:body.key, target:body.key,
-        previous_key:'q4-a', warnings:state.memoryWarning?['Insufficient estimated memory headroom']:[],
-        estimate:{memory:{totalBytes:8e9,totalVramBytes:3e9,confidence:'high'}},host:{available_ram:12e9,gpus:[{available:5e9}]}});
+      if (route === '/model/preflight') {
+        if (state.preflightGates?.[body.key]) await state.preflightGates[body.key];
+        return reply({id:'assessment-'+body.key, key:body.key, target:body.key,
+          previous_key:'q4-a', warnings:state.memoryWarning?['Insufficient estimated memory headroom']:[],
+          estimate:{memory:{totalBytes:8e9,totalVramBytes:3e9,confidence:'high'}},host:{available_ram:12e9,gpus:[{available:5e9}]}});
+      }
       if (route === '/model/cancel') { state.modelJob={...state.modelJob,phase:'cancelled',message:'Cancelled'}; return reply(state.modelJob); }
       if (route === '/model/reconcile') { if(body.confirm_stopped)state.modelJob.phase='cancelled'; return reply(state.modelJob); }
       if (route === '/model') {
         if (state.holdModel) await new Promise(resolve => { state.finishModel = resolve; });
         if (state.failModel) return reply({error: 'Fixture load failure'}, false);
+        if (state.modelLoading) {
+          state.modelJob={id:'active-'+body.key, key:body.key, phase:'loading', message:'Loading the selected model'};
+          return reply(state.modelJob);
+        }
         state.model = body.key === 'q4-b' ? 'second-instance' : 'fixture';
         if (state.model === 'second-instance' && !['none', 'medium'].includes(state.effort)) state.effort = 'medium';
         state.modelJob={id:'model-job', key:body.key, previous_key:'q4-a', phase:'succeeded', message:'Model loaded'};
@@ -239,7 +246,43 @@ async function testLoadingLifecycle() {
   assert.equal(get('send').disabled, true, 'Runtime ready does not imply model ready');
 }
 
+async function testCancelledPreflightIsolation() {
+  function deferred() {
+    let resolve, reject;
+    const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+    return {promise, resolve, reject};
+  }
+  const success = await harness(), a = deferred(), b = deferred();
+  success.state.preflightGates = {'q4-a': a.promise, 'q4-b': b.promise};
+  const first = success.run("requestModelChange('q4-a')");
+  success.get('model-load-cancel').click();
+  const second = success.run("requestModelChange('q4-b')");
+  a.resolve(); await first;
+  assert.equal(success.run('changingModel'), true, 'Cancelled A must not release B preflight reservation');
+  assert.equal(success.get('composer-model').disabled, true);
+  assert.equal(success.get('send').disabled, true);
+  assert.equal(success.run('currentModelOperation().key'), 'q4-b');
+  b.resolve(); await second;
+  assert.deepEqual(success.state.calls.filter(call => call.route === '/model').map(call => call.body.key), ['q4-b']);
+
+  const failure = await harness(), stale = deferred();
+  failure.state.preflightGates = {'q4-a': stale.promise};
+  failure.state.modelLoading = true;
+  const cancelled = failure.run("requestModelChange('q4-a')");
+  failure.get('model-load-cancel').click();
+  await failure.run("requestModelChange('q4-b')");
+  stale.reject(Error('Delayed preflight failure')); await cancelled;
+  await failure.run('refreshRuntime()');
+  assert.equal(failure.get('model-loading-title').textContent, 'Loading model');
+  assert.equal(failure.run('currentModelOperation().key'), 'q4-b');
+  assert.equal(failure.get('model-load-cancel').hidden, false);
+  assert.equal(failure.get('model-load-cancel').disabled, false);
+  await failure.get('model-load-cancel').click();
+  assert.equal(failure.state.calls.filter(call => call.route === '/model/cancel').at(-1).body.id, 'active-q4-b');
+}
+
 async function main() {
+  await testCancelledPreflightIsolation();
   await testLoadingLifecycle();
   await testEffortSelector();
   await testModelSwitcher();

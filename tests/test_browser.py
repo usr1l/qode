@@ -125,8 +125,15 @@ class BrowserIntegrationTests(unittest.TestCase):
         backend = Backend([model('q4', loaded_instances=[instance('loaded-q4')]), model('q8', 'Q8_0')])
         self.server.models = ModelManager(self.config, backend, FakeAdapter(backend), healthy_host)
         self.assertEqual([m['key'] for m in self.request('/models')[1]['models']], ['q4', 'q8'])
-        for body in ({'key': 'missing'}, {'key': 'q4', 'endpoint': 'https://untrusted.example'}, []):
+        for body in ({'key': ''}, {'key': []}, {'key': 'q4\n'},
+                     {'key': 'q4', 'endpoint': 'https://untrusted.example'}, []):
             self.assertEqual(self.request('/model', body)[0], 400)
+        code, job = self.request('/model', {'key': 'missing'})
+        self.assertEqual(code, 202)
+        failed = self.wait_model()['model_operation']
+        self.assertEqual(failed['id'], job['id'])
+        self.assertEqual(failed['phase'], 'failed')
+        self.assertFalse(any(action in ('load', 'unload') for action, _ in self.server.models.adapter.calls))
         self.assertEqual(self.runtime.model, 'fixture')
         self.runtime.reasoning_effort = 'xhigh'  # Binary model selects its supported default.
         code, job = self.request('/model', {'key': 'q4'})
@@ -175,6 +182,38 @@ class BrowserIntegrationTests(unittest.TestCase):
             self.assertEqual(self.wait_model()['model_operation']['phase'], 'cancelled')
         finally:
             adapter.release.set()
+        self.assertEqual(self.runtime.calls, [])
+
+    def test_model_start_returns_before_inventory_and_can_be_cancelled(self):
+        entered, release = threading.Event(), threading.Event()
+        class SlowBackend(Backend):
+            def request(self, path, body=None):
+                entered.set()
+                release.wait(5)
+                return super().request(path, body)
+        backend = SlowBackend([model('q4')])
+        adapter = FakeAdapter(backend)
+        self.server.models = ModelManager(self.config, backend, adapter, healthy_host)
+        worker, results = self.start_request('/model', {'key': 'q4'})
+        try:
+            self.assertTrue(entered.wait(1))
+            worker.join(1)
+            self.assertFalse(worker.is_alive(), 'The operation ID must arrive before provider inventory finishes')
+            code, job = results[0]
+            self.assertEqual(code, 202)
+            state = self.request('/status')[1]
+            self.assertEqual(state['model_operation']['id'], job['id'])
+            self.assertEqual(state['model_operation']['phase'], 'preparing')
+            self.assertTrue(state['busy'])
+            code, cancelled = self.request('/model/cancel', {'id': job['id']})
+            self.assertEqual(code, 200)
+            self.assertTrue(cancelled['cancel_requested'])
+            self.assertFalse(release.is_set())
+        finally:
+            release.set()
+            worker.join(3)
+        self.assertEqual(self.wait_model()['model_operation']['phase'], 'cancelled')
+        self.assertFalse(any(action in ('load', 'unload') for action, _ in adapter.calls))
         self.assertEqual(self.runtime.calls, [])
 
     def test_model_readiness_is_separate_from_codex_and_prevents_submission(self):

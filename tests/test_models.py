@@ -11,7 +11,7 @@ from pathlib import Path
 
 from local_harness.config import RuntimeConfig
 from local_harness.models import LMStudioModels, ModelError, ModelManager
-from local_harness.model_operations import ModelOperations
+from local_harness.model_operations import ACTIVE, ModelOperations
 from local_harness.model_transport import AdapterError
 from local_harness.runtime import BusyError
 
@@ -115,7 +115,7 @@ class ModelTests(unittest.TestCase):
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
             value = operations.snapshot()
-            if phase and value['phase'] == phase or not phase and not operations.busy: return value
+            if phase and value['phase'] == phase or not phase and value['phase'] not in ACTIVE: return value
             time.sleep(.01)
         self.fail(str(operations.snapshot()))
 
@@ -164,6 +164,79 @@ class ModelTests(unittest.TestCase):
         with self.assertRaises(ValueError):operations.cancel('stale-id')
         operations.cancel(job['id']); self.assertEqual(self.wait(operations)['phase'],'cancelled')
         self.assertFalse(backend.models[0]['loaded_instances']); self.assertEqual(operations.runtime.selected,'qode')
+
+    def test_cancel_during_verification_cleans_up_only_a_new_owned_instance(self):
+        for reuse in (False,True):
+            with self.subTest(reuse=reuse):
+                existing=[instance('external-instance')] if reuse else []
+                manager,backend=self.manager([model('new',loaded_instances=existing)])
+                operations=self.operations(manager)
+                entered,release=threading.Event(),threading.Event()
+                verify=manager.verify_instance;calls=[]
+                def delayed_verify(*args,**kwargs):
+                    calls.append(True)
+                    # Reuse verifies in preflight, then verifies again before adoption.
+                    if len(calls)==(2 if reuse else 1):
+                        entered.set();release.wait(3)
+                    return verify(*args,**kwargs)
+                manager.verify_instance=delayed_verify
+                job=operations.start('new')
+                try:
+                    self.assertTrue(entered.wait(1))
+                    operations.cancel(job['id'])
+                finally:release.set()
+                self.assertEqual(self.wait(operations)['phase'],'cancelled')
+                self.assertEqual(operations.runtime.selected,'qode')
+                self.assertEqual([i['id'] for i in backend.models[0]['loaded_instances']],
+                                 ['external-instance'] if reuse else [])
+                self.assertEqual(any(a=='unload' for a,_ in manager.adapter.calls),not reuse)
+
+    def test_cancellation_after_atomic_adoption_keeps_completed_outcome(self):
+        manager,_=self.manager([model('new')]);operations=self.operations(manager)
+        operations.start('new');job=self.wait(operations)
+        result=operations.cancel(job['id'])
+        self.assertEqual(result['phase'],'succeeded')
+        self.assertFalse(result['cancel_requested'])
+        self.assertEqual(operations.runtime.selected,job['identifier'])
+
+    def test_cancel_during_verification_takes_precedence_over_profile_mismatch(self):
+        manager,backend=self.manager([model('new')]);manager.adapter.loaded_context=8192
+        operations=self.operations(manager)
+        entered,release=threading.Event(),threading.Event()
+        verify=manager.verify_instance
+        def delayed_verify(*args,**kwargs):
+            entered.set();release.wait(3);return verify(*args,**kwargs)
+        manager.verify_instance=delayed_verify
+        job=operations.start('new')
+        try:
+            self.assertTrue(entered.wait(1))
+            operations.cancel(job['id'])
+        finally:release.set()
+        self.assertEqual(self.wait(operations)['phase'],'cancelled')
+        self.assertEqual(operations.runtime.selected,'qode')
+        self.assertEqual(backend.models[0]['loaded_instances'],[])
+
+    def test_active_save_failure_still_cancels_and_keeps_unresolved_load_reserved(self):
+        manager,_=self.manager([model('new')]);adapter=manager.adapter
+        adapter.release.clear();adapter.ignore_cancel=True
+        manager.probe=lambda:({'available_ram':512*1024**2,'gpus':[]} if adapter.entered.is_set() else healthy_host())
+        operations=self.operations(manager)
+        replace=Path.replace
+        def failed_save(path,target):
+            if adapter.entered.is_set():raise OSError('Fixture disk full')
+            return replace(path,target)
+        try:
+            with patch.object(Path,'replace',failed_save):
+                operations.start('new');job=self.wait(operations,'unknown')
+                self.assertTrue(any(a=='cancel' for a,_ in adapter.calls))
+                self.assertTrue(job['cancel_requested'])
+                self.assertIn('disk full',job['persistence_error'])
+                self.assertIn('Cannot save',job['message'])
+                self.assertTrue(operations.busy)
+                self.assertEqual(json.loads(operations._record.read_text())['phase'],'loading')
+                with self.assertRaises(BusyError):operations.start('new')
+                self.assertEqual(sum(a=='load' for a,_ in adapter.calls),1)
+        finally:adapter.release.set()
 
     def test_low_ram_requests_cancellation_and_timeout_stays_unknown(self):
         manager,_=self.manager([model('new')]); manager.adapter.release.clear()

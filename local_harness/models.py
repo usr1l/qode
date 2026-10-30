@@ -16,6 +16,11 @@ class ModelError(HarnessError):
     pass
 
 
+def validate_model_key(key):
+    if not isinstance(key, str) or not key or len(key) > 256 or any(c in key for c in "\r\n\x00"):
+        raise ValueError("Specify a valid downloaded model key.")
+
+
 def reasoning_options(model):
     """Translate LM Studio's public capability values to Responses effort values."""
     reasoning = (model.get("capabilities") or {}).get("reasoning") or {}
@@ -130,8 +135,7 @@ class ModelManager:
         return effort
 
     def resolve(self, key):
-        if not isinstance(key, str) or not key or len(key) > 256 or any(c in key for c in "\r\n\x00"):
-            raise ValueError("Specify a valid downloaded model key.")
+        validate_model_key(key)
         models = self._catalog()
         canonical = self.config.model_aliases.get(key, key)
         members = self._groups(models).get(canonical)

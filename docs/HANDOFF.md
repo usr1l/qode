@@ -6,7 +6,7 @@ Updated 2026-10-29, user-local date. Verify source and Git state before relying 
 
 The user retired the three-agent implementation plan and requested immediate integration of the existing Codex runtime. This application now uses pinned Codex CLI 0.163.0 through local stdio app-server. Keep application configuration, browser presentation, explicit controls, and provider compatibility here; reuse native turns, context, and session persistence. Do not build another agent loop.
 
-Linux is the application target; WSL2 with Windows-hosted inference is a deployment option. The verified laptop checkout remains in Ubuntu WSL at `/home/tkny/projects/local-llm-harness`; native Windows LM Studio owns its local model inference. Native Linux inference has not received an end-to-end integration check. The current feature branch is `feat/agent-roadmap`; the baseline before this integration was `3ea50e8`. No remote, push, or merge is part of this task.
+Linux is the application target; WSL2 with Windows-hosted inference is a deployment option. The verified laptop checkout remains in Ubuntu WSL at `/home/tkny/projects/local-llm-harness`; native Windows LM Studio owns its local model inference. Native Linux inference has not received an end-to-end integration check. The integration work originated on `feat/agent-roadmap`; the baseline before this integration was `3ea50e8`. The user authorized promoting the audited feature work to local `dev`; no push is part of this task.
 
 Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARISON.md). Codex's selection does not change the saved finding that Pi completed more of the shortened benchmark workflow.
 
@@ -47,6 +47,14 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-29: model-operation audit fixes
+
+The four findings from the recent-commit audit are fixed. Operation state-write failures no longer prevent active cancellation or release an unresolved load reservation; the initial save still must succeed before any mutation. Cancellation and model adoption now share an atomic boundary after provider verification, and cancelled reuse preserves the pre-existing instance. Model start performs only local argument validation and durable reservation before returning its ID, leaving provider checks to the worker. The browser ignores stale cancelled-preflight completion, errors, and cleanup, so they cannot overwrite a newer load's card or hide its Cancel control.
+
+Validation: the combined 82-test Python suite passed with pinned-native Codex tests enabled against a fake provider, along with both JavaScript suites, Python compilation, JavaScript/launcher syntax, and whitespace checks. New regression cases cover failed active state saves, duplicate-load prevention, cancellation during verification/reuse, slow inventory with responsive status/cancellation, and stale browser preflight success/failure. Live GPU load/cancel and visual checks remain pending under the user's prior instructions. No shared model state was changed.
+
+The user authorized committing these fixes and merging the feature work into local `dev`. The separate pre-existing staged Q5 benchmark handoff note is preserved outside this commit. No push was requested. README updates remain deferred; the next feature discussion should start with a selectable task workspace and bounded file read/search activity, then command execution and web tools.
 
 ### 2026-10-29: native presets and asynchronous model operations
 

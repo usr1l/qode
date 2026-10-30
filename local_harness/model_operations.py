@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 
-from .models import ModelError, reasoning_options
+from .models import ModelError, reasoning_options, validate_model_key
 from .model_transport import AdapterError, AdapterSetupError
 from .runtime import BusyError
 
@@ -53,16 +53,28 @@ class ModelOperations:
             job["elapsed_seconds"] = round(max(0, time.time() - job.get("started", time.time())), 1)
         return job
 
-    def _update(self, *, persist=True, **changes):
+    def _update(self, *, persist=True, require_persist=False, **changes):
         with self._lock:
             self._job.update(changes)
             self._job["updated"] = time.time()
             if persist:
-                self._record.parent.mkdir(parents=True, exist_ok=True)
-                temporary = self._record.with_suffix(".json.new")
-                temporary.write_text(json.dumps(self._job), encoding="utf-8")
-                temporary.chmod(0o600)
-                temporary.replace(self._record)
+                try:
+                    self._record.parent.mkdir(parents=True, exist_ok=True)
+                    temporary = self._record.with_suffix(".json.new")
+                    temporary.write_text(json.dumps(self._job), encoding="utf-8")
+                    temporary.chmod(0o600)
+                    temporary.replace(self._record)
+                except OSError as exc:
+                    if require_persist:
+                        raise
+                    self._job["persistence_error"] = str(exc)[:1000]
+                    if self._job.get("phase") in ACTIVE:
+                        # Persistence cannot prevent cancellation or release an unresolved load.
+                        self._cancel.set()
+                        self._job.setdefault("cancel_reason", "Operation state could not be saved; cancellation requested.")
+                        self._job["message"] = "Cannot save model operation state. Cancellation is requested; verify the outcome before retrying."
+                    else:
+                        self._job["message"] = self._job.get("message", "") + " The recovery record could not be saved."
 
     def preflight(self, key):
         resolved = self.models.resolve(key)
@@ -123,6 +135,7 @@ class ModelOperations:
         return copy.deepcopy(result)
 
     def start(self, key, *, assessment_id=None, accept_warnings=False):
+        validate_model_key(key)
         if not isinstance(accept_warnings, bool):
             raise ValueError("accept_warnings must be a boolean")
         with self._lock:
@@ -132,7 +145,6 @@ class ModelOperations:
             if accept_warnings and (not reviewed or reviewed["key"] != key or
                                     reviewed["selected"] != self.runtime.status()["model"] or time.time() - reviewed["created"] > 120):
                 raise ValueError("Refresh the memory assessment before accepting its warnings.")
-            self.models.resolve(key)  # Validate identifiers before allocating a background operation.
             cleanup = self._cleanup_identifier()
             previous_key = self._job.get("previous_key") if self._job else None
             previous_job, previous_cancel = self._job, self._cancel
@@ -143,7 +155,7 @@ class ModelOperations:
                          "identifier": "qode-load-" + uuid.uuid4().hex, "cancel_requested": False,
                          "message": "Checking LM Studio settings and memory."}
             try:
-                self._update()
+                self._update(require_persist=True)
             except OSError:
                 self._job, self._cancel = previous_job, previous_cancel
                 raise
@@ -185,24 +197,32 @@ class ModelOperations:
         self._check_cancel()
         return assessment
 
-    def _apply(self, identifier, target):
+    def _apply(self, identifier, target, message):
         verified = self.models.verify_instance(identifier, target)
+        if self._cancel.is_set():
+            return False
         if verified["mismatches"]:
             raise ModelError("Loaded, but settings differ from the native preset expected by Qode: " + ", ".join(verified["mismatches"]))
         model = next(m for m in self.models._catalog() if m["key"] == target)
         options = reasoning_options(model)
         current = self.runtime.status().get("reasoning_effort")
         effort = current if current in [o["value"] for o in options["options"]] else options["default"]
-        self.runtime.set_model(identifier, reasoning_effort=effort)
-        self.models._state_cache = None
+        with self._lock:
+            # A cancellation accepted during provider verification must win before adoption.
+            if self._cancel.is_set():
+                return False
+            self.runtime.set_model(identifier, reasoning_effort=effort)
+            self.models._state_cache = None
+            self._update(phase="succeeded", message=message)
+            return True
 
     def _run(self, acknowledged):
         mutated = False
         try:
             assessment = self._assessment(self._job["key"], acknowledged)
             if assessment.get("reuse"):
-                self._apply(assessment["reuse"], assessment["target"])
-                self._update(phase="succeeded", message="Using the verified loaded model.")
+                if not self._apply(assessment["reuse"], assessment["target"], "Using the verified loaded model."):
+                    raise InterruptedError("Model change cancelled; the existing instance was preserved.")
                 return
             resolved = self.models.resolve(self._job["key"])
             unload = []
@@ -246,6 +266,7 @@ class ModelOperations:
             self._update(cancel_reason="Free host RAM crossed the configured critical threshold.")
             raise InterruptedError("Model load cancelled before allocation because host RAM is critically low.")
         self._update(phase="loading", load_started=True, message="Loading through LM Studio's native preset.")
+        self._check_cancel()
         owner_id = self._job["id"]
         def progress(value):
             with self._lock:
@@ -297,8 +318,9 @@ class ModelOperations:
                 self._cleanup_cancelled()
                 return
             self._update(owned_loaded=True)
-            self._apply(self._job["identifier"], self._job["target"])
-            self._update(phase="succeeded", message="Model loaded and verified. Continue the same conversation.")
+            if not self._apply(self._job["identifier"], self._job["target"],
+                               "Model loaded and verified. Continue the same conversation."):
+                self._cleanup_cancelled()
             return
 
     def _owned_present(self):
@@ -329,8 +351,9 @@ class ModelOperations:
             if self._job.get("cancel_requested"):
                 self._cleanup_cancelled()
             else:
-                self._apply(self._job["identifier"], self._job["target"])
-                self._update(phase="succeeded", message="The completed load was found and verified.")
+                if not self._apply(self._job["identifier"], self._job["target"],
+                                   "The completed load was found and verified."):
+                    self._cleanup_cancelled()
         elif confirm_stopped:
             self._update(phase="cancelled", message="You confirmed the load was stopped in LM Studio; its instance is absent.")
         else:

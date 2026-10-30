@@ -192,6 +192,7 @@ class HarnessServer(ThreadingHTTPServer):
         with self._request_lock:
             if self._reloading or self._active_request is not None or self.runtime.status().get("busy"):
                 raise BusyError("Finish the active request before switching models.")
+            # Reserve the operation here; provider validation runs in its worker.
             return self.model_operations().start(key, assessment_id=assessment_id, accept_warnings=accept_warnings)
 
     def chat(self, prompt, instructions, *, session_id=None, images=None):
