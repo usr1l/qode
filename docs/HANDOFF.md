@@ -1,6 +1,6 @@
 # Qode: current handoff
 
-Updated 2026-10-29, user-local date. Verify source and Git state before relying on recorded observations.
+Updated 2026-10-30, user-local date. Verify source and Git state before relying on recorded observations.
 
 ## Current direction
 
@@ -47,6 +47,26 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-30: extensible model benchmark reference
+
+[MODEL_TESTS.md](MODEL_TESTS.md) now provides the consolidated data tables.
+[benchmarks/README.md](benchmarks/README.md) describes append conventions for
+profiles, individual runs, context/load attempts, and published references.
+The four CSV files currently contain five inventory/profile rows, 13 native
+inference attempts, 11 load/context attempts, and 19 published measurements.
+Detailed prior notes are retained in
+[benchmarks/2026-10-29-notes.md](benchmarks/2026-10-29-notes.md).
+
+Both Q4 at 128K and Q5 at 16K passed all three strict checks. The original
+BF16 invoice remains interrupted and its assisted retry remains separate.
+Reference checkpoint scores are not local quantization scores. Live inventory
+was rechecked read-only; no new inference, model lifecycle action, runtime
+change or saved-setting change was part of this documentation checkpoint.
+
+CSV parsing, unique IDs, profile references, source-metric agreement, local
+document links and whitespace were checked. Append future attempts rather
+than replacing earlier failures, and update the overview from the CSV data.
 
 ### 2026-10-29: context tests complete; assisted BF16 invoice rerun
 
