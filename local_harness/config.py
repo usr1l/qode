@@ -22,7 +22,7 @@ class RuntimeConfig:
     reasoning_effort: str = "medium"
     network_mode: str = "auto"
     instruction_policy: str = "leading"
-    max_output_tokens: int = 16384
+    max_output_tokens: int = 4096
     temperature: float = 0.1
     permission_mode: str = "full-access"
     model_aliases: dict = field(default_factory=dict)

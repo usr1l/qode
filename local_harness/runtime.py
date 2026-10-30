@@ -21,6 +21,7 @@ import time
 import uuid
 
 from .config import RuntimeConfig
+from .coordination import model_access
 from .conversations import HistoryError, query_history, thread_messages, thread_summary
 from .relay import LocalResponsesAdapter, STREAM_IDLE_TIMEOUT_MS
 from .permissions import ApprovalQueue, APPROVAL_METHODS, native_policy, validate_mode
@@ -142,6 +143,7 @@ class Runtime:
         self._state_dir = Path(config.state_dir)
         self._codex_home = self._state_dir / "codex"
         self._workspace = self._state_dir / "workspace"
+        self._terminal_catalogs = []
 
     def status(self):
         with self._state_lock:
@@ -216,7 +218,8 @@ class Runtime:
             raise BusyError("Finish or stop the active request before opening another conversation.")
         try:
             self.start()
-            return query_history(self._executable, self._env, self._workspace, method, params, self._stop)
+            return query_history(self._executable, self._env, self._workspace, method, params, self._stop,
+                                 arguments=self._native_arguments())
         except (HistoryError, OSError) as exc:
             raise HarnessError(str(exc)) from exc
         finally:
@@ -264,6 +267,16 @@ class Runtime:
                 "stream_max_retries": 0, "stream_idle_timeout_ms": STREAM_IDLE_TIMEOUT_MS,
             }},
         }
+
+    def _native_arguments(self, endpoint=None, *, strict=True):
+        # Every child pins this client's settings, even when another client
+        # atomically refreshes the shared on-disk configuration.
+        arguments = [self._executable, "--no-daemon"]
+        if strict:
+            arguments.append("--strict-config")
+        for key, value in self._settings(endpoint).items():
+            arguments.extend(["-c", key + "=" + _toml_value(value)])
+        return arguments
 
     def _prepare(self):
         if os.name != "posix":
@@ -314,8 +327,9 @@ class Runtime:
             "include_apps_usage_instructions": False, "default_reasoning_summary": "none",
             "node_repl_disabled": True,
         }
-        catalog = self._codex_home / "qode-models.json"
+        catalog = self._state_dir / "tmp" / ("qode-models-" + uuid.uuid4().hex + ".json")
         atomic_write(catalog, json.dumps({"models": [model]}) + "\n")
+        self._terminal_catalogs.append(catalog)
         settings = self._settings(endpoint)
         settings["model_catalog_json"] = str(catalog)
         settings["features"]["default_mode_request_user_input"] = True
@@ -340,7 +354,7 @@ class Runtime:
                                          cwd=self._workspace, capture_output=True, text=True, timeout=15, check=True)
                 if version.stdout.strip() != "codex-cli " + PINNED_VERSION:
                     raise ConfigurationError(f"Codex {PINNED_VERSION} is required; found {version.stdout.strip()[:100]}")
-                checked = subprocess.run([self._executable, "--no-daemon", "features", "list"],
+                checked = subprocess.run([*self._native_arguments(strict=False), "features", "list"],
                                          env=self._env, cwd=self._workspace, capture_output=True, text=True, timeout=15)
                 if checked.returncode:
                     raise ConfigurationError("Codex rejected the isolated runtime configuration: " + checked.stderr[-1200:])
@@ -350,7 +364,7 @@ class Runtime:
                 if any(states.get(feature) != "false" for feature in DISABLED_FEATURES if feature != "unified_exec"):
                     raise ConfigurationError("Codex could not verify disabled action features")
                 validation = subprocess.run(
-                    [self._executable, "--no-daemon", "--strict-config", "app-server", "--listen", "stdio://"],
+                    [*self._native_arguments(), "app-server", "--listen", "stdio://"],
                     input=json.dumps({"id": 1, "method": "initialize", "params": {
                         "clientInfo": {"name": "local_llm_harness", "version": "0.1.0"},
                         "capabilities": {"experimentalApi": True}}}) + "\n",
@@ -407,14 +421,19 @@ class Runtime:
         return True
 
     def close(self):
-        """Finish interruption/cleanup before the browser server exits."""
-        self.cancel()
-        if self._turn_lock.acquire(timeout=INTERRUPT_GRACE_SECONDS + 10):
-            self._turn_lock.release()
-            return
-        with self._state_lock:
-            process = self._process
-        self._stop(process)
+        """Finish owned work and remove only this client's terminal catalogs."""
+        try:
+            self.cancel()
+            if self._turn_lock.acquire(timeout=INTERRUPT_GRACE_SECONDS + 10):
+                self._turn_lock.release()
+                return
+            with self._state_lock:
+                process = self._process
+            self._stop(process)
+        finally:
+            for catalog in self._terminal_catalogs:
+                catalog.unlink(missing_ok=True)
+            self._terminal_catalogs.clear()
 
     def chat(self, prompt, instructions="", session_id=None, images=None, cancel_event=None):
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 500000:
@@ -430,6 +449,7 @@ class Runtime:
             raise BusyError("A chat turn is already running", session_id=self._session_id)
         process = None
         adapter = None
+        access = None
         readers = []
         succeeded = False
         try:
@@ -448,13 +468,14 @@ class Runtime:
             self.start()
             if self._cancel.is_set():
                 raise CancelledError("Chat cancelled", session_id=self._session_id)
+            access = model_access(self.config.state_dir)
+            access.__enter__()
             adapter = LocalResponsesAdapter(self.config.endpoint,
                                             self.config.instruction_policy, self.config.max_output_tokens,
                                             self.config.temperature, reasoning_effort=self.config.reasoning_effort)
             messages = queue.Queue(maxsize=1024)
             stderr = deque(maxlen=20)
-            process = subprocess.Popen([self._executable, "--no-daemon", "--strict-config", "-c",
-                                        "model_providers.local_harness.base_url=" + json.dumps(adapter.endpoint),
+            process = subprocess.Popen([*self._native_arguments(adapter.endpoint),
                                         "app-server", "--listen", "stdio://"],
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                        env=self._env, cwd=self._workspace, start_new_session=True)
@@ -670,7 +691,8 @@ class Runtime:
             raise
         except (OSError, ValueError, TypeError) as exc:
             error = (CancelledError("Chat cancelled", session_id=self._session_id) if self._cancel.is_set()
-                     else HarnessError("Codex transport failed: " + str(exc)[:500], session_id=self._session_id))
+                     else HarnessError("Codex transport failed: " + str(exc)[:500], session_id=self._session_id,
+                                       status_code=getattr(exc, "status_code", None)))
             with self._state_lock:
                 self._last_error = str(error)
             raise error from exc
@@ -691,4 +713,6 @@ class Runtime:
                 self._busy = False
                 self._progress = None
                 self._approvals.clear()
+            if access is not None:
+                access.__exit__(None, None, None)
             self._turn_lock.release()

@@ -1,6 +1,7 @@
 """Native Codex terminal lifecycle with Qode's local provider and state."""
 
 from pathlib import Path
+from contextlib import closing
 import os
 import signal
 import subprocess
@@ -11,7 +12,7 @@ from .models import ModelManager
 from .network import NetworkPolicy
 from .relay import LocalResponsesAdapter
 from .runtime import ConfigurationError, Runtime, _image_inputs
-from .state import frontend_lease
+from .coordination import model_access
 
 
 # Run job-control setup in a fresh child interpreter, never preexec_fn in this
@@ -59,8 +60,7 @@ def run_terminal(config, *, prompt=None, images=(), resume=False, session_id=Non
     image_paths = [Path(image).expanduser().resolve(strict=True) for image in images]
     _image_inputs(image_paths)
 
-    with frontend_lease(config.state_dir):
-        runtime = Runtime(config)
+    with closing(Runtime(config)) as runtime:
         network = NetworkPolicy(config.network_mode)
         models = ModelManager(config)
         request_lock = threading.Lock()
@@ -82,7 +82,8 @@ def run_terminal(config, *, prompt=None, images=(), resume=False, session_id=Non
         runtime.set_network_access(network.status(refresh=True)["effective"] == "online")
         adapter = LocalResponsesAdapter(
             config.endpoint, config.instruction_policy, config.max_output_tokens,
-            config.temperature, config.reasoning_effort, before_request=before_request)
+            config.temperature, config.reasoning_effort, before_request=before_request,
+            request_context=lambda payload: model_access(config.state_dir))
         process = None
         foreground = None
         previous_interrupt = None
@@ -140,4 +141,3 @@ def run_terminal(config, *, prompt=None, images=(), resume=False, session_id=Non
                     if previous_terminate is not None:
                         signal.signal(signal.SIGTERM, previous_terminate)
                     adapter.close()
-                    runtime.close()

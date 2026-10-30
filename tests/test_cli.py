@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import cli
-from local_harness.state import FRONTEND_BUSY_EXIT_CODE, frontend_lease
+from local_harness.state import FRONTEND_BUSY_EXIT_CODE, browser_server_lease
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -76,10 +76,10 @@ class CliTests(unittest.TestCase):
             state_dir = Path(directory) / "state"
             configuration = Path(directory) / "config.json"
             configuration.write_text(json.dumps({"state_dir": str(state_dir), "network_mode": "offline"}))
-            with frontend_lease(state_dir):
+            with browser_server_lease(state_dir):
                 result = self.run_command([str(ROOT / "qode"), "web", "--config", str(configuration)], directory)
             self.assertEqual(result.returncode, FRONTEND_BUSY_EXIT_CODE, result.stderr)
-            self.assertIn("Qode is already open", result.stderr)
+            self.assertIn("web server is already running", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
             self.assertNotIn("Waiting for a Python code change", result.stdout)
 

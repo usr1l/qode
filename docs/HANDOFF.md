@@ -18,7 +18,8 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `local_harness/permissions.py`: native permission presets, scoped approval requests, and single-use user decisions. Full access is the user-selected default; tool activation remains separate.
 - `local_harness/runtime.py`: owned stdio app-server processes, native thread continuation and interruption, output-aware compaction, and action-tool restrictions. Model turns have no total response deadline.
 - `local_harness/terminal.py`: native TUI process, shared local relay, loaded-model checks, native clarification questions, and foreground Ctrl+C handling. `Runtime.prepare_terminal()` supplies shared configuration and a local model catalog.
-- `local_harness/state.py`: application-owned state, atomic configuration writes, and an OS file lock allowing one frontend per state directory.
+- `local_harness/state.py`: application-owned state, atomic configuration writes, and one browser backend per state directory; terminal clients do not hold this lifetime lease.
+- `local_harness/coordination.py`: shared active inference, exclusive model mutations, durable unknown-operation recovery, and restart checks for older frontend processes.
 - `scripts/build_codex.py` and `patches/codex/`: pinned source build, presentation patch, dependency-lock verification, and installation separate from the standard npm executable. See [CODEX_RUNTIME.md](CODEX_RUNTIME.md) for builds and controlled upstream updates.
 - `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, generation without read deadlines, transport keepalives, and no provider redirects.
 - `local_harness/network.py`: Auto/Offline policy with a bounded connectivity probe; loss of internet availability does not disable the local model connection.
@@ -50,6 +51,65 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-30: concurrent interfaces and 4K output default
+
+The user requested multiple terminal clients alongside the browser, then chose
+32K context and 4K output for normal use. The whole-interface `.frontend.lock`
+has been replaced by a browser-backend-only `.browser.lock` and request-level
+shared/exclusive `.model-access.lock`. Multiple terminal clients and browser
+windows can remain open. Only one browser backend owns the model journal per
+state directory. It still accepts one active browser response at a time; saved
+chat count is uncapped. LM Studio's prediction-slot configuration is unchanged.
+
+Native requests hold shared model access before readiness checking until their
+provider stream closes. Browser turns hold it across readiness and native
+cleanup. Model operations and reconciliation require exclusive access. A
+durable active/unknown journal blocks new inference after a process crash.
+Older clients holding `.frontend.lock` require exit/restart before requests or
+model changes; never delete a live lock file. Coordination applies to clients
+sharing this state directory, not external loaders or a different state directory.
+Native per-conversation writer locks remain authoritative. Terminal catalogs are
+unique per client and cleaned on exit; each child receives explicit settings,
+so another client cannot replace its model, context, permissions, or relay URL
+by refreshing the shared configuration file. Browser model selection does not
+change an already-open terminal's selection; readiness checks reject stale models.
+
+Built-in/example output defaults and the user's saved JSON now use 4,096 with
+32,768 context. A private timestamped settings backup was retained. Effective
+context is 31,129 tokens; reserved output plus 2,048 headroom sets compaction to
+24,985. Temporary `LOCAL_LLM_MAX_OUTPUT_TOKENS=16384 qode` remains supported and
+compacts at 12,697. No generation deadline or automatic context expansion was
+added. Restart existing clients to pick up the saved settings and coordination.
+
+Real branded-runtime PTY checks passed with two terminal clients open while a
+browser HTTP request completed a third conversation in the same native history.
+They used different per-client output/context settings and verified catalog
+cleanup. Native compaction at the new threshold and interruption/resume also
+passed. Cross-process fixtures verify shared readers, exclusive model changes,
+crash release, legacy-client detection, corrupt/unknown journal recovery, and
+stream-lifetime ownership. The browser fixture now waits on the returned model
+phase rather than pairing an old HTTP snapshot with a newer in-process busy
+check; this corrects the previously recorded stale-snapshot test race.
+All 117 Python tests passed against the branded binary with
+`QODE_EXPECT_BRANDING=1`; both JavaScript suites and Python/shell syntax and
+whitespace checks passed. All five native PTY scenarios also passed on the
+user's Python 3.13.1, which emits the existing fixture-only `forkpty` deprecation
+warning. No live model inference or browser visual inspection was performed.
+
+Read-only hardware inspection identified Intel UHD integrated graphics and an
+RTX 4070 Laptop GPU with 8 GB dedicated memory. Windows reports approximately
+32 GB physical system RAM. Intel's displayed 16 GB is an OS shared-memory
+ceiling drawn from that RAM, not an additional physical memory bank. LM Studio
+selected CUDA runtime 2.41.0 and detected NVIDIA; CPU and Vulkan 2.41.0 are also
+installed. Intel inference support/performance has not been tested, and no
+runtime, driver, model residency, or prediction-slot setting was changed.
+See [Intel's memory FAQ](https://www.intel.com/content/www/us/en/support/articles/000020962/graphics.html).
+
+README.md remains owned by the documentation thread. Its startup section still
+needs the terminal/web distinction, and its output-budget paragraph needs 4,096
+and 24,985 instead of 16,384 and 12,697. TERMINAL.md and CONFIGURATION.md contain
+the current commands and concurrency boundaries.
 
 ### 2026-10-30: separate Qode-branded runtime
 
@@ -95,8 +155,8 @@ settings file. Existing running sessions were not stopped and need exit/restart
 to use the new binary. The configured `qode` model is a serving alias originally
 used for Qwen3.8 27B Q4. It was unloaded at inspection; LM Studio still reported
 Qwen3.5 9B BF16 under its own identifier as IDLE, 19.74 GB, 32K context, one slot.
-No model was loaded or unloaded by this work. The single-frontend state lease
-still applies; allowing both interfaces together remains separate work.
+No model was loaded or unloaded by that work. Its single-frontend state lease
+was subsequently replaced by the concurrent-interface checkpoint above.
 
 ### 2026-10-30: full local-model picker inventory
 
@@ -128,9 +188,9 @@ or change loaded state; BF16 remained the loaded instance.
 
 The user's browser helper on port 8765 was stopped while the native terminal
 frontend was running. That explains the observed failed browser request. The
-terminal and shared frontend lease were preserved. Exit the terminal frontend
-and run `qode web`, then refresh the existing page after preserving unsent
-images or interrupted text. Visual inspection and live model switching remain
+terminal and then-current shared frontend lease were preserved. That lifetime
+restriction is superseded above; restart older interfaces and run `qode web`,
+then refresh after preserving unsent images or interrupted text. Visual inspection and live model switching remain
 unverified; no inference or model lifecycle action was performed here.
 
 ### 2026-10-30: browser supervisor migration correction
@@ -177,9 +237,8 @@ test helper can return a stale `preparing` snapshot after completion. The model
 operation implementation and that test were left unchanged. Both JavaScript
 suites, Python/shell syntax, and whitespace checks pass.
 
-Only one frontend may use a given state directory. Close the browser server
-before opening the terminal, or exit the terminal before `qode web`. Model
-loading remains explicit through the existing loader or browser controls.
+The original one-frontend restriction is superseded by the concurrent-interface
+checkpoint above. Model loading remains explicit through the loader or browser controls.
 Terminal sessions require restart after code changes; browser hot reload
 remains supported. Legacy launchers continue to select the browser.
 

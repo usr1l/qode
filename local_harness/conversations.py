@@ -15,12 +15,12 @@ class HistoryError(RuntimeError):
     pass
 
 
-def query_history(executable, env, workspace, method, params, stop):
+def query_history(executable, env, workspace, method, params, stop, *, arguments=None):
     """Perform one bounded, read-only RPC without creating or resuming a turn."""
     if method not in {"thread/list", "thread/read"}:
         raise ValueError("Unsupported history operation")
     process = subprocess.Popen(
-        [executable, "--no-daemon", "--strict-config", "app-server", "--listen", "stdio://"],
+        [*(arguments or [executable, "--no-daemon", "--strict-config"]), "app-server", "--listen", "stdio://"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         env=env, cwd=workspace, start_new_session=True,
     )

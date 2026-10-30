@@ -14,6 +14,7 @@ from local_harness.models import LMStudioModels, ModelError, ModelManager
 from local_harness.model_operations import ACTIVE, ModelOperations
 from local_harness.model_transport import AdapterError
 from local_harness.runtime import BusyError
+from local_harness.coordination import ModelAccessBusy, model_access
 
 GIB = 1024 ** 3
 SDK_CONFIG = {"contextLength": 32768, "autoFit": False, "gpu": {"ratio": .22}, "flashAttention": True,
@@ -115,7 +116,7 @@ class ModelTests(unittest.TestCase):
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
             value = operations.snapshot()
-            if phase and value['phase'] == phase or not phase and value['phase'] not in ACTIVE: return value
+            if phase and value['phase'] == phase or not phase and not operations.busy: return value
             time.sleep(.01)
         self.fail(str(operations.snapshot()))
 
@@ -164,6 +165,36 @@ class ModelTests(unittest.TestCase):
         with self.assertRaises(ValueError):operations.cancel('stale-id')
         operations.cancel(job['id']); self.assertEqual(self.wait(operations)['phase'],'cancelled')
         self.assertFalse(backend.models[0]['loaded_instances']); self.assertEqual(operations.runtime.selected,'qode')
+
+    def test_active_request_blocks_model_change_before_any_side_effect(self):
+        manager, backend = self.manager([model('old', loaded_instances=[instance('qode')]), model('new')])
+        operations = self.operations(manager)
+        with model_access(manager.config.state_dir):
+            with self.assertRaises(ModelAccessBusy):
+                operations.start('new')
+        self.assertIsNone(operations.snapshot())
+        self.assertFalse(operations._record.exists())
+        self.assertEqual(manager.adapter.calls, [])
+        self.assertTrue(backend.models[0]['loaded_instances'])
+        operations.start('new')
+        self.assertEqual(self.wait(operations)['phase'], 'succeeded')
+
+    def test_model_worker_blocks_new_requests_and_releases_after_cancel(self):
+        manager, _ = self.manager([model('new')])
+        manager.adapter.release.clear()
+        operations = self.operations(manager)
+        job = operations.start('new')
+        try:
+            self.assertTrue(manager.adapter.entered.wait(1))
+            with self.assertRaises(ModelAccessBusy):
+                with model_access(manager.config.state_dir):
+                    self.fail('Requests must not overlap a model change')
+        finally:
+            operations.cancel(job['id'])
+        self.assertEqual(self.wait(operations)['phase'], 'cancelled')
+        operations._thread.join(2)
+        with model_access(manager.config.state_dir):
+            pass
 
     def test_cancel_during_verification_cleans_up_only_a_new_owned_instance(self):
         for reuse in (False,True):

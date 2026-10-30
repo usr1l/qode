@@ -25,11 +25,25 @@ created in the browser. `--last` continues the most recent matching session.
 Terminal conversations also appear in the browser sidebar. Both use the
 configured state directory, private workspace, and local provider identity.
 
-Keep one Qode interface open per state directory. To switch from the browser,
-press Ctrl+C in the terminal running its server, then run `qode`. Closing the
-browser tab alone leaves that server running. To switch back, exit the native
-terminal and run `qode web`. The application checks an operating-system file
-lock; a crashed process releases it automatically.
+Run `qode` in multiple terminals and `qode web` alongside them. Each terminal
+can use a separate conversation; all share native history. One web backend
+serves any number of browser windows. A second web backend for the same state
+directory is rejected, even on another port. The browser backend still accepts
+one active chat response at a time. There is no configured saved-chat count cap.
+
+Independent clients may submit requests concurrently; LM Studio's loaded
+prediction-slot setting determines which requests run together or queue. Qode
+does not increase that setting when opening clients. Native Codex prevents two
+writers from owning the same conversation. Model changes require every active
+request, including background title requests, to finish or stop. An unresolved
+load must be reconciled through the web controls before new inference. These
+guards cover Qode clients sharing this state directory, not external LM Studio
+commands or clients using another state directory.
+
+Exit and restart interfaces opened before this coordination update. An older
+client still holding `.frontend.lock` blocks requests and model changes until
+it exits. Do not delete an active lock file. OS locks release after a crash;
+unresolved model-operation records still require recovery.
 
 LM Studio must already be running and the configured model must be loaded.
 Opening either interface does not start a model, download weights, or replace
@@ -67,11 +81,26 @@ file. Configuration precedence and supported fields are in
 [CONFIGURATION.md](CONFIGURATION.md). The terminal's model picker contains
 only the configured model and reasoning setting. Change the Qode JSON and
 restart to use another saved default. Native menu edits do not update that JSON.
+Settings are local to each running client. Switching the model in the browser
+does not update an already-open terminal's selection; it will reject its next
+request if its configured model is no longer loaded. Finish active responses
+before switching, then update/restart other clients as needed.
+
+Normal defaults are 32,768 context tokens and a 4,096-token output ceiling.
+To allow a longer answer for one terminal launch without saving the change:
+
+```bash
+LOCAL_LLM_MAX_OUTPUT_TOKENS=16384 qode
+```
+
+That larger ceiling reserves more context for output and compacts history sooner.
+It does not force the model to generate that many tokens.
 
 `local_harness/terminal.py` owns the native process and Responses relay.
 `Runtime.prepare_terminal()` reuses runtime validation and settings. The relay
 URL is a process override, so a dead temporary endpoint is never saved as the
-browser's provider. Native state remains under `state_dir/codex`; the user's
+browser's provider. Each terminal receives its own temporary model catalog,
+removed when that client exits. Native state remains under `state_dir/codex`; the user's
 ordinary Codex profile is separate. Shell credentials are not inherited.
 Auto/Offline behavior and disabled telemetry retain the existing policy.
 

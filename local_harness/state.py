@@ -1,4 +1,4 @@
-"""Application-owned state and exclusive frontend lifetime on Linux."""
+"""Application-owned state and one browser backend per state directory."""
 
 from contextlib import contextmanager
 import os
@@ -9,7 +9,7 @@ FRONTEND_BUSY_EXIT_CODE = 73
 
 
 class FrontendBusyError(ValueError):
-    """A running interface owns this application's state directory."""
+    """A browser backend already owns this application's listening service."""
 
 
 def prepare_state_directory(path):
@@ -36,19 +36,19 @@ def atomic_write(path, text):
 
 
 @contextmanager
-def frontend_lease(state_dir):
-    """Use one UI per state directory while model control is process-local."""
+def browser_server_lease(state_dir):
+    """Allow many terminal clients and browser windows, with one web backend."""
     if os.name != "posix":
         raise ValueError("Qode currently requires Linux or WSL")
     import fcntl
 
-    path = prepare_state_directory(state_dir) / ".frontend.lock"
+    path = prepare_state_directory(state_dir) / ".browser.lock"
     with path.open("a", encoding="utf-8") as stream:
         path.chmod(0o600)
         try:
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise FrontendBusyError("Qode is already open for this state directory. Close its terminal or browser server first.") from exc
+            raise FrontendBusyError("Qode's web server is already running for this state directory. Use its existing browser address.") from exc
         try:
             yield
         finally:

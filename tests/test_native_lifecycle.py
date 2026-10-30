@@ -71,8 +71,8 @@ class NativeLifecycleTests(unittest.TestCase):
                 requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
                 item = {"id": "msg_fixture", "type": "message", "role": "assistant", "status": "completed",
                         "content": [{"type": "output_text", "text": "ALDER-471", "annotations": []}]}
-                # Above 12,697, but below the pre-adjustment 14,336 threshold.
-                count = 13000 if len(requests) == 1 else 50
+                # Above the 24,985 reserved-output threshold, below 31,129 usable tokens.
+                count = 25000 if len(requests) == 1 else 50
                 response = {"id": "resp_fixture", "object": "response", "status": "completed", "output": [item],
                             "usage": {"input_tokens": count, "output_tokens": 10, "total_tokens": count + 10}}
                 events = [
@@ -102,7 +102,7 @@ class NativeLifecycleTests(unittest.TestCase):
                 self.assertEqual(len(requests), 3)
                 self.assertIn("CONTEXT CHECKPOINT COMPACTION", json.dumps(requests[1]["input"][-1]))
                 self.assertIn("ALDER-471", json.dumps(requests[2]["input"]))
-                self.assertTrue(all(r["max_output_tokens"] == 16384 for r in requests))
+                self.assertTrue(all(r["max_output_tokens"] == runtime.config.max_output_tokens for r in requests))
         finally:
             server.shutdown()
             server.server_close()
@@ -202,9 +202,9 @@ class NativeLifecycleTests(unittest.TestCase):
                 # Native Codex retains the user turn, but not an unfinished message.
                 self.assertNotIn("Partial streamed text", history)
                 self.assertEqual(len(requests), 2)
-                self.assertTrue(all(r["max_output_tokens"] == 16384 for r in requests))
+                self.assertTrue(all(r["max_output_tokens"] == runtime.config.max_output_tokens for r in requests))
                 native_config = (Path(directory) / "codex/config.toml").read_text()
-                self.assertIn("model_auto_compact_token_limit = 12697", native_config)
+                self.assertIn("model_auto_compact_token_limit = 24985", native_config)
             finally:
                 runtime.cancel()
                 worker.join(6)

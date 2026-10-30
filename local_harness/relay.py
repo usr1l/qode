@@ -6,6 +6,7 @@ adapted; native session history and response streams remain unchanged.
 """
 
 import copy
+from contextlib import ExitStack
 import http.client
 import http.server
 import json
@@ -54,8 +55,8 @@ def leading_instructions(payload):
 
 class LocalResponsesAdapter:
     """Loopback forwarder with a single fixed local upstream target."""
-    def __init__(self, endpoint, instruction_policy="leading", max_output_tokens=16384, temperature=0.1,
-                 reasoning_effort=None, before_request=None):
+    def __init__(self, endpoint, instruction_policy="leading", max_output_tokens=4096, temperature=0.1,
+                 reasoning_effort=None, before_request=None, request_context=None):
         upstream = urlsplit(endpoint)
         self._connections = set()
         self._lock = threading.Lock()
@@ -84,6 +85,10 @@ class LocalResponsesAdapter:
                     return True
 
             def do_POST(self):
+                with ExitStack() as scope:
+                    self.forward_request(scope)
+
+            def forward_request(self, scope):
                 if self.path != "/v1/responses":
                     self.send_error(404, "Only local Responses requests are supported")
                     return
@@ -110,11 +115,13 @@ class LocalResponsesAdapter:
                     payload["temperature"] = temperature
                     if reasoning_effort is not None:
                         payload["reasoning"] = {**(payload.get("reasoning") or {}), "effort": reasoning_effort}
+                    if request_context is not None:
+                        scope.enter_context(request_context(payload))
                     if before_request is not None:
                         before_request(payload)
                     body = json.dumps(payload, separators=(",", ":")).encode()
                 except (ValueError, TypeError) as exc:
-                    self.send_error(400, str(exc))
+                    self.send_error(getattr(exc, "status_code", 400), str(exc))
                     return
                 # Readiness checks can outlive a native interruption. Do not send
                 # that cancelled prompt after the check eventually returns.

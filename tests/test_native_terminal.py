@@ -5,6 +5,7 @@ No downloaded models, personal configuration, or external services are used.
 """
 
 import http.server
+from dataclasses import replace
 import json
 import multiprocessing
 import os
@@ -28,6 +29,9 @@ if sys.platform == "linux":
 
 from local_harness import Runtime, RuntimeConfig
 from local_harness.runtime import PINNED_VERSION
+from local_harness.network import NetworkPolicy
+from local_harness.state import browser_server_lease
+from server import HarnessServer
 
 
 class FakeTerminalProvider:
@@ -297,6 +301,61 @@ class NativeTerminalTests(unittest.TestCase):
             history = self.read_single_history(config)
             self.assertIn("QODE_NATIVE_POLICY_PROMPT", history)
             self.assertIn("QODE_NATIVE_POLICY_OK", history)
+
+    def test_two_terminals_and_browser_share_history_without_lifetime_lock(self):
+        with tempfile.TemporaryDirectory(prefix="qode-native-multiclient-") as directory:
+            provider = FakeTerminalProvider(Path(directory) / "must-not-exist", answer="QODE_MULTICLIENT_OK")
+            self.addCleanup(provider.close)
+            config = self.config(directory, provider.endpoint)
+            runtime = Runtime(config)
+            self.addCleanup(runtime.close)
+            with browser_server_lease(config.state_dir):
+                runtime.start()
+                browser = HarnessServer(("127.0.0.1", 0), runtime, NetworkPolicy("offline"))
+                worker = threading.Thread(target=browser.serve_forever, daemon=True)
+                worker.start()
+                state = {"second_started": False, "browser_completed": False}
+                exit_first = self.exit_after_answer(b"QODE_MULTICLIENT_OK")
+                exit_second = self.exit_after_answer(b"QODE_MULTICLIENT_OK")
+
+                def second_driver(master, output):
+                    if b"QODE_MULTICLIENT_OK" in output and not state["browser_completed"]:
+                        # Both native terminals remain open while the HTTP client
+                        # completes a third native session against the same state.
+                        state["browser_completed"] = True
+                        import urllib.request
+                        origin = f"http://127.0.0.1:{browser.server_port}"
+                        request = urllib.request.Request(origin + "/chat",
+                            data=json.dumps({"prompt": "QODE_BROWSER_THIRD_SESSION"}).encode(),
+                            headers={"Content-Type": "application/json", "Origin": origin})
+                        with urllib.request.urlopen(request, timeout=15) as response:
+                            result = json.load(response)
+                        self.assertEqual(result["text"], "QODE_MULTICLIENT_OK")
+                    exit_second(master, output)
+
+                def first_driver(master, output):
+                    if b"QODE_MULTICLIENT_OK" in output and not state["second_started"]:
+                        state["second_started"] = True
+                        second_config = replace(config, context_tokens=65536, max_output_tokens=16384)
+                        self.run_tui(second_config, "QODE_SECOND_TERMINAL", second_driver)
+                    exit_first(master, output)
+
+                try:
+                    self.run_tui(config, "QODE_FIRST_TERMINAL", first_driver)
+                    self.assertTrue(state["second_started"])
+                    self.assertTrue(state["browser_completed"])
+                    threads = runtime.list_threads()["threads"]
+                    self.assertEqual(len(threads), 3)
+                    histories = [runtime.read_thread(thread["id"]) for thread in threads]
+                    joined = "\n".join(message["text"] for history in histories for message in history["messages"])
+                    for prompt in ("QODE_FIRST_TERMINAL", "QODE_SECOND_TERMINAL", "QODE_BROWSER_THIRD_SESSION"):
+                        self.assertIn(prompt, joined)
+                    self.assertEqual({request["max_output_tokens"] for request in provider.requests}, {4096, 16384})
+                    self.assertEqual(list((Path(config.state_dir) / "tmp").glob("qode-models-*.json")), [])
+                finally:
+                    browser.shutdown()
+                    browser.server_close()
+                    worker.join(2)
 
     def test_native_ctrl_c_cancels_provider_and_continues_same_session(self):
         with tempfile.TemporaryDirectory(prefix="qode-native-interrupt-") as directory:

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Qode: a local browser client for Codex and a configured local model."""
 import base64
+from contextlib import ExitStack
 import hashlib
 import json
 import mimetypes
@@ -17,6 +18,7 @@ from local_harness.live_reload import LiveReload
 from local_harness.models import ModelManager
 from local_harness.model_operations import ModelOperations
 from local_harness.runtime import BusyError, CancelledError, HarnessError
+from local_harness.coordination import model_access
 
 HOST, PORT = "127.0.0.1", 8765
 SCREENSHOTS = Path("/mnt/c/Users/zheng/OneDrive/Pictures/Screenshots 1")
@@ -204,7 +206,9 @@ class HarnessServer(ThreadingHTTPServer):
             if self._active_request is not None or self.runtime.status().get("busy") or self.model_busy():
                 raise BusyError("Another request is active. Finish or stop it first.")
             self._active_request = request
+        access = ExitStack()
         try:
+            access.enter_context(model_access(self.runtime.config.state_dir))
             if self.models is not None:
                 state = self.models.state(self.runtime.status()["model"], refresh=True)
                 with self._request_lock:
@@ -224,8 +228,11 @@ class HarnessServer(ThreadingHTTPServer):
             return self.runtime.chat(prompt, instructions, session_id=session_id,
                                      images=images, cancel_event=request["cancel"])
         finally:
-            with self._request_lock:
-                self._active_request = None
+            try:
+                access.close()
+            finally:
+                with self._request_lock:
+                    self._active_request = None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -355,7 +362,7 @@ class Handler(BaseHTTPRequestHandler):
             result = self.server.chat(prompt, instructions, session_id=session, images=images)
             self.json_reply(result)
         except (ValueError, KeyError, TypeError, OSError) as e:
-            self.json_reply({"error": str(e)}, 400)
+            self.json_reply({"error": str(e)}, getattr(e, "status_code", 400))
         except CancelledError as e:
             self.json_reply({"error": str(e), "session_id": e.session_id,
                              "partial_text": e.partial_text, "interruption": e.interruption}, e.status_code)
@@ -366,10 +373,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def run_server(config: RuntimeConfig, *, port=PORT, reload_enabled=True):
-    """Hold the shared state lease across browser startup, turns, and shutdown."""
-    from local_harness.state import frontend_lease
+    """Run one browser backend; terminal clients use request-level model locks."""
+    from local_harness.state import browser_server_lease
 
-    with frontend_lease(config.state_dir):
+    with browser_server_lease(config.state_dir):
         return _run_server(config, port=port, reload_enabled=reload_enabled)
 
 

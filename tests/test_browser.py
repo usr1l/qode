@@ -13,6 +13,7 @@ from local_harness.runtime import CancelledError
 from local_harness.permissions import validate_mode
 from local_harness.models import ModelManager
 from local_harness.config import RuntimeConfig
+from local_harness.coordination import ACTIVE_MODEL_PHASES, model_access
 from test_models import Backend, FakeAdapter, healthy_host, model, instance
 
 
@@ -70,6 +71,7 @@ class BrowserIntegrationTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.config = RuntimeConfig(state_dir=self.temp.name)
         self.runtime = FakeRuntime()
+        self.runtime.config = self.config
         self.network = NetworkPolicy("auto", probe=lambda: False)
         self.server = HarnessServer(("127.0.0.1", 0), self.runtime, self.network)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -170,7 +172,7 @@ class BrowserIntegrationTests(unittest.TestCase):
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
             state = self.request('/status')[1]
-            if not self.server.model_busy(): return state
+            if state['model_operation']['phase'] not in ACTIVE_MODEL_PHASES: return state
             time.sleep(.01)
         self.fail('Model operation did not finish')
 
@@ -234,6 +236,15 @@ class BrowserIntegrationTests(unittest.TestCase):
         self.assertTrue(state['ready']); self.assertFalse(state['model_state']['ready'])
         self.assertEqual(self.request('/chat', {'prompt':'do not submit'})[0],502)
         self.assertEqual(self.runtime.calls,[])
+
+    def test_external_model_change_rejects_chat_then_releases_reservation(self):
+        with model_access(self.config.state_dir, exclusive=True):
+            code, result = self.request('/chat', {'prompt': 'blocked by model change'})
+            self.assertEqual(code, 409)
+            self.assertIn('model change', result['error'])
+            self.assertEqual(self.runtime.calls, [])
+        self.assertFalse(self.server.status()['busy'])
+        self.assertEqual(self.request('/chat', {'prompt': 'after model change'})[0], 200)
 
     def test_cancel_and_status_remain_available_during_model_readiness_probe(self):
         backend=Backend([model('q4')]); self.server.models=ModelManager(self.config,backend,FakeAdapter(backend),healthy_host)

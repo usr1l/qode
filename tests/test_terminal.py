@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from local_harness import RuntimeConfig
 from local_harness.runtime import ConfigurationError, Runtime
-from local_harness.state import frontend_lease
+from local_harness.state import browser_server_lease
 from local_harness.terminal import run_terminal
 
 
@@ -35,9 +35,32 @@ class TerminalTests(unittest.TestCase):
             persisted = (Path(directory) / "codex/config.toml").read_text()
             self.assertIn(config.endpoint, persisted)
             self.assertNotIn("9876", persisted)
-            catalog = json.loads((Path(directory) / "codex/qode-models.json").read_text())
+            catalog = json.loads(runtime._terminal_catalogs[0].read_text())
             self.assertEqual([row["slug"] for row in catalog["models"]], ["qode"])
             self.assertEqual(catalog["models"][0]["context_window"], config.context_tokens)
+            runtime.close()
+
+    def test_clients_keep_independent_catalogs_and_settings(self):
+        with tempfile.TemporaryDirectory() as directory, browser_server_lease(directory):
+            first = Runtime(RuntimeConfig(executable=sys.executable, state_dir=directory, model="first"))
+            second = Runtime(RuntimeConfig(executable=sys.executable, state_dir=directory, model="second",
+                                           context_tokens=65536, max_output_tokens=16384))
+            with patch.object(first, "start", side_effect=first._prepare), \
+                    patch.object(second, "start", side_effect=second._prepare):
+                first_args, first_env, _ = first.prepare_terminal("http://127.0.0.1:9876/v1")
+                second_args, second_env, _ = second.prepare_terminal("http://127.0.0.1:9877/v1")
+            one, two = first._terminal_catalogs[0], second._terminal_catalogs[0]
+            self.assertNotEqual(one, two)
+            self.assertEqual(first_env["CODEX_HOME"], second_env["CODEX_HOME"])
+            self.assertEqual(json.loads(one.read_text())["models"][0]["slug"], "first")
+            self.assertEqual(json.loads(two.read_text())["models"][0]["context_window"], 65536)
+            self.assertIn('model="first"', first_args)
+            self.assertIn('model="second"', second_args)
+            first.close()
+            self.assertFalse(one.exists())
+            self.assertTrue(two.exists())
+            second.close()
+            self.assertFalse(two.exists())
 
     def test_noninteractive_invocation_has_no_state_side_effects(self):
         with tempfile.TemporaryDirectory() as directory, patch("sys.stdin.isatty", return_value=False):
@@ -101,21 +124,21 @@ class TerminalTests(unittest.TestCase):
                     run_terminal(config)
                 adapter.return_value.close.assert_called_once()
                 runtime.return_value.close.assert_called_once()
-            with frontend_lease(directory):
+            with browser_server_lease(directory):
                 pass
 
-    def test_state_lease_rejects_overlap_and_foreign_directory(self):
+    def test_browser_lease_rejects_duplicate_backend_and_foreign_directory(self):
         with tempfile.TemporaryDirectory() as directory:
-            with frontend_lease(directory):
-                with self.assertRaisesRegex(ValueError, "already open"):
-                    with frontend_lease(directory):
-                        self.fail("A second frontend must not start")
-            with frontend_lease(directory):
+            with browser_server_lease(directory):
+                with self.assertRaisesRegex(ValueError, "web server is already running"):
+                    with browser_server_lease(directory):
+                        self.fail("A second web backend must not start")
+            with browser_server_lease(directory):
                 pass
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "personal.txt").write_text("keep")
             with self.assertRaisesRegex(ValueError, "belong to this application"):
-                with frontend_lease(directory):
+                with browser_server_lease(directory):
                     self.fail("Foreign state must not be adopted")
             self.assertEqual(sorted(path.name for path in Path(directory).iterdir()), ["personal.txt"])
 

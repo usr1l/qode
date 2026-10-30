@@ -123,7 +123,7 @@ async function fetchModels() {
   } catch (error) {
     modelInventory = null; renderModels();
     $('models-status').textContent = response ? 'Cannot list models: ' + error.message :
-      'Cannot reach Qode. Start or restart qode web, then refresh this page. Exit the Qode terminal first if it is running.';
+      'Cannot reach Qode. Start or restart qode web, then refresh this page.';
   } finally { fetchingModels = false; lockModelControls(); }
 }
 async function openModelMenu(focus = false) {

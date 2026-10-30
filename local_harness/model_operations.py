@@ -11,9 +11,10 @@ import uuid
 from .models import ModelError, reasoning_options, validate_model_key
 from .model_transport import AdapterError, AdapterSetupError
 from .runtime import BusyError
+from .coordination import ACTIVE_MODEL_PHASES, model_access
 
 MIB = 1024 * 1024
-ACTIVE = {"preparing", "unloading", "loading", "cancelling", "verifying", "unknown"}
+ACTIVE = ACTIVE_MODEL_PHASES
 
 
 class ConfirmationRequired(Exception):
@@ -27,6 +28,7 @@ class ModelOperations:
         self._lock = threading.RLock()
         self._cancel = threading.Event()
         self._thread = None
+        self._operation_access = None
         self._assessments = {}
         self._record = Path(self.config.state_dir) / "model-operation.json"
         self._job = None
@@ -37,14 +39,14 @@ class ModelOperations:
                     raise ValueError("Invalid operation record")
                 self._job = job
                 if job.get("phase") in ACTIVE:
-                    self._update(phase="unknown", message="Qode restarted during a model operation. Reconcile its actual state before retrying.")
+                    self._update(phase="unknown", persist=False, message="Qode restarted during a model operation. Reconcile its actual state before retrying.")
             except (OSError, ValueError):
                 self._job = {"id": str(uuid.uuid4()), "phase": "unknown", "message": "Model operation recovery record cannot be read. Resolve the load in LM Studio and confirm stopped."}
 
     @property
     def busy(self):
         with self._lock:
-            return self._job is not None and self._job.get("phase") in ACTIVE
+            return self._operation_access is not None or self._job is not None and self._job.get("phase") in ACTIVE
 
     def snapshot(self):
         with self._lock:
@@ -77,6 +79,10 @@ class ModelOperations:
                         self._job["message"] = self._job.get("message", "") + " The recovery record could not be saved."
 
     def preflight(self, key):
+        with model_access(self.config.state_dir):
+            return self._preflight(key)
+
+    def _preflight(self, key):
         resolved = self.models.resolve(key)
         target = resolved["target"]
         selected = self.runtime.status()["model"]
@@ -148,6 +154,8 @@ class ModelOperations:
             cleanup = self._cleanup_identifier()
             previous_key = self._job.get("previous_key") if self._job else None
             previous_job, previous_cancel = self._job, self._cancel
+            access = model_access(self.config.state_dir, exclusive=True, recovery=True)
+            access.__enter__()
             self._cancel = threading.Event()
             self._job = {"id": str(uuid.uuid4()), "key": key, "phase": "preparing", "started": time.time(),
                          "endpoint": self.config.endpoint,
@@ -158,10 +166,18 @@ class ModelOperations:
                 self._update(require_persist=True)
             except OSError:
                 self._job, self._cancel = previous_job, previous_cancel
+                access.__exit__(None, None, None)
                 raise
             acknowledged = set(reviewed["warning_codes"]) if accept_warnings else set()
             self._thread = threading.Thread(target=self._run, args=(acknowledged,), daemon=True)
-            self._thread.start()
+            self._operation_access = access
+            try:
+                self._thread.start()
+            except Exception:
+                self._update(phase="failed", message="The model worker could not be started.")
+                self._operation_access = None
+                access.__exit__(None, None, None)
+                raise
             return self.snapshot()
 
     def cancel(self, identifier):
@@ -189,7 +205,7 @@ class ModelOperations:
             raise InterruptedError("Model change cancelled before loading.")
 
     def _assessment(self, key, acknowledged):
-        assessment = self.preflight(key)
+        assessment = self._preflight(key)
         self._update(assessment=assessment, target=assessment["target"],
                      previous_key=assessment["previous_key"] or self._job.get("previous_key"))
         if set(assessment["warning_codes"]) - acknowledged:
@@ -258,6 +274,10 @@ class ModelOperations:
             self._update(phase="unknown" if unknown else "failed", message=str(exc)[:1200])
         finally:
             self.models._state_cache = None
+            with self._lock:
+                access, self._operation_access = self._operation_access, None
+                if access is not None:
+                    access.__exit__(None, None, None)
 
     def _load(self):
         self._check_cancel()
@@ -335,6 +355,13 @@ class ModelOperations:
                      message="Load request ended; its instance is not loaded. Memory availability is shown separately.")
 
     def reconcile(self, identifier, *, confirm_stopped=False):
+        with self._lock:
+            if self._thread and self._thread.is_alive():
+                raise BusyError("The current operation is still running.")
+            with model_access(self.config.state_dir, exclusive=True, recovery=True):
+                return self._reconcile(identifier, confirm_stopped=confirm_stopped)
+
+    def _reconcile(self, identifier, *, confirm_stopped=False):
         with self._lock:
             if not self._job or self._job["id"] != identifier:
                 raise ValueError("This model operation is no longer current.")

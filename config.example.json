@@ -7,7 +7,7 @@
   "reasoning_effort": "medium",
   "network_mode": "auto",
   "instruction_policy": "leading",
-  "max_output_tokens": 16384,
+  "max_output_tokens": 4096,
   "temperature": 0.1,
   "permission_mode": "full-access"
 }

@@ -221,7 +221,8 @@ async function testAllLocalModels() {
   state.failInventoryFetch = true;
   await get('models-refresh').click();
   assert.equal(get('model-options').children.length, 0);
-  assert.match(get('models-status').textContent, /Cannot reach Qode.*qode web.*terminal/);
+  assert.match(get('models-status').textContent, /Cannot reach Qode.*qode web/);
+  assert.doesNotMatch(get('models-status').textContent, /Exit the Qode terminal/);
   assert.equal(get('models-refresh').disabled, false);
   state.failInventoryFetch = false; state.failInventory = true;
   await get('models-refresh').click();

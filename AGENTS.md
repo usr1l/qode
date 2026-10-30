@@ -39,6 +39,7 @@ the harness are managed separately.
 - `local_harness/network.py`: Auto/Offline internet availability policy.
 - `local_harness/models.py`: explicit LM Studio inventory, canonical grouping, and loaded-settings verification.
 - `local_harness/model_operations.py`: durable model operations, memory preflight, cancellation, and recovery.
+- `local_harness/coordination.py`: cross-process shared inference and exclusive model changes.
 - `local_harness/model_transport.py`: bounded Node adapter and inference-host probe boundaries.
 - `scripts/model_service/`: pinned LM Studio SDK adapter and explicit native preset setup.
 - `tests/`: deterministic runtime, HTTP, and network-policy checks.
@@ -157,8 +158,12 @@ requires changing them.
 
 `qode` opens the native Codex terminal; `qode web` opens the browser server.
 Reuse native terminal rendering, input, interruption, and session persistence.
-Keep shared provider policy in `Runtime` and the Responses relay. Preserve the
-single-frontend state lease until cross-process model control is implemented.
+Keep shared provider policy in `Runtime` and the Responses relay. Allow multiple
+terminal clients alongside one browser backend per state directory. Hold shared
+model access from readiness checking through request cleanup; require exclusive
+access for model changes and recovery. Preserve durable unresolved-operation
+reservations after crashes. Native Codex owns per-conversation writer locks.
+Keep child configuration and terminal catalogs independent between clients.
 Legacy `start-flight.sh` and `flight_chat.py` explicitly select the browser.
 Native terminal integration requires `worktrees=false` as well as the existing
 disabled action features. Recheck actual advertised tools and malicious action
