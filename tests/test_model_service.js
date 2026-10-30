@@ -13,7 +13,24 @@ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'qode-model-service-'));
 const fakeSdk = `export class LMStudioClient {
   constructor(options) {
     if (options.baseUrl !== 'ws://127.0.0.1:1234') throw Error('Unexpected endpoint');
+    this.files = {prepareImageBase64: async (name, data) => data};
     this.llm = {
+      createDomainSpecificModelFromInstanceReference: async reference => ({
+        vision: true,
+        getModelInfo: async () => ({instanceReference: reference, deviceIdentifier: null}),
+        respond: messages => {
+          const stream = (async function* () {
+            yield {content: 'Retained partial transcription', reasoningType: 'none'};
+            if (messages[1].images[0] === 'logged') {
+              options.logger.error('Socket disconnected unexpectedly');
+              throw Error('Prediction failed');
+            }
+            throw Error('Connection lost');
+          })();
+          stream.result = async () => { throw Error('Disconnected stream has no result'); };
+          return stream;
+        },
+      }),
       load: async (key, options) => {
         if (options.deviceIdentifier !== null || 'config' in options || 'ttl' in options) throw Error('Unexpected load overrides');
         if (key === 'reject') throw Error('Insufficient memory');
@@ -73,6 +90,14 @@ async function testAdapter() {
     assert.equal((await receive('cancel')).result.requested, true);
     assert.equal((await receive('waiting')).result.outcome, 'cancelled');
     assert.ok(Date.now() - started >= 60, 'Cancellation must wait for channel disposal');
+    for (const image of ['connection', 'logged']) {
+      const id = 'ocr-' + image;
+      send({id, action: 'ocr', instance_reference: 'fixed', image});
+      assert.equal((await receive(id, 'progress')).progress.text, 'Retained partial transcription');
+      const failed = await receive(id);
+      assert.match(failed.error, /OCR prediction transport.*unknown/);
+      assert.equal(failed.result, undefined, 'Partial text must not hide unknown server completion');
+    }
   } finally {
     child.stdin.end();
     child.kill();

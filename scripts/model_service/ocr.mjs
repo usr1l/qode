@@ -25,6 +25,8 @@ export async function readImage(client, request, operation, progress) {
     return {text: typeof result.nonReasoningContent === 'string' ? result.nonReasoningContent : text,
       partial: !['eosFound', 'stopStringFound'].includes(result.stats.stopReason)};
   } catch (error) {
+    // Retained text does not establish that a disconnected prediction stopped.
+    if (/disconnect|connection|socket|transport|closed unexpectedly/i.test(String(error?.message || error))) operation.transportError = true;
     if (!text) throw error;
     return {text, partial: true};
   }

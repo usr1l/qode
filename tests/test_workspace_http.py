@@ -11,13 +11,93 @@ import test_browser
 from local_harness.runtime import Runtime, CancelledError
 from local_harness.workspaces import WorkspaceStore
 from local_harness.config import RuntimeConfig
-from test_files import FakeOCR, pdf
+from test_files import FakeOCR, archive, pdf
 
 
 class WorkspaceHTTPTests(unittest.TestCase):
     setUp = test_browser.BrowserIntegrationTests.setUp
     tearDown = test_browser.BrowserIntegrationTests.tearDown
     request = test_browser.BrowserIntegrationTests.request
+
+    def test_invalid_ocr_session_and_failed_start_leave_server_available(self):
+        runtime = Runtime(RuntimeConfig(state_dir=self.temp.name, model="fixture"))
+        self.addCleanup(runtime.close)
+        self.server.runtime = runtime
+        body = {"path": "/tmp/not-read.pdf", "page": 1, "request_id": "bad-ocr"}
+        with patch.object(runtime, "read_thread") as read_thread:
+            for session in (["bad"], {"id": "bad"}, 1, True, "not-a-uuid", ""):
+                with self.subTest(session=session):
+                    code, result = self.request("/workspace/ocr", {**body, "session_id": session})
+                    self.assertEqual(code, 400)
+                    self.assertIn("native Codex UUID", result["error"])
+                    self.assertIsNone(self.server._active_request)
+                    self.assertEqual(self.request("/workspace/current", {"request_id": "next"})[0], 200)
+            read_thread.assert_not_called()
+        with patch.object(runtime.workspaces, "get", side_effect=OSError("binding unavailable")):
+            self.assertEqual(self.request("/workspace/ocr", body)[0], 400)
+        self.assertIsNone(self.server._active_request)
+        with patch("server.threading.Thread.start", side_effect=RuntimeError("worker unavailable")):
+            with self.assertRaisesRegex(RuntimeError, "worker unavailable"):
+                self.server.start_page_ocr(body)
+        self.assertIsNone(self.server._active_request)
+        self.assertIsNone(self.server._workspace_worker)
+        self.assertEqual(self.request("/workspace/current", {"request_id": "after-failed-start"})[0], 200)
+        self.assertEqual(self.server._workspace_activity[-1]["status"], "failed")
+
+    def test_office_previews_open_exact_locations_and_report_missing_targets(self):
+        self.runtime.workspaces = WorkspaceStore(self.temp.name)
+        root = Path(self.temp.name)
+        word = root / "locations.docx"
+        ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+        paragraph = lambda text: "<w:p><w:r><w:t>" + text + "</w:t></w:r></w:p>"
+        archive(word, {
+            "word/document.xml": '<w:document ' + ns + '><w:body>'
+                + paragraph("prefix " * 100) * 100 + paragraph("LATE-PARAGRAPH")
+                + '<w:tbl><w:tr><w:tc>' + paragraph("TABLE-CELL")
+                + '</w:tc></w:tr></w:tbl></w:body></w:document>',
+            "word/header1.xml": '<w:hdr ' + ns + '>' + paragraph("first header")
+                + paragraph("SECOND-HEADER") + '</w:hdr>',
+        })
+        excel = root / "locations.xlsx"
+        sns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+        archive(excel, {
+            "xl/workbook.xml": '<workbook ' + sns
+                + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                + '<sheets><sheet name="Earlier" r:id="first"/><sheet name="Later" r:id="last"/></sheets></workbook>',
+            "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="first" Target="worksheets/first.xml"/>'
+                + '<Relationship Id="last" Target="worksheets/last.xml"/></Relationships>',
+            "xl/worksheets/first.xml": '<worksheet ' + sns + '><sheetData>'
+                + ''.join('<row><c r="A' + str(i) + '" t="inlineStr"><is><t>' + "prefix " * 100
+                          + '</t></is></c></row>' for i in range(1, 101)) + '</sheetData></worksheet>',
+            "xl/worksheets/last.xml": '<worksheet ' + sns + '><sheetData><row><c r="B42" t="inlineStr">'
+                + '<is><t>LATE-CELL</t></is></c></row></sheetData></worksheet>',
+        })
+        cases = [
+            (word, {"part": "word/document.xml", "paragraph": 101}, "LATE-PARAGRAPH"),
+            (word, {"part": "word/document.xml", "table": 1, "row": 1, "cell": 1}, "TABLE-CELL"),
+            (word, {"part": "word/header1.xml", "paragraph": 2}, "SECOND-HEADER"),
+            (excel, {"sheet": "Later", "cell": "B42"}, "LATE-CELL"),
+        ]
+        for source, locator, expected in cases:
+            with self.subTest(locator=locator):
+                code, result = self.request("/workspace/preview", {"path": str(source), "locator": locator, "request_id": "office"})
+                self.assertEqual(code, 200)
+                self.assertEqual(result["records"][0]["locator"], locator)
+                self.assertEqual(result["records"][0]["text"], expected)
+                self.assertEqual(result["failures"], [])
+                self.assertNotIn("image", result)
+        code, missing = self.request("/workspace/preview", {"path": str(excel),
+            "locator": {"sheet": "Later", "cell": "Z99"}, "request_id": "absent"})
+        self.assertEqual(code, 200)
+        self.assertTrue(missing["partial"])
+        self.assertTrue(missing["failures"])
+        self.assertEqual(missing["records"], [])
+        for source, locator in [(word, {"part": [], "paragraph": 1}),
+                                (word, {"part": "word/document.xml", "table": 1, "row": 1, "cell": True}),
+                                (excel, {"sheet": "Later", "cell": 42})]:
+            self.assertEqual(self.request("/workspace/preview", {
+                "path": str(source), "locator": locator, "request_id": "bad-location"})[0], 400)
+        self.assertEqual(self.runtime.calls, [])
 
     def test_cancelled_turn_returns_final_partial_file_activity(self):
         activity = [{"handle": "owned", "tool": "read_file", "status": "cancelled", "result": {"partial": True}}]

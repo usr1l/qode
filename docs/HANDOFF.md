@@ -49,6 +49,30 @@ The integration check explicitly loaded alias `local-harness-qwen` from the exis
 
 ## Verification
 
+### 2026-10-30: workspace and model-operation audit fixes
+
+All eight reproduced audit findings are fixed. Model reconciliation reserves its
+original operation through provider checks and cleanup while status and Cancel
+remain responsive. OCR transport failures retain partial text and quarantine
+later inference even when Stop was not requested. Namespace fallback checks
+cancellation before reconnecting and before submitting another prediction.
+
+Empty text records and spreadsheet cells obey extraction bounds with advancing
+continuations. Literal search retains matching state across extraction batches,
+casefold expansions and cached OCR without duplicating earlier page results.
+Complete search envelopes include continuation metadata in their output budget,
+including long mounted paths. Word content controls retain paragraph/table text.
+Office previews open the exact paragraph, table cell or spreadsheet cell and
+report missing locations. Malformed OCR session IDs and worker-start failures
+leave the server reservation available.
+
+Validation: all 120 Python tests passed with pinned Codex 0.163.0 native fixtures,
+plus browser-handler, model-service and OCR JavaScript suites. Python compilation,
+JavaScript and launcher syntax, and whitespace checks passed. Tests used owned
+temporary files and fake providers. No live model work, service restart, merge or
+push occurred. Visual checks, live OCR accuracy, LM Studio namespace acceptance
+and server-side cancellation remain unverified; the README revision stays deferred.
+
 ### 2026-10-29: workspace, file search and selected-model OCR
 
 Implemented on `feat/workspace-file-search` in the separate

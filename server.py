@@ -169,21 +169,24 @@ class HarnessServer(ThreadingHTTPServer):
             raise ValueError("Specify an absolute source path, positive page, and request identity.")
         if not isinstance(self.runtime, Runtime):
             raise HarnessError("OCR is unavailable for this backend.")
+        session = body.get("session_id")
+        if session is not None:
+            self.runtime._validate_session_id(session)
         request = {"cancel": threading.Event(), "started": time.monotonic(), "phase": "workspace_ocr"}
-        job = {"handle": uuid.uuid4().hex, "tool": "read_file", "status": "pending", "session_id": body.get("session_id")}
+        job = {"handle": uuid.uuid4().hex, "tool": "read_file", "status": "pending", "session_id": session}
         with self._request_lock:
             if self._reloading or self._active_request or self.runtime.status().get("busy") or self.model_busy():
                 raise BusyError("Finish or stop active work before starting OCR.")
+            workspace = self.runtime.workspaces.get(session)["path"]
+            permission = self.runtime.status()["permission_mode"]
             self._active_request = request
             self._workspace_activity = [job]
-            workspace = self.runtime.workspaces.get(body.get("session_id"))["path"]
-            permission = self.runtime.status()["permission_mode"]
 
         def work():
             files = None
             try:
-                if body.get("session_id") is not None:
-                    self.runtime.read_thread(body["session_id"])
+                if session is not None:
+                    self.runtime.read_thread(session)
                 path = resolve_path(body["path"], workspace)
                 model = self.freeze_model()
                 files = FileTools(self.runtime.config.state_dir, workspace, permission, model,
@@ -195,12 +198,23 @@ class HarnessServer(ThreadingHTTPServer):
                 with self._request_lock:
                     job.update(status="cancelled" if request["cancel"].is_set() else "failed", error=str(exc)[:1000])
             finally:
-                if files:
-                    files.close()
-                with self._request_lock:
+                try:
+                    if files:
+                        files.close()
+                finally:
+                    with self._request_lock:
+                        if self._active_request is request:
+                            self._active_request = None
+        try:
+            self._workspace_worker = threading.Thread(target=work, name="qode-page-ocr", daemon=True)
+            self._workspace_worker.start()
+        except Exception as exc:
+            with self._request_lock:
+                job.update(status="failed", error=str(exc)[:1000])
+                if self._active_request is request:
                     self._active_request = None
-        self._workspace_worker = threading.Thread(target=work, name="qode-page-ocr", daemon=True)
-        self._workspace_worker.start()
+                self._workspace_worker = None
+            raise
         return {"handle": job["handle"], "status": "pending", "request_id": body["request_id"]}
 
     def workspace_request(self, action, body):
@@ -247,7 +261,20 @@ class HarnessServer(ThreadingHTTPServer):
                 if isinstance(page, bool) or not isinstance(page, int) or page < 1:
                     raise ValueError("Invalid page.")
                 cursor = {"at": page} if path.suffix.lower() == ".pdf" else {"at": locator.get("line", 1)} if "line" in locator else {}
-                result = parse_source(path, request["cancel"], cursor=cursor)
+                parse_action = "extract"
+                if locator and path.suffix.lower() in {".docx", ".xlsx"}:
+                    if path.suffix.lower() == ".docx":
+                        if (set(locator) not in ({"part", "paragraph"}, {"part", "table", "row", "cell"})
+                                or not isinstance(locator["part"], str) or not 1 <= len(locator["part"]) <= 256
+                                or "cell" in locator and (isinstance(locator["cell"], bool)
+                                    or not isinstance(locator["cell"], int) or locator["cell"] < 1)):
+                            raise ValueError("Specify a Word part and paragraph or table/row/cell location.")
+                    elif (set(locator) != {"sheet", "cell"}
+                          or any(not isinstance(locator[k], str) or not locator[k] for k in ("sheet", "cell"))
+                          or len(locator["sheet"]) > 128 or len(locator["cell"]) > 16):
+                        raise ValueError("Specify an Excel sheet and cell location.")
+                    parse_action, cursor = "preview", {"locator": locator}
+                result = parse_source(path, request["cancel"], cursor=cursor, action=parse_action)
                 result.update(path=str(path), fingerprint=source["sha256"], extraction="native",
                               coverage="Preview only. This action never starts OCR or follows document links.")
                 if not request["cancel"].is_set() and path.suffix.lower() in {".pdf", ".png", ".jpg", ".jpeg", ".webp"}:

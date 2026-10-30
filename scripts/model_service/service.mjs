@@ -61,7 +61,9 @@ async function handle(request) {
     // Under Node this drains open channels. AbortError by itself is not completion.
     try { await client[Symbol.asyncDispose](); }
     finally { operations.delete(id); }
-    if (operation.controller.signal.aborted && operation.transportError) throw Error('Cancellation transport was interrupted; outcome unknown');
+    if (operation.transportError && (action === 'ocr' || operation.controller.signal.aborted)) {
+      throw Error(action === 'ocr' ? 'OCR prediction transport was interrupted; outcome unknown' : 'Cancellation transport was interrupted; outcome unknown');
+    }
   }
 }
 readline.createInterface({input: process.stdin, crlfDelay: Infinity}).on('line', line => {

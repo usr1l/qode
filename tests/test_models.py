@@ -279,6 +279,86 @@ class ModelTests(unittest.TestCase):
         self.assertNotEqual(first['id'],second['id'])
         with self.assertRaises(ValueError):operations.cancel(first['id'])
 
+    def test_reconcile_reserves_its_identity_without_blocking_status_or_cancel(self):
+        manager, backend = self.manager([model('old'), model('new')])
+        operations = self.operations(manager)
+        old = operations.start('old'); operations._thread.join(3)
+        self.assertEqual(operations.snapshot()['phase'], 'succeeded')
+        operations._update(phase='unknown')
+        entered, release = threading.Event(), threading.Event()
+        finishing, finish_release = threading.Event(), threading.Event()
+        request, update = backend.request, operations._update
+        results, errors = [], []
+        def slow_inventory(*args, **kwargs):
+            if not entered.is_set():
+                entered.set(); release.wait(3)
+            return request(*args, **kwargs)
+        def slow_final_state(**changes):
+            update(**changes)
+            if changes.get('phase') == 'cancelled':
+                finishing.set(); finish_release.wait(3)
+        def reconcile():
+            try: results.append(operations.reconcile(old['id'], confirm_stopped=True))
+            except Exception as exc: errors.append(exc)
+        def controls():
+            results.append(operations.snapshot())
+            results.append(operations.cancel(old['id']))
+        with patch.object(backend, 'request', slow_inventory), patch.object(operations, '_update', slow_final_state):
+            worker = threading.Thread(target=reconcile, daemon=True); worker.start()
+            controller = threading.Thread(target=controls, daemon=True)
+            try:
+                self.assertTrue(entered.wait(1))
+                controller.start(); controller.join(1)
+                self.assertFalse(controller.is_alive(), 'Status and Cancel must not wait for provider I/O')
+                self.assertTrue(results[-1]['cancel_requested'])
+                with self.assertRaises(BusyError): operations.reconcile(old['id'], confirm_stopped=True)
+                with self.assertRaises(BusyError): operations.start('new')
+                release.set(); self.assertTrue(finishing.wait(1))
+                self.assertEqual(operations.snapshot()['phase'], 'cancelled')
+                self.assertTrue(operations.busy, 'Keep the reservation until reconciliation exits')
+                with self.assertRaises(BusyError): operations.start('new')
+                with self.assertRaises(BusyError): operations.reconcile(old['id'], confirm_stopped=True)
+            finally:
+                release.set(); finish_release.set(); worker.join(3)
+                if controller.ident is not None: controller.join(3)
+        self.assertFalse(errors)
+        self.assertFalse(worker.is_alive())
+        self.assertFalse(operations.busy)
+        self.assertFalse(backend.models[0]['loaded_instances'])
+        manager.adapter.release.clear(); manager.adapter.entered.clear()
+        try:
+            new = operations.start('new'); self.assertTrue(manager.adapter.entered.wait(1))
+            with self.assertRaises(ValueError): operations.reconcile(old['id'], confirm_stopped=True)
+            self.assertEqual(operations.snapshot()['id'], new['id'])
+            self.assertEqual(operations.snapshot()['phase'], 'loading')
+            self.assertTrue(operations.busy)
+        finally:
+            manager.adapter.release.set(); operations._thread.join(3)
+        self.assertEqual(operations.snapshot()['phase'], 'succeeded')
+
+    def test_failed_reconcile_releases_its_reservation_but_keeps_unknown_state(self):
+        for fail_after_unload in (False, True):
+            with self.subTest(fail_after_unload=fail_after_unload):
+                manager, backend = self.manager([model('new')])
+                operations = self.operations(manager)
+                old = operations.start('new'); operations._thread.join(3)
+                operations._update(phase='unknown', cancel_requested=True)
+                request = backend.request
+                def failed_inventory(*args, **kwargs):
+                    if not fail_after_unload or not backend.models[0]['loaded_instances']:
+                        raise ModelError('Fixture inventory unavailable')
+                    return request(*args, **kwargs)
+                with patch.object(backend, 'request', failed_inventory):
+                    with self.assertRaisesRegex(ModelError, 'inventory unavailable'):
+                        operations.reconcile(old['id'], confirm_stopped=True)
+                self.assertEqual(operations.snapshot()['phase'], 'unknown')
+                self.assertTrue(operations.busy)
+                with self.assertRaises(BusyError): operations.start('new')
+                # A provider failure releases only the temporary reconciliation reservation.
+                self.assertEqual(operations.reconcile(old['id'], confirm_stopped=True)['phase'], 'cancelled')
+                self.assertFalse(operations.busy)
+                self.assertFalse(backend.models[0]['loaded_instances'])
+
     def test_new_warning_after_unloading_keeps_previous_recovery_target(self):
         manager,backend=self.manager([model('old',loaded_instances=[instance('qode')]),model('new')])
         calls=[]

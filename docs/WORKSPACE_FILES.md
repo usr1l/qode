@@ -48,7 +48,8 @@ implements that read policy. It does not claim OS sandbox isolation.
 Text/code uses UTF-8, UTF-8 BOM or BOM-marked UTF-16, with line locators. PDF
 native text uses page locators. DOCX body, headers, footers, footnotes, endnotes
 and tables use part/paragraph or table/row/cell locators; nested table text is
-included in its owning outer cell. XLSX uses sheet/cell locators. Formula text
+included in its owning outer cell. Block content controls retain their contained
+paragraphs and tables. XLSX uses sheet/cell locators. Formula text
 is labeled as unevaluated. Embedded Office images remain unsearched.
 
 PNG, JPEG, WebP and image-only PDF pages use the frozen selected model for OCR.
@@ -65,7 +66,9 @@ expanded total, 32 MiB per member and a 1000:1 expansion ratio.
 
 Expand read/search activity to inspect full paths, locators, extraction methods,
 coverage, truncation, cache failures and continuations. Source buttons open
-native text or a rendered page without OCR. The explicit OCR page button starts
+native text or a rendered page without OCR. Word and Excel previews start at the
+requested part/paragraph/table or sheet/cell location; missing locations report
+an explicit failure. The explicit OCR page button starts
 an asynchronous prediction-only job, preserves the composer draft and supports
 Stop. That direct transcription lives in the OCR cache and current activity;
 it does not synthesize a parallel chat transcript. Native tool activity restores
@@ -82,7 +85,8 @@ cache reuse. Changed sources discard stale results.
 - Parser: 30 seconds wall time, 30 seconds CPU, 1 GiB address space.
 - Native batch: at most 20 PDF pages or 20,000 Excel cells.
 - Results: at most 200 search matches and 24,000 output characters, with a
-  smaller extraction budget reserving metadata space.
+  smaller extraction budget reserving metadata space. Empty records consume
+  that budget and return a continuation when the next record cannot fit.
 - Traversal: 2,000 yielded files per job, 10,000 entries per directory;
   skipped entries carry an explicit location and failure.
 - OCR: one page at a time, three new pages per job, ten per native turn.
@@ -93,7 +97,8 @@ cache reuse. Changed sources discard stale results.
 - Jobs: at most 32 per native turn. Collection waits at most 200 ms per call.
 
 Native extraction returns an opaque `continuation` with the next record and
-offset. Search adds the file index/path and, when needed, record/match position.
+offset. Search adds the file index and, when needed, record/match position
+and literal-matching state so matches split across extraction batches are kept.
 OCR has a separate `ocr_continuation` for pending pages or remaining cached text.
 Pass the returned cursor unchanged with the same tool/path/query. Results can
 be partial with no continuation when a format, access failure or incomplete OCR
@@ -113,7 +118,8 @@ replacement tests before changing SDK versions.
 Chat relay requests and OCR share one inference reservation. OCR receives only
 a transcription prompt and one prepared image; it receives no tools. Stop
 cancels queued jobs, parser process groups and the owned SDK prediction.
-No path unloads a model or stops LM Studio. Unconfirmed OCR cancellation
+No path unloads a model or stops LM Studio. Unconfirmed OCR cancellation or
+prediction transport failure, including after receiving partial text,
 quarantines subsequent inference until the operator verifies LM Studio is idle
 and restarts Qode. Partial transcription remains available when received.
 
@@ -126,7 +132,9 @@ Native namespaced tools are attempted first. Only an explicit HTTP 400 rejection
 of namespace support enables a per-relay fallback mapping for the four owned
 `mcp__qode_files` functions. The mapping covers tool definitions, call history,
 tool choice, JSON responses and complete SSE events. Native history retains
-namespaced calls. Other namespaces and functions never enter that map.
+namespaced calls. The retry rechecks Stop and connection shutdown before
+reconnecting and before submitting inference. Other namespaces and functions
+never enter that map.
 
 ## Cache and APIs
 

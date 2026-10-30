@@ -253,11 +253,17 @@ class LocalResponsesAdapter:
                             t.get("type") == "namespace" and t.get("name") == OWNED_NAMESPACE for t in payload.get("tools", [])):
                         error_body = response.read(65537)
                         if len(error_body) <= 65536 and re.search(br"namespace|namespaced", error_body, re.I) and re.search(br"unsupported|unknown|invalid|not supported", error_body, re.I):
+                            if owner._closed.is_set() or aborted.is_set() or cancel and cancel.is_set():
+                                self.close_connection = True
+                                return
                             owner._flat_tools = True
                             connection.close()
                             connection.connect()
                             connection.sock.settimeout(None)
                             connection._local_harness_socket = connection.sock
+                            if owner._closed.is_set() or aborted.is_set() or cancel and cancel.is_set():
+                                self.close_connection = True
+                                return
                             body = json.dumps(flatten_owned_tools(payload)).encode()
                             connection.request("POST", upstream.path.rstrip("/") + "/responses", body=body,
                                                headers={"Content-Type": "application/json", "Accept": "text/event-stream"})

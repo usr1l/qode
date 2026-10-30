@@ -27,6 +27,7 @@ class ModelOperations:
         self._lock = threading.RLock()
         self._cancel = threading.Event()
         self._thread = None
+        self._reconcile_id = None
         self._assessments = {}
         self._record = Path(self.config.state_dir) / "model-operation.json"
         self._job = None
@@ -44,7 +45,7 @@ class ModelOperations:
     @property
     def busy(self):
         with self._lock:
-            return self._job is not None and self._job.get("phase") in ACTIVE
+            return self._reconcile_id is not None or self._job is not None and self._job.get("phase") in ACTIVE
 
     def snapshot(self):
         with self._lock:
@@ -323,13 +324,14 @@ class ModelOperations:
                 self._cleanup_cancelled()
             return
 
-    def _owned_present(self):
-        return any(i["id"] == self._job.get("identifier") for m in self.models._catalog() for i in self.models._instances(m))
+    def _owned_present(self, identifier):
+        return any(i["id"] == identifier for m in self.models._catalog() for i in self.models._instances(m))
 
-    def _cleanup_cancelled(self):
-        if self._owned_present():
-            self.models.adapter.call("unload", identifier=self._job["identifier"])
-        if self._owned_present():
+    def _cleanup_cancelled(self, identifier=None):
+        identifier = identifier or self._job.get("identifier")
+        if self._owned_present(identifier):
+            self.models.adapter.call("unload", identifier=identifier)
+        if self._owned_present(identifier):
             raise AdapterError("The cancelled operation's instance is still loaded")
         self._update(phase="cancelled", owned_loaded=False, host=self.models.probe(),
                      message="Load request ended; its instance is not loaded. Memory availability is shown separately.")
@@ -340,6 +342,8 @@ class ModelOperations:
                 raise ValueError("This model operation is no longer current.")
             if self._thread and self._thread.is_alive():
                 raise BusyError("The current operation is still running.")
+            if self._reconcile_id is not None:
+                raise BusyError("The current operation is already being reconciled.")
             if self._job.get("phase") != "unknown":
                 return self.snapshot()
             if self._job.get("endpoint", self.config.endpoint) != self.config.endpoint:
@@ -347,18 +351,25 @@ class ModelOperations:
                     self._update(phase="cancelled", message="You confirmed the operation on its original server was stopped.")
                     return self.snapshot()
                 raise ModelError("This operation belongs to a different endpoint. Resolve it on that server before confirming stopped.")
-        if self._owned_present():
-            if self._job.get("cancel_requested"):
-                self._cleanup_cancelled()
+            # Reserve this identity through all provider I/O and final state writes.
+            # Keep the state lock free so status and cancellation remain responsive.
+            self._reconcile_id = identifier
+            job = self._job
+        try:
+            if self._owned_present(job.get("identifier")):
+                if job.get("cancel_requested"):
+                    self._cleanup_cancelled(job.get("identifier"))
+                elif not self._apply(job["identifier"], job["target"],
+                                     "The completed load was found and verified."):
+                    self._cleanup_cancelled(job.get("identifier"))
+            elif confirm_stopped:
+                self._update(phase="cancelled", message="You confirmed the load was stopped in LM Studio; its instance is absent.")
             else:
-                if not self._apply(self._job["identifier"], self._job["target"],
-                                   "The completed load was found and verified."):
-                    self._cleanup_cancelled()
-        elif confirm_stopped:
-            self._update(phase="cancelled", message="You confirmed the load was stopped in LM Studio; its instance is absent.")
-        else:
-            self._update(message="No completed instance is visible. Resolve the pending load in LM Studio, then confirm stopped.")
-        return self.snapshot()
+                self._update(message="No completed instance is visible. Resolve the pending load in LM Studio, then confirm stopped.")
+            return self.snapshot()
+        finally:
+            with self._lock:
+                self._reconcile_id = None
 
     def close(self):
         if self._thread and self._thread.is_alive():

@@ -64,7 +64,9 @@ class Output:
         offset = self.cursor.get("offset", 0) if self.cursor.get("at") == position else 0
         text = text[offset:]
         # Bound locator overhead as well as text. Parent bounds complete tool envelopes.
-        available = max(0, self.remaining - len(json.dumps(locator)) - 160)
+        available = self.remaining - len(json.dumps(locator)) - 160
+        if available < 2:  # Even an empty string and its record metadata need space.
+            return {"at": position, "offset": offset}
         chunk = fit_json_text(text, available)
         if chunk or not text:
             emit("record", text=chunk, locator=locator, method=method,
@@ -136,6 +138,16 @@ def parse(data, suffix, cursor, action="extract", page=1):
             names = archive.namelist()
             images = sum("/media/" in n and not n.endswith("/") for n in names)
             records = word_records(archive) if suffix == ".docx" else excel_records(archive)
+            if action == "preview":
+                requested = cursor.get("locator")
+                if not isinstance(requested, dict) or not requested:
+                    raise ValueError("An Office source locator is required for preview.")
+                for index, (text, locator) in enumerate(records):
+                    if locator == requested:
+                        continuation = out.record(text, locator, index)
+                        return {"continuation": {**continuation, **locator} if continuation else None,
+                                "embedded_images_unsearched": images}
+                raise ValueError("The requested Office source location was not found.")
             start, count = cursor.get("at", 0), 0
             for index, (text, locator) in enumerate(records):
                 if index < start:
@@ -162,6 +174,15 @@ def parse(data, suffix, cursor, action="extract", page=1):
     return {"continuation": None}
 
 
+def word_blocks(parent):
+    """Unwrap Word content controls without visiting their properties."""
+    for child in parent:
+        if child.tag in {NS_W + name for name in ("p", "tbl", "tr", "tc")}:
+            yield child
+        elif child.tag in {NS_W + name for name in ("sdt", "sdtContent", "customXml")}:
+            yield from word_blocks(child)
+
+
 def word_records(archive):
     parts = [n for n in archive.namelist() if n == "word/document.xml"
              or n in ("word/footnotes.xml", "word/endnotes.xml")
@@ -174,17 +195,17 @@ def word_records(archive):
         if body is None:
             raise ValueError("Malformed Word body.")
         paragraph, table = 0, 0
-        blocks = list(body)
+        blocks = word_blocks(body)
         if part in ("word/footnotes.xml", "word/endnotes.xml"):
-            blocks = [block for note in body for block in note]
+            blocks = (block for note in body for block in word_blocks(note))
         for block in blocks:
             if block.tag == NS_W + "p":
                 paragraph += 1
                 yield word_text(block), {"part": part, "paragraph": paragraph}
             elif block.tag == NS_W + "tbl":
                 table += 1
-                for row, tr in enumerate(block.findall(NS_W + "tr"), 1):
-                    for cell, tc in enumerate(tr.findall(NS_W + "tc"), 1):
+                for row, tr in enumerate((b for b in word_blocks(block) if b.tag == NS_W + "tr"), 1):
+                    for cell, tc in enumerate((b for b in word_blocks(tr) if b.tag == NS_W + "tc"), 1):
                         # Include nested table paragraphs in their owning outer cell.
                         yield "\n".join(word_text(p) for p in tc.iter(NS_W + "p")), {
                             "part": part, "table": table, "row": row, "cell": cell}

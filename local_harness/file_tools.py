@@ -57,6 +57,31 @@ def match_excerpt(original, folded_offset, case_sensitive):
     return original[start:start + 300]
 
 
+def literal_prefixes(query):
+    """Failure links let continuation carry an integer instead of source text."""
+    prefixes = [0] * len(query)
+    matched = 0
+    for index in range(1, len(query)):
+        while matched and query[index] != query[matched]:
+            matched = prefixes[matched - 1]
+        if query[index] == query[matched]:
+            matched += 1
+        prefixes[index] = matched
+    return prefixes
+
+
+def search_cursor(position):
+    """Keep resumable locations without duplicating paths or Office labels."""
+    fields = {"at", "offset", "file_index", "record_index", "column", "ocr_page", "ocr_offset",
+              "match_prefix", "native_prefix", "match_state"}
+    return {key: value for key, value in position.items() if key in fields}
+
+
+def search_result_size(result, position):
+    # Leave space for the completed job envelope returned by collect_file_result.
+    return len(json.dumps({**result, "partial": True, "continuation": search_cursor(position)}, ensure_ascii=False))
+
+
 class FileTools:
     def __init__(self, state_dir, workspace, permission_mode, model, adapter, inference_lock, cancel=None):
         self.workspace, self.permission_mode = workspace, permission_mode
@@ -81,10 +106,10 @@ class FileTools:
         cursor = arguments.get("cursor", {})
         if len(json.dumps(cursor)) > 16384:
             raise ValueError("Continuation exceeds its size limit.")
-        if set(cursor) - {"at", "offset", "file_index", "record_index", "column", "path", "part", "paragraph", "table", "row", "cell", "sheet", "ocr_page", "ocr_offset"}:
+        if set(cursor) - {"at", "offset", "file_index", "record_index", "column", "path", "part", "paragraph", "table", "row", "cell", "sheet", "ocr_page", "ocr_offset", "match_prefix", "native_prefix", "match_state"}:
             raise ValueError("Invalid continuation.")
         if any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for k, v in cursor.items()
-               if k in {"at", "offset", "file_index", "record_index", "column", "paragraph", "table", "row", "ocr_page", "ocr_offset"}):
+               if k in {"at", "offset", "file_index", "record_index", "column", "paragraph", "table", "row", "ocr_page", "ocr_offset", "match_prefix", "native_prefix", "match_state"}):
             raise ValueError("Invalid continuation location.")
         if arguments.get("ocr_page", 1) < 1 or name == "search_files" and not arguments["query"]:
             raise ValueError("Specify a positive page or nonempty literal query.")
@@ -132,7 +157,7 @@ class FileTools:
             with self._lock:
                 job.update(status="cancelled" if self.cancel.is_set() else "failed", error=str(exc)[:1000])
 
-    def read(self, path, *, cursor=None, ocr_page=None, allow_ocr=True):
+    def read(self, path, *, cursor=None, ocr_page=None, allow_ocr=True, skip_ocr_pages=()):
         cursor = cursor or {}
         source = fingerprint(path, self.cancel)
         native_cursor = {**cursor, "at": ocr_page} if ocr_page and path.suffix.lower() == ".pdf" else cursor
@@ -145,7 +170,7 @@ class FileTools:
             raise ValueError("Requested OCR page is unavailable.")
         # OCR continuation resumes the same extraction batch without losing native text.
         resume = cursor.get("ocr_page")
-        scans = [p for p in scans if not resume or p >= resume]
+        scans = [p for p in scans if p not in skip_ocr_pages and (not resume or p >= resume)]
         if resume:
             result["records"] = []  # Native text from this batch was already returned.
         result["uncached_scans"], result["ocr_failures"], result["cache_failures"], result["visual_unsearched"] = [], [], [], []
@@ -233,7 +258,8 @@ class FileTools:
                         value = {"result": {"text": "".join(chunks), "partial": True}}
                         break
             if "error" in value:
-                if ("unknown" in str(value["error"]).lower() or "connection ended" in str(value["error"]).lower()) and hasattr(self.gate, "quarantine"):
+                error = str(value["error"]).lower()
+                if any(word in error for word in ("unknown", "disconnect", "connection", "socket", "transport", "closed unexpectedly")) and hasattr(self.gate, "quarantine"):
                     self.gate.quarantine()
                 if not chunks:
                     raise ValueError(value["error"])
@@ -263,14 +289,17 @@ class FileTools:
         query = args.get("query", "")
         if not args.get("case_sensitive", False):
             query = query.casefold()
+        prefixes = literal_prefixes(query)
+        if not names_only and any(cursor.get(key, 0) >= len(query) for key in ("match_prefix", "native_prefix", "match_state")):
+            raise ValueError("Invalid literal search continuation.")
         for index, (item, traversal_error) in enumerate(files):
             if self.cancel.is_set():
-                result.update(partial=True, continuation={"file_index": index, "path": str(item)})
+                result.update(partial=True, continuation={"file_index": index})
                 break
             if index < start:
                 continue
             if index - start >= 2000:
-                result.update(partial=True, continuation={"file_index": index, "path": str(item)})
+                result.update(partial=True, continuation={"file_index": index})
                 break
             filename, pattern = item.name, args.get("filename", "*")
             if not args.get("case_sensitive", False):
@@ -284,8 +313,12 @@ class FileTools:
                     candidates = [{"path": str(item), "locator": {}, "method": "filename"}]
                     document = {}
                 else:
-                    document = self.read(item, cursor=cursor if index == start else {},
-                                         allow_ocr=not recursive)
+                    document_cursor = cursor if index == start else {}
+                    # A native page split reappears in the next batch; its OCR was
+                    # already searched before advancing to this native offset.
+                    skipped_pages = {document_cursor.get("at")} if document_cursor.get("offset", 0) else ()
+                    document = self.read(item, cursor=document_cursor, allow_ocr=not recursive,
+                                         skip_ocr_pages=skipped_pages)
                     reports = {}
                     if document["uncached_scans"]:
                         reports["uncached_scans"] = {"path": str(item), "pages": document["uncached_scans"]}
@@ -295,32 +328,59 @@ class FileTools:
                     if document.get("visual_unsearched") or document.get("embedded_images_unsearched"):
                         reports["unsearched"] = {"path": str(item), "visual_pages": document.get("visual_unsearched", []),
                                                  "embedded_images": document.get("embedded_images_unsearched", 0)}
-                    if len(json.dumps(result, ensure_ascii=False)) + len(json.dumps(reports, ensure_ascii=False)) > 21000:
-                        result.update(partial=True, continuation={"file_index": index, "path": str(item)})
+                    report_position = search_cursor({**document_cursor, "file_index": index})
+                    prospective = {**result, **{key: [*result[key], value] for key, value in reports.items()}}
+                    if search_result_size(prospective, report_position) > 23500:
+                        result.update(partial=True, continuation=report_position)
                         return result
                     for key, report in reports.items():
                         result[key].append(report)
                     candidates = []
+                    native_prefix = cursor.get("native_prefix", 0) if index == start else 0
+                    ocr_prefix = 0
                     for record_index, record in enumerate(document["records"]):
                         if index == start and record_index < cursor.get("record_index", 0):
                             continue
                         original = record["text"]
                         text = original if args.get("case_sensitive", False) else original.casefold()
-                        # casefold can change offsets; report an excerpt rather than an inaccurate original column.
+                        # Match state survives extraction chunks of the same source record.
+                        # Folded offsets remain internal; visible locations use native locators.
                         column = cursor.get("column", 0) if index == start and record_index == cursor.get("record_index") else 0
-                        while (column := text.find(query, column)) >= 0:
-                            candidates.append({"path": str(item), "locator": record["locator"], "method": record["method"],
-                                               "text": match_excerpt(original, column, args.get("case_sensitive", False)),
-                                               "_record": record_index, "_column": column})
-                            column += max(1, len(query))
-                            if len(candidates) >= 201:
-                                break
+                        matched = 0
+                        if index == start:
+                            if record_index == cursor.get("record_index"):
+                                matched = cursor.get("match_state", 0)
+                            elif record_index == 0 and (cursor.get("ocr_offset", 0) if cursor.get("ocr_page") else cursor.get("offset", 0)):
+                                matched = cursor.get("match_prefix", 0)
+                        for column in range(column, len(text)):
+                            before = matched
+                            while matched and text[column] != query[matched]:
+                                matched = prefixes[matched - 1]
+                            if text[column] == query[matched]:
+                                matched += 1
+                            if matched == len(query):
+                                beginning = column - len(query) + 1
+                                candidates.append({"path": str(item), "locator": record["locator"], "method": record["method"],
+                                                   "text": match_excerpt(original, max(0, beginning), args.get("case_sensitive", False)),
+                                                   "match_crosses_chunk": beginning < 0,
+                                                   "_record": record_index, "_column": column, "_match_state": before,
+                                                   "_native_prefix": native_prefix})
+                                matched = 0
+                                if len(candidates) >= 201:
+                                    break
+                        if record["method"] == "native":
+                            native_prefix = matched
+                        elif record["method"] == "ocr":
+                            ocr_prefix = matched
                         if len(candidates) >= 201:
                             break
                 for match in candidates:
                     position = {**(cursor if index == start else {}), "file_index": index, "path": str(item), "record_index": match.pop("_record", 0),
-                                "column": match.pop("_column", 0)}
-                    if len(result["matches"]) >= 200 or len(json.dumps(result, ensure_ascii=False)) + len(json.dumps(match, ensure_ascii=False)) > 21000:
+                                "column": match.pop("_column", 0), "match_state": match.pop("_match_state", 0),
+                                "native_prefix": match.pop("_native_prefix", 0)}
+                    position = search_cursor(position)
+                    prospective = {**result, "matches": [*result["matches"], match]}
+                    if len(result["matches"]) >= 200 or search_result_size(prospective, position) > 23500:
                         result.update(partial=True, continuation=position)
                         return result
                     result["matches"].append(match)
@@ -328,21 +388,25 @@ class FileTools:
                 continuation = continuation or document.get("continuation")
                 if continuation:
                     # Resume inside this document before advancing the traversal.
-                    result.update(partial=True, continuation={**continuation, "file_index": index, "path": str(item)})
+                    state = ocr_prefix if continuation.get("ocr_page") else native_prefix
+                    result.update(partial=True, continuation=search_cursor({**continuation, "file_index": index,
+                                                                          "match_prefix": state, "native_prefix": native_prefix}))
                     return result
                 if document.get("uncached_scans") or document.get("ocr_failures"):
                     result["partial"] = True
                 result["partial"] |= bool(document.get("partial"))
-                if len(json.dumps(result, ensure_ascii=False)) > 21000:
-                    result.update(partial=True, continuation={"file_index": index + 1, "path": str(item)})
+                if len(json.dumps(result, ensure_ascii=False)) > 23000:
+                    result.update(partial=True, continuation={"file_index": index + 1})
                     break
             except (OSError, ValueError) as exc:
                 failure = {"path": str(item), "error": str(exc)[:300]}
-                if len(json.dumps(result, ensure_ascii=False)) + len(json.dumps(failure, ensure_ascii=False)) > 21000:
-                    result.update(partial=True, continuation={"file_index": index, "path": str(item)})
+                position = search_cursor({**(cursor if index == start else {}), "file_index": index})
+                prospective = {**result, "failures": [*result["failures"], failure]}
+                if search_result_size(prospective, position) > 23500:
+                    result.update(partial=True, continuation=position)
                     return result
                 result["failures"].append(failure)
-            if len(json.dumps(result, ensure_ascii=False)) > 21000:
+            if len(json.dumps(result, ensure_ascii=False)) > 23000:
                 result.update(partial=True, continuation={"file_index": index + 1})
                 break
         result["partial"] |= bool(result["failures"] or result["uncached_scans"] or result["unsearched"])
