@@ -50,7 +50,9 @@ Use the native `/help` and `/status` commands for available controls and session
 information. `qode --no-alt-screen` keeps the interface in terminal scrollback.
 Repeat `--image FILE` to supply multiple PNG, JPEG, or WebP images.
 
-The interface displays upstream Codex branding. Model loading remains in the
+The separately built runtime displays Qode branding. Its underlying Codex
+version remains visible; build and update procedures are in
+[CODEX_RUNTIME.md](CODEX_RUNTIME.md). Model loading remains in the
 existing browser controls or the separate model loader. Native menus reflect
 Codex's capabilities; Qode still disables shell execution, file changes, web
 search, plugins, worktree tools, and model delegation. Selecting a permission

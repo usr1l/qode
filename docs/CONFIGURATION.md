@@ -7,6 +7,12 @@ See [TERMINAL.md](TERMINAL.md) for terminal controls, native resume, and switchi
 between interfaces. Both read the same application settings and native history.
 Only one frontend may hold a state directory at a time.
 
+The selected `executable` can be Qode's separately built, branded runtime.
+Its source pin, presentation patch, build command, and upgrade procedure are
+documented in [CODEX_RUNTIME.md](CODEX_RUNTIME.md). It retains the same native
+version/protocol checks and application settings. The `model` field remains
+the server's loaded identifier or alias, independent of the application name.
+
 ## Settings file and precedence
 
 The app reads `~/.config/local-llm-harness/config.json` on Linux, including WSL2. Explicit `--config PATH` selects another file; otherwise `LOCAL_HARNESS_CONFIG` can select it. Environment settings override file values, which override built-in defaults. The loader does not save settings or read repository files to grant permissions.

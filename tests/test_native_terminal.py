@@ -9,6 +9,7 @@ import json
 import multiprocessing
 import os
 from pathlib import Path
+import re
 import select
 import signal
 import struct
@@ -26,6 +27,7 @@ if sys.platform == "linux":
     import termios
 
 from local_harness import Runtime, RuntimeConfig
+from local_harness.runtime import PINNED_VERSION
 
 
 class FakeTerminalProvider:
@@ -233,6 +235,13 @@ class NativeTerminalTests(unittest.TestCase):
                 _, status = os.waitpid(pid, 0)
             os.close(master)
         self.assertEqual(status, 0, output.decode(errors="replace")[-12000:])
+        if os.environ.get("QODE_EXPECT_BRANDING") == "1":
+            plain = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", output)
+            self.assertIn(f"Qode (v{PINNED_VERSION})".encode(), plain)
+            self.assertIn(b"Ask Qode to do anything", plain)
+            self.assertNotIn(b"OpenAI Codex", plain)
+            self.assertNotIn(b"instructions for Codex", plain)
+            self.assertNotIn(b"what Codex is allowed to do", plain)
         return output
 
     @staticmethod

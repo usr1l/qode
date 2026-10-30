@@ -164,6 +164,13 @@ Native terminal integration requires `worktrees=false` as well as the existing
 disabled action features. Recheck actual advertised tools and malicious action
 refusals with the pinned binary when changing those settings.
 
+Keep Qode's visible branding as a tracked patch on the pinned Codex source.
+`patches/codex/manifest.json` and `scripts/build_codex.py` define the separate
+build; see `docs/CODEX_RUNTIME.md`. Preserve that patch during upstream updates,
+stop on patch drift, and rerun native policy and terminal checks before changing
+the selected runtime. Do not patch or replace the user's standard npm Codex
+installation to make cosmetic changes.
+
 Keep visible conversation history in the native runtime. Browser storage may
 cache selection and unsent drafts, but must not become another authoritative
 session store. Do not fetch remote resources or open paths while displaying

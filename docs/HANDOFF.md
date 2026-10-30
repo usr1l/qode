@@ -4,7 +4,7 @@ Updated 2026-10-30, user-local date. Verify source and Git state before relying 
 
 ## Current direction
 
-The application uses pinned Codex CLI 0.163.0 directly for its terminal UI and through local stdio app-server for the browser. `qode` opens the native terminal; `qode web` starts the browser. Keep application configuration, browser presentation, explicit controls, and provider compatibility here; reuse native turns, context, terminal controls, and session persistence. Do not build another agent loop.
+The application uses a separate Qode-branded build of pinned Codex CLI 0.163.0 directly for its terminal UI and through local stdio app-server for the browser. `qode` opens the native terminal; `qode web` starts the browser. Keep application configuration, browser presentation, explicit controls, and provider compatibility here; reuse native turns, context, terminal controls, and session persistence. Do not build another agent loop.
 
 Linux is the application target; WSL2 with Windows-hosted inference is a deployment option. The verified laptop checkout remains in Ubuntu WSL at `/home/tkny/projects/local-llm-harness`; native Windows LM Studio owns its local model inference. Native Linux inference has not received an end-to-end integration check. The integration work originated on `feat/agent-roadmap`; the baseline before this integration was `3ea50e8`. The user authorized promoting the audited feature work to local `dev`; no push is part of this task.
 
@@ -19,6 +19,7 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `local_harness/runtime.py`: owned stdio app-server processes, native thread continuation and interruption, output-aware compaction, and action-tool restrictions. Model turns have no total response deadline.
 - `local_harness/terminal.py`: native TUI process, shared local relay, loaded-model checks, native clarification questions, and foreground Ctrl+C handling. `Runtime.prepare_terminal()` supplies shared configuration and a local model catalog.
 - `local_harness/state.py`: application-owned state, atomic configuration writes, and an OS file lock allowing one frontend per state directory.
+- `scripts/build_codex.py` and `patches/codex/`: pinned source build, presentation patch, dependency-lock verification, and installation separate from the standard npm executable. See [CODEX_RUNTIME.md](CODEX_RUNTIME.md) for builds and controlled upstream updates.
 - `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, generation without read deadlines, transport keepalives, and no provider redirects.
 - `local_harness/network.py`: Auto/Offline policy with a bounded connectivity probe; loss of internet availability does not disable the local model connection.
 - `local_harness/models.py`: native LM Studio inventory, canonical model grouping, reasoning capabilities, and loaded-settings verification. The browser picker uses the full canonical downloaded language-model inventory across quantizations; embedding models are excluded and incompatible context windows remain visible but disabled.
@@ -49,6 +50,53 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-30: separate Qode-branded runtime
+
+The user approved keeping Qode branding in a separate build and preserving its
+patch during upstream updates. The integration gap is compiled terminal text,
+documented in [CODEX_RUNTIME.md](CODEX_RUNTIME.md). The three-file patch changes
+the header, composer placeholder, and relevant onboarding/slash-command help.
+Protocols, native version output, permissions, and application model settings
+retain their existing behavior.
+
+The build pins upstream release `rust-v0.163.0`, commit
+`83086188ae0614bd882818ff1aa23f3194962012`, and Rust 1.95.0. A private Rust
+toolchain and source/build cache were created under `~/.cache/qode/codex-build`,
+without changing the shell profile or standard npm Codex installation. The
+release tag's lockfile needed only its internal workspace version labels
+normalized from 0.0.0 to 0.163.0. Both lockfile hashes are pinned; external
+dependency versions/checksums/Git revisions are unchanged, and `--locked` remains
+required. Cache source edits, untracked files, patch drift, and foreign runtime
+destinations are rejected.
+
+The optimized release build completed and installed a 314 MiB executable at
+`~/.local/share/qode/runtimes/0.163.0-qode.1/codex`, alongside LICENSE, NOTICE,
+and a source/patch/binary-hash manifest. Initial compilation used two jobs;
+Windows available RAM fell below 1 GiB with the BF16 model resident, so the build
+resumed from cache with one job. The one-job release build took 47m18s; the
+Cargo phase of a subsequent unchanged cached verification build took 1.34s.
+Future builds default to one job. There were three upstream unused-import/mutability warnings, with
+no build errors.
+
+All 107 project Python tests passed against the branded binary with
+`QODE_EXPECT_BRANDING=1`. All four native PTY scenarios also passed separately
+on Python 3.10 and the user's Python 3.13.1. They verify the visible Qode header,
+placeholder/help branding, clarification answers, disabled action-tool refusal,
+cancellation during readiness/streaming, and browser-to-terminal resume.
+Python 3.13 emits a pre-existing test-fixture `forkpty` deprecation warning;
+the application uses its existing subprocess lifecycle. Both JavaScript suites,
+Python syntax, and whitespace checks passed. No GPU inference or model benchmark
+was run; native provider replies are controlled fixtures.
+
+After those checks, only `executable` in the saved user JSON was changed to the
+separate runtime path; a private timestamped backup was retained beside the
+settings file. Existing running sessions were not stopped and need exit/restart
+to use the new binary. The configured `qode` model is a serving alias originally
+used for Qwen3.8 27B Q4. It was unloaded at inspection; LM Studio still reported
+Qwen3.5 9B BF16 under its own identifier as IDLE, 19.74 GB, 32K context, one slot.
+No model was loaded or unloaded by this work. The single-frontend state lease
+still applies; allowing both interfaces together remains separate work.
 
 ### 2026-10-30: full local-model picker inventory
 

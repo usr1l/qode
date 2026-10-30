@@ -105,7 +105,7 @@ def run_terminal(config, *, prompt=None, images=(), resume=False, session_id=Non
             if prompt is not None:
                 arguments.extend(["--", prompt])
             print(f"Qode | {config.model} | {config.context_tokens:,} context | {config.network_mode} network", flush=True)
-            print("Using native Codex. The configured model must already be loaded. /quit exits.", flush=True)
+            print("The configured model must already be loaded. /quit exits Qode.", flush=True)
             # Codex owns the foreground group. Keep the relay alive if an
             # interrupt reaches the parent during the foreground transition.
             previous_interrupt = signal.signal(signal.SIGINT, lambda *_: None)

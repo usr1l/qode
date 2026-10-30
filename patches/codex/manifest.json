@@ -1,0 +1,16 @@
+{
+  "version": "0.163.0",
+  "branding_revision": 1,
+  "upstream_repo": "https://github.com/openai/codex.git",
+  "upstream_ref": "rust-v0.163.0",
+  "upstream_commit": "83086188ae0614bd882818ff1aa23f3194962012",
+  "rust_toolchain": "1.95.0",
+  "patches": [
+    {
+      "file": "qode-branding.patch",
+      "sha256": "bbefa194961b19f7d43e7ff1a26df8da43649781c7384557cdc5bc5521684717"
+    }
+  ],
+  "upstream_lockfile_sha256": "17cdd862471774ba7aef836aaf0a0a3ed76bd23e503b1fc7278c89d1f2719d03",
+  "normalized_lockfile_sha256": "cae541406f7ec43a418e126be2bcd5de00b243e7bbf6382570028727d99c1069"
+}
