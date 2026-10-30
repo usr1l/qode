@@ -91,8 +91,8 @@ class RuntimeConfig:
             private_ranges = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
             if not (address.is_loopback or any(address in ipaddress.ip_network(n) for n in private_ranges)):
                 raise ValueError("Remote model endpoints are disabled")
-        if isinstance(self.context_tokens, bool) or not isinstance(self.context_tokens, int) or not 8192 <= self.context_tokens <= 131072:
-            raise ValueError("context_tokens must be an integer from 8192 through 131072")
+        if isinstance(self.context_tokens, bool) or not isinstance(self.context_tokens, int) or not 8192 <= self.context_tokens <= 262144:
+            raise ValueError("context_tokens must be an integer from 8192 through 262144")
         if self.reasoning_effort not in ("none", "minimal", "low", "medium", "high", "xhigh"):
             raise ValueError("Unsupported reasoning_effort")
         if self.network_mode not in ("auto", "offline"):

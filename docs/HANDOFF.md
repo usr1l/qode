@@ -48,6 +48,10 @@ The integration check explicitly loaded alias `local-harness-qwen` from the exis
 
 ## Verification
 
+### 2026-10-29: explicit 256K configuration for requested local-model tests
+
+The user requested Codex-backed Qwen3.8 27B Q4 at 128K, Qwen3.5 9B Q8_K_XL at 256K, and Qwen3.5 9B BF16 at 128K. `RuntimeConfig` now accepts explicit context windows through 262,144 instead of 131,072, preserving the 32K default, output reserve, model-readiness checks, and saved user settings. The installed Codex CLI remains pinned at 0.163.0. A native fake-provider test verified that the 262,144 setting reports 249,036 effective tokens and retains one request without premature compaction. This proves configuration propagation, not local-model capacity or long-input quality. Boundary/reserve fixtures and the complete 83-test Python suite passed with native tests enabled. Live capacity and retrieval results remain pending.
+
 ### 2026-10-29: Q5 loaded at 16K and completed three native Codex checks
 
 Detailed model/context observations now live in [MODEL_TESTS.md](MODEL_TESTS.md), including exact settings, load attempts, input sizes, output caps, reasoning use, timing, memory headroom, and untested windows. The user deferred WSL disk compaction; it was not performed.

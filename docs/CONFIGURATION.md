@@ -14,7 +14,7 @@ Fields and environment overrides:
 - `endpoint` / `LOCAL_LLM_ENDPOINT`: local model endpoint, default `http://127.0.0.1:1234/v1`. Use the actual Windows-host endpoint under WSL NAT.
 - `model` / `LOCAL_LLM_MODEL`: loaded name/alias, default `qwen`; the laptop uses `qode`.
 - `state_dir` / `LOCAL_HARNESS_STATE_DIR`: private state, default `~/.local/state/local-llm-harness/runtime`.
-- `context_tokens` / `LOCAL_LLM_CONTEXT_TOKENS`: 8,192 through 131,072; default 32,768. The separately loaded model must use the intended context too.
+- `context_tokens` / `LOCAL_LLM_CONTEXT_TOKENS`: 8,192 through 262,144; default 32,768. The separately loaded model must use the intended context too. Configuration support does not establish memory fit or long-input accuracy; measured profiles are recorded in [MODEL_TESTS.md](MODEL_TESTS.md).
 - `reasoning_effort` / `LOCAL_LLM_REASONING_EFFORT`: default `medium`; actual support depends on the provider/model. The app does not rewrite its template.
 - `model_aliases`: user-configured object mapping descriptor keys to verified base model keys, default `{}`. Each descriptor maps directly to a base, without chains or cycles. This merges equivalent weights in the model picker while retaining descriptor-specific reasoning controls. For example, `{"local-publisher/model-preset": "downloaded-base-key"}`. Both identifiers must come from the configured server and refer to the same weights; Qode does not discover or infer this equivalence. No environment override is provided.
 - `network_mode` / `LOCAL_HARNESS_NETWORK_MODE`: `auto` or `offline`, default `auto`.

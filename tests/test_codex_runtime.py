@@ -140,7 +140,7 @@ class ConfigTests(unittest.TestCase):
                 RuntimeConfig.from_env(path)
         for kwargs in ({"endpoint": "https://api.openai.com/v1"}, {"endpoint": "http://8.8.8.8/v1"},
                        {"endpoint": "http://localhost:1234/v1?key=x"}, {"max_output_tokens": 16385},
-                       {"context_tokens": True}, {"network_mode": "online"},
+                       {"context_tokens": True}, {"context_tokens": 262145}, {"network_mode": "online"},
                        {"context_tokens": 16384}, {"max_output_tokens": True}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 RuntimeConfig(**kwargs)
@@ -148,7 +148,8 @@ class ConfigTests(unittest.TestCase):
 
     def test_output_reserve_and_removed_deadline_settings(self):
         for context, output, expected in ((32768, 16384, 12697), (65536, 16384, 43827),
-                                          (131072, 16384, 106086), (8192, 1024, 4710)):
+                                          (131072, 16384, 106086), (262144, 16384, 230604),
+                                          (8192, 1024, 4710)):
             config = RuntimeConfig(context_tokens=context, max_output_tokens=output)
             self.assertEqual(config.auto_compact_token_limit, expected)
         with tempfile.TemporaryDirectory() as directory:

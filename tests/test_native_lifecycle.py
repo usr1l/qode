@@ -18,6 +18,49 @@ from local_harness.runtime import CancelledError
 
 @unittest.skipUnless(os.environ.get("CODEX_NATIVE_TEST_EXECUTABLE"), "Requires pinned native Codex")
 class NativeLifecycleTests(unittest.TestCase):
+    def test_native_reports_configured_256k_local_context(self):
+        requests = []
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                item = {"id": "msg_fixture", "type": "message", "role": "assistant", "status": "completed",
+                        "content": [{"type": "output_text", "text": "READY", "annotations": []}]}
+                response = {"id": "resp_fixture", "object": "response", "status": "completed", "output": [item],
+                            "usage": {"input_tokens": 200000, "output_tokens": 1, "total_tokens": 200001}}
+                events = [{"type": "response.output_item.done", "output_index": 0, "item": item},
+                          {"type": "response.completed", "response": response}]
+                body = "".join("event: " + event["type"] + "\ndata: " + json.dumps(event) + "\n\n"
+                               for event in events).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                runtime = Runtime(RuntimeConfig(executable=os.environ["CODEX_NATIVE_TEST_EXECUTABLE"],
+                    state_dir=directory, endpoint=f"http://127.0.0.1:{server.server_port}/v1",
+                    context_tokens=262144, max_output_tokens=256))
+                try:
+                    result = runtime.chat("Return READY.")
+                    self.assertEqual(result["text"], "READY")
+                    self.assertEqual(result["usage"]["modelContextWindow"], 249036)
+                    self.assertEqual(result["usage"]["total"]["inputTokens"], 200000)
+                    self.assertEqual(len(requests), 1)
+                finally:
+                    runtime.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(2)
+
     def test_native_compacts_at_the_output_reserved_threshold(self):
         requests = []
         class Handler(http.server.BaseHTTPRequestHandler):
