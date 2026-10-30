@@ -54,8 +54,9 @@ async function harness(storage = new Map()) {
         busy: ['preparing','unloading','loading','cancelling','verifying','unknown'].includes(state.modelJob?.phase),
         model_state: state.modelState});
       if (route === '/models') {
+        if (state.failInventoryFetch) throw new TypeError('Failed to fetch');
         if (state.failInventory) return reply({error: 'Local server unavailable'}, false);
-        return reply({selected: state.model, context_tokens: 32768, models: [
+        return reply({selected: state.model, context_tokens: 32768, models: state.inventory || [
           {key: 'q4-a', name: 'First Q4 model', quantization: 'Q4_K_M', size_bytes: 6e9, available: true,
             loaded: true, selected: state.model === 'fixture', reasoning: {default: 'medium', options:
               [{value: 'none', label: 'Off'}, {value: 'low', label: 'Low'}, {value: 'medium', label: 'Medium'}, {value: 'xhigh', label: 'Extra high'}]}},
@@ -63,7 +64,14 @@ async function harness(storage = new Map()) {
             available: true, loaded: state.model === 'second-instance', selected: state.model === 'second-instance',
             reasoning: {default: 'medium', options: [{value: 'none', label: 'Off'}, {value: 'medium', label: 'On'}]}},
           {key: 'q4-small', name: 'Small context', quantization: 'Q4_K_M', available: false, loaded: false, selected: false},
-          {key: 'q8-hidden', name: 'Hidden Q8 model', quantization: 'Q8_0', available: true, loaded: false, selected: false},
+          {key: 'q8', name: 'Q8 model', quantization: 'Q8_K_XL', available: true,
+            loaded: state.model === 'q8', selected: state.model === 'q8'},
+          {key: 'q5', name: 'Q5 model', quantization: 'Q5_K_M', available: true,
+            loaded: state.model === 'q5', selected: state.model === 'q5'},
+          {key: 'bf16', name: 'BF16 model', quantization: 'BF16', available: true,
+            loaded: state.model === 'bf16', selected: state.model === 'bf16'},
+          {key: 'unquantized', name: 'Unquantized model', available: true,
+            loaded: state.model === 'unquantized', selected: state.model === 'unquantized'},
         ]});
       }
       if (route === '/model/preflight') {
@@ -81,9 +89,10 @@ async function harness(storage = new Map()) {
           state.modelJob={id:'active-'+body.key, key:body.key, phase:'loading', message:'Loading the selected model'};
           return reply(state.modelJob);
         }
-        state.model = body.key === 'q4-b' ? 'second-instance' : 'fixture';
+        state.model = body.key === 'q4-b' ? 'second-instance' : body.key === 'q4-a' ? 'fixture' : body.key;
         if (state.model === 'second-instance' && !['none', 'medium'].includes(state.effort)) state.effort = 'medium';
-        state.modelJob={id:'model-job', key:body.key, previous_key:'q4-a', phase:'succeeded', message:'Model loaded'};
+        state.modelJob={id:'model-job-'+state.calls.filter(call => call.route === '/model').length,
+          key:body.key, previous_key:'q4-a', phase:'succeeded', message:'Model loaded'};
         return reply(state.modelJob);
       }
       if (route === '/effort') {
@@ -136,7 +145,7 @@ async function testModelSwitcher() {
   const previousHistory = run('JSON.stringify(history)');
   await get('composer-model').click();
   assert.equal(get('model-menu').hidden, false);
-  assert.equal(get('model-options').children.length, 3);
+  assert.equal(get('model-options').children.length, 7);
   assert.equal(get('model-options').children[1].children[0].children[0].textContent, '<script>Second Q4 model</script>');
   assert.equal(get('model-options').children[2].disabled, true);
   get('model-options').children[0].onkeydown({key: 'ArrowDown', preventDefault() {}});
@@ -175,6 +184,52 @@ async function testModelSwitcher() {
   assert.match(get('models-status').textContent, /Cannot list models/);
   get('composer-menu-toggle').click();
   assert.equal(get('model-menu').hidden, true);
+}
+
+async function testAllLocalModels() {
+  const {get, state, run} = await harness();
+  get('prompt').value = 'Keep this draft';
+  run("attachment='data:image/jpeg;base64,/9j/';");
+  const previousHistory = run('JSON.stringify(history)');
+  await get('composer-model').click();
+  assert.deepEqual(get('model-options').children.map(button => button.children[0].children[0].textContent),
+    ['First Q4 model', '<script>Second Q4 model</script>', 'Small context', 'Q8 model', 'Q5 model', 'BF16 model', 'Unquantized model']);
+  assert.equal(state.calls.filter(call => call.route === '/model' || call.route === '/model/preflight').length, 0,
+    'Listing the complete inventory never starts a model change');
+  get('model-options').children[1].onkeydown({key: 'ArrowDown', preventDefault() {}});
+  assert.ok(get('model-options').children[3].focusCount, 'Keyboard navigation skips incompatible context windows');
+  for (const [key, index, label] of [['q8', 3, 'Q8 model · Q8_K_XL'], ['q5', 4, 'Q5 model · Q5_K_M'],
+    ['bf16', 5, 'BF16 model · BF16'], ['unquantized', 6, 'Unquantized model']]) {
+    if (get('model-menu').hidden) await get('composer-model').click();
+    assert.equal(get('model-options').children[index].disabled, false);
+    await get('model-options').children[index].click(); await new Promise(setImmediate);
+    assert.equal(run('runtimeInfo.model'), key);
+    assert.equal(state.calls.filter(call => call.route === '/model/preflight').at(-1).body.key, key);
+    assert.equal(state.calls.filter(call => call.route === '/model').at(-1).body.key, key);
+    assert.equal(get('model-label').textContent, label);
+    assert.equal(get('model-options').children[index].attributes['aria-checked'], 'true');
+    assert.match(get('model-options').children[index].children[0].children[1].textContent, /Loaded/);
+  }
+  assert.equal(get('prompt').value, 'Keep this draft');
+  assert.equal(get('session').value, 'saved-session');
+  assert.equal(run('attachment'), 'data:image/jpeg;base64,/9j/');
+  assert.equal(run('JSON.stringify(history)'), previousHistory);
+  state.inventory = [];
+  await run('fetchModels()');
+  assert.equal(get('model-options').children.length, 0);
+  assert.equal(get('models-status').textContent, 'No downloaded language models found on this server.');
+  state.failInventoryFetch = true;
+  await get('models-refresh').click();
+  assert.equal(get('model-options').children.length, 0);
+  assert.match(get('models-status').textContent, /Cannot reach Qode.*qode web.*terminal/);
+  assert.equal(get('models-refresh').disabled, false);
+  state.failInventoryFetch = false; state.failInventory = true;
+  await get('models-refresh').click();
+  assert.equal(get('models-status').textContent, 'Cannot list models: Local server unavailable');
+  state.failInventory = false; state.inventory = null;
+  await get('models-refresh').click();
+  assert.equal(get('model-options').children.length, 7);
+  assert.equal(get('model-label').textContent, 'Unquantized model');
 }
 
 async function testEffortSelector() {
@@ -286,6 +341,7 @@ async function main() {
   await testLoadingLifecycle();
   await testEffortSelector();
   await testModelSwitcher();
+  await testAllLocalModels();
   const app = await harness(), {get, state, run} = app;
   assert.equal(get('permission-label').textContent, 'Full access');
   assert.equal(get('model-label').textContent, 'First Q4 model · Q4_K_M');
@@ -475,6 +531,6 @@ async function main() {
   assert.equal(c('settings-panel').hidden, true);
   composer.run('setBusy(false)');
   assert.equal(composer.state.calls.filter(call => call.route === '/chat').length, 0);
-  console.log('Browser checks passed: separate reasoning effort, model switching and Q4 filtering, unified composer menu, slash actions/filtering/keyboard navigation, permission synchronization, safe rendering, drafts, history, pagination, Stop/resume, and deferred reload.');
+  console.log('Browser checks passed: separate reasoning effort, all local model quantizations, model switching, inventory failure/recovery, unified composer menu, slash actions/filtering/keyboard navigation, permission synchronization, safe rendering, drafts, history, pagination, Stop/resume, and deferred reload.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

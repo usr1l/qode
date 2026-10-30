@@ -121,6 +121,18 @@ class BrowserIntegrationTests(unittest.TestCase):
         self.assertEqual(self.runtime.calls, [])
         self.assertEqual(self.runtime.decisions, [])
 
+    def test_model_inventory_includes_all_language_quantizations(self):
+        backend = Backend([model('q4'), model('q5', 'Q5_K_M'), model('q8', 'Q8_K_XL'),
+                           model('bf16', 'BF16'), model('embedding', type='embedding')])
+        self.server.models = ModelManager(self.config, backend, FakeAdapter(backend), healthy_host)
+        code, inventory = self.request('/models')
+        self.assertEqual(code, 200)
+        self.assertEqual([(row['key'], row['quantization']) for row in inventory['models']],
+                         [('q4', 'Q4_K_M'), ('q5', 'Q5_K_M'), ('q8', 'Q8_K_XL'), ('bf16', 'BF16')])
+        self.assertTrue(all(row['available'] for row in inventory['models']))
+        self.assertEqual(self.server.models.adapter.calls, [])
+        self.assertFalse(any(path for path, _ in backend.calls))
+
     def test_model_routes_validate_selection_and_keep_history(self):
         backend = Backend([model('q4', loaded_instances=[instance('loaded-q4')]), model('q8', 'Q8_0')])
         self.server.models = ModelManager(self.config, backend, FakeAdapter(backend), healthy_host)

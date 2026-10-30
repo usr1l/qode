@@ -21,7 +21,7 @@ Pi remains the alternative described in [HARNESS_COMPARISON.md](HARNESS_COMPARIS
 - `local_harness/state.py`: application-owned state, atomic configuration writes, and an OS file lock allowing one frontend per state directory.
 - `local_harness/relay.py`: loopback Responses relay, explicit instruction normalization, output/temperature settings, generation without read deadlines, transport keepalives, and no provider redirects.
 - `local_harness/network.py`: Auto/Offline policy with a bounded connectivity probe; loss of internet availability does not disable the local model connection.
-- `local_harness/models.py`: native LM Studio inventory, canonical model grouping, reasoning capabilities, and loaded-settings verification. The browser picker shows Q4 variants only; the backend accepts other downloaded language-model quantizations.
+- `local_harness/models.py`: native LM Studio inventory, canonical model grouping, reasoning capabilities, and loaded-settings verification. The browser picker uses the full canonical downloaded language-model inventory across quantizations; embedding models are excluded and incompatible context windows remain visible but disabled.
 - `local_harness/model_operations.py`: durable model load/unload, advisory memory preflight, scoped cancellation, and explicit recovery.
 - `local_harness/model_transport.py` and `scripts/model_service/`: pinned Node SDK transport, fixed inference-host probe, and explicit native preset setup.
 - `qode` and compatible `start-flight.sh`: start this checkout only. They do not start LM Studio or load models. The Windows shortcut still invokes the WSL launcher.
@@ -49,6 +49,41 @@ The user manually changed the saved `model` identifier to `qode`, unloaded the o
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
+
+### 2026-10-30: full local-model picker inventory
+
+The browser picker now uses the backend's complete canonical language-model
+inventory, including Q5, Q8, and BF16 alongside Q4. Preset grouping, context
+eligibility, explicit load/preflight controls, and conversation retention keep
+their existing shared implementations. Models with no reported quantization
+show their name without an undefined suffix. Picker labels, accessibility text,
+and README usage now describe the full inventory. A failed browser-to-Qode
+request gives the `qode web` recovery command, while an LM Studio HTTP error
+retains its specific explanation.
+
+Shipped browser-handler tests pass for all quantizations, selection/preflight
+requests, context-disabled rows, keyboard navigation, retained conversation and
+draft/image state, empty inventory, and request failure/recovery. Model-service
+JavaScript checks, Python/launcher syntax, and whitespace checks pass. The full
+pinned-native fake-provider Python suite passed 102 of 103 tests; the unchanged
+`test_model_start_returns_before_inventory_and_can_be_cancelled` failed with
+the previously documented stale `preparing` snapshot. The targeted HTTP suite
+hit the same existing failure; its new full-inventory test passed.
+
+A temporary loopback HTTP test server served this checkout's `/health`, shipped
+picker asset, and real `/models` response using the saved LM Studio endpoint
+and isolated temporary operation state. It returned four canonical rows:
+Qwen3.8 27B Q4_K_M and Q5_K_M, plus Qwen3.5 9B Q8_K_XL and BF16. All advertised
+enough maximum context for the configured 32K window; this is eligibility,
+not a memory-capacity guarantee. Inventory reads did not start the model SDK
+or change loaded state; BF16 remained the loaded instance.
+
+The user's browser helper on port 8765 was stopped while the native terminal
+frontend was running. That explains the observed failed browser request. The
+terminal and shared frontend lease were preserved. Exit the terminal frontend
+and run `qode web`, then refresh the existing page after preserving unsent
+images or interrupted text. Visual inspection and live model switching remain
+unverified; no inference or model lifecycle action was performed here.
 
 ### 2026-10-30: browser supervisor migration correction
 

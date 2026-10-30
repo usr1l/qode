@@ -1,4 +1,4 @@
-// Show Q4 variants in this picker; the backend remains model-agnostic.
+// Use the backend's canonical inventory of downloaded language models.
 let changingModel = false, changingEffort = false, fetchingModels = false, modelInventory = null;
 
 function modelSettingsBusy() { return changingModel || changingEffort; }
@@ -18,8 +18,8 @@ function closeModelMenu(focus = false) {
 function updateModelLabel() {
   const selected = selectedModel();
   $('model-label').textContent = changingModel ? 'Loading model…' : selected ?
-    selected.name + ' · ' + selected.quantization : runtimeInfo.model || 'Local model';
-  $('composer-model').title = 'Choose a local Q4 model. Current instance: ' + (runtimeInfo.model || 'unavailable');
+    [selected.name, selected.quantization].filter(Boolean).join(' · ') : runtimeInfo.model || 'Local model';
+  $('composer-model').title = 'Choose a local model. Current instance: ' + (runtimeInfo.model || 'unavailable');
   const options = selected?.reasoning?.options || [];
   const effort = options.find(option => option.value === runtimeInfo.reasoning_effort);
   $('effort-label').textContent = changingEffort ? 'Updating…' : effort?.label || 'Effort';
@@ -112,16 +112,18 @@ async function fetchModels() {
   if (fetchingModels || modelSettingsBusy()) return;
   fetchingModels = true; $('models-refresh').disabled = true;
   $('models-status').textContent = 'Checking LM Studio…';
+  let response;
   try {
-    const response = await fetch('/models'), result = await response.json();
+    response = await fetch('/models');
+    const result = await response.json();
     if (!response.ok) throw Error(result.error);
-    modelInventory = {...result, models: result.models.filter(model =>
-      model.quantization === 'Q4' || model.quantization?.startsWith('Q4_'))}; renderModels();
+    modelInventory = result; renderModels();
     $('models-status').textContent = modelInventory.models.length ?
-      (result.context_tokens / 1024) + 'K context · Loading may take a minute.' : 'No downloaded Q4 language models found on this server.';
+      (result.context_tokens / 1024) + 'K context · Loading may take a minute.' : 'No downloaded language models found on this server.';
   } catch (error) {
     modelInventory = null; renderModels();
-    $('models-status').textContent = 'Cannot list models: ' + error.message;
+    $('models-status').textContent = response ? 'Cannot list models: ' + error.message :
+      'Cannot reach Qode. Start or restart qode web, then refresh this page. Exit the Qode terminal first if it is running.';
   } finally { fetchingModels = false; lockModelControls(); }
 }
 async function openModelMenu(focus = false) {
