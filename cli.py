@@ -50,6 +50,10 @@ def _parser(command):
 def main(argv=None):
     arguments = list(sys.argv[1:] if argv is None else argv)
     command, arguments = _command_arguments(arguments)
+    # A browser supervisor already running before the terminal migration starts
+    # workers without an explicit command. Preserve that internal worker role.
+    if command is None and os.environ.get("QODE_RELOAD_SUPERVISED") == "1":
+        command = "web"
     parser = _parser(command)
     args = parser.parse_args(arguments)
     try:

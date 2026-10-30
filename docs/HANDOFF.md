@@ -50,6 +50,22 @@ The integration check explicitly loaded alias `local-harness-qwen` from the exis
 
 ## Verification
 
+### 2026-10-30: browser supervisor migration correction
+
+The browser supervisor started before the terminal change launched its next
+worker without an explicit `web` command. That worker entered the new default
+terminal path and held the frontend lock, blocking the user's subsequent
+`qode` launch. Live inspection identified supervisor PID 901909 and worker
+PID 960500, with the worker owning `.frontend.lock`. Both were stopped and
+the lock was verified available; LM Studio and its loaded model were unchanged.
+
+Workers marked `QODE_RELOAD_SUPERVISED=1` now retain the browser role when
+no explicit command is supplied. Explicit `chat` continues to select the
+terminal. Regression coverage exercises the pre-migration child invocation
+through browser startup, source reload, invalid-code recovery, and another
+reload. Current supervisors still explicitly pass `web`.
+All 16 targeted CLI/reload tests, Python syntax, and whitespace checks pass.
+
 ### 2026-10-30: native terminal interface
 
 The terminal reuses the installed Codex TUI through the same isolated state,

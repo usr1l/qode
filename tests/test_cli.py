@@ -83,11 +83,11 @@ class CliTests(unittest.TestCase):
             self.assertNotIn("Traceback", result.stderr)
             self.assertNotIn("Waiting for a Python code change", result.stdout)
 
-    def test_default_and_chat_dispatch_to_terminal_even_with_supervisor_environment(self):
-        for arguments in ([], ["chat"]):
+    def test_default_and_explicit_chat_dispatch_to_terminal(self):
+        for arguments, environment in (([], {}), (["chat"], {"QODE_RELOAD_SUPERVISED": "1"})):
             configuration, terminal = object(), Mock(return_value=7)
             with self.subTest(arguments=arguments), \
-                    patch.dict(os.environ, {"QODE_RELOAD_SUPERVISED": "1"}), \
+                    patch.dict(os.environ, environment, clear=True), \
                     patch.object(cli.RuntimeConfig, "from_env", return_value=configuration) as load, \
                     patch.dict(sys.modules, {"local_harness.terminal": SimpleNamespace(run_terminal=terminal)}):
                 self.assertEqual(cli.main(arguments), 7)
@@ -139,14 +139,16 @@ class CliTests(unittest.TestCase):
             supervise.assert_called_once_with(["--config", "custom.json", "--port", "9001", "--no-reload"])
 
     def test_supervised_cli_passes_saved_config_and_options_to_server(self):
-        configuration = object()
-        with patch.dict(os.environ, {"QODE_RELOAD_SUPERVISED": "1"}), \
-                patch.object(cli.RuntimeConfig, "from_env", return_value=configuration) as load, \
-                patch("server.run_server", return_value=75) as serve:
-            result = cli.main(["web", "--config", "custom.json", "--port", "9001", "--no-reload"])
-        self.assertEqual(result, 75)
-        load.assert_called_once_with("custom.json")
-        serve.assert_called_once_with(configuration, port=9001, reload_enabled=False)
+        for prefix in (["web"], []):
+            configuration = object()
+            with self.subTest(prefix=prefix), \
+                    patch.dict(os.environ, {"QODE_RELOAD_SUPERVISED": "1"}), \
+                    patch.object(cli.RuntimeConfig, "from_env", return_value=configuration) as load, \
+                    patch("server.run_server", return_value=75) as serve:
+                result = cli.main([*prefix, "--config", "custom.json", "--port", "9001", "--no-reload"])
+            self.assertEqual(result, 75)
+            load.assert_called_once_with("custom.json")
+            serve.assert_called_once_with(configuration, port=9001, reload_enabled=False)
 
     def test_legacy_python_entry_point_preserves_web_dispatch(self):
         import flight_chat

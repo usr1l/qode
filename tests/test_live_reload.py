@@ -17,6 +17,12 @@ from local_harness.conversations import thread_messages
 
 class LiveReloadTests(unittest.TestCase):
     def test_supervised_server_restarts_and_recovers_after_invalid_python(self):
+        self.exercise_supervisor(legacy=False)
+
+    def test_legacy_supervisor_keeps_browser_workers_across_reloads(self):
+        self.exercise_supervisor(legacy=True)
+
+    def exercise_supervisor(self, *, legacy):
         from test_codex_runtime import FAKE_CODEX, DISABLED_FEATURES
         source = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:
@@ -26,6 +32,12 @@ class LiveReloadTests(unittest.TestCase):
                 shutil.copytree(source / name, root / name, ignore=shutil.ignore_patterns("__pycache__"))
             for name in ("cli.py", "qode", "start-flight.sh"):
                 shutil.copy2(source / name, root / name)
+            if legacy:
+                supervisor = root / "scripts/dev_server.py"
+                current = supervisor.read_text()
+                invocation = 'str(ROOT / "cli.py"), "web", *arguments'
+                self.assertIn(invocation, current)
+                supervisor.write_text(current.replace(invocation, 'str(ROOT / "cli.py"), *arguments'))
             backend = root / "server.py"
             original = (source / "server.py").read_text()
             backend.write_text(original)
