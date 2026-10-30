@@ -42,15 +42,62 @@ The human startup/reload/recovery procedure is now [README.md](../README.md). Ad
 
 Application settings: `~/.config/local-llm-harness/config.json`. Runtime state: `~/.local/state/local-llm-harness/runtime`, separate from the user's normal Codex profile. These paths are outside Git. Native sessions may contain private prompts, replies, and images. The sidebar now restores saved messages through native history reads. Browser local storage retains selection and unsent text drafts. Preserve unsent images and export interrupted partial text before a manual refresh.
 
-The user manually changed the saved `model` identifier to `qode`, unloaded the old instance, and loaded the same Q4 descriptor under `qode` with 32,768 context and GPU ratio 0.22. The user restarted the application, obtained `42` for `17 + 25`, and confirmed same-chat recall of `17 and 25`. The model had unloaded during the walkthrough and was explicitly reloaded. The loader still applies a one-hour idle TTL. These manual observations establish prompt/recall behavior, not a completed manual Stop test.
+The user manually changed the saved `model` identifier to `qode`, unloaded the old instance, and loaded the same Q4 descriptor under `qode` with 32,768 context and GPU ratio 0.22. The user restarted the application, obtained `42` for `17 + 25`, and confirmed same-chat recall of `17 and 25`. The model had unloaded during the walkthrough and was explicitly reloaded. At that earlier walkthrough, the loader still applied a one-hour idle TTL; later changes removed it. These manual observations establish prompt/recall behavior, not a completed manual Stop test.
 
 The integration check explicitly loaded alias `local-harness-qwen` from the existing medium-reasoning Qwen3.8-27B UD-Q4_K_M descriptor, with 32,768 context, GPU offload ratio 0.22, q8 K/V cache, flash attention, and one parallel session. It uses the dated WSL NAT host endpoint `http://172.17.240.1:1234/v1`. Recheck the route and server before reuse. Application startup never loads this alias automatically.
 
 ## Verification
 
+### 2026-10-29: context tests complete; assisted BF16 invoice rerun
+
+The requested Codex-backed context comparison is recorded in
+[MODEL_TESTS.md](MODEL_TESTS.md), with profiles, actual prompt sizes,
+strict/content results, latency, memory headroom, and external evidence.
+Qwen3.8 27B Q4 loaded at 128K and passed all three strict checks; its
+119,325-input-token retrieval took 1,548.797 seconds. Qwen3.5 9B Q8 loaded
+at 256K and completed a 239,662-input-token retrieval in 1,842.322 seconds.
+All five codes were correct, but its missing-record value was the string
+`"null"`. Its two short answers were numerically correct but fenced, so
+none of its three strict checks passed. These are small synthetic checks,
+not standardized quality scores or controlled quantization comparisons.
+
+BF16 at 128K and the authorized 64K fallback failed host-RAM preflight at
+GPU ratio 0.21; neither reached inference. The user then requested 32K.
+That profile loaded and passed the number sequence. Its 28,221-token
+retrieval completed in 327.065 seconds with all six values correct but
+fenced JSON. The initial invoice was interrupted by the external runner
+at 900.251 seconds after ten provider requests and nine unavailable-input
+tool calls. This did not establish a wrong arithmetic answer or a hard
+model/context limit.
+
+The user authorized benchmark clarification decisions and asked to enable
+the native user-input handler. A separate external benchmark extension
+enables `default_mode_request_user_input` and responds to native
+`item/tool/requestUserInput`. A pinned-native fake-provider fixture verified
+answer delivery and native interruption while a question was pending.
+The assisted real BF16 invoice rerun has no elapsed-time cutoff. It asked
+one question about Python versus manual calculation. The operator selected
+manual calculation with the prompt's specified rounding rule, without
+supplying computed values. It completed correctly in 375.792 seconds,
+including 49.428 seconds of operator wait, but still failed strict parsing
+because of Markdown fences. Original and assisted results remain separate.
+The handler is enabled in the external runner only; the ordinary browser
+application still lacks question controls. No command, file, or network
+permission was granted. Inspect unsupported tool/input loops promptly in
+future benchmark runs rather than leaving them unobserved.
+
+Final live state: `qwen3.5-9b@bf16` remains loaded idle at 32,768 context,
+one slot, queue zero, no idle TTL. The saved `qode` alias/context and model
+presets remain unchanged; `qode` is not the loaded benchmark identifier.
+WSL compaction remains deferred. No weights were downloaded or deleted
+in this comparison. Validation includes the earlier complete 83-test Python
+suite with native fixtures, both JavaScript suites, the new external native
+question/interrupt fixture, benchmark-helper compilation, and documentation
+whitespace checks. No browser automation was used.
+
 ### 2026-10-29: explicit 256K configuration for requested local-model tests
 
-The user requested Codex-backed Qwen3.8 27B Q4 at 128K, Qwen3.5 9B Q8_K_XL at 256K, and Qwen3.5 9B BF16 at 128K. `RuntimeConfig` now accepts explicit context windows through 262,144 instead of 131,072, preserving the 32K default, output reserve, model-readiness checks, and saved user settings. The installed Codex CLI remains pinned at 0.163.0. A native fake-provider test verified that the 262,144 setting reports 249,036 effective tokens and retains one request without premature compaction. This proves configuration propagation, not local-model capacity or long-input quality. Boundary/reserve fixtures and the complete 83-test Python suite passed with native tests enabled. Live capacity and retrieval results remain pending.
+The user requested Codex-backed Qwen3.8 27B Q4 at 128K, Qwen3.5 9B Q8_K_XL at 256K, and Qwen3.5 9B BF16 at 128K. `RuntimeConfig` now accepts explicit context windows through 262,144 instead of 131,072, preserving the 32K default, output reserve, model-readiness checks, and saved user settings. The installed Codex CLI remains pinned at 0.163.0. A native fake-provider test verified that the 262,144 setting reports 249,036 effective tokens and retains one request without premature compaction. This proves configuration propagation, not local-model capacity or long-input quality. Boundary/reserve fixtures and the complete 83-test Python suite passed with native tests enabled. Subsequent live results are recorded above and in MODEL_TESTS.md.
 
 ### 2026-10-29: Q5 loaded at 16K and completed three native Codex checks
 
@@ -60,7 +107,7 @@ An explicit Qwen3.8-27B Q5_K_M load at 16,384 context initially crossed the 1 Gi
 
 The existing pinned native Codex/Qode path completed three correctly graded turns: a 25-number sequence (5,636 input tokens, 113.228 seconds), invoice rounding with medium reasoning (5,752 input tokens, 509 output tokens including 469 reasoning, 244.353 seconds, correct total 72.73), and lookup/abstention across 160 records (11,982 input tokens, 185.914 seconds, all five codes and missing-record null correct). Each used one provider request; no action tool or compaction was used. Approximate native stream output rates were 2.9-3.1 tokens/s, with substantial prompt-processing and reasoning latency. These are three synthetic functional checks, not a controlled quantization comparison or a full-16K-input test. The raw input count includes native instructions.
 
-Inference minimum sampled free RAM was 4,717.1 MiB and actual free VRAM 101 MiB; no guard triggered. Q5 remains loaded idle at 16K, one slot, queue zero, no idle TTL, under `qwen3.8-27b@q5_k_m`. The ordinary saved alias/context remain unchanged. 32K mmap-off loading, higher Q5 contexts, images, and concurrent Qode chats remain untested. External evidence: `C:\Users\zheng\Documents\Codex\2026-10-29\qwen38-q5-16k\summary.json` and accompanying protocol, provider, and resource files.
+Inference minimum sampled free RAM was 4,717.1 MiB and actual free VRAM 101 MiB; no guard triggered. At that checkpoint, Q5 was left loaded idle at 16K, one slot, queue zero, no idle TTL, under `qwen3.8-27b@q5_k_m`. The ordinary saved alias/context remain unchanged. 32K mmap-off loading, higher Q5 contexts, images, and concurrent Qode chats remain untested. External evidence: `C:\Users\zheng\Documents\Codex\2026-10-29\qwen38-q5-16k\summary.json` and accompanying protocol, provider, and resource files.
 
 ### 2026-10-29: model-operation audit fixes
 
