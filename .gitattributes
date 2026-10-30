@@ -1,2 +1,8 @@
+* text=auto
+*.py text eol=lf
+*.sh text eol=lf
+*.md text eol=lf
+*.cmd text eol=crlf
+
 # Keep patch checksums stable. Empty unified-diff context lines contain one space.
 patches/codex/*.patch text eol=lf -whitespace
