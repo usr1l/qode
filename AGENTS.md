@@ -114,8 +114,8 @@ has not been verified in this project's current integration checks.
 Run the application and pinned Linux Codex runtime inside WSL2. Keep the
 checkout and app configuration on the Linux filesystem. In this deployment,
 Windows LM Studio owns inference. Qode's Linux Node adapter controls explicit
-model operations; a configured Windows Node probe measures host memory. The
-legacy operator loader uses a separate Windows Python environment. Do not
+model operations; a configured Windows Node probe measures host memory. Check
+the optional Python loader's platform limitations in docs/CONFIGURATION.md. Do not
 reuse a virtual environment across operating systems
 or accidentally install the Windows Codex package from a WSL shell.
 

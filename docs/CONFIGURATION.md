@@ -33,7 +33,7 @@ POST `/effort` accepts only `{"effort": "VALUE"}` and checks the selected model'
 
 ## Model lifecycle and native presets
 
-The picker uses the optional Node adapter in `scripts/model_service`, pinned to official `@lmstudio/sdk@2.0.0` by its lockfile. It never invokes `scripts/load_model.py`. The adapter connects to the explicit configured endpoint using WebSockets and `deviceIdentifier: null`, without discovery, preferred-device fallback, or daemon startup. It sends no per-load profile or TTL overrides. Install only this project dependency with Linux Node 22 or newer:
+The application requires the Node adapter in `scripts/model_service`, pinned to official `@lmstudio/sdk@2.0.0` by its lockfile. Chat verifies the selected loaded instance through it even when the model was loaded externally. The picker never invokes `scripts/load_model.py`. The adapter connects to the explicit configured endpoint using WebSockets and `deviceIdentifier: null`, without discovery, preferred-device fallback, or daemon startup. It sends no per-load profile or TTL overrides. Install only this project dependency with Linux Node 22 or newer:
 
 ```bash
 cd scripts/model_service
@@ -43,6 +43,96 @@ npm ci --ignore-scripts --no-audit --no-fund
 `model_service_node` selects the Linux Node executable (default `node`). `model_load_presets` is a user-config object mapping base keys to preferred native descriptor keys; a descriptor must belong to the corresponding `model_aliases` group. No fields authorize model-driven configuration changes.
 
 The native descriptors contain the full agreed load defaults: 32K context, GPU ratio 0.22, Flash Attention, batch 2048, GPU KV offload, Q8 K/V, one parallel prediction, and MTP/simple drafting off. Auto-fit and the newer sidecar drafting switches are disabled to prevent inheritance from changing those explicit settings. `local_harness/model_profile.py` owns the expected native field values and post-load verification. `configure_presets.mjs` is an explicit, non-inference setup command: it reads trusted setup JSON on stdin, backs up existing descriptors outside the models directory, preserves unrelated YAML fields, and writes native LM Studio configuration. It is never called automatically at application startup. It also supplies `metadataOverrides: {}` when absent, which was needed for the new local descriptor to appear in the installed catalog. Base weights are never copied or changed by this setup.
+
+### First-time native preset setup
+
+Use this when creating a new explicit load preset or updating an existing one.
+Skip it when the intended descriptor and user mappings already exist. Install
+the Linux Python and Node dependencies first. Run the following from the
+repository root in a **Linux terminal**, including WSL. Replace both marked
+values before running it:
+
+- `models_dir` must be LM Studio's actual models directory, as shown in its
+  settings. For Windows-hosted LM Studio, use its mounted WSL path, such as
+  `/mnt/c/Users/YOUR_WINDOWS_USER/.lmstudio/models`, only if that is the configured
+  location. Do not use a Linux LM Studio directory for Windows inference.
+- `base_key` must be the exact downloaded base model key shown by LM Studio or
+  `lms ls` on the inference host. A display name, loaded alias, or guessed filename
+  is not a substitute. `qode/local-q4` below is the new descriptor key; choose a
+  distinct `publisher/name` for each preset.
+
+```bash
+umask 077
+.venv/bin/python - <<'PY'
+import json
+from pathlib import Path
+from local_harness.config import RuntimeConfig
+from local_harness.model_profile import native_load_fields
+
+models_dir = Path("/REPLACE/with/LM-Studio-models-directory").resolve(strict=True)
+base_key = "REPLACE_WITH_EXACT_DOWNLOADED_BASE_KEY"
+if not models_dir.is_dir() or base_key.startswith("REPLACE_"):
+    raise SystemExit("Set the actual models directory and downloaded base key first.")
+setup = {
+    "models_dir": str(models_dir),
+    "backup_dir": str(Path.home() / ".local/share/local-llm-harness/preset-backups"),
+    "fields": native_load_fields(RuntimeConfig.from_env().context_tokens),
+    "presets": [{"key": "qode/local-q4", "base": base_key}],
+}
+target = Path.home() / ".config/local-llm-harness/native-presets.json"
+target.parent.mkdir(parents=True, exist_ok=True)
+with target.open("x", encoding="utf-8") as stream:
+    json.dump(setup, stream, indent=2)
+print(target)
+PY
+```
+
+The generator refuses to overwrite an existing setup file. Inspect that file
+before applying it; reuse or edit it deliberately for later changes. Its backup
+directory must be outside the models directory. If Qode uses a nondefault
+configuration file, pass its path to `RuntimeConfig.from_env(...)` above.
+
+Apply the reviewed setup using the same Linux Node 22 or newer environment used
+for `npm ci`:
+
+```bash
+node scripts/model_service/configure_presets.mjs \
+  < "$HOME/.config/local-llm-harness/native-presets.json"
+```
+
+Expect `Configured native preset qode/local-q4` or `Unchanged qode/local-q4`.
+This writes the descriptor, not the model weights or the active loaded instance.
+It preserves existing reasoning/custom fields; a newly created descriptor does
+not recreate the laptop's custom medium-reasoning descriptor. The profile comes
+from `native_load_fields()` and uses the configured context size. Its hardware
+settings remain the documented laptop profile, not automatic sizing for another
+machine.
+
+Merge the following entries into the existing user configuration, replacing
+the same base-key placeholder. Preserve other aliases and settings; do not
+duplicate JSON keys:
+
+```json
+{
+  "model_aliases": {
+    "qode/local-q4": "EXACT_DOWNLOADED_BASE_KEY"
+  },
+  "model_load_presets": {
+    "EXACT_DOWNLOADED_BASE_KEY": "qode/local-q4"
+  }
+}
+```
+
+These are fields to merge, not a replacement configuration. Restart Qode after
+saving, refresh the model picker, and select the grouped base-model row. Confirm
+the descriptor appears in LM Studio's inventory before loading; do not start a
+second model service to repair missing inventory. Selection explicitly loads or
+reuses the preferred descriptor and verifies its native profile. Unmapped base
+models are checked for sufficient context only. Changing a descriptor does not
+change an already loaded instance; a mismatched instance needs an explicit model
+change. Setup never starts the server or loads a model.
+
+### Loading and recovery
 
 Preflight estimates and loads use the exact same preferred descriptor key and empty API override layers. Estimates are advisory; they do not freeze server defaults or establish peak RAM fit. Actual SDK load settings are verified before adoption. A mismatch remains loaded but unavailable for chatting, with explicit recovery choices. The optional old Python operator helper remains a separate legacy command with its own SDK pin.
 
@@ -57,6 +147,31 @@ The composer shows stages, progress when supplied by the SDK, elapsed time, a se
 ### Inference-host memory
 
 `model_host_probe` is an explicit user configuration object containing `endpoint`, `node`, and optional `nvidia_smi`. Bind it to the exact model endpoint; use a Windows Node executable accessible from WSL and a Windows GPU executable path. The probe runs fixed source/arguments without a shell. It requires `process.platform == "win32"`; WSL free memory is never reported as Windows-host availability. An absent, mismatched, or failing probe becomes unknown telemetry rather than a fabricated fit result.
+
+For Windows-hosted inference, locate the installed executables in **Windows
+PowerShell** with `(Get-Command node.exe).Source` and, for NVIDIA telemetry,
+`(Get-Command nvidia-smi.exe).Source`. Merge this example into the Linux Qode
+configuration after replacing the address and paths:
+
+```json
+{
+  "model_service_node": "/absolute/Linux/path/to/node",
+  "model_host_probe": {
+    "endpoint": "http://WINDOWS_HOST_IP:1234/v1",
+    "node": "/mnt/c/Program Files/nodejs/node.exe",
+    "nvidia_smi": "C:\\absolute\\path\\to\\nvidia-smi.exe"
+  }
+}
+```
+
+`model_service_node` runs the adapter in Linux; the probe's `node` runs on
+Windows and therefore needs a Windows executable exposed through `/mnt/c` (or
+another mounted drive). `nvidia_smi` is passed to Windows Node and needs its
+Windows path. Omit it if unavailable; GPU memory will remain unknown. Copy the
+exact configured endpoint, and update both endpoint fields if the WSL NAT host
+address changes. Native Linux host-memory probing is not implemented; that
+deployment receives the explicit telemetry warning. Missing telemetry does not
+prevent a reviewed load, but disables the automatic low-RAM monitor.
 
 The interface displays SDK estimated total memory and VRAM separately from measured Windows available RAM/GPU memory. It does not derive RAM demand by subtracting VRAM. The advisory conservative RAM comparison uses the published total estimate against free RAM minus `model_ram_reserve_mb` (default 2048); it is labelled a risk heuristic. VRAM reserve is `model_vram_reserve_mb` (default 512). Low confidence, unknown telemetry, and failed LM Studio guardrails also require explicit review. These reserves are application policy, not measured hardware requirements. LM Studio can still refuse a load under its own rules.
 
@@ -82,7 +197,9 @@ Endpoints accept localhost, loopback, or private IP addresses and reject public 
 
 `scripts/load_model.py` is an operator command separate from app startup. It reads the same `RuntimeConfig` using `--config` and requires `--model-key` for the downloaded model/descriptor. The configuration supplies the endpoint, loaded alias, and context. Run `--help` for arguments, including `--gpu-ratio` and `--ttl`.
 
-Its optional SDK dependency is pinned in `requirements-model-loader.txt`. Use a Linux virtual environment for native Linux inference, or a separate Windows environment for Windows-hosted LM Studio. Do not share a virtual environment across operating systems. The helper replaces the dated test-folder script. It never starts a server, downloads weights, sends inference prompts, or unloads another instance. It currently supports local HTTP endpoints ending in `/v1`; HTTPS and alternate paths are rejected.
+Its optional SDK dependency is pinned in `requirements-model-loader.txt`. The documented helper procedure currently supports native Linux inference using a separate Linux virtual environment. Windows execution is blocked by an existing import regression: importing `RuntimeConfig` initializes the runtime and file parser, whose Unix-only `resource` import raises `ModuleNotFoundError` before the helper reaches argument parsing or the SDK. Even `--help` fails on Windows. Installing the optional Python SDK does not resolve that failure. For Windows-hosted LM Studio, use Qode's Linux Node SDK adapter and browser model controls instead; no Windows Python loader environment is needed for that path.
+
+The helper replaces the dated test-folder script. It never starts a server, downloads weights, sends inference prompts, or unloads another instance. It currently supports local HTTP endpoints ending in `/v1`; HTTPS and alternate paths are rejected.
 
 The laptop profile uses 0.22 GPU offload, q8 K/V cache, flash attention, GPU KV offload, batch 2048, one parallel prediction, and disabled speculative decoding. A new load disables idle unloading by default (`--ttl 0`). The helper explicitly passes `ttl=None` to SDK 1.5.0, overriding its one-hour default and omitting the expiry field on the load request. A positive `--ttl` opts into an idle timer. A compatible loaded instance is reused with its existing TTL unchanged; changing a live instance's policy requires explicit unload/reload. Conflicts or other loaded LLMs require explicit operator action.
 

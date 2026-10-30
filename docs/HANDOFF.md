@@ -50,6 +50,47 @@ The integration check explicitly loaded alias `local-harness-qwen` from the exis
 
 ## Verification
 
+### 2026-10-30: README catch-up and setup review
+
+The user authorized the previously deferred README revision. Before this
+documentation change, README.md was unchanged since `852a135` (2026-10-29,
+01:00:31 ET). The feature range `852a135..a85dad8` contains eight commits: five
+implementation/fix commits and three handoff-only benchmark records. Its net
+diff touches 60 paths, adding 7,041 lines and removing 334. The major changes
+are native-preset asynchronous model operations, workspace/document search/OCR,
+their audit fixes, and native text/code editing.
+
+README now describes required Linux Python/Node dependencies, the browser model
+loading/recovery path, actual feature-worktree startup, workspace selection,
+source previews, OCR, editing presets/diffs, cancellation, retention and manual
+checks. CONFIGURATION adds an explicit first-time native preset example and
+Windows-host probe fields. The guide distinguishes context verification for
+ordinary models from full profile verification for preferred descriptors, and
+browser TTL inheritance from the optional Python helper's policy. A different
+browser port does not isolate shared runtime state or inference; use one active
+Qode instance for a given state directory and selected model.
+
+Read-only review reproduced an existing Windows legacy-loader regression:
+`python -B .../scripts/load_model.py --help` fails before argument parsing with
+`ModuleNotFoundError: resource`, reached through package/runtime/file-parser
+imports. The Windows loader procedure is marked unavailable; the normal
+Linux/WSL Node/browser path remains documented for Windows inference. No runtime
+code was changed to address that separate defect.
+
+Validation: 17 Bash blocks, four PowerShell blocks, two JSON examples and the
+embedded Python example passed syntax parsing. Nineteen local documentation
+links/anchors resolved, and whitespace checks passed. Setup examples were not
+executed; no packages were installed, models loaded, services restarted or
+personal configuration changed. The application suites were not rerun for this
+documentation-only change; the prior 148-test implementation checkpoint remains
+the latest behavior verification. Visual and live model checks remain pending.
+
+At comparison time, local dev remains `dcf7d85`. The feature branch has three
+implementation commits beyond that base; benchmark `f95dbb7` has four different
+commits, including the 256K configuration ceiling and benchmark records. Those
+benchmark changes are not in this feature checkout and are not claimed here.
+Neither branch was merged or pushed.
+
 ### 2026-10-30: native text/code editing
 
 The user expanded file access to text/code editing. Bound conversations now use
@@ -338,4 +379,4 @@ The `agent-plans/phase-a` packet, old A0 task note, prior planning/runtime-dispa
 
 ## Next work
 
-The next verification checkpoints are the deferred live Qwen3.5 native-preset load/cancel check, Qwen OCR and native text-editing smoke checks, and manual inspection of the loading, workspace and file-change controls. Run live checks only when they will not disrupt other model work. Read/search, native history restoration and bounded text/code editing are implemented. Internet tools and measured context expansion remain separate future work. Do not treat 64K/128K workflows, dynamic expansion, native Windows execution, command execution, or general-purpose coding workflows as already verified. The broader README revision remains deferred.
+The next verification checkpoints are the deferred live Qwen3.5 native-preset load/cancel check, Qwen OCR and native text-editing smoke checks, and manual inspection of the loading, workspace and file-change controls. Run live checks only when they will not disrupt other model work. Restore the optional Windows Python loader's platform-safe import path before advertising it as runnable again. Read/search, native history restoration and bounded text/code editing are implemented, and README now covers them. Internet tools and measured context expansion remain separate future work. Do not treat 64K/128K workflows, dynamic expansion, native Windows execution, command execution, or general-purpose coding workflows as already verified.
