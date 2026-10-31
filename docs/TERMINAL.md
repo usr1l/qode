@@ -74,9 +74,14 @@ requests, and an agent tool loop are outside this interface.
 
 ## Codex
 
-Select `codex` to use upstream Codex CLI 0.163.0 with its own name and terminal
-labels. Setup reuses a compatible installation or offers a private pinned npm
+Select `codex` to use upstream Codex CLI with its own name and terminal labels.
+Setup reuses an installed version or offers a private npm
 installation. It never replaces the user's general Codex installation.
+There is no exact version requirement. Startup checks the installed runtime's
+configuration, active action-feature restrictions, and app-server initialization.
+The retained request checks also reject additional advertised tools. Codex
+0.166.0 currently fails this terminal tool-policy check, while its separate
+browser integration passes native protocol checks; see [CODEX_RUNTIME.md](CODEX_RUNTIME.md).
 The old Qode-branded build and its cached binaries remain preserved but are
 retired from the supported installation path. See [CODEX_RUNTIME.md](CODEX_RUNTIME.md).
 

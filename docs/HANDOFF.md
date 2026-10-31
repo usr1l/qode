@@ -8,7 +8,8 @@ Built-in Qode is the default terminal chat. It uses the pinned LM Studio SDK
 without an external agent runtime, automatic summarization, or tools. Terminal
 harness selection supports upstream Codex, experimental Claude Code, and custom
 structured launchers, including a curated Pi installation route. `qode web`
-continues to use pinned upstream Codex 0.163.0 independently of that preference.
+continues to use upstream Codex independently of that preference, without an exact
+release requirement. Configuration, protocol, and action-policy checks remain.
 The supported Codex path retains upstream branding. Historical branding source,
 caches, binaries, and native conversations are preserved.
 
@@ -228,6 +229,57 @@ navigation/custom entry/cancellation with terminal restoration. The setup fixtur
 also saves custom context/output together and verifies cancellation at either
 custom prompt preserves original settings and history. Existing context tests
 passed after the selector reuse. No personal settings or live models were used.
+
+## Codex version-policy checkpoint
+
+The exact Codex release requirement is removed from setup, launch dispatch,
+doctor, and the shared terminal/browser runtime. Upstream version identity is
+still checked; the detected version is reported in status. Startup validates
+isolated configuration, disabled active action features, and a successful
+app-server initialize reply. Explicitly removed feature flags are recognized
+from lifecycle metadata. Missing or enabled active controls remain errors.
+The existing clarification-only tool and request restrictions remain enforced.
+
+Default executable discovery is shared between setup and runtime. Explicit
+settings retain precedence; otherwise PATH is preferred, then the unversioned
+private installation, then the retained older private 0.163.0 installation.
+The explicit private install uses `@openai/codex` without a release suffix under
+`~/.local/share/qode/codex`. Ordinary startup does not install or upgrade it.
+Historical branded build pins and caches remain preserved as provenance.
+
+Codex 0.166.0 exposed a startup race in the former close-stdin-immediately
+validation. Startup and history now share bounded read-only RPC in `codex_rpc.py`;
+stdin stays open until initialize returns. Responses, queues, and startup/history
+waits are bounded; host action requests are rejected and owned processes/readers
+are finished on success and failure. Generation still has no total deadline.
+Tests cover asynchronous initialization, rejected/malformed results, unexpected
+host requests, and worker cleanup after a startup timeout.
+
+The installed upstream CLI is 0.166.0. `qode harness list` now discovers and
+displays it without a pin rejection. Its five native app-server policy/lifecycle
+tests passed against controlled Responses fixtures, including disabled action
+refusals, images, history, interruption, long prefill, context and compaction.
+A separate controlled upgrade smoke created a conversation with 0.163.0, resumed
+the same ID with 0.166.0, and read back both replies successfully.
+
+The 0.166.0 native terminal currently advertises `list_mcp_resources`,
+`list_mcp_resource_templates`, `read_mcp_resource`, and `mcp__codex_worktrees`
+despite the old disabled-feature settings. Qode rejects those requests before
+upstream forwarding. Question/refusal and browser-history-resume terminal checks
+failed on that compatibility error; a readiness-cancellation check also failed.
+The full 0.166.0 run was stopped after its readiness test hung in shared fixture
+event cleanup. That fixture now uses temporary file markers so interrupted
+children cannot retain a shared event lock. Other native tests were not completed
+by that run. Do not report the 0.166.0 terminal suite as passing or relax the tool
+policy to hide these failures. Terminal request errors now name unsupported tools.
+
+All 192 Python tests passed with the retained upstream 0.163.0 executable,
+including all ten native protocol/lifecycle/PTY tests and the new unpinned
+selection, private-install fixture, configuration precedence, and RPC checks.
+All three JavaScript suites, Python compilation, Bash syntax, and whitespace
+checks passed. The optional installer was exercised with a fake npm in a temporary
+home; no real Codex installation was changed. No personal configuration/history,
+model files, or LM Studio inference were modified or used by these tests.
 
 ## Remaining verification
 

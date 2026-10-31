@@ -1,7 +1,7 @@
 # Setup and terminal harness implementation
 
 The requested terminal default is built-in Qode. The browser continues to use
-pinned upstream Codex 0.163.0. Existing native history and cached branded builds
+upstream Codex, with capability checks instead of an exact release pin. Existing native history and cached branded builds
 are retained. Built-in history has its own SQLite store.
 
 Implementation order:

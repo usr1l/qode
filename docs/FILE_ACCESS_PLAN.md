@@ -4,7 +4,7 @@ Updated 2026-10-28. These are retained product requirements, not a claim that fi
 
 ## Current boundary
 
-The application integrates the pinned Codex runtime for text and supplied-image conversations. Native command, edit, browser-automation, and model network tools are disabled in this first slice. Native sessions may be stored in application-owned local state; that does not grant the model permission to modify arbitrary files.
+The application integrates the Codex runtime for text and supplied-image conversations. Native command, edit, browser-automation, and model network tools are disabled in this first slice. Native sessions may be stored in application-owned local state; that does not grant the model permission to modify arbitrary files.
 
 Codex read-only filesystem mode can still allow sandboxed commands. It does not implement a separate prohibition on execute, nor does write access distinguish editing from deletion. Future tool integration must enforce the chosen operation policy on every native or custom execution path. The model and task content cannot increase permissions. Reject unsupported requests before effects.
 

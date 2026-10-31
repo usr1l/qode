@@ -1,4 +1,4 @@
-"""Pinned Codex stdio app-server adapter. No SDK or model service dependency.
+"""Codex stdio app-server adapter. No SDK or model service dependency.
 
 The experimental environments=[] field is required to omit native environment
 tools in 0.163.0. It is sent at thread creation and every turn, including resume.
@@ -28,8 +28,9 @@ from .permissions import ApprovalQueue, APPROVAL_METHODS, native_policy, validat
 from .state import atomic_write, prepare_state_directory
 from .errors import HarnessError, ConfigurationError, BusyError, CancelledError
 from .inference_state import InferenceReservation
+from .executables import codex_version
+from .codex_rpc import CodexQueryError, query_native
 
-PINNED_VERSION = "0.163.0"
 MAX_IMAGE_BYTES = 40 * 1024 * 1024
 MAX_PROTOCOL_LINE = 4 * 1024 * 1024
 STARTUP_TIMEOUT_SECONDS = 15
@@ -263,7 +264,7 @@ class Runtime:
 
     def _prepare(self):
         if os.name != "posix":
-            raise ConfigurationError("This pinned runtime integration currently requires Linux or WSL")
+            raise ConfigurationError("This runtime integration currently requires Linux or WSL")
         executable = os.path.expanduser(self.config.executable)
         found = shutil.which(executable)
         if not found:
@@ -327,7 +328,7 @@ class Runtime:
         return arguments, environment, self._workspace
 
     def start(self):
-        """Validate the pinned executable and policy; do not contact a model."""
+        """Validate executable identity, configuration, and policy without inference."""
         with self._start_lock:
             if self._ready:
                 return self.status()
@@ -335,27 +336,34 @@ class Runtime:
                 self._prepare()
                 version = subprocess.run([self._executable, "--version"], env=self._env,
                                          cwd=self._workspace, capture_output=True, text=True, timeout=15, check=True)
-                if version.stdout.strip() != "codex-cli " + PINNED_VERSION:
-                    raise ConfigurationError(f"Codex {PINNED_VERSION} is required; found {version.stdout.strip()[:100]}")
+                try:
+                    detected_version = codex_version(self._executable, version.stdout)
+                except ValueError as exc:
+                    raise ConfigurationError(str(exc)) from exc
                 checked = subprocess.run([*self._native_arguments(strict=False), "features", "list"],
                                          env=self._env, cwd=self._workspace, capture_output=True, text=True, timeout=15)
                 if checked.returncode:
                     raise ConfigurationError("Codex rejected the isolated runtime configuration: " + checked.stderr[-1200:])
-                states = {line.split()[0]: line.split()[-1] for line in checked.stdout.splitlines() if line.strip()}
-                # 0.163.0 forces unified_exec on; shell_tool and environments
+                states = {}
+                for line in checked.stdout.splitlines():
+                    parts = line.split()
+                    if len(parts) >= 3:
+                        states[parts[0]] = (" ".join(parts[1:-1]), parts[-1])
+                # Some releases force unified_exec on; shell_tool and environments
                 # control registration, so unified_exec is not a security gate.
-                if any(states.get(feature) != "false" for feature in DISABLED_FEATURES if feature != "unified_exec"):
-                    raise ConfigurationError("Codex could not verify disabled action features")
-                validation = subprocess.run(
-                    [*self._native_arguments(), "app-server", "--listen", "stdio://"],
-                    input=json.dumps({"id": 1, "method": "initialize", "params": {
-                        "clientInfo": {"name": "local_llm_harness", "version": "0.1.0"},
-                        "capabilities": {"experimentalApi": True}}}) + "\n",
-                    env=self._env, cwd=self._workspace, capture_output=True, text=True, timeout=15)
-                if validation.returncode:
-                    raise ConfigurationError("Codex rejected the isolated app-server configuration: " + validation.stderr[-1200:])
+                invalid = [feature for feature in DISABLED_FEATURES if feature != "unified_exec"
+                           and states.get(feature, (None, None))[0] != "removed"
+                           and states.get(feature, (None, None))[1] != "false"]
+                if invalid:
+                    raise ConfigurationError("Codex could not verify disabled action features: " + ", ".join(invalid))
+                try:
+                    query_native(self._executable, self._env, self._workspace, None, {}, self._stop,
+                                 arguments=self._native_arguments(), timeout=STARTUP_TIMEOUT_SECONDS,
+                                 max_bytes=MAX_PROTOCOL_LINE)
+                except CodexQueryError as exc:
+                    raise ConfigurationError("Codex app-server initialization could not be verified: " + str(exc)) from exc
                 with self._state_lock:
-                    self._version, self._ready, self._last_error = PINNED_VERSION, True, None
+                    self._version, self._ready, self._last_error = detected_version, True, None
             except (OSError, subprocess.SubprocessError) as exc:
                 error = ConfigurationError("Codex startup validation failed: " + str(exc))
                 self._last_error = str(error)

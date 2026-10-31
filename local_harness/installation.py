@@ -122,7 +122,7 @@ def doctor(config):
     for row in available_harnesses(config):
         print(f"Harness {row['name']}: {row['status']}")
     if config.terminal_harness == "codex":
-        check("Selected Codex", lambda: executable_version(config.executable, pinned=True))
+        check("Selected Codex", lambda: executable_version(config.executable, codex=True))
     elif config.terminal_harness != "qode":
         check("Selected harness", lambda: executable_version(config.harnesses.get(config.terminal_harness, {}).get("executable", "claude")))
     from .model_operations import ModelOperations

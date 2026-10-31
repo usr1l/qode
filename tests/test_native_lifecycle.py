@@ -16,7 +16,7 @@ from local_harness import Runtime, RuntimeConfig
 from local_harness.runtime import CancelledError
 
 
-@unittest.skipUnless(os.environ.get("CODEX_NATIVE_TEST_EXECUTABLE"), "Requires pinned native Codex")
+@unittest.skipUnless(os.environ.get("CODEX_NATIVE_TEST_EXECUTABLE"), "Requires native Codex")
 class NativeLifecycleTests(unittest.TestCase):
     def test_native_reports_configured_256k_local_context(self):
         requests = []

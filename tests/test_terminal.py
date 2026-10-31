@@ -119,8 +119,8 @@ class TerminalTests(unittest.TestCase):
             with patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True), \
                     patch("local_harness.terminal.Runtime") as runtime, \
                     patch("local_harness.terminal.LocalResponsesAdapter") as adapter:
-                runtime.return_value.prepare_terminal.side_effect = ConfigurationError("wrong version")
-                with self.assertRaisesRegex(ConfigurationError, "wrong version"):
+                runtime.return_value.prepare_terminal.side_effect = ConfigurationError("incompatible configuration")
+                with self.assertRaisesRegex(ConfigurationError, "incompatible configuration"):
                     run_terminal(config)
                 adapter.return_value.close.assert_called_once()
                 runtime.return_value.close.assert_called_once()

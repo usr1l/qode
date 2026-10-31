@@ -1,6 +1,6 @@
 """Protocol tests use a fake executable; optional native tests use a fake provider.
 
-CODEX_NATIVE_TEST_EXECUTABLE=/path/to/codex enables pinned-native verification.
+CODEX_NATIVE_TEST_EXECUTABLE=/path/to/codex enables native compatibility verification.
 Neither test family connects to a model service.
 """
 
@@ -421,17 +421,87 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.runtime.chat("invalid", images=images)
 
-    def test_wrong_version_and_foreign_state_are_rejected(self):
-        self.executable.write_text(self.executable.read_text().replace("0.163.0", "0.164.0"))
+    def test_other_codex_release_is_accepted_and_reported(self):
+        self.executable.write_text(self.executable.read_text().replace("0.163.0", "0.166.0"))
+        status = self.runtime.start()
+        self.assertTrue(status["ready"])
+        self.assertEqual(status["version"], "0.166.0")
+        self.assertFalse(any(row["method"] == "turn/start" for row in self.requests()))
+
+    def test_wrong_executable_identity_is_rejected(self):
+        self.executable.write_text(self.executable.read_text().replace("codex-cli 0.163.0", "other-cli 0.166.0"))
         with self.assertRaises(ConfigurationError):
             self.runtime.start()
         self.assertFalse(self.runtime.status()["ready"])
+
+    def test_foreign_state_is_rejected(self):
         other = self.base / "other"
         other.mkdir()
         (other / "config.toml").write_text("user config")
         with self.assertRaises(ConfigurationError):
             Runtime(RuntimeConfig(executable=str(self.executable), state_dir=str(other))).start()
         self.assertEqual((other / "config.toml").read_text(), "user config")
+
+    def test_removed_feature_can_report_true_but_active_feature_cannot(self):
+        original = self.executable.read_text()
+        statement = 'for name in FEATURES: print(name, "stable", "false")'
+        retired = 'for name in FEATURES: print(name, "removed" if name == "worktrees" else "stable", "true" if name == "worktrees" else "false")'
+        self.executable.write_text(original.replace(statement, retired))
+        self.assertTrue(self.runtime.start()["ready"])
+        incompatible = Runtime(RuntimeConfig(executable=str(self.executable), state_dir=str(self.base / "incompatible")))
+        try:
+            self.executable.write_text(original.replace(statement, retired.replace('"removed"', '"stable"')))
+            with self.assertRaisesRegex(ConfigurationError, "disabled action features: worktrees"):
+                incompatible.start()
+            self.assertFalse(incompatible.status()["ready"])
+        finally:
+            incompatible.close()
+
+    def test_missing_feature_is_not_treated_as_removed(self):
+        self.executable.write_text(self.executable.read_text().replace(
+            'for name in FEATURES: print(name, "stable", "false")',
+            'for name in FEATURES:\n        if name != "shell_tool": print(name, "stable", "false")'))
+        with self.assertRaisesRegex(ConfigurationError, "disabled action features: shell_tool"):
+            self.runtime.start()
+
+    def test_failed_initialize_is_rejected_even_if_process_exits_successfully(self):
+        self.executable.write_text(self.executable.read_text().replace(
+            'result = {"userAgent": "fake"}',
+            'emit({"id": value["id"], "error": {"message": "incompatible initialization"}}); continue'))
+        with self.assertRaisesRegex(ConfigurationError, "initialization could not be verified"):
+            self.runtime.start()
+        self.assertFalse(self.runtime.status()["ready"])
+
+    def test_start_waits_for_asynchronous_initialize_before_closing_input(self):
+        source = self.executable.read_text().replace('import json, os, pathlib, sys, time, uuid',
+                                                   'import json, os, pathlib, sys, time, uuid, threading')
+        source = source.replace('result = {"userAgent": "fake"}',
+                                'threading.Thread(target=lambda: (time.sleep(.15), emit({"id": value["id"], "result": {"userAgent": "fake"}})), daemon=True).start(); continue')
+        self.executable.write_text(source)
+        self.assertTrue(self.runtime.start()["ready"])
+
+    def test_start_rejects_host_actions_and_malformed_initialize_results(self):
+        original = self.executable.read_text()
+        replies = [{'id': 1, 'method': 'host/execute', 'params': {'command': 'forbidden'}},
+                   {'id': 1, 'error': 'incompatible'}, {'id': 1, 'result': []}]
+        for reply in replies:
+            with self.subTest(reply=reply):
+                self.executable.write_text(original.replace('result = {"userAgent": "fake"}',
+                                                           f'emit({reply!r}); continue'))
+                with self.assertRaisesRegex(ConfigurationError, "initialization could not be verified"):
+                    self.runtime.start()
+                self.assertFalse(self.runtime.status()["ready"])
+
+    def test_initialize_timeout_finishes_owned_worker(self):
+        self.executable.write_text(self.executable.read_text().replace(
+            'result = {"userAgent": "fake"}', '(home / "startup-pid").write_text(str(os.getpid())); time.sleep(5); continue'))
+        with patch("local_harness.runtime.STARTUP_TIMEOUT_SECONDS", .2):
+            with self.assertRaisesRegex(ConfigurationError, "timed out"):
+                self.runtime.start()
+        pid = int((self.base / "state/codex/startup-pid").read_text())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+        self.assertFalse(self.runtime.status()["ready"])
 
 
 class RelayTests(unittest.TestCase):
@@ -511,7 +581,7 @@ class RelayTests(unittest.TestCase):
             worker.join(timeout=2)
 
 
-@unittest.skipUnless(os.environ.get("CODEX_NATIVE_TEST_EXECUTABLE"), "Optional pinned-native test against a fake provider")
+@unittest.skipUnless(os.environ.get("CODEX_NATIVE_TEST_EXECUTABLE"), "Optional native test against a fake provider")
 class NativePolicyTests(unittest.TestCase):
     def test_native_cancel_disconnects_the_local_provider(self):
         received = threading.Event()

@@ -1,13 +1,12 @@
 """Optional real Codex TUI checks against an isolated fake local provider.
 
-Set CODEX_NATIVE_TEST_EXECUTABLE to the pinned Linux Codex executable.
+Set CODEX_NATIVE_TEST_EXECUTABLE to the Linux Codex executable under test.
 No downloaded models, personal configuration, or external services are used.
 """
 
 import http.server
 from dataclasses import replace
 import json
-import multiprocessing
 import os
 from pathlib import Path
 import re
@@ -28,7 +27,6 @@ if sys.platform == "linux":
     import termios
 
 from local_harness import Runtime, RuntimeConfig
-from local_harness.runtime import PINNED_VERSION
 from local_harness.network import NetworkPolicy
 from local_harness.state import browser_server_lease
 from server import HarnessServer
@@ -400,25 +398,30 @@ class NativeTerminalTests(unittest.TestCase):
                                             answer="QODE_READINESS_CONTINUE_OK")
             self.addCleanup(provider.close)
             config = self.config(directory, provider.endpoint)
-            entered = multiprocessing.Event()
-            release = multiprocessing.Event()
+            # File markers survive a fixture child being interrupted or killed;
+            # a multiprocessing condition can retain a dead child's lock.
+            entered = Path(directory) / "readiness-entered"
+            release = Path(directory) / "readiness-release"
             state = {"interrupted": False, "released_at": None, "typed_at": None,
                      "submitted": False, "before_continue": None}
             exit_driver = self.exit_after_answer(b"QODE_READINESS_CONTINUE_OK")
 
             def readiness(*args, **kwargs):
-                if not entered.is_set():
-                    entered.set()
-                    if not release.wait(20):
-                        raise AssertionError("Test did not release the readiness check")
+                if not entered.exists():
+                    entered.touch()
+                    deadline = time.monotonic() + 20
+                    while not release.exists():
+                        if time.monotonic() >= deadline:
+                            raise AssertionError("Test did not release the readiness check")
+                        time.sleep(.01)
                 return {"ready": True}
 
             def driver(master, output):
-                if entered.is_set() and not state["interrupted"]:
+                if entered.exists() and not state["interrupted"]:
                     os.write(master, b"\x03")
                     state["interrupted"] = True
                 if (b"Conversation interrupted" in output and state["released_at"] is None):
-                    release.set()
+                    release.touch()
                     state["released_at"] = time.monotonic()
                 if (state["released_at"] is not None and state["typed_at"] is None
                         and time.monotonic() - state["released_at"] > 0.5):
@@ -435,7 +438,7 @@ class NativeTerminalTests(unittest.TestCase):
                 output = self.run_tui(config, "QODE_CANCEL_DURING_READINESS", driver,
                                       ready_check=readiness)
             finally:
-                release.set()
+                release.touch()
             self.assertTrue(state["interrupted"])
             self.assertTrue(state["submitted"])
             self.assertIsNotNone(state["before_continue"])

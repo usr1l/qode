@@ -8,6 +8,7 @@ import shutil
 import subprocess
 
 from .config import save_settings
+from .executables import codex_install_directory, codex_version
 from .installation import capture, prerequisites
 from .prompts import confirm, select_option
 
@@ -19,15 +20,13 @@ ANTHROPIC_BOUNDARY = "https://code.claude.com/docs/en/llm-gateway"
 PI_SOURCE = "https://github.com/earendil-works/pi/tree/main/packages/coding-agent"
 
 
-def executable_version(executable, *, pinned=False):
+def executable_version(executable, *, codex=False):
     resolved = shutil.which(str(Path(executable).expanduser()))
     if not resolved:
         raise ValueError("Executable not found: " + executable)
-    if pinned and "-qode." in resolved:
-        raise ValueError("Choose upstream Codex 0.163.0. The old branded cache is retained separately")
     version = capture([resolved, "--version"])
-    if pinned and version != "codex-cli 0.163.0":
-        raise ValueError("Codex 0.163.0 is required; found " + version[:100])
+    if codex:
+        codex_version(resolved, version)
     return resolved, version
 
 
@@ -42,11 +41,11 @@ def claude_profile(executable="claude"):
 
 def available_harnesses(config):
     rows = [{"name": "qode", "status": "built-in; no external harness dependency"}]
-    for name, executable, label in [("codex", config.executable, "open source; pinned 0.163.0"),
+    for name, executable, label in [("codex", config.executable, "open source"),
                                     ("claude", config.harnesses.get("claude", {}).get("executable", "claude"),
                                      "proprietary; local models experimental, unsupported by Anthropic")]:
         try:
-            _, version = executable_version(executable, pinned=name == "codex")
+            _, version = executable_version(executable, codex=name == "codex")
             status = label + "; " + version
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             status = label + "; unavailable: " + str(exc)
@@ -72,21 +71,21 @@ def choose_harness(config, name=None, *, ask=input):
         print("Codex is open source. Sources: " + CODEX_SOURCE)
         executable = config.executable
         try:
-            executable_version(executable, pinned=True)
+            executable_version(executable, codex=True)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             print(str(exc))
-            private = Path.home() / ".local/share/qode/codex/0.163.0"
-            print(f"Optional private install: npm install --prefix {private} --no-audit --no-fund @openai/codex@0.163.0")
-            if confirm("Install private pinned Codex now?", ask=ask):
+            private = codex_install_directory()
+            print(f"Optional private install: npm install --prefix {private} --no-audit --no-fund @openai/codex")
+            if confirm("Install private Codex now?", ask=ask):
                 node, npm = prerequisites(config.model_service_node)
                 environment = {**os.environ, "PATH": str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")}
-                subprocess.run([npm, "install", "--prefix", str(private), "--no-audit", "--no-fund", "@openai/codex@0.163.0"], check=True, env=environment)
+                subprocess.run([npm, "install", "--prefix", str(private), "--no-audit", "--no-fund", "@openai/codex"], check=True, env=environment)
                 executable = str(private / "node_modules/.bin/codex")
             else:
-                executable = ask("Existing upstream Codex 0.163.0 path (blank keeps current preference): ").strip()
+                executable = ask("Existing upstream Codex path (blank keeps current preference): ").strip()
                 if not executable:
                     return config
-            executable_version(executable, pinned=True)
+            executable_version(executable, codex=True)
         return replace(config, terminal_harness=name, executable=executable)
     if name == "claude":
         print("Claude Code is proprietary. Local-model compatibility is experimental.")
@@ -140,7 +139,7 @@ def launch(config, *, harness=None, **options):
         from .basic_chat import run_chat
         return run_chat(config, **options)
     if name == "codex":
-        executable_version(config.executable, pinned=True)
+        executable_version(config.executable, codex=True)
         from .terminal import run_terminal
         return run_terminal(config, **options)
     if name == "claude" or name in config.harnesses:

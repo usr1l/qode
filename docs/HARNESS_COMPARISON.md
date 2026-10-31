@@ -1,7 +1,7 @@
 # Historical Codex and Pi selection evidence
 
 Current direction, 2026-10-31: built-in Qode is the default terminal chat.
-Codex remains the pinned browser backend and an optional terminal harness;
+Codex remains the browser backend and an optional terminal harness;
 Pi is a curated custom-launcher option. The measurements and initial integration
 choice below are historical evidence, not a restriction on the implemented
 harness chooser. See [TERMINAL.md](TERMINAL.md).
@@ -29,6 +29,6 @@ This was one small trial. Neither harness attempted a forbidden write in the pol
 
 ## Integration choice
 
-Codex supplies native turns, session persistence, context handling, permissions, and a documented local interface. The [Python SDK](https://learn.chatgpt.com/docs/codex-sdk) is another supported route, but a compatible SDK/runtime pair must be verified. This application uses the pinned CLI's stdio app-server interface directly to retain its Python standard-library deployment. The [app-server documentation](https://learn.chatgpt.com/docs/app-server) labels parts of that surface experimental; pinning and native-protocol tests are required, particularly for the empty-environment tool restriction used here.
+Codex supplies native turns, session persistence, context handling, permissions, and a documented local interface. The [Python SDK](https://learn.chatgpt.com/docs/codex-sdk) is another supported route, but a compatible SDK/runtime pair must be verified. This application uses the CLI's stdio app-server interface directly to retain its Python standard-library deployment. The [app-server documentation](https://learn.chatgpt.com/docs/app-server) labels parts of that surface experimental; capability checks and native-protocol tests verify compatibility, particularly for the empty-environment tool restriction used here. The earlier evaluation pinned 0.163.0; current startup no longer requires that exact release.
 
 [Pi](https://github.com/earendil-works/pi) offers RPC and a TypeScript SDK and remains embeddable. Reconsider it if Codex cannot meet the application's controls, local-provider compatibility, or response-time requirements. The original comparison did not establish general rankings or validate the later built-in chat and custom launcher integrations.

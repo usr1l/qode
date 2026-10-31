@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -11,6 +12,32 @@ def capture(arguments, timeout=5):
     if len(result.stdout) > 65536:
         raise ValueError("Executable returned oversized diagnostic output")
     return result.stdout.strip()
+
+
+def codex_version(executable, output):
+    """Recognize upstream Codex without requiring a particular release."""
+    if "-qode." in str(executable) or "-qode." in output:
+        raise ValueError("Choose upstream Codex. The old branded cache is retained separately")
+    match = re.fullmatch(r"codex-cli (\S+)", output.strip())
+    if not match:
+        raise ValueError("Selected executable did not report a Codex CLI version")
+    return match.group(1)
+
+
+def codex_install_directory():
+    return Path.home() / ".local/share/qode/codex"
+
+
+def default_codex_executable():
+    found = shutil.which("codex")
+    if found:
+        return found
+    root = codex_install_directory()
+    for candidate in (root / "node_modules/.bin/codex", root / "0.163.0/node_modules/.bin/codex"):
+        found = shutil.which(str(candidate))
+        if found:
+            return found
+    return "codex"
 
 
 def linux_node(executable="node"):

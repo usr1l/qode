@@ -80,9 +80,14 @@ Harness settings:
   a JSON `args` array, an `env` object, optional `protocol` (`openai` or `anthropic`),
   and optional `resume_args`/`image_args` arrays. See [TERMINAL.md](TERMINAL.md)
   for literal placeholders. Arguments are never evaluated by a shell.
-- `executable` / `CODEX_EXECUTABLE`: optional upstream Codex 0.163.0 executable.
-  Required only by the Codex terminal and web app. `legacy_codex_executable`
-  preserves the old branded path as migration information.
+- `executable` / `CODEX_EXECUTABLE`: optional upstream Codex executable, required
+  only by the Codex terminal and web app. No exact release is required. Explicit
+  settings retain their precedence. Without an explicit selection, discovery
+  prefers `codex` on PATH, then the unversioned private installation, then the
+  older private 0.163.0 installation as a compatibility fallback. Setup and
+  runtime share discovery. `legacy_codex_executable` preserves the old branded
+  path as migration information. Startup validates actual configuration, feature
+  controls, and app-server initialization and reports the detected version.
 
 Codex integration settings:
 

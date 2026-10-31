@@ -41,9 +41,12 @@ def run_terminal(config, *, prompt=None, images=(), resume=False, session_id=Non
             with request_lock:
                 if payload.get("model") != config.model:
                     raise ValueError("Choose the configured Qode model; change config.json to switch models.")
-                if any(tool.get("type") != "function" or tool.get("name") != "request_user_input"
-                       for tool in payload.get("tools", [])):
-                    raise ValueError("This Qode version permits only native clarification questions.")
+                unsupported = [str(tool.get("name") or tool.get("type") or "unknown")
+                               for tool in payload.get("tools", [])
+                               if tool.get("type") != "function" or tool.get("name") != "request_user_input"]
+                if unsupported:
+                    raise ValueError("This Qode version permits only native clarification questions. Unsupported tools: "
+                                     + ", ".join(unsupported))
                 state = models.state(config.model, refresh=True)
                 if not state["ready"]:
                     raise ValueError("Qode model is not ready. " + state.get("message", "Check the loaded model and context settings."))

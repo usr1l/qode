@@ -6,12 +6,12 @@ import json
 import math
 import os
 from pathlib import Path
-import shutil
 import time
 import uuid
 from urllib.parse import urlsplit
 
 from .permissions import validate_mode
+from .executables import default_codex_executable
 
 
 MIN_CONTEXT_TOKENS = 1024
@@ -175,10 +175,7 @@ class RuntimeConfig:
                 except ValueError as exc:
                     raise ValueError(f"Invalid {env_name}") from exc
         if "executable" not in values:
-            private = Path.home() / ".local/share/qode/codex/0.163.0/node_modules/.bin/codex"
-            found = shutil.which("codex")
-            if private.is_file() or found:
-                values["executable"] = str(private) if private.is_file() else found
+            values["executable"] = default_codex_executable()
         return cls(**values)
 
 
@@ -261,4 +258,7 @@ def save_settings(config, path=None):
 def saved_settings(path=None):
     """Load saved defaults for editing, independently of session overrides."""
     target = configuration_path(path)
-    return RuntimeConfig(**migrate_values(read_values(target))) if target.exists() or target.is_symlink() else RuntimeConfig()
+    values = migrate_values(read_values(target)) if target.exists() or target.is_symlink() else {}
+    if "executable" not in values:
+        values["executable"] = default_codex_executable()
+    return RuntimeConfig(**values)

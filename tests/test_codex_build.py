@@ -8,7 +8,6 @@ import unittest
 from unittest.mock import patch
 
 from scripts import build_codex as build
-from local_harness.runtime import PINNED_VERSION
 
 
 class BrandedBuildTests(unittest.TestCase):
@@ -76,7 +75,7 @@ checksum = "keep"
 
     def test_tracked_patch_and_manifest_agree(self):
         manifest = json.loads(build.MANIFEST.read_text())
-        self.assertEqual(manifest["version"], PINNED_VERSION)
+        self.assertEqual(manifest["upstream_ref"], "rust-v" + manifest["version"])
         for item in manifest["patches"]:
             self.assertEqual(build.digest((build.MANIFEST.parent / item["file"]).read_bytes()), item["sha256"])
 

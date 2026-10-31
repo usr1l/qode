@@ -3,7 +3,7 @@
 Qode provides local chat, shared LM Studio model controls, and a selectable
 terminal harness. Built-in Qode is the default and requires no Codex installation.
 Codex, Claude Code, and custom harnesses retain their own interfaces and names.
-The existing browser app always uses the pinned Codex backend.
+The existing browser app always uses the Codex backend.
 
 ## Prerequisites
 
@@ -210,10 +210,14 @@ Selection saves a preference without starting a model or conversation.
 `qode chat --harness NAME` overrides it for one launch. Harness changes do not
 transfer conversations.
 
-Qode is built-in streaming chat with no agent tools. Codex uses upstream CLI
-0.163.0 with its original labels and the existing Qode integration's tool
-restrictions. The chooser reuses a compatible installation or offers a private
-pinned install; it never replaces the general-purpose Codex installation.
+Qode is built-in streaming chat with no agent tools. Codex uses the upstream CLI
+with its original labels and the existing Qode integration's tool restrictions.
+There is no exact version requirement. The chooser reuses an installed version
+or offers a private install of `@openai/codex` without a version suffix; it never
+replaces the general-purpose Codex installation. Startup checks configuration,
+active feature restrictions, and app-server initialization. Outbound tool checks
+remain enforced. Codex 0.166.0 passes the browser protocol checks but currently
+advertises additional tools in its native terminal; Qode blocks those requests.
 The old branding patch is retired from the supported installation path.
 Existing caches and Codex conversations remain preserved.
 [Codex sources](https://github.com/openai/codex) and
@@ -338,7 +342,7 @@ the operation journal. There is no automatic retry, model fallback, or restorati
 
 ## Browser app
 
-Install/select the optional pinned Codex integration, then start the browser app:
+Install/select the optional Codex integration, then start the browser app:
 
 ```bash
 qode harness select codex
@@ -371,8 +375,13 @@ host and review the assessment. A responding inventory endpoint or ready Codex
 process does not establish completed inference. Test a prompt, recall, and
 interruption separately.
 
-A Codex version mismatch affects the optional Codex integration. Use the chooser's
-private pinned install rather than upgrading/replacing a global runtime. A missing
+The Codex integration accepts different releases and reports the detected version.
+Incompatible configuration, active controls, or advertised tools produce a
+specific error. Codex 0.166.0's native terminal currently advertises MCP resource
+and worktree tools despite the old disable settings, so the current Qode policy
+blocks its requests. Built-in Qode remains available; the Codex browser path
+passes separate native protocol checks. See [compatibility and tested versions](docs/CODEX_RUNTIME.md).
+A missing
 Linux Node or SDK dependency is repaired with the Linux prerequisites and
 `./setup.sh --no-setup`. A damaged configuration is preserved; inspect it or its
 private `before-setup` backup before changing it.
@@ -397,7 +406,7 @@ git diff --check
 ```
 
 Enable separate native checks with
-`CODEX_NATIVE_TEST_EXECUTABLE=/path/to/upstream/codex` for the pinned version.
+`CODEX_NATIVE_TEST_EXECUTABLE=/path/to/upstream/codex` for the version under test.
 Default tests use controlled fixtures and require no GPU or running model.
 Native fake-provider tests do not establish real inference or GPU cancellation.
 Current results and remaining clean-host/live checks are in [HANDOFF.md](docs/HANDOFF.md).

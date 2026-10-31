@@ -42,7 +42,8 @@ the harness are managed separately.
 - `local_harness/conversations.py`: bounded native history reads and display conversion.
 - `local_harness/live_reload.py`: source revisions and idle backend reload coordination.
 - `local_harness/config.py`: validated application configuration.
-- `local_harness/runtime.py`: pinned Codex app-server integration.
+- `local_harness/runtime.py`: Codex app-server integration and capability validation.
+- `local_harness/codex_rpc.py`: bounded read-only startup/history RPC with owned process cleanup.
 - `local_harness/relay.py`: bounded local Responses-provider compatibility.
 - `local_harness/network.py`: Auto/Offline internet availability policy.
 - `local_harness/models.py`: explicit LM Studio inventory, canonical grouping, and loaded-settings verification.
@@ -80,7 +81,9 @@ It has no agent tools, automatic summarization, or context eviction. Keep its
 SQLite history separate from every external harness. External integrations
 reuse their upstream interfaces and session formats. Keep Codex-specific
 context calculations and executable requirements inside its integration.
-Pin compatible SDK/runtime versions and verify upgrades. Current integration
+Pin SDK dependencies. Accept upstream Codex versions through configuration,
+protocol, and tool-policy checks instead of an exact version requirement. Verify
+runtime upgrades and record tested versions. Current integration
 evidence and its limits belong in docs/HANDOFF.md.
 
 Keep harness startup separate from inference-server and model lifecycle
@@ -103,7 +106,7 @@ prompts, and refresh the server inventory afterward. Never auto-approve download
 
 ### Native Linux
 
-Run the application and pinned Codex runtime on Linux. For same-host
+Run the application and optional Codex runtime on Linux. For same-host
 LM Studio, run the model server and optional loader on Linux too, using
 the loopback endpoint http://127.0.0.1:1234/v1. Keep the optional loader
 dependency in a Linux virtual environment outside the repository.
@@ -117,7 +120,7 @@ has not been verified in this project's current integration checks.
 
 ### WSL2 through Windows
 
-Run the application and pinned Linux Codex runtime inside WSL2. Keep the
+Run the application and optional Linux Codex runtime inside WSL2. Keep the
 checkout and app configuration on the Linux filesystem. In this deployment,
 Windows LM Studio owns inference. Qode's Linux Node adapter controls explicit
 model operations; a configured Windows Node probe measures host memory. The
@@ -171,7 +174,7 @@ Preserve existing entry points and browser behavior unless the task
 requires changing them.
 
 `qode` opens the selected terminal harness; built-in Qode is the default.
-`qode web` always uses the pinned Codex integration. Harness selection saves
+`qode web` always uses the Codex integration. Harness selection saves
 only a preference; it does not load a model or transfer conversations.
 Shared model management must work without any Codex executable or process.
 Keep the saved default model key, verified loaded instance, and running client
@@ -189,9 +192,12 @@ coordinates only requests sent through it and does not provide process isolation
 Use structured argument lists for external launchers. Never evaluate shell
 strings. Preserve protocol payloads and events in generic forwarding; keep
 Codex-specific transformations in relay.py. Do not forward cloud credentials.
-Keep upstream Codex branding and the pinned action-tool restrictions, including
-worktrees=false. Recheck advertised tools and malicious action refusals with
-the pinned binary when changing those settings. The historical branding patch
+Keep upstream Codex branding and the existing action-tool restrictions, including
+the worktrees=false setting. Removed feature flags are compatibility metadata;
+their presence does not establish disabled tools. Active action features must
+remain disabled, and unexpected outbound tools must be rejected. Recheck advertised tools and
+malicious action refusals with the actual binary when changing those settings.
+The historical branding patch
 and build tooling are retired from the supported install path. Preserve cached
 binaries and existing conversations; never replace the user's general Codex.
 
