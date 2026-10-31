@@ -113,8 +113,9 @@ remain unverified. Do not describe fixture coverage as those live checks.
 Fixed setup choices now use Up/Down and Enter through `local_harness/prompts.py`:
 inference host, downloaded model, terminal harness, endpoint protocol, and yes/no
 confirmations. Saved choices start highlighted and confirmations start at No.
-Free-form paths, addresses, JSON, and numeric settings retain text entry. Plain
-input streams and dumb terminals use numbered choices. No dependency was added.
+Free-form paths, addresses, and JSON retain text entry. The later context-selection
+checkpoint adds presets for that setting. Plain input streams and dumb terminals
+use numbered choices. No dependency was added.
 Esc, Ctrl+C, EOF, and SIGTERM restore the terminal's input mode and cursor;
 cancellation does not infer approval. An already-running setup needs a restart
 to load the selector code.
@@ -182,6 +183,30 @@ documents its model directory and default recommendations. Actual interactive
 Windows CLI downloading and clean native Linux downloading remain unverified;
 no weights were downloaded by these checks. README was updated after behavior
 verification. A running wizard needs a restart to show the new menu action.
+In the subsequent manual walkthrough, a user-supplied screenshot showed the
+Windows downloader exiting with status 1, followed by the refreshed model list
+and successful selection of an existing model. That exit cause is undiagnosed;
+successful Windows downloading remains unverified.
+
+## Setup context-selection checkpoint
+
+Context now uses the existing keyboard selector with 4K, 8K, 16K, 32K, 64K, 128K,
+and 256K presets, capped to the selected model's reported context and application
+limit. 32K is labeled as the suggested starting point. A valid current value
+stays highlighted; nonstandard current values and the available maximum are
+included. `Custom...` remains the last choice and accepts a whole token count,
+retrying invalid or out-of-range values. Validation bounds are shared with saved
+configuration. Smaller model limits are honored, including below the smallest
+common preset. Output-token entry retains its existing behavior. Changing the
+setting does not load a model, and offered values do not establish memory fit.
+
+All 165 non-native Python tests passed (175 discovered, 10 optional native tests
+skipped), together with the three JavaScript suites, Python compilation, Bash
+syntax, and whitespace checks. Seven added tests cover preset selection, saved
+nonstandard values, model/application limits, invalid custom input, custom defaults,
+settings/history preservation on cancellation, and atomic saving of custom values.
+Linux PTYs exercise arrows, custom text entry, and Esc with terminal restoration.
+No live model was loaded or used, and no personal configuration was changed.
 
 ## Remaining verification
 

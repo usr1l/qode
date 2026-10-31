@@ -59,11 +59,12 @@ LM Studio on the inference host and rerun setup later. Downloads happen only whe
 explicitly selected. Setup does not load a model, start a conversation, or
 transfer history. Model loading remains a separate `qode load` operation.
 
-Use Up/Down and Enter to select the inference host, downloaded model, terminal
-harness, and yes/no choices. Saved choices are highlighted; confirmations default
-to No. At a selection, Esc or Ctrl+C exits setup. Paths, addresses, and numeric
-settings use text entry. Noninteractive input streams and dumb terminals show
-numbered choices. The downloader needs an interactive terminal. Ctrl+C while it
+Use Up/Down and Enter to select the inference host, downloaded model, context
+size, terminal harness, and yes/no choices. Saved choices are highlighted;
+confirmations default to No. At a selection, Esc or Ctrl+C exits setup. Paths,
+addresses, output tokens, and custom context counts use text entry. Noninteractive
+input streams and dumb terminals show numbered choices. The downloader needs an
+interactive terminal. Ctrl+C while it
 owns the terminal interrupts the downloader, then returns to a refreshed model
 list; LM Studio manages partial downloads. Ctrl+C in setup itself exits setup.
 If the CLI is missing, correct its inference-host path when rerunning setup or
@@ -71,8 +72,12 @@ download through LM Studio's UI. An already-running wizard needs a restart to
 show newly installed setup changes.
 
 The default is 32,768 context and 4,096 output tokens when the model supports
-them. Setup allows smaller values. Hardware-specific GPU offload, quantization,
-paths, and native presets are optional saved settings rather than fresh-install
+them. Context choices include 4K, 8K, 16K, 32K, 64K, 128K, and 256K within the
+model's supported limit, with 32K labeled as a suggested starting point. A valid
+saved value remains selected. `Custom...` accepts another whole token count;
+invalid input is retried. Larger contexts can require more memory, assessed when
+loading. Hardware-specific GPU offload, quantization, paths, and native presets
+are optional saved settings rather than fresh-install
 requirements. Rerunning setup preserves saved data and backs up settings before
 an atomic replacement. Invalid settings are reported and preserved.
 

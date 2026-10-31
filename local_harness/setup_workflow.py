@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import uuid
 
-from .config import configuration_path, save_settings, saved_settings
+from .config import MAX_CONTEXT_TOKENS, MIN_CONTEXT_TOKENS, configuration_path, save_settings, saved_settings
 from .harnesses import choose_harness
 from .installation import discover_executable, endpoint_candidates, is_wsl, linux_node
 from .models import ModelManager
@@ -18,6 +18,36 @@ from .terminal_text import terminal_text
 
 ROOT = Path(__file__).resolve().parents[1]
 _DOWNLOAD_MODEL = object()
+
+
+def _choose_context(config, maximum, *, ask=input):
+    if type(maximum) is not int or maximum < MIN_CONTEXT_TOKENS:
+        raise ValueError("Selected model does not advertise a supported context size")
+    limit = min(maximum, MAX_CONTEXT_TOKENS)
+    default = min(config.context_tokens, limit)
+    sizes = {1024 * size for size in (4, 8, 16, 32, 64, 128, 256) if 1024 * size <= limit}
+    sizes.update((default, limit))
+    options = []
+    for size in sorted(sizes):
+        label = f"{size // 1024}K ({size:,} tokens)" if size % 1024 == 0 else f"{size:,} tokens"
+        if size == 32768:
+            label += "; suggested starting point"
+        options.append((size, label))
+    options.append((None, "Custom... (enter a token count)"))
+    print("Larger contexts can require more memory. Memory fit is checked when loading.")
+    context = select_option("Context tokens", options, default, ask=ask)
+    if context is not None:
+        return context
+    while True:
+        reply = ask(f"Custom context tokens ({MIN_CONTEXT_TOKENS}-{limit}) [{default}]: ").strip()
+        try:
+            context = int(reply or default)
+        except ValueError:
+            print("Enter a whole number of tokens.")
+            continue
+        if MIN_CONTEXT_TOKENS <= context <= limit:
+            return context
+        print(f"Context must be between {MIN_CONTEXT_TOKENS:,} and {limit:,} tokens.")
 
 
 def _choose_model(config, manager, catalog, *, ask=input):
@@ -140,15 +170,9 @@ def guided_setup(path=None, *, ask=input, register_path=True):
                 **({"nvidia_smi": discover_executable("nvidia-smi", windows=windows)} if discover_executable("nvidia-smi", windows=windows) else {})})
     selected = _choose_model(config, manager, catalog, ask=ask)
     if selected:
-        maximum = selected.get("max_context_length")
-        if type(maximum) is not int or maximum < 1024:
-            raise ValueError("Selected model does not advertise a supported context size")
-        default_context = min(config.context_tokens, maximum)
-        context = int(ask(f"Context tokens [{default_context}]: ").strip() or default_context)
+        context = _choose_context(config, selected.get("max_context_length"), ask=ask)
         output_default = min(config.max_output_tokens, max(1, context // 8))
         output = int(ask(f"Output tokens [{output_default}]: ").strip() or output_default)
-        if context > maximum:
-            raise ValueError("Context exceeds the selected model's supported size")
         config = replace(config, default_model_key=selected["key"], context_tokens=context, max_output_tokens=output)
     else:
         print("Download a model in LM Studio on the inference host when ready, then rerun qode setup and qode load.")

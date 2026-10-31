@@ -36,9 +36,13 @@ Shared settings:
 - `state_dir` / `LOCAL_HARNESS_STATE_DIR`: default
   `~/.local/state/local-llm-harness/runtime`; never use an unrelated personal directory.
 - `context_tokens` / `LOCAL_LLM_CONTEXT_TOKENS`: 1,024 through 262,144, default
-  32,768. Setup caps the default to the selected model's reported maximum. The
-  loaded model must have enough context. Configuration support is not proof of
-  memory fit or long-input accuracy.
+  32,768. Setup offers 4K, 8K, 16K, 32K, 64K, 128K, and 256K presets within the
+  selected model's reported maximum and Qode's limit. Valid current values and
+  the available maximum are also included. `Custom...` accepts a whole token
+  count within those limits, retrying invalid input. The current value starts
+  highlighted, capped to the available maximum; 32K is labeled as a suggested
+  starting point. The loaded model must have enough context. Configuration
+  support is not proof of memory fit or long-input accuracy.
 - `max_output_tokens` / `LOCAL_LLM_MAX_OUTPUT_TOKENS`: 1 through 16,384, default
   4,096; context must exceed it. Setup permits smaller settings.
 - `temperature` / `LOCAL_LLM_TEMPERATURE`: finite 0 through 2, default 0.1.

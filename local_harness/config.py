@@ -14,6 +14,10 @@ from urllib.parse import urlsplit
 from .permissions import validate_mode
 
 
+MIN_CONTEXT_TOKENS = 1024
+MAX_CONTEXT_TOKENS = 262144
+
+
 @dataclass(frozen=True)
 class RuntimeConfig:
     schema_version: int = 2
@@ -120,8 +124,9 @@ class RuntimeConfig:
             private_ranges = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
             if not (address.is_loopback or any(address in ipaddress.ip_network(n) for n in private_ranges)):
                 raise ValueError("Remote model endpoints are disabled")
-        if isinstance(self.context_tokens, bool) or not isinstance(self.context_tokens, int) or not 1024 <= self.context_tokens <= 262144:
-            raise ValueError("context_tokens must be an integer from 1024 through 262144")
+        if (isinstance(self.context_tokens, bool) or not isinstance(self.context_tokens, int)
+                or not MIN_CONTEXT_TOKENS <= self.context_tokens <= MAX_CONTEXT_TOKENS):
+            raise ValueError(f"context_tokens must be an integer from {MIN_CONTEXT_TOKENS} through {MAX_CONTEXT_TOKENS}")
         if self.reasoning_effort not in ("none", "minimal", "low", "medium", "high", "xhigh"):
             raise ValueError("Unsupported reasoning_effort")
         if self.network_mode not in ("auto", "offline"):

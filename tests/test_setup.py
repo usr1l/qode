@@ -19,7 +19,7 @@ import time
 
 from local_harness.config import RuntimeConfig, save_settings, saved_settings
 from local_harness.harnesses import choose_harness, launch, claude_profile
-from local_harness.setup_workflow import guided_setup, register_launcher
+from local_harness.setup_workflow import _choose_context, guided_setup, register_launcher
 from local_harness.external_terminal import build_launch
 from local_harness.installation import endpoint_candidates, linux_node
 
@@ -208,6 +208,85 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(result.context_tokens, 4096)
             self.assertEqual(result.max_output_tokens, 512)
             self.assertEqual(result.model_load_options, {})
+
+
+class ContextSelectionTests(unittest.TestCase):
+    def test_common_presets_and_default_starting_suggestion(self):
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(_choose_context(RuntimeConfig(), 262144, ask=lambda _: ""), 32768)
+            self.assertEqual(_choose_context(RuntimeConfig(), 262144, ask=lambda _: "3"), 16384)
+        for label in ("4K (4,096 tokens)", "8K (8,192 tokens)", "16K (16,384 tokens)",
+                      "32K (32,768 tokens); suggested starting point", "64K (65,536 tokens)",
+                      "128K (131,072 tokens)", "256K (262,144 tokens)", "Custom..."):
+            self.assertIn(label, output.getvalue())
+
+    def test_model_limit_and_nonstandard_saved_value_remain_selectable(self):
+        cases = [(RuntimeConfig(), 6000, 6000),
+                 (RuntimeConfig(context_tokens=24576), 65536, 24576),
+                 (RuntimeConfig(), 2048, 2048)]
+        for config, maximum, expected in cases:
+            with self.subTest(maximum=maximum), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(_choose_context(config, maximum, ask=lambda _: ""), expected)
+            if maximum < 32768:
+                self.assertNotIn("32K", output.getvalue())
+            self.assertIn(f"{maximum:,} tokens", output.getvalue())
+
+    def test_custom_value_retries_invalid_input_and_enforces_model_limit(self):
+        answers = iter(["Custom... (enter a token count)", "invalid", "1023", "65537", "49152"])
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(_choose_context(RuntimeConfig(), 65536, ask=lambda _: next(answers)), 49152)
+        self.assertIn("Enter a whole number", output.getvalue())
+        self.assertEqual(output.getvalue().count("Context must be between 1,024 and 65,536"), 2)
+
+    def test_custom_default_and_application_limit(self):
+        for answers, expected in [(["Custom... (enter a token count)", ""], 32768),
+                                  (["Custom... (enter a token count)", "262145", "262144"], 262144)]:
+            replies = iter(answers)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(_choose_context(RuntimeConfig(), 1048576, ask=lambda _: next(replies)), expected)
+
+    def test_invalid_model_context_is_rejected_before_prompting(self):
+        for maximum in (None, True, "32768", 512):
+            with self.subTest(maximum=maximum), self.assertRaisesRegex(ValueError, "supported context"):
+                _choose_context(RuntimeConfig(), maximum, ask=lambda _: self.fail("Do not prompt for unsupported models"))
+
+    def test_custom_setup_saves_only_on_completion_and_preserves_history(self):
+        for cancelled in (False, True):
+            with self.subTest(cancelled=cancelled), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "config.json"
+                config = RuntimeConfig(state_dir=str(Path(directory) / "state"))
+                save_settings(config, path)
+                original = path.read_bytes()
+                history = Path(directory) / "history"
+                history.write_bytes(b"saved conversation")
+                answers = iter(["", "", "", "", "", "Custom... (enter a token count)", "49152", "", ""])
+
+                def ask(prompt):
+                    if cancelled and prompt.startswith("Custom context tokens"):
+                        raise KeyboardInterrupt()
+                    return next(answers)
+
+                with patch("local_harness.setup_workflow.ModelManager") as manager, \
+                     patch("local_harness.setup_workflow.linux_node", return_value="/linux/node"), \
+                     patch("local_harness.setup_workflow.discover_executable", return_value=""), \
+                     patch("local_harness.setup_workflow.shutil.which", return_value=None), \
+                     patch("local_harness.setup_workflow.endpoint_candidates", return_value=[config.endpoint]), \
+                     redirect_stdout(io.StringIO()):
+                    manager.return_value._catalog.return_value = [{"key": "fixture", "type": "llm", "max_context_length": 65536}]
+                    if cancelled:
+                        with self.assertRaises(KeyboardInterrupt):
+                            guided_setup(path, ask=ask, register_path=False)
+                    else:
+                        self.assertEqual(guided_setup(path, ask=ask, register_path=False), 0)
+                    manager.return_value.adapter.begin.assert_not_called()
+                if cancelled:
+                    self.assertEqual(path.read_bytes(), original)
+                    self.assertFalse(list(path.parent.glob("*.before-setup-*")))
+                else:
+                    self.assertEqual(saved_settings(path).context_tokens, 49152)
+                    self.assertEqual(saved_settings(path).max_output_tokens, 4096)
+                    self.assertEqual(next(path.parent.glob("*.before-setup-*")).read_bytes(), original)
+                self.assertEqual(history.read_bytes(), b"saved conversation")
 
 
 if __name__ == "__main__":
