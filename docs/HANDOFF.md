@@ -99,8 +99,10 @@ by version discovery; its local-model inference was not tested. Claude/custom
 launch argument and environment mapping checks use fixtures. Pi was not installed.
 
 The configured Windows-hosted LM Studio endpoint could not be reached during
-this checkpoint. Real generation, image inference, cancellation, and model
-switching remain unverified for this change. No model was loaded/unloaded,
+the initial implementation checkpoint. The later Windows server-preparation
+checkpoint below records successful connectivity. Real generation, image
+inference, cancellation, and model switching remain unverified for this change.
+No model was loaded/unloaded,
 no LM Studio server was started, and no personal settings were saved by these checks.
 A physical clean Linux install, native Linux GPU inference, a clean WSL/Windows
 host install, browser visual inspection, and live external harness inference
@@ -127,12 +129,32 @@ preserving fixture settings/history. The existing native Codex integration
 was unchanged and was not rerun for this checkpoint. No personal setup or
 inference-host operation was performed.
 
+## Windows server-preparation checkpoint
+
+The manual setup walkthrough found the Windows server stopped. Starting it on
+port 1234 initially produced a Windows loopback-only listener, while Qode's WSL
+NAT endpoint targeted the Windows WSL adapter. Read-only inspection confirmed
+the listener and adapter mismatch. The user explicitly stopped and restarted
+LM Studio bound to the current Windows WSL adapter address. Windows listener
+inspection then matched that address, and a WSL GET to `/api/v1/models` returned
+HTTP 200 with a valid six-entry inventory. This verifies this host's server
+startup, targeted binding, and inventory reachability, without a generation or
+model load/unload operation. No CORS or firewall setting was changed.
+
+README setup instructions now describe the Windows prerequisite and both shells,
+derive the current host address instead of embedding it, inspect the listener,
+and verify WSL access before entering the wizard. `qode server start` remains a
+port-only invocation; the documentation explicitly directs NAT deployments that
+need `--bind` to the Windows startup command. Windows listener configuration is
+not automated by the wizard. Documentation syntax, local links, and whitespace
+were checked; application tests were not rerun for this documentation-only change.
+
 ## Remaining verification
 
 With a suitable LM Studio host, separately verify built-in generation, images,
 interruption, resumed recall, explicit model switching, and recovery after a lost
-transport. Verify server startup using the chosen host CLI and endpoint. Exercise
-Claude Code and a configured custom launcher against real inference, recording
+transport. Verify Qode-managed host-CLI restarts and the retained bind-address
+limitation. Exercise Claude Code and a configured custom launcher against real inference, recording
 versions. Run first-install checks on clean native Linux and WSL2 hosts and
 inspect browser controls without discarding drafts. No additional agent tools,
 network capabilities, or dynamic context expansion are authorized by this checkpoint.

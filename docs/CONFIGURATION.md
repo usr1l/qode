@@ -94,6 +94,21 @@ Codex alone reserves 5% of context and sets compaction to
 starts at 24,985. Smaller contexts valid for built-in chat can be invalid for
 Codex. Built-in chat uses SDK `stopAtLimit` and never compacts automatically.
 
+## Windows server preparation
+
+The setup wizard verifies an already-reachable endpoint. Windows-hosted LM Studio
+installation, server startup, and listener configuration remain explicit host-side
+operations. Under WSL NAT, verify that the server listens on the current Windows
+WSL adapter address used by the endpoint. A Windows loopback-only listener does
+not accept requests to that adapter address. Mirrored networking differs.
+Shell-labeled preparation, listener inspection, targeted binding, and WSL
+verification commands are in [README.md](../README.md#wsl2-with-windows-hosted-lm-studio).
+
+Saving `lms_executable` records the Windows CLI path. `qode server start` supplies
+the endpoint's port but does not supply `--bind`; it does not configure a Windows
+bind address, change firewall rules, or enable CORS. Use the documented Windows command when an
+explicit NAT bind address is required, and verify it after a restart.
+
 ## Model state, coordination, and recovery
 
 `active-model.json` records a verified loaded identifier, its download key,

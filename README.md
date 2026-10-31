@@ -21,6 +21,11 @@ Codex is optional for terminal use and required for the browser app.
 
 ## Install from a fresh clone
 
+Prepare LM Studio's server on the inference host before beginning guided setup;
+see [Linux and WSL2 connections](#linux-and-wsl2-connections). For Windows-hosted
+inference, this includes Windows-side server configuration. The current wizard
+expects a reachable server and does not perform that configuration automatically.
+
 Linux Bash, from this checkout:
 
 ```bash
@@ -59,6 +64,8 @@ an atomic replacement. Invalid settings are reported and preserved.
 
 ## Linux and WSL2 connections
 
+### Native Linux
+
 For native Linux with same-host LM Studio, choose `linux` and normally use
 `http://127.0.0.1:1234/v1`. Start LM Studio's server explicitly in its UI or,
 with its CLI available, in Linux Bash:
@@ -67,25 +74,89 @@ with its CLI available, in Linux Bash:
 lms server start --port 1234
 ```
 
-For WSL2 with Windows-hosted LM Studio, run Qode/setup inside Linux and choose
-`wsl-windows`. Install and start LM Studio on Windows. With its CLI available,
-the corresponding Windows PowerShell command is:
+### WSL2 with Windows-hosted LM Studio
 
-```powershell
-lms server start --port 1234
+Install LM Studio and make its `lms` CLI available on Windows. Run Qode and its
+installer inside WSL, selecting `wsl-windows`. The Windows server must be running
+and reachable from WSL before the wizard can verify the endpoint.
+
+Windows loopback and the Windows WSL adapter are distinct addresses under NAT.
+A server listening only on Windows `127.0.0.1` cannot accept the connection to
+the WSL adapter address. Mirrored networking supports a localhost path; verify
+it before using localhost. See [Microsoft's WSL networking guide](https://learn.microsoft.com/en-us/windows/wsl/networking).
+
+For the NAT path, use the following sequence. These examples use port 1234;
+use the same port throughout if you configure another one.
+
+In **WSL Bash**, discover the current Windows host address:
+
+```bash
+ip -4 route show default
+qode_windows_host=$(ip -4 route show default | awk '/via/ {print $3; exit}')
+printf 'Windows host address: %s\n' "$qode_windows_host"
 ```
 
-Setup discovers connection candidates from the current WSL route and discovers
-Windows executable paths; it does not assume a username, distribution name,
-or saved Windows host address. Confirm that the chosen endpoint matches the
-Windows server's configured bind address. NAT and mirrored networking differ;
-verify access before choosing localhost. Qode does not change CORS, firewall
-rules, or server exposure to bypass connection failures.
+The host address is the value after `via`. Keep this WSL terminal open. Do not
+reuse an address from an earlier boot without checking it.
+
+In a **Windows Terminal PowerShell tab**, check the server and its listener:
+
+```powershell
+lms server status
+Get-NetTCPConnection -LocalPort 1234 -State Listen -ErrorAction SilentlyContinue |
+    Select-Object LocalAddress, LocalPort
+```
+
+In that PowerShell tab, enter the address found in WSL and verify its interface:
+
+```powershell
+$qodeWslAddress = Read-Host "Windows host address shown by the WSL default route"
+Get-NetIPAddress -AddressFamily IPv4 -IPAddress $qodeWslAddress |
+    Select-Object IPAddress, InterfaceAlias
+```
+
+Confirm that this is the Windows WSL virtual adapter. Binding LM Studio to this
+address explicitly allows connections through that interface. If the server is
+already running with the wrong listener, finish any active requests, then stop it:
+
+```powershell
+lms server stop
+```
+
+Start the server on the selected adapter in the same PowerShell tab:
+
+```powershell
+lms server start --port 1234 --bind $qodeWslAddress
+```
+
+The [LM Studio bind option](https://lmstudio.ai/docs/cli/serve/server-start) selects
+the listening address. This startup step does not load a model. Qode does not
+change CORS, firewall rules, or server exposure to bypass connection failures.
+
+Back in the **same WSL Bash terminal**, verify access before returning to setup:
+
+```bash
+LOCAL_LLM_ENDPOINT="http://${qode_windows_host}:1234/v1" ./qode server status
+printf 'Endpoint to enter in setup: http://%s:1234/v1\n' "$qode_windows_host"
+./qode setup
+```
+
+The status command should report `Connected`. Enter the printed endpoint at
+the setup prompt; successful setup verification prints `Verified LM Studio
+endpoint`. If status fails, inspect the listener, current route, and existing
+network policy before changing settings. A running server alone does not prove
+that its address is reachable from WSL.
 
 Setup saves the host's LM Studio CLI path for `qode server start`. A Windows
 Node path can provide Windows-host memory telemetry; Linux/WSL memory is not
 reported as Windows availability. Connection verification and model inventory
 do not establish that inference or cancellation works.
+
+`qode server start` currently passes the configured port to the host CLI; it
+does not pass `--bind`. When your NAT deployment requires an explicit listener,
+use the Windows startup command above and recheck the bind address after a
+restart. The wizard discovers connection candidates and executable paths, but
+does not configure the Windows server's bind address.
 
 ## Launcher and PATH
 
@@ -142,8 +213,14 @@ See [terminal profiles and controls](docs/TERMINAL.md).
 
 ## Start the server and load a model
 
-These remain explicit operations, separate from opening chat. Linux Bash,
-after setup has saved the intended host executable and endpoint:
+These remain explicit operations, separate from opening chat. Run them after
+setup has saved the intended host executable and endpoint.
+
+For WSL NAT requiring an explicit bind address, use the Windows startup step
+in [WSL2 connections](#wsl2-with-windows-hosted-lm-studio) instead of the
+`qode server start` line below.
+
+In Linux Bash:
 
 ```bash
 qode doctor
