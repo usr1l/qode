@@ -28,6 +28,13 @@ from local_harness.runtime import (
 from local_harness.relay import LocalResponsesAdapter, leading_instructions
 
 
+def native_test_image():
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00")) + chunk(b"IEND", b""))
+
+
 FAKE_CODEX = r'''#!/usr/bin/python3
 import json, os, pathlib, sys, time, uuid
 if "--version" in sys.argv:
@@ -683,10 +690,7 @@ class NativePolicyTests(unittest.TestCase):
                 runtime = Runtime(RuntimeConfig(executable=os.environ["CODEX_NATIVE_TEST_EXECUTABLE"],
                                   state_dir=str(Path(directory) / "state"),
                                   endpoint=f"http://127.0.0.1:{server.server_port}/v1"))
-                def png_chunk(kind, data):
-                    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-                image_data = (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
-                              + png_chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00")) + png_chunk(b"IEND", b""))
+                image_data = native_test_image()
                 runtime.set_network_access(True)
                 first = runtime.chat("Native fake provider first turn", instructions="First instruction set", images=[image_data])
                 runtime.set_network_access(False)

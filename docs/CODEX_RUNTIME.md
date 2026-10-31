@@ -42,13 +42,24 @@ marks `worktrees` and `realtime_conversation` removed and can report them as tru
 despite overrides. `unified_exec` is also forced on by the tested runtimes; tool
 registration remains constrained through `shell_tool`, `environments=[]`, and the
 existing outbound request restrictions. The retained tool policy is unchanged.
-Codex 0.166.0's native terminal still advertises MCP resource and worktree tools
-with the current settings. Its requests are rejected by Qode before forwarding;
-that terminal version is not currently compatible with the retained policy.
-The browser uses explicit `environments=[]` in app-server requests and passes the
-separate native protocol checks. Removing the release pin does not grant extra
-tool access. An installed version appearing in the chooser confirms discovery;
-startup and request checks can still report a compatibility error.
+The terminal now uses the CLI's [app-server connection mode](https://learn.chatgpt.com/docs/app-server)
+through a private Unix socket. `terminal_control.py` owns a Linux Node worker;
+`codex_terminal.mjs` bridges WebSocket frames to the configured Codex app-server's
+stdio protocol. It applies `environments=[]` to `thread/start` and `turn/start`,
+matching the browser backend. This fixes 0.166.0's extra MCP/worktree tool
+registration without admitting those tools or patching the upstream executable.
+The existing outbound request allowlist remains enforced.
+
+The per-terminal socket has mode 0600 in a temporary directory with mode 0700.
+There is no TCP listener. Origin-bearing connections and concurrent control
+clients are rejected. Protocol messages and queued data are bounded. Configuration
+arguments belong to the backend; the terminal receives the private connection
+and interface arguments only, including resume and attachments. This also avoids
+the upstream restriction against client permission overrides on remote resume.
+Disconnects and shutdown finish the owned backend; the Python owner also cleans
+the worker process group, readers, socket, and directory. There is no generation
+deadline or idle-terminal model lease. Model requests still use the existing
+fixed-upstream relay, shared inference access, and unresolved-operation rules.
 See the official [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)
 and [feature lifecycle metadata](https://learn.chatgpt.com/docs/app-server).
 

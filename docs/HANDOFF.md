@@ -262,16 +262,12 @@ refusals, images, history, interruption, long prefill, context and compaction.
 A separate controlled upgrade smoke created a conversation with 0.163.0, resumed
 the same ID with 0.166.0, and read back both replies successfully.
 
-The 0.166.0 native terminal currently advertises `list_mcp_resources`,
-`list_mcp_resource_templates`, `read_mcp_resource`, and `mcp__codex_worktrees`
-despite the old disabled-feature settings. Qode rejects those requests before
-upstream forwarding. Question/refusal and browser-history-resume terminal checks
-failed on that compatibility error; a readiness-cancellation check also failed.
-The full 0.166.0 run was stopped after its readiness test hung in shared fixture
-event cleanup. That fixture now uses temporary file markers so interrupted
-children cannot retain a shared event lock. Other native tests were not completed
-by that run. Do not report the 0.166.0 terminal suite as passing or relax the tool
-policy to hide these failures. Terminal request errors now name unsupported tools.
+At this checkpoint, the 0.166.0 terminal advertised MCP resource and worktree
+tools despite the old disabled-feature settings. Qode correctly rejected those
+requests. The private control connection implemented below resolves that gap.
+The readiness-cancellation fixture uses temporary file markers so an interrupted
+child cannot retain a shared event lock. Terminal request errors name any
+unsupported tools; that guard remains enforced.
 
 All 192 Python tests passed with the retained upstream 0.163.0 executable,
 including all ten native protocol/lifecycle/PTY tests and the new unpinned
@@ -280,6 +276,51 @@ All three JavaScript suites, Python compilation, Bash syntax, and whitespace
 checks passed. The optional installer was exercised with a fake npm in a temporary
 home; no real Codex installation was changed. No personal configuration/history,
 model files, or LM Studio inference were modified or used by these tests.
+
+## Codex terminal control-connection checkpoint
+
+The native CLI now connects to an owned app-server through its supported
+`--remote unix://...` interface. `local_harness/terminal_control.py` owns a Linux
+Node worker, private socket/directory, readers, and process-group cleanup.
+`scripts/model_service/codex_terminal.mjs` bridges WebSocket frames to Codex's
+stdio control protocol, forcing `environments=[]` on thread/start and turn/start.
+It enables the required experimental protocol capability during initialization.
+The backend receives the original isolated configuration and per-client catalog;
+the terminal receives only connection and interface options, avoiding upstream
+remote-resume permission-override errors. The configured upstream Codex binary
+and native history format are retained, with no source patch or release pin.
+
+The existing outbound model-request allowlist and shared inference coordinator
+remain unchanged. Idle control connections acquire no model lease. The socket is
+mode 0600 inside a mode-0700 temporary directory, with no TCP listener. The bridge
+rejects Origin-bearing/concurrent connections, binary/invalid/oversized messages,
+and excessive buffered data. Disconnect, backend exit, initialization failure,
+and shutdown finish owned processes/readers and remove temporary files. Failed
+provider cleanup retains the existing unresolved-state behavior. Generation has
+no deadline. The existing locked `ws` 8.22.0 package is now a direct dependency;
+an offline npm-ci dry run verified the lockfile without changing installations.
+
+A full 197-test Python run passed with upstream Codex 0.166.0, including all eleven
+native protocol/lifecycle/PTY checks. The original ten native checks and the added
+terminal PNG-attachment case also passed separately with 0.163.0. Native policy
+checks passed on both releases. Final shutdown changes were checked again through
+native interruption/readiness tests and the WebSocket suite.
+Python worker tests cover normal, missing-Node, startup-error, timeout, idempotent
+cleanup, and relay/runtime cleanup after control startup failure. The four
+JavaScript suites, Python compilation, Bash syntax, and whitespace checks passed.
+The control suite covers policy fields, unchanged input/images/interruption,
+split output, Origin and second-client rejection, invalid/binary/oversized frames,
+backend exit, and killing an unresponsive owned backend during shutdown. Control
+frames use the existing 64 MiB model-request budget, preserving the native 40 MiB
+aggregate image allowance. A round trip above 4 MiB verifies that larger
+attachment transfers are preserved; split output is assembled without repeatedly
+copying the accumulated message.
+
+These checks used real Linux Codex binaries and controlled local Responses
+fixtures. They verified native labels, clarification, execution/edit/worktree
+refusals, images, cancellation, resume, shared browser/terminal history, and
+concurrent clients. They did not run actual LM Studio generation, load/unload a
+model, alter personal settings/history, or replace either Codex installation.
 
 ## Remaining verification
 

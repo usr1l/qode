@@ -5,6 +5,7 @@ No downloaded models, personal configuration, or external services are used.
 """
 
 import http.server
+import base64
 from dataclasses import replace
 import json
 import os
@@ -20,6 +21,7 @@ import time
 import traceback
 import unittest
 from unittest.mock import patch
+from test_codex_runtime import native_test_image
 
 if sys.platform == "linux":
     import fcntl
@@ -295,6 +297,20 @@ class NativeTerminalTests(unittest.TestCase):
             history = self.read_single_history(config)
             self.assertIn("QODE_NATIVE_POLICY_PROMPT", history)
             self.assertIn("QODE_NATIVE_POLICY_OK", history)
+
+    def test_native_image_attachment_reaches_provider(self):
+        with tempfile.TemporaryDirectory(prefix="qode-native-image-") as directory:
+            image = Path(directory) / "supplied image.png"
+            image.write_bytes(native_test_image())
+            provider = FakeTerminalProvider(Path(directory) / "must-not-exist", answer="QODE_IMAGE_OK")
+            self.addCleanup(provider.close)
+            self.run_tui(self.config(directory, provider.endpoint), "Describe the supplied image.",
+                         self.exit_after_answer(b"QODE_IMAGE_OK"), images=[image])
+            images = [part["image_url"] for request in provider.requests for item in request.get("input", [])
+                      if isinstance(item, dict) for part in item.get("content", [])
+                      if isinstance(part, dict) and part.get("type") == "input_image"]
+            self.assertTrue(images)
+            self.assertTrue(all(base64.b64decode(url.split(",", 1)[1]) == image.read_bytes() for url in images))
 
     def test_two_terminals_and_browser_share_history_without_lifetime_lock(self):
         with tempfile.TemporaryDirectory(prefix="qode-native-multiclient-") as directory:

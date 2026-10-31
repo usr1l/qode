@@ -216,8 +216,9 @@ There is no exact version requirement. The chooser reuses an installed version
 or offers a private install of `@openai/codex` without a version suffix; it never
 replaces the general-purpose Codex installation. Startup checks configuration,
 active feature restrictions, and app-server initialization. Outbound tool checks
-remain enforced. Codex 0.166.0 passes the browser protocol checks but currently
-advertises additional tools in its native terminal; Qode blocks those requests.
+remain enforced. A private local control connection keeps the native terminal's
+tool policy aligned with the browser, while retaining Codex's own UI and history.
+Native integration checks pass with Codex 0.166.0 and 0.163.0.
 The old branding patch is retired from the supported installation path.
 Existing caches and Codex conversations remain preserved.
 [Codex sources](https://github.com/openai/codex) and
@@ -377,12 +378,10 @@ interruption separately.
 
 The Codex integration accepts different releases and reports the detected version.
 Incompatible configuration, active controls, or advertised tools produce a
-specific error. Codex 0.166.0's native terminal currently advertises MCP resource
-and worktree tools despite the old disable settings, so the current Qode policy
-blocks its requests. Built-in Qode remains available; the Codex browser path
-passes separate native protocol checks. See [compatibility and tested versions](docs/CODEX_RUNTIME.md).
-A missing
-Linux Node or SDK dependency is repaired with the Linux prerequisites and
+specific error. The terminal's private local control connection preserves the
+existing tool restrictions across supported releases. See
+[compatibility and tested versions](docs/CODEX_RUNTIME.md). A missing Linux Node,
+SDK, or control-bridge dependency is repaired with the Linux prerequisites and
 `./setup.sh --no-setup`. A damaged configuration is preserved; inspect it or its
 private `before-setup` backup before changing it.
 
@@ -401,6 +400,7 @@ python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
 node tests/test_model_service.js
 node tests/test_chat_sdk.js
+node tests/test_codex_control.js
 bash -n setup.sh start-flight.sh qode
 git diff --check
 ```

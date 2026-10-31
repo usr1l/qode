@@ -77,11 +77,13 @@ class TerminalTests(unittest.TestCase):
                     patch("local_harness.terminal.Runtime") as runtime, \
                     patch("local_harness.terminal.ModelManager") as manager, \
                     patch("local_harness.terminal.LocalResponsesAdapter") as adapter, \
+                    patch("local_harness.terminal.TerminalControl") as control, \
                     patch("local_harness.terminal_process.subprocess.Popen") as popen, patch("builtins.print"), \
                     patch("local_harness.terminal_process.os.tcgetpgrp", return_value=123), \
                     patch("local_harness.terminal_process.restore_foreground") as restore, \
                     patch("local_harness.terminal_process.signal_terminal"):
-                runtime.return_value.prepare_terminal.return_value = (["native"], {}, Path(directory))
+                runtime.return_value.prepare_terminal.return_value = (["native", "--no-daemon"], {}, Path(directory))
+                control.return_value.__enter__.return_value = "unix:///fixture/control.sock"
                 popen.return_value.poll.return_value = 7
 
                 def wait(**kwargs):
@@ -93,7 +95,7 @@ class TerminalTests(unittest.TestCase):
                 result = run_terminal(config, prompt="initial message", resume=True, last=True, no_alt_screen=True)
                 self.assertEqual(result, 7)
                 arguments = popen.call_args.args[0][3:]
-                self.assertEqual(arguments, ["native", "--no-alt-screen", "resume", "--include-non-interactive",
+                self.assertEqual(arguments, ["native", "--remote", "unix:///fixture/control.sock", "--no-alt-screen", "resume", "--include-non-interactive",
                                              "--last", "--", "initial message"])
                 before_request = adapter.call_args.kwargs["before_request"]
                 manager.return_value.state.return_value = {"ready": True}
@@ -110,6 +112,7 @@ class TerminalTests(unittest.TestCase):
                     before_request({"model": "qode"})
                 adapter.return_value.close.assert_called_once()
                 runtime.return_value.close.assert_called_once()
+                control.return_value.__exit__.assert_called_once()
                 restore.assert_called_once_with(123)
             self.assertEqual(signal.getsignal(signal.SIGINT), previous)
 

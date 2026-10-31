@@ -11,6 +11,7 @@ from .relay import LocalResponsesAdapter
 from .runtime import ConfigurationError, Runtime, _image_inputs
 from .coordination import model_access
 from .terminal_process import run_foreground
+from .terminal_control import TerminalControl
 from .inference_state import InferenceReservation
 
 
@@ -63,21 +64,25 @@ def run_terminal(config, *, prompt=None, images=(), resume=False, session_id=Non
             if session_id:
                 # Explicit IDs must belong to Qode, just like browser resume.
                 runtime.read_thread(session_id)
-            if no_alt_screen:
-                arguments.append("--no-alt-screen")
-            if resume:
-                arguments.extend(["resume", "--include-non-interactive"])
-                if last:
-                    arguments.append("--last")
-                elif session_id:
-                    arguments.append(session_id)
-            for image in image_paths:
-                arguments.extend(["--image", str(image)])
-            if prompt is not None:
-                arguments.extend(["--", prompt])
-            print(f"Codex | {config.model} | {config.context_tokens:,} context | {config.network_mode} network", flush=True)
-            print("The configured model must already be loaded. /quit exits Codex.", flush=True)
-            return run_foreground(arguments, environment, workspace)
+            with TerminalControl(config, arguments, environment, workspace) as control_endpoint:
+                # The backend owns configuration. Remote resume rejects client
+                # permission overrides; the TUI receives only interface options.
+                arguments = [arguments[0], "--remote", control_endpoint]
+                if no_alt_screen:
+                    arguments.append("--no-alt-screen")
+                if resume:
+                    arguments.extend(["resume", "--include-non-interactive"])
+                    if last:
+                        arguments.append("--last")
+                    elif session_id:
+                        arguments.append(session_id)
+                for image in image_paths:
+                    arguments.extend(["--image", str(image)])
+                if prompt is not None:
+                    arguments.extend(["--", prompt])
+                print(f"Codex | {config.model} | {config.context_tokens:,} context | {config.network_mode} network", flush=True)
+                print("The configured model must already be loaded. /quit exits Codex.", flush=True)
+                return run_foreground(arguments, environment, workspace)
         finally:
             try:
                 adapter.close()

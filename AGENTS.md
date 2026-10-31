@@ -44,6 +44,7 @@ the harness are managed separately.
 - `local_harness/config.py`: validated application configuration.
 - `local_harness/runtime.py`: Codex app-server integration and capability validation.
 - `local_harness/codex_rpc.py`: bounded read-only startup/history RPC with owned process cleanup.
+- `local_harness/terminal_control.py`, `scripts/model_service/codex_terminal.mjs`: private terminal-to-app-server connection and environment policy.
 - `local_harness/relay.py`: bounded local Responses-provider compatibility.
 - `local_harness/network.py`: Auto/Offline internet availability policy.
 - `local_harness/models.py`: explicit LM Studio inventory, canonical grouping, and loaded-settings verification.
@@ -197,6 +198,11 @@ the worktrees=false setting. Removed feature flags are compatibility metadata;
 their presence does not establish disabled tools. Active action features must
 remain disabled, and unexpected outbound tools must be rejected. Recheck advertised tools and
 malicious action refusals with the actual binary when changing those settings.
+Connect the Codex terminal to its owned app-server through the private control
+socket. Apply environments=[] to thread/start and turn/start; keep that control
+separate from the coordinated model-request relay. The backend owns isolated
+configuration; pass only interface options to the remote terminal. Keep control
+processes and sockets scoped to one terminal and finish them during cleanup.
 The historical branding patch
 and build tooling are retired from the supported install path. Preserve cached
 binaries and existing conversations; never replace the user's general Codex.
@@ -329,6 +335,7 @@ python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
 node tests/test_model_service.js
 node tests/test_chat_sdk.js
+node tests/test_codex_control.js
 bash -n setup.sh start-flight.sh qode
 git diff --check
 ```

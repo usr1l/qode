@@ -110,6 +110,13 @@ Codex alone reserves 5% of context and sets compaction to
 starts at 24,985. Smaller contexts valid for built-in chat can be invalid for
 Codex. Built-in chat uses SDK `stopAtLimit` and never compacts automatically.
 
+Codex terminals use an owned app-server through a private Unix control socket.
+The configured executable and isolated settings apply to the backend; the
+terminal connects to it with interface options. Environment access is disabled
+on thread/turn requests, and the existing model-request tool policy remains.
+Control traffic holds no model lease. Locked core dependencies include `ws`
+8.22.0 for this bridge, alongside the unchanged LM Studio SDK pin.
+
 ## Windows server preparation
 
 The setup wizard verifies an already-reachable endpoint. Windows-hosted LM Studio
