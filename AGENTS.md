@@ -44,7 +44,7 @@ the harness are managed separately.
 - `local_harness/config.py`: validated application configuration.
 - `local_harness/runtime.py`: Codex app-server integration and capability validation.
 - `local_harness/codex_rpc.py`: bounded read-only startup/history RPC with owned process cleanup.
-- `local_harness/terminal_control.py`, `scripts/model_service/codex_terminal.mjs`: private terminal-to-app-server connection and environment policy.
+- `local_harness/codex_launch.py`, `terminal.py`: direct upstream Codex terminal launch and coordinated local provider.
 - `local_harness/relay.py`: bounded local Responses-provider compatibility.
 - `local_harness/network.py`: Auto/Offline internet availability policy.
 - `local_harness/models.py`: explicit LM Studio inventory, canonical grouping, and loaded-settings verification.
@@ -83,7 +83,8 @@ SQLite history separate from every external harness. External integrations
 reuse their upstream interfaces and session formats. Keep Codex-specific
 context calculations and executable requirements inside its integration.
 Pin SDK dependencies. Accept upstream Codex versions through configuration,
-protocol, and tool-policy checks instead of an exact version requirement. Verify
+protocol checks instead of an exact version requirement. Browser-only tool
+restrictions must not become terminal requirements. Verify
 runtime upgrades and record tested versions. Current integration
 evidence and its limits belong in docs/HANDOFF.md.
 
@@ -193,16 +194,17 @@ coordinates only requests sent through it and does not provide process isolation
 Use structured argument lists for external launchers. Never evaluate shell
 strings. Preserve protocol payloads and events in generic forwarding; keep
 Codex-specific transformations in relay.py. Do not forward cloud credentials.
-Keep upstream Codex branding and the existing action-tool restrictions, including
-the worktrees=false setting. Removed feature flags are compatibility metadata;
-their presence does not establish disabled tools. Active action features must
-remain disabled, and unexpected outbound tools must be rejected. Recheck advertised tools and
-malicious action refusals with the actual binary when changing those settings.
-Connect the Codex terminal to its owned app-server through the private control
-socket. Apply environments=[] to thread/start and turn/start; keep that control
-separate from the coordinated model-request relay. The backend owns isolated
-configuration; pass only interface options to the remote terminal. Keep control
-processes and sockets scoped to one terminal and finish them during cleanup.
+Keep upstream Codex branding. Launch the terminal directly in the caller's current
+directory, with Codex managing its own tools, approvals, sandbox, and project
+instructions. Override local provider/model settings without a Qode tool allowlist,
+disabled-feature catalog, restricted model catalog, or control-protocol proxy.
+Preserve native history in state_dir/codex and its native user configuration.
+Back up recognizable legacy Qode-generated configuration before retiring it.
+Browser runtime settings belong in process arguments; never overwrite native
+terminal configuration. Keep the browser's existing action-tool restrictions and
+environments=[] controls scoped to runtime.py. Verify browser action refusals and
+native terminal tool execution separately. Qode does not grant blanket approval
+or claim to constrain external harness process/network access.
 The historical branding patch
 and build tooling are retired from the supported install path. Preserve cached
 binaries and existing conversations; never replace the user's general Codex.
@@ -265,7 +267,7 @@ Enforce permissions in shared runtime code before every operation.
 Validate tool names, arguments, and relevant resolved paths. Reject
 unknown tools and invalid requests without executing them.
 
-When embedding an upstream runtime, verify that every enabled native
+When embedding the browser runtime, verify that every enabled native
 tool obeys the application's operation and network policy. A wrapper
 check or a read-only filesystem preset does not by itself disable
 command execution. Disable capabilities that cannot meet the policy.
@@ -335,7 +337,6 @@ python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
 node tests/test_model_service.js
 node tests/test_chat_sdk.js
-node tests/test_codex_control.js
 bash -n setup.sh start-flight.sh qode
 git diff --check
 ```

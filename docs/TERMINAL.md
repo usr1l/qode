@@ -77,12 +77,11 @@ requests, and an agent tool loop are outside this interface.
 Select `codex` to use upstream Codex CLI with its own name and terminal labels.
 Setup reuses an installed version or offers a private npm
 installation. It never replaces the user's general Codex installation.
-There is no exact version requirement. Startup checks the installed runtime's
-configuration, active action-feature restrictions, and app-server initialization.
-The terminal uses a private local app-server connection to keep execution
-environments disabled, matching the browser backend. The retained request checks
-also reject additional advertised tools. Codex 0.166.0 passes the native terminal
-checks with this connection; see [CODEX_RUNTIME.md](CODEX_RUNTIME.md).
+There is no exact version requirement. Qode launches the CLI directly in the
+current directory and supplies a coordinated local model provider. Codex manages
+its own tools, project instructions, MCP servers, plugins, approvals, and sandbox.
+There is no Qode terminal tool allowlist or control-protocol bridge.
+See [CODEX_RUNTIME.md](CODEX_RUNTIME.md) for compatibility checks and their scope.
 The old Qode-branded build and its cached binaries remain preserved but are
 retired from the supported installation path. See [CODEX_RUNTIME.md](CODEX_RUNTIME.md).
 
@@ -90,9 +89,14 @@ Codex terminal and browser conversations retain native history in `state_dir/cod
 With Codex selected, `qode resume`, `--last`, and explicit IDs use the native
 picker/history, including browser-created conversations. `--no-alt-screen`
 keeps terminal scrollback; repeat `--image` for supported native images.
-Native `request_user_input` clarification remains available. The integration
-continues to disable command execution, file changes, web search, plugins,
-worktrees, and delegation. Permission selection does not enable those tools.
+Native configuration lives in `state_dir/codex/config.toml`, separate from the
+general `~/.codex` profile. Qode preserves native user settings. On first direct
+launch, the old recognizable Qode-generated restrictive configuration is moved to
+a unique `config.toml.before-native-terminal-*` backup; native defaults then apply.
+The browser retains its existing chat-only policy through process arguments and
+does not overwrite this native terminal configuration. Browser permission/network
+controls do not govern external terminals, including Codex. Resuming a session
+from another directory can prompt for the saved or current working directory.
 
 Ctrl+C sends native interruption. Codex may omit unfinished assistant text from
 its saved history; displayed partial text is not proof of retained native history.

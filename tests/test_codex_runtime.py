@@ -305,7 +305,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(before, len([row for row in self.requests() if row["method"] == "turn/start"]))
         params = next(row["params"] for row in self.requests() if row["method"] == "thread/list")
         self.assertEqual(params["modelProviders"], ["local_harness"])
-        self.assertEqual(params["cwd"], str(self.runtime._workspace))
+        self.assertNotIn("cwd", params)  # Include native terminals opened in other projects.
         for invalid in ("../../other", "https://example.com", "not-a-uuid"):
             with self.assertRaises(ValueError):
                 self.runtime.read_thread(invalid)
@@ -313,6 +313,9 @@ class RuntimeTests(unittest.TestCase):
             self.runtime.read_thread("00000000-0000-0000-0000-000000000000")
         with patch.object(self.runtime, "_history_request", return_value={"thread": {
                 "id": first["session_id"], "cwd": "/other", "modelProvider": "local_harness"}}):
+            self.assertEqual(self.runtime.read_thread(first["session_id"])["id"], first["session_id"])
+        with patch.object(self.runtime, "_history_request", return_value={"thread": {
+                "id": first["session_id"], "cwd": "/other", "modelProvider": "openai"}}):
             with self.assertRaises(HarnessError):
                 self.runtime.read_thread(first["session_id"])
 

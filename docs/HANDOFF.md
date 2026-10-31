@@ -9,7 +9,8 @@ without an external agent runtime, automatic summarization, or tools. Terminal
 harness selection supports upstream Codex, experimental Claude Code, and custom
 structured launchers, including a curated Pi installation route. `qode web`
 continues to use upstream Codex independently of that preference, without an exact
-release requirement. Configuration, protocol, and action-policy checks remain.
+release requirement. Browser configuration, protocol, and action-policy checks remain;
+the terminal uses native Codex tools and permissions.
 The supported Codex path retains upstream branding. Historical branding source,
 caches, binaries, and native conversations are preserved.
 
@@ -61,7 +62,8 @@ before readiness checks and lasts through cleanup; idle terminals hold none.
 Relay workers are tracked at shutdown. A missing final provider result leaves
 an unresolved inference reservation, including after native Codex interruption.
 `qode model recover` inspects it; explicit confirmation follows checking/stopping
-work in LM Studio. Native Codex history/clarification/tool restrictions remain.
+work in LM Studio. Native Codex history is preserved. Browser-only tool
+restrictions remain; external terminals use their own tool and permission policies.
 External harnesses retain their own tools, permissions, histories, and process
 network access. The relay coordinates only requests sent through it.
 
@@ -238,7 +240,8 @@ still checked; the detected version is reported in status. Startup validates
 isolated configuration, disabled active action features, and a successful
 app-server initialize reply. Explicitly removed feature flags are recognized
 from lifecycle metadata. Missing or enabled active controls remain errors.
-The existing clarification-only tool and request restrictions remain enforced.
+The browser retains its clarification-only tool restrictions. The later direct
+terminal checkpoint supersedes the former terminal restrictions.
 
 Default executable discovery is shared between setup and runtime. Explicit
 settings retain precedence; otherwise PATH is preferred, then the unversioned
@@ -264,10 +267,11 @@ the same ID with 0.166.0, and read back both replies successfully.
 
 At this checkpoint, the 0.166.0 terminal advertised MCP resource and worktree
 tools despite the old disabled-feature settings. Qode correctly rejected those
-requests. The private control connection implemented below resolves that gap.
+requests. A private control bridge initially suppressed those tools; the direct
+terminal checkpoint below retires that bridge and the terminal tool policy.
 The readiness-cancellation fixture uses temporary file markers so an interrupted
 child cannot retain a shared event lock. Terminal request errors name any
-unsupported tools; that guard remains enforced.
+unsupported tools under the former policy; that terminal guard is now removed.
 
 All 192 Python tests passed with the retained upstream 0.163.0 executable,
 including all ten native protocol/lifecycle/PTY tests and the new unpinned
@@ -277,50 +281,54 @@ checks passed. The optional installer was exercised with a fake npm in a tempora
 home; no real Codex installation was changed. No personal configuration/history,
 model files, or LM Studio inference were modified or used by these tests.
 
-## Codex terminal control-connection checkpoint
+## Direct Codex terminal checkpoint
 
-The native CLI now connects to an owned app-server through its supported
-`--remote unix://...` interface. `local_harness/terminal_control.py` owns a Linux
-Node worker, private socket/directory, readers, and process-group cleanup.
-`scripts/model_service/codex_terminal.mjs` bridges WebSocket frames to Codex's
-stdio control protocol, forcing `environments=[]` on thread/start and turn/start.
-It enables the required experimental protocol capability during initialization.
-The backend receives the original isolated configuration and per-client catalog;
-the terminal receives only connection and interface options, avoiding upstream
-remote-resume permission-override errors. The configured upstream Codex binary
-and native history format are retained, with no source patch or release pin.
+The user superseded the former terminal tool restrictions: selecting a harness
+must retain that harness's own tools, permissions, and interface. Terminal Codex
+now starts directly through `codex_launch.py`, without the clarification-only
+request guard, disabled-feature overrides, restricted model catalog, or private
+WebSocket control bridge. The bridge modules/tests and direct `ws` dependency
+were removed; the SDK's own transitive dependency remains locked.
 
-The existing outbound model-request allowlist and shared inference coordinator
-remain unchanged. Idle control connections acquire no model lease. The socket is
-mode 0600 inside a mode-0700 temporary directory, with no TCP listener. The bridge
-rejects Origin-bearing/concurrent connections, binary/invalid/oversized messages,
-and excessive buffered data. Disconnect, backend exit, initialization failure,
-and shutdown finish owned processes/readers and remove temporary files. Failed
-provider cleanup retains the existing unresolved-state behavior. Generation has
-no deadline. The existing locked `ws` 8.22.0 package is now a direct dependency;
-an offline npm-ci dry run verified the lockfile without changing installations.
+Qode supplies its fixed local provider/model, context/compaction, reasoning, and
+telemetry settings through process arguments. `--no-daemon` scopes the provider
+connection to the launched process. The normal HOME/environment and caller's
+current directory are retained. Codex owns tools, MCP/plugins, project instructions,
+approvals, sandbox, and any request for trust or a resume-directory choice. No
+Qode override grants blanket approval or claims process-wide network isolation.
+The relay continues model readiness/selection checks, request-scoped shared
+access, fixed upstream routing, output adaptation, and unresolved-state recovery.
+It forwards advertised tools and tool results without a tool allowlist.
 
-A full 197-test Python run passed with upstream Codex 0.166.0, including all eleven
-native protocol/lifecycle/PTY checks. The original ten native checks and the added
-terminal PNG-attachment case also passed separately with 0.163.0. Native policy
-checks passed on both releases. Final shutdown changes were checked again through
-native interruption/readiness tests and the WebSocket suite.
-Python worker tests cover normal, missing-Node, startup-error, timeout, idempotent
-cleanup, and relay/runtime cleanup after control startup failure. The four
-JavaScript suites, Python compilation, Bash syntax, and whitespace checks passed.
-The control suite covers policy fields, unchanged input/images/interruption,
-split output, Origin and second-client rejection, invalid/binary/oversized frames,
-backend exit, and killing an unresponsive owned backend during shutdown. Control
-frames use the existing 64 MiB model-request budget, preserving the native 40 MiB
-aggregate image allowance. A round trip above 4 MiB verifies that larger
-attachment transfers are preserved; split output is assembled without repeatedly
-copying the accumulated message.
+Existing native sessions remain in `state_dir/codex`. Its `config.toml` is native
+user configuration, separate from the general Codex profile. First direct launch
+locks configuration migration and atomically renames the recognizable former
+Qode-generated restrictive config to a unique `config.toml.before-native-terminal-*`
+backup. User configuration without that generated signature is preserved. Failed
+backup creation preserves the old file. Browser startup no longer writes native
+configuration; browser-only restrictions stay in its per-process arguments and
+app-server requests. History reads retain provider/home ownership while allowing
+terminal sessions from other project directories. Native resume includes all
+working directories and browser-created conversations.
 
-These checks used real Linux Codex binaries and controlled local Responses
-fixtures. They verified native labels, clarification, execution/edit/worktree
-refusals, images, cancellation, resume, shared browser/terminal history, and
-concurrent clients. They did not run actual LM Studio generation, load/unload a
-model, alter personal settings/history, or replace either Codex installation.
+All 195 Python tests passed with Codex 0.166.0, including eleven native
+PTY/protocol/lifecycle checks. All eleven native checks also passed with 0.163.0.
+The terminal fixture executes a command through the native advertised tool,
+writes a temporary canary, and receives the tool result through the relay.
+Other checks cover images, interruption/readiness cancellation, native resume of
+a browser conversation, concurrent clients, and shared browser/terminal history.
+Browser action-refusal and context/compaction checks continue to pass separately.
+The terminal fixture explicitly chooses native approval/sandbox settings for its
+temporary environment; the launcher does not set or bypass those permissions.
+
+All three JavaScript suites, Python compilation, Bash syntax, whitespace checks,
+and an offline npm-ci dry run passed. After the full run, eight targeted terminal
+tests passed again with the final one-time migration marker, including preserving
+an explicit restoration of the old settings. Tests preserve user-native config,
+back up exact generated bytes, retain history, and preserve the old file after
+a failed backup. These are controlled-provider checks using real Codex binaries,
+not live LM Studio generation or GPU verification. Personal settings/history,
+model files, and installed Codex binaries were not changed.
 
 ## Remaining verification
 
@@ -329,5 +337,5 @@ interruption, resumed recall, explicit model switching, and recovery after a los
 transport. Verify Qode-managed host-CLI restarts and the retained bind-address
 limitation. Exercise Claude Code and a configured custom launcher against real inference, recording
 versions. Run first-install checks on clean native Linux and WSL2 hosts and
-inspect browser controls without discarding drafts. No additional agent tools,
-network capabilities, or dynamic context expansion are authorized by this checkpoint.
+inspect browser controls without discarding drafts. Built-in chat and the browser
+retain their existing policies. Dynamic context expansion remains unimplemented.

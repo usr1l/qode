@@ -1,6 +1,5 @@
 """Terminal configuration, provider gating, and frontend ownership checks."""
 
-import json
 import os
 from pathlib import Path
 import signal
@@ -11,56 +10,96 @@ from unittest.mock import patch
 
 from local_harness import RuntimeConfig
 from local_harness.runtime import ConfigurationError, Runtime
+from local_harness.codex_launch import prepare_terminal
 from local_harness.state import browser_server_lease
 from local_harness.terminal import run_terminal
 
 
 class TerminalTests(unittest.TestCase):
-    def test_native_config_is_isolated_and_relay_is_not_persisted(self):
+    def test_native_config_and_permissions_are_preserved_and_relay_is_not_persisted(self):
         with tempfile.TemporaryDirectory() as directory:
             config = RuntimeConfig(executable=sys.executable, state_dir=directory, model="qode")
-            runtime = Runtime(config)
-            with patch.object(runtime, "start", side_effect=runtime._prepare), patch.dict(os.environ, {
+            home = Path(directory) / "codex"
+            home.mkdir()
+            native = 'sandbox_mode = "read-only"\napproval_policy = "on-request"\n[features]\nplugins = true\n'
+            (home / "config.toml").write_text(native)
+            # Keep the fixture recognized as application-owned state.
+            (Path(directory) / ".local-harness-state").touch()
+            with patch.dict(os.environ, {
                     "TERM": "xterm-256color", "COLORTERM": "truecolor", "OPENAI_API_KEY": "secret",
                     "CODEX_HOME": "/unrelated/user/codex"}):
-                arguments, environment, workspace = runtime.prepare_terminal("http://127.0.0.1:9876/v1")
-            self.assertEqual(workspace, Path(directory) / "workspace")
+                arguments, environment, workspace = prepare_terminal(config, "http://127.0.0.1:9876/v1")
+            self.assertEqual(workspace, Path.cwd())
             self.assertEqual(environment["CODEX_HOME"], str(Path(directory) / "codex"))
             self.assertEqual(environment["TERM"], "xterm-256color")
             self.assertEqual(environment["COLORTERM"], "truecolor")
-            self.assertNotIn("OPENAI_API_KEY", environment)
+            self.assertEqual(environment["HOME"], os.environ["HOME"])
             self.assertIn("http://127.0.0.1:9876/v1", " ".join(arguments))
-            self.assertIn('"worktrees" = false', " ".join(arguments))
-            self.assertIn('"default_mode_request_user_input" = true', " ".join(arguments))
+            for setting in ("features=", "sandbox_mode=", "approval_policy=", "mcp_servers=", "web_search=", "base_instructions=", "model_catalog_json="):
+                self.assertFalse(any(value.startswith(setting) for value in arguments), setting)
             persisted = (Path(directory) / "codex/config.toml").read_text()
-            self.assertIn(config.endpoint, persisted)
-            self.assertNotIn("9876", persisted)
-            catalog = json.loads(runtime._terminal_catalogs[0].read_text())
-            self.assertEqual([row["slug"] for row in catalog["models"]], ["qode"])
-            self.assertEqual(catalog["models"][0]["context_window"], config.context_tokens)
-            runtime.close()
+            self.assertEqual(persisted, native)
 
-    def test_clients_keep_independent_catalogs_and_settings(self):
+    def test_clients_keep_independent_settings_and_browser_does_not_write_native_config(self):
         with tempfile.TemporaryDirectory() as directory, browser_server_lease(directory):
-            first = Runtime(RuntimeConfig(executable=sys.executable, state_dir=directory, model="first"))
-            second = Runtime(RuntimeConfig(executable=sys.executable, state_dir=directory, model="second",
-                                           context_tokens=65536, max_output_tokens=16384))
-            with patch.object(first, "start", side_effect=first._prepare), \
-                    patch.object(second, "start", side_effect=second._prepare):
-                first_args, first_env, _ = first.prepare_terminal("http://127.0.0.1:9876/v1")
-                second_args, second_env, _ = second.prepare_terminal("http://127.0.0.1:9877/v1")
-            one, two = first._terminal_catalogs[0], second._terminal_catalogs[0]
-            self.assertNotEqual(one, two)
+            first = RuntimeConfig(executable=sys.executable, state_dir=directory, model="first")
+            second = RuntimeConfig(executable=sys.executable, state_dir=directory, model="second",
+                                   context_tokens=65536, max_output_tokens=16384)
+            first_args, first_env, _ = prepare_terminal(first, "http://127.0.0.1:9876/v1")
+            second_args, second_env, _ = prepare_terminal(second, "http://127.0.0.1:9877/v1")
             self.assertEqual(first_env["CODEX_HOME"], second_env["CODEX_HOME"])
-            self.assertEqual(json.loads(one.read_text())["models"][0]["slug"], "first")
-            self.assertEqual(json.loads(two.read_text())["models"][0]["context_window"], 65536)
             self.assertIn('model="first"', first_args)
             self.assertIn('model="second"', second_args)
-            first.close()
-            self.assertFalse(one.exists())
-            self.assertTrue(two.exists())
-            second.close()
-            self.assertFalse(two.exists())
+            self.assertIn('model_context_window=65536', second_args)
+            home = Path(directory) / "codex"
+            user_config = 'approval_policy = "on-request"\n'
+            (home / "config.toml").write_text(user_config)
+            runtime = Runtime(first)
+            runtime._prepare()
+            self.assertEqual((home / "config.toml").read_text(), user_config)
+            self.assertIn('"shell_tool" = false', " ".join(runtime._native_arguments()))
+            runtime.close()
+
+    def test_generated_config_migration_backs_up_history_and_does_not_repeat(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(executable=sys.executable, state_dir=directory)
+            runtime = Runtime(config)
+            runtime._prepare()
+            home = Path(directory) / "codex"
+            from local_harness.runtime import _toml_value
+            old = "\n".join(key + " = " + _toml_value(value) for key, value in runtime._settings().items()) + "\n"
+            (home / "config.toml").write_text(old)
+            (home / "saved-history").write_text("keep")
+            prepare_terminal(config, "http://127.0.0.1:9876/v1")
+            backups = list(home.glob("config.toml.before-native-terminal-*"))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(backups[0].read_text(), old)
+            self.assertFalse((home / "config.toml").exists())
+            self.assertEqual((home / "saved-history").read_text(), "keep")
+            prepare_terminal(config, "http://127.0.0.1:9877/v1")
+            self.assertEqual(list(home.glob("config.toml.before-native-terminal-*")), backups)
+            # After migration, an explicit native choice of the old settings
+            # belongs to the user and must not be retired on another launch.
+            (home / "config.toml").write_text(old)
+            prepare_terminal(config, "http://127.0.0.1:9878/v1")
+            self.assertEqual((home / "config.toml").read_text(), old)
+            self.assertEqual(list(home.glob("config.toml.before-native-terminal-*")), backups)
+            runtime.close()
+
+    def test_failed_migration_preserves_existing_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(executable=sys.executable, state_dir=directory)
+            runtime = Runtime(config)
+            runtime._prepare()
+            from local_harness.runtime import _toml_value
+            old = "\n".join(key + " = " + _toml_value(value) for key, value in runtime._settings().items()) + "\n"
+            path = Path(directory) / "codex/config.toml"
+            path.write_text(old)
+            with patch.object(Path, "rename", side_effect=OSError("cannot save backup")):
+                with self.assertRaisesRegex(OSError, "cannot save backup"):
+                    prepare_terminal(config, "http://127.0.0.1:9876/v1")
+            self.assertEqual(path.read_text(), old)
+            runtime.close()
 
     def test_noninteractive_invocation_has_no_state_side_effects(self):
         with tempfile.TemporaryDirectory() as directory, patch("sys.stdin.isatty", return_value=False):
@@ -74,16 +113,14 @@ class TerminalTests(unittest.TestCase):
             config = RuntimeConfig(state_dir=directory, network_mode="offline", model="qode")
             previous = signal.getsignal(signal.SIGINT)
             with patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True), \
-                    patch("local_harness.terminal.Runtime") as runtime, \
+                    patch("local_harness.terminal.prepare_terminal") as prepare, \
                     patch("local_harness.terminal.ModelManager") as manager, \
                     patch("local_harness.terminal.LocalResponsesAdapter") as adapter, \
-                    patch("local_harness.terminal.TerminalControl") as control, \
                     patch("local_harness.terminal_process.subprocess.Popen") as popen, patch("builtins.print"), \
                     patch("local_harness.terminal_process.os.tcgetpgrp", return_value=123), \
                     patch("local_harness.terminal_process.restore_foreground") as restore, \
                     patch("local_harness.terminal_process.signal_terminal"):
-                runtime.return_value.prepare_terminal.return_value = (["native", "--no-daemon"], {}, Path(directory))
-                control.return_value.__enter__.return_value = "unix:///fixture/control.sock"
+                prepare.return_value = (["native", "--no-daemon"], {}, Path(directory))
                 popen.return_value.poll.return_value = 7
 
                 def wait(**kwargs):
@@ -95,7 +132,7 @@ class TerminalTests(unittest.TestCase):
                 result = run_terminal(config, prompt="initial message", resume=True, last=True, no_alt_screen=True)
                 self.assertEqual(result, 7)
                 arguments = popen.call_args.args[0][3:]
-                self.assertEqual(arguments, ["native", "--remote", "unix:///fixture/control.sock", "--no-alt-screen", "resume", "--include-non-interactive",
+                self.assertEqual(arguments, ["native", "--no-daemon", "--no-alt-screen", "resume", "--all", "--include-non-interactive",
                                              "--last", "--", "initial message"])
                 before_request = adapter.call_args.kwargs["before_request"]
                 manager.return_value.state.return_value = {"ready": True}
@@ -104,15 +141,15 @@ class TerminalTests(unittest.TestCase):
                 manager.return_value.state.reset_mock()
                 with self.assertRaisesRegex(ValueError, "configured Qode model"):
                     before_request({"model": "other"})
-                with self.assertRaisesRegex(ValueError, "only native clarification"):
-                    before_request({"model": "qode", "tools": [{"type": "function", "name": "exec_command"}]})
-                manager.return_value.state.assert_not_called()
+                for tools in ([{"type": "function", "name": "exec_command"}],
+                              [{"type": "function", "name": "read_mcp_resource"}],
+                              [{"type": "custom", "name": "apply_patch"}], [{"type": "web_search"}]):
+                    before_request({"model": "qode", "tools": tools})
                 manager.return_value.state.return_value = {"ready": False, "message": "Not loaded"}
                 with self.assertRaisesRegex(ValueError, "Not loaded"):
                     before_request({"model": "qode"})
                 adapter.return_value.close.assert_called_once()
-                runtime.return_value.close.assert_called_once()
-                control.return_value.__exit__.assert_called_once()
+                manager.return_value.adapter.close.assert_called_once()
                 restore.assert_called_once_with(123)
             self.assertEqual(signal.getsignal(signal.SIGINT), previous)
 
@@ -120,13 +157,14 @@ class TerminalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             config = RuntimeConfig(state_dir=directory, network_mode="offline")
             with patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True), \
-                    patch("local_harness.terminal.Runtime") as runtime, \
+                    patch("local_harness.terminal.prepare_terminal") as prepare, \
+                    patch("local_harness.terminal.ModelManager") as manager, \
                     patch("local_harness.terminal.LocalResponsesAdapter") as adapter:
-                runtime.return_value.prepare_terminal.side_effect = ConfigurationError("incompatible configuration")
+                prepare.side_effect = ConfigurationError("incompatible configuration")
                 with self.assertRaisesRegex(ConfigurationError, "incompatible configuration"):
                     run_terminal(config)
                 adapter.return_value.close.assert_called_once()
-                runtime.return_value.close.assert_called_once()
+                manager.return_value.adapter.close.assert_called_once()
             with browser_server_lease(directory):
                 pass
 

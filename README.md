@@ -210,19 +210,27 @@ Selection saves a preference without starting a model or conversation.
 `qode chat --harness NAME` overrides it for one launch. Harness changes do not
 transfer conversations.
 
-Qode is built-in streaming chat with no agent tools. Codex uses the upstream CLI
-with its original labels and the existing Qode integration's tool restrictions.
+Qode is built-in streaming chat with no agent tools. Codex runs the upstream CLI
+directly in your current directory, with its own tools, approvals, sandbox,
+project instructions, MCP servers, and plugins. Qode does not filter its tools.
 There is no exact version requirement. The chooser reuses an installed version
 or offers a private install of `@openai/codex` without a version suffix; it never
-replaces the general-purpose Codex installation. Startup checks configuration,
-active feature restrictions, and app-server initialization. Outbound tool checks
-remain enforced. A private local control connection keeps the native terminal's
-tool policy aligned with the browser, while retaining Codex's own UI and history.
+replaces the general-purpose Codex installation. Qode supplies the local model
+connection, context/output settings, and coordinated inference access. The relay
+prevents model changes during inference and retains uncertain outcomes for recovery.
 Native integration checks pass with Codex 0.166.0 and 0.163.0.
 The old branding patch is retired from the supported installation path.
 Existing caches and Codex conversations remain preserved.
 [Codex sources](https://github.com/openai/codex) and
 [integration details](docs/CODEX_RUNTIME.md).
+
+Codex's Qode-specific native configuration lives at
+`~/.local/state/local-llm-harness/runtime/codex/config.toml` with its existing
+history. It is separate from your general `~/.codex` profile. Qode stops writing
+browser restrictions into this file. On first direct launch, recognizable old
+Qode-generated configuration receives a unique `config.toml.before-native-terminal-*`
+backup; native defaults then apply. Existing native user configuration is preserved.
+The browser keeps its chat-only tool policy separately.
 
 Claude Code retains its original executable and is proprietary. Local-model
 compatibility is experimental: [LM Studio documents the connection](https://lmstudio.ai/blog/claudecode),
@@ -377,11 +385,10 @@ process does not establish completed inference. Test a prompt, recall, and
 interruption separately.
 
 The Codex integration accepts different releases and reports the detected version.
-Incompatible configuration, active controls, or advertised tools produce a
-specific error. The terminal's private local control connection preserves the
-existing tool restrictions across supported releases. See
-[compatibility and tested versions](docs/CODEX_RUNTIME.md). A missing Linux Node,
-SDK, or control-bridge dependency is repaired with the Linux prerequisites and
+The terminal uses Codex's native tools and configuration; the browser additionally
+validates its restricted app-server integration. Future releases can still require
+adapter changes. See [compatibility and tested versions](docs/CODEX_RUNTIME.md).
+A missing Linux Node or SDK dependency is repaired with the Linux prerequisites and
 `./setup.sh --no-setup`. A damaged configuration is preserved; inspect it or its
 private `before-setup` backup before changing it.
 
@@ -400,7 +407,6 @@ python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
 node tests/test_model_service.js
 node tests/test_chat_sdk.js
-node tests/test_codex_control.js
 bash -n setup.sh start-flight.sh qode
 git diff --check
 ```

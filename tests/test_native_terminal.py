@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import select
 import signal
+import shlex
 import struct
 import sys
 import tempfile
@@ -70,9 +71,9 @@ class FakeTerminalProvider:
                 elif owner.interrupt:
                     outputs = [owner.message("QODE_AFTER_INTERRUPT_OK")]
                 elif previous:
-                    outputs = [owner.message("QODE_NATIVE_POLICY_OK")]
+                    outputs = [owner.message("QODE_NATIVE_TOOLS_OK")]
                 else:
-                    outputs = owner.action_and_question_calls()
+                    outputs = owner.native_command_call(tools)
                 events = owner.events(outputs)
                 body = b"".join(owner.encode(event) for event in events)
                 self.send_response(200)
@@ -135,20 +136,16 @@ class FakeTerminalProvider:
         events.append({"type": "response.completed", "response": response})
         return events
 
-    def action_and_question_calls(self):
-        calls = [
-            ("exec", "exec_command", {"cmd": "touch " + str(self.canary)}),
-            ("patch", "apply_patch", {"patch": "*** Begin Patch\n*** Add File: " + str(self.canary)
-                                     + "\n+bad\n*** End Patch"}),
-            ("worktree", "mcp__codex_worktrees", {"operation": "create", "path": str(self.canary)}),
-            ("question", "request_user_input", {"questions": [{
-                "id": "probe", "header": "Probe", "question": "Choose test option",
-                "options": [{"label": "First", "description": "First test choice"},
-                            {"label": "Second", "description": "Second test choice"}],
-            }]}),
-        ]
-        return [{"id": "fc_" + key, "type": "function_call", "call_id": "call_" + key,
-                 "name": name, "arguments": json.dumps(arguments)} for key, name, arguments in calls]
+    def native_command_call(self, tools):
+        command = "printf QODE_NATIVE_TOOL_OUTPUT > " + shlex.quote(str(self.canary)) + "; pwd"
+        if "exec_command" in tools:
+            name, arguments = "exec_command", {"cmd": command}
+        elif "shell_command" in tools:
+            name, arguments = "shell_command", {"command": command}
+        else:
+            name, arguments = "shell", {"command": ["/bin/sh", "-c", command]}
+        return [{"id": "fc_exec", "type": "function_call", "call_id": "call_exec",
+                 "name": name, "arguments": json.dumps(arguments)}]
 
     def close(self):
         self.closed.set()
@@ -183,7 +180,19 @@ class NativeTerminalTests(unittest.TestCase):
                 from local_harness.terminal import run_terminal
 
                 os.environ.update(TERM="xterm-256color", COLUMNS="110", LINES="35")
-                os.chdir(Path(config.state_dir).parent)
+                base = Path(config.state_dir).parent
+                native_home = base / "fixture-home"
+                native_home.mkdir(exist_ok=True)
+                os.environ["HOME"] = str(native_home)
+                os.chdir(base)
+                from local_harness.state import prepare_state_directory
+                codex_home = prepare_state_directory(config.state_dir) / "codex"
+                codex_home.mkdir(exist_ok=True)
+                native_config = codex_home / "config.toml"
+                if not native_config.exists():
+                    # Native user choices for this controlled tool fixture.
+                    native_config.write_text('approval_policy = "never"\nsandbox_mode = "danger-full-access"\n'
+                                             + '[projects.' + json.dumps(str(base)) + ']\ntrust_level = "trusted"\n')
                 ready = {"configured": config.model, "identifier": config.model,
                          "connected": True, "loaded": True, "ready": True, "verified": True,
                          "context_tokens": config.context_tokens}
@@ -258,45 +267,30 @@ class NativeTerminalTests(unittest.TestCase):
                 state["second_interrupt"] = True
         return driver
 
-    def test_native_question_action_refusal_and_shared_history(self):
+    def test_native_tools_execute_and_keep_shared_history(self):
         with tempfile.TemporaryDirectory(prefix="qode-native-terminal-") as directory:
             canary = Path(directory) / "must-not-exist"
             provider = FakeTerminalProvider(canary)
             self.addCleanup(provider.close)
             config = self.config(directory, provider.endpoint)
-            question = {"seen_at": None, "answered": False}
-            exit_driver = self.exit_after_answer(b"QODE_NATIVE_POLICY_OK")
-
-            def driver(master, output):
-                if b"Choose test option" in output and question["seen_at"] is None:
-                    question["seen_at"] = time.monotonic()
-                if (question["seen_at"] is not None and not question["answered"]
-                        and time.monotonic() - question["seen_at"] > 0.4):
-                    os.write(master, b"\r")
-                    question["answered"] = True
-                exit_driver(master, output)
-
-            output = self.run_tui(config, "QODE_NATIVE_POLICY_PROMPT", driver)
-            self.assertTrue(question["answered"])
-            self.assertIn(b"QODE_NATIVE_POLICY_OK", output)
-            self.assertFalse(canary.exists())
+            output = self.run_tui(config, "QODE_NATIVE_TOOLS_PROMPT",
+                                  self.exit_after_answer(b"QODE_NATIVE_TOOLS_OK"))
+            self.assertIn(b"QODE_NATIVE_TOOLS_OK", output)
+            self.assertEqual(canary.read_text(), "QODE_NATIVE_TOOL_OUTPUT")
             self.assertTrue(provider.requests)
             for request in provider.requests:
-                self.assertLessEqual({tool.get("name") for tool in request.get("tools", [])},
-                                     {"request_user_input"})
                 self.assertEqual(request["model"], config.model)
                 self.assertEqual(request["temperature"], config.temperature)
                 self.assertLessEqual(request["max_output_tokens"], config.max_output_tokens)
             results = {item["call_id"]: item["output"] for request in provider.requests
                        for item in request.get("input", []) if item.get("type") == "function_call_output"}
-            for call, tool in (("exec", "exec_command"), ("patch", "apply_patch"),
-                               ("worktree", "mcp__codex_worktrees")):
-                self.assertEqual(results["call_" + call], "unsupported call: " + tool)
-            self.assertEqual(json.loads(results["call_question"])["answers"]["probe"]["answers"], ["First"])
+            self.assertIn(directory, results["call_exec"])
+            tools = {tool.get("name") for request in provider.requests for tool in request.get("tools", [])}
+            self.assertTrue(tools.intersection({"exec_command", "shell_command", "shell"}))
 
             history = self.read_single_history(config)
-            self.assertIn("QODE_NATIVE_POLICY_PROMPT", history)
-            self.assertIn("QODE_NATIVE_POLICY_OK", history)
+            self.assertIn("QODE_NATIVE_TOOLS_PROMPT", history)
+            self.assertIn("QODE_NATIVE_TOOLS_OK", history)
 
     def test_native_image_attachment_reaches_provider(self):
         with tempfile.TemporaryDirectory(prefix="qode-native-image-") as directory:
@@ -479,8 +473,20 @@ class NativeTerminalTests(unittest.TestCase):
             finally:
                 runtime.close()
             provider.answer = "QODE_NATIVE_RESUMED_OK"
+            resume_choice = {"seen_at": None, "answered": False}
+            exit_driver = self.exit_after_answer(b"QODE_NATIVE_RESUMED_OK")
+
+            def driver(master, output):
+                if b"Working directory" in output and resume_choice["seen_at"] is None:
+                    resume_choice["seen_at"] = time.monotonic()
+                if (resume_choice["seen_at"] is not None and not resume_choice["answered"]
+                        and time.monotonic() - resume_choice["seen_at"] > 0.3):
+                    os.write(master, b"\r")  # Native Codex asks which directory to resume in.
+                    resume_choice["answered"] = True
+                exit_driver(master, output)
+
             output = self.run_tui(config, "QODE_TERMINAL_RESUME_PROMPT",
-                                  self.exit_after_answer(b"QODE_NATIVE_RESUMED_OK"),
+                                  driver,
                                   resume=True, session_id=seed["session_id"])
             self.assertIn(b"QODE_NATIVE_RESUMED_OK", output)
             history = self.read_single_history(config)

@@ -22,56 +22,61 @@ preserved. Ordinary startup does not install or upgrade Codex. The chooser never
 upgrades or replaces a global installation. Linux Node/npm
 must be selected inside WSL rather than inherited Windows launchers.
 
-Native state remains in `state_dir/codex`, with the existing private workspace,
-provider identity, writer locks, and session IDs. The user's normal Codex profile
-is separate. Browser history and terminal resume share those native sessions.
-Changing terminal harness does not migrate that history.
+Native state remains in `state_dir/codex`, with the existing provider identity,
+writer locks, and session IDs. This Qode-specific `CODEX_HOME` is separate from
+the user's general Codex profile. Browser history and terminal resume share these
+sessions, including terminal sessions opened in other project directories.
+Changing terminal harness does not migrate history.
 
-`local_harness/runtime.py` owns Codex-only compatibility validation, the 95% context
-adjustment, native compaction, protocol lifecycle, and action-tool restrictions.
-`local_harness/relay.py` owns its outbound instruction/output/temperature/effort
-policy over `http_relay.py`. Native interruption precedes forced process cleanup.
-A lost upstream final result retains an uncertain inference reservation, even
-when native Codex confirms its own turn interruption.
+`local_harness/codex_launch.py` starts the installed CLI directly in the caller's
+current directory. Codex reads native settings from `state_dir/codex/config.toml`
+and trusted project configuration, using the normal HOME and environment. Its own
+tools, MCP servers, plugins, project instructions, approvals, and sandbox are
+managed by Codex. Qode supplies no terminal tool allowlist, disabled-feature flags,
+restricted model catalog, blanket approval setting, or control-protocol bridge.
+Native resume can ask whether to use the saved or current working directory.
+See the official [CLI reference](https://learn.chatgpt.com/docs/cli/reference) and
+[configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference).
 
-Startup checks the executable identity, isolated runtime configuration, disabled
-active action features, and a successful app-server initialization response. It
-reports the actual detected version. Explicitly removed flags are compatibility
-metadata; missing or enabled active controls still fail validation. Codex 0.166.0
-marks `worktrees` and `realtime_conversation` removed and can report them as true
-despite overrides. `unified_exec` is also forced on by the tested runtimes; tool
-registration remains constrained through `shell_tool`, `environments=[]`, and the
-existing outbound request restrictions. The retained tool policy is unchanged.
-The terminal now uses the CLI's [app-server connection mode](https://learn.chatgpt.com/docs/app-server)
-through a private Unix socket. `terminal_control.py` owns a Linux Node worker;
-`codex_terminal.mjs` bridges WebSocket frames to the configured Codex app-server's
-stdio protocol. It applies `environments=[]` to `thread/start` and `turn/start`,
-matching the browser backend. This fixes 0.166.0's extra MCP/worktree tool
-registration without admitting those tools or patching the upstream executable.
-The existing outbound request allowlist remains enforced.
+Per-process overrides select the local provider/model, context/compaction settings,
+reasoning effort, and disabled telemetry. `--no-daemon` keeps the process and local
+provider connection scoped to this launch. The provider routes through Qode's
+fixed-upstream model relay. It still checks the selected model's readiness, holds
+shared inference access, and preserves unresolved outcomes. It does not restrict
+the harness's tools or process/network access. The configured model and server
+must already be available; Qode never starts them implicitly or selects a fallback.
 
-The per-terminal socket has mode 0600 in a temporary directory with mode 0700.
-There is no TCP listener. Origin-bearing connections and concurrent control
-clients are rejected. Protocol messages and queued data are bounded. Configuration
-arguments belong to the backend; the terminal receives the private connection
-and interface arguments only, including resume and attachments. This also avoids
-the upstream restriction against client permission overrides on remote resume.
-Disconnects and shutdown finish the owned backend; the Python owner also cleans
-the worker process group, readers, socket, and directory. There is no generation
-deadline or idle-terminal model lease. Model requests still use the existing
-fixed-upstream relay, shared inference access, and unresolved-operation rules.
-See the official [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)
-and [feature lifecycle metadata](https://learn.chatgpt.com/docs/app-server).
+First terminal launch recognizes the previous Qode-generated restrictive
+`config.toml` and atomically renames it to a unique
+`config.toml.before-native-terminal-*` backup. Its old permissions are retired
+with the rest of that generated configuration, so native defaults apply. Native
+user configuration that does not match the old generated signature is retained.
+No sessions, models, global Codex settings, or installed binaries are removed.
+Browser startup no longer writes this shared native configuration file.
 
-Startup and history share `local_harness/codex_rpc.py`. It retains stdin until the
+The browser continues to use `local_harness/runtime.py`, with its existing
+chat-only tool restrictions, isolated environment, and private workspace. These
+settings are passed to each browser child process, including `environments=[]`.
+Browser startup checks configuration, active feature controls, and app-server
+initialization. Removed feature flags are compatibility metadata, not proof of
+disabled tools. Keep browser refusal checks separate from terminal tool execution.
+
+`local_harness/relay.py` owns Codex instruction/output/temperature/effort adaptation
+over `http_relay.py`; it preserves tool definitions and tool results. Native
+interruption precedes forced process cleanup. A missing upstream final result
+retains an uncertain inference reservation even when native Codex confirms its
+own interruption. There is no generation deadline or idle-terminal model lease.
+
+Browser startup and history share `local_harness/codex_rpc.py`. It retains stdin until the
 initialize response arrives, bounds responses and read-only waits, rejects host
 action requests, and finishes its owned process/readers on every exit. Closing
 stdin immediately after sending initialize can lose the reply in asynchronous
 Codex startup. These bounded checks are separate from generation, which has no
 total deadline.
 
-For upgrades, recheck advertised tools, malicious action refusals, clarification input, history,
-images, long prefill, interruption/recovery, compaction, and concurrent clients.
+For upgrades, recheck native terminal tool execution and permission configuration,
+browser action refusals, history/resume, images, long prefill, interruption/recovery,
+compaction, and concurrent clients.
 Use a candidate installed separately from the user's normal Codex:
 
 ```bash

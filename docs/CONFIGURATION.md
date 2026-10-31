@@ -86,8 +86,9 @@ Harness settings:
   prefers `codex` on PATH, then the unversioned private installation, then the
   older private 0.163.0 installation as a compatibility fallback. Setup and
   runtime share discovery. `legacy_codex_executable` preserves the old branded
-  path as migration information. Startup validates actual configuration, feature
-  controls, and app-server initialization and reports the detected version.
+  path as migration information. Browser startup validates configuration, feature
+  controls, and app-server initialization. Terminal launch uses native Codex
+  configuration and tools without applying the browser's policy checks.
 
 Codex integration settings:
 
@@ -97,9 +98,10 @@ Codex integration settings:
   default `leading`. Leading normalization moves outbound system/developer
   instructions before history without rewriting native persisted messages.
 - `permission_mode` / `LOCAL_HARNESS_PERMISSION_MODE`: `full-access`, `default`,
-  `read-only`, default `full-access`. Tool activation remains separately disabled.
+  `read-only`, default `full-access`. This controls the browser integration;
+  terminal Codex uses its native approvals/sandbox configuration.
 - `network_mode` / `LOCAL_HARNESS_NETWORK_MODE`: `auto` or `offline`, default `auto`.
-  Auto uses a bounded TCP availability probe and falls back to offline. Offline
+  In the browser, Auto uses a bounded TCP availability probe and falls back to offline. Offline
   does not probe. Neither selects a hosted model; telemetry stays disabled.
   Built-in chat has no network tools. External harness network/tool policies are
   their own and are not constrained process-wide by Qode's relay.
@@ -110,12 +112,16 @@ Codex alone reserves 5% of context and sets compaction to
 starts at 24,985. Smaller contexts valid for built-in chat can be invalid for
 Codex. Built-in chat uses SDK `stopAtLimit` and never compacts automatically.
 
-Codex terminals use an owned app-server through a private Unix control socket.
-The configured executable and isolated settings apply to the backend; the
-terminal connects to it with interface options. Environment access is disabled
-on thread/turn requests, and the existing model-request tool policy remains.
-Control traffic holds no model lease. Locked core dependencies include `ws`
-8.22.0 for this bridge, alongside the unchanged LM Studio SDK pin.
+Codex terminals run the installed CLI directly in the launch directory, with
+their own native tools, project instructions, approvals, and sandbox. Qode sets
+`CODEX_HOME` to `state_dir/codex` to preserve history, while retaining the normal
+HOME and environment. Configure the native terminal through that home's
+`config.toml`; it is separate from `~/.codex/config.toml`. Model/provider, context,
+reasoning, and telemetry settings use per-process overrides. The relay verifies
+the selected loaded model and coordinates inference; it does not filter tools.
+Recognizable legacy Qode-generated restrictive config receives a unique atomic
+`config.toml.before-native-terminal-*` backup on first direct terminal launch.
+Browser settings use process arguments and never overwrite native terminal config.
 
 ## Windows server preparation
 
@@ -167,8 +173,9 @@ confined to its adapter. No automatic retry or fallback model is implemented.
 ## History, privacy, and development reload
 
 Built-in conversations and private image copies live in `state_dir/basic/`.
-Codex browser/terminal history remains in `state_dir/codex/` and its private
-workspace; external harnesses keep their native session formats. Changing harness
+Codex browser/terminal history remains in `state_dir/codex/`. Terminal sessions use
+the launch directory; the browser uses its private workspace. External harnesses
+keep their native session formats. Changing harness
 does not copy conversations. Export anything needed before removing application
 state. Do not remove `~/.codex`, cached binaries, or model weights as cleanup.
 

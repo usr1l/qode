@@ -1,4 +1,4 @@
-"""Codex stdio app-server adapter. No SDK or model service dependency.
+"""Browser Codex stdio app-server adapter. No SDK or model service dependency.
 
 The experimental environments=[] field is required to omit native environment
 tools in 0.163.0. It is sent at thread creation and every turn, including resume.
@@ -25,7 +25,7 @@ from .coordination import model_access
 from .conversations import HistoryError, query_history, thread_messages, thread_summary
 from .relay import LocalResponsesAdapter, STREAM_IDLE_TIMEOUT_MS
 from .permissions import ApprovalQueue, APPROVAL_METHODS, native_policy, validate_mode
-from .state import atomic_write, prepare_state_directory
+from .state import prepare_state_directory
 from .errors import HarnessError, ConfigurationError, BusyError, CancelledError
 from .inference_state import InferenceReservation
 from .executables import codex_version
@@ -127,7 +127,6 @@ class Runtime:
         self._state_dir = Path(config.state_dir)
         self._codex_home = self._state_dir / "codex"
         self._workspace = self._state_dir / "workspace"
-        self._terminal_catalogs = []
 
     def status(self):
         with self._state_lock:
@@ -214,7 +213,7 @@ class Runtime:
             raise ValueError("Invalid conversation cursor")
         result = self._history_request("thread/list", {
             "limit": 40, "cursor": cursor, "sortKey": "updated_at", "sortDirection": "desc",
-            "cwd": str(self._workspace), "modelProviders": ["local_harness"],
+            "modelProviders": ["local_harness"],
         })
         return {"threads": [thread_summary(thread) for thread in result.get("data", [])],
                 "next_cursor": result.get("nextCursor")}
@@ -223,8 +222,7 @@ class Runtime:
         self._validate_session_id(session_id)
         result = self._history_request("thread/read", {"threadId": session_id, "includeTurns": True})
         thread = result.get("thread", {})
-        if (thread.get("id") != session_id or thread.get("modelProvider") != "local_harness"
-                or thread.get("cwd") != str(self._workspace)):
+        if thread.get("id") != session_id or thread.get("modelProvider") != "local_harness":
             raise HarnessError("Conversation does not belong to this application.", status_code=404)
         return {**thread_summary(thread), "messages": thread_messages(thread)}
 
@@ -285,47 +283,8 @@ class Runtime:
             "TMPDIR": str(self._state_dir / "tmp"), "LANG": "C.UTF-8", "NO_COLOR": "1",
             "NO_PROXY": "*", "no_proxy": "*",
         }
-        # The app owns only this isolated configuration; no user config is read.
-        config_text = "\n".join(key + " = " + _toml_value(value) for key, value in self._settings().items()) + "\n"
-        atomic_write(self._codex_home / "config.toml", config_text)
-
-    def prepare_terminal(self, endpoint):
-        """Validate native policy and prepare a TUI using this application's history.
-
-        The relay URL and terminal-only overrides belong to the child process,
-        never the persistent config used by browser history queries.
-        """
-        self.start()
-        model = {
-            "slug": self.config.model, "display_name": self.config.model,
-            "description": "Configured Qode local model",
-            "default_reasoning_level": self.config.reasoning_effort,
-            "supported_reasoning_levels": [{"effort": self.config.reasoning_effort,
-                                             "description": "Configured Qode reasoning effort"}],
-            "shell_type": "disabled", "visibility": "list", "supported_in_api": True,
-            "priority": 0, "support_verbosity": False,
-            "truncation_policy": {"mode": "tokens", "limit": 10000},
-            "experimental_supported_tools": [], "base_instructions": QODE_INSTRUCTIONS,
-            "context_window": self.config.context_tokens, "max_context_window": self.config.context_tokens,
-            "input_modalities": ["text", "image"], "tool_mode": "direct",
-            "include_apps_usage_instructions": False, "default_reasoning_summary": "none",
-            "node_repl_disabled": True,
-        }
-        catalog = self._state_dir / "tmp" / ("qode-models-" + uuid.uuid4().hex + ".json")
-        atomic_write(catalog, json.dumps({"models": [model]}) + "\n")
-        self._terminal_catalogs.append(catalog)
-        settings = self._settings(endpoint)
-        settings["model_catalog_json"] = str(catalog)
-        settings["features"]["default_mode_request_user_input"] = True
-        arguments = [self._executable, "--no-daemon", "--strict-config"]
-        for key, value in settings.items():
-            arguments.extend(["-c", key + "=" + _toml_value(value)])
-        environment = dict(self._env)
-        environment.pop("NO_COLOR", None)
-        for key in ("TERM", "COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "NO_COLOR"):
-            if key in os.environ:
-                environment[key] = os.environ[key]
-        return arguments, environment, self._workspace
+        # Browser policy is supplied through per-process arguments. Never write
+        # restrictions into the native configuration shared with Codex terminals.
 
     def start(self):
         """Validate executable identity, configuration, and policy without inference."""
@@ -412,19 +371,14 @@ class Runtime:
         return True
 
     def close(self):
-        """Finish owned work and remove only this client's terminal catalogs."""
-        try:
-            self.cancel()
-            if self._turn_lock.acquire(timeout=INTERRUPT_GRACE_SECONDS + 10):
-                self._turn_lock.release()
-                return
-            with self._state_lock:
-                process = self._process
-            self._stop(process)
-        finally:
-            for catalog in self._terminal_catalogs:
-                catalog.unlink(missing_ok=True)
-            self._terminal_catalogs.clear()
+        """Finish this browser runtime's owned work."""
+        self.cancel()
+        if self._turn_lock.acquire(timeout=INTERRUPT_GRACE_SECONDS + 10):
+            self._turn_lock.release()
+            return
+        with self._state_lock:
+            process = self._process
+        self._stop(process)
 
     def chat(self, prompt, instructions="", session_id=None, images=None, cancel_event=None):
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 500000:
