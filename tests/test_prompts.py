@@ -35,7 +35,7 @@ class PromptTests(unittest.TestCase):
 
     def terminal(self, expression, *, keys=b"", interrupt=None, fragmented=False, columns=80, lines=24):
         program = """from local_harness.prompts import select_option,confirm
-from local_harness.setup_workflow import _choose_context
+from local_harness.setup_workflow import _choose_context, _choose_output
 from local_harness.config import RuntimeConfig
 try:
  result = EXPRESSION
@@ -112,6 +112,12 @@ except EOFError:
         expression = "_choose_context(RuntimeConfig(), 262144)"
         self.assertIn(b"RESULT=16384", self.terminal(expression, keys=b"\x1b[A\r"))
         self.assertIn(b"RESULT=49152", self.terminal(expression, keys=b"\x1b[F\r49152\r"))
+        self.assertIn(b"CANCELLED", self.terminal(expression, keys=b"\x1b"))
+
+    def test_output_presets_custom_entry_and_cancel_in_real_terminal(self):
+        expression = "_choose_output(RuntimeConfig(), 32768)"
+        self.assertIn(b"RESULT=2048", self.terminal(expression, keys=b"\x1b[A\r"))
+        self.assertIn(b"RESULT=6000", self.terminal(expression, keys=b"\x1b[F\r6000\r"))
         self.assertIn(b"CANCELLED", self.terminal(expression, keys=b"\x1b"))
 
 

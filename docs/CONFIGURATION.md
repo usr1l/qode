@@ -44,7 +44,11 @@ Shared settings:
   starting point. The loaded model must have enough context. Configuration
   support is not proof of memory fit or long-input accuracy.
 - `max_output_tokens` / `LOCAL_LLM_MAX_OUTPUT_TOKENS`: 1 through 16,384, default
-  4,096; context must exceed it. Setup permits smaller settings.
+  4,096; context must exceed it. Setup offers 256, 512, 1K, 2K, 4K, 8K, and 16K
+  presets within that limit and below the chosen context size, followed by
+  `Custom...`. 4K is the suggested starting point. Valid current values,
+  including nonstandard counts, remain selected; an incompatible value gets a
+  smaller default. Custom entry retries invalid or out-of-range counts.
 - `temperature` / `LOCAL_LLM_TEMPERATURE`: finite 0 through 2, default 0.1.
 - `model_service_node`: Linux Node 22+ executable, default `node`.
 - `lms_executable`: explicit LM Studio CLI on the inference host, default `lms`.

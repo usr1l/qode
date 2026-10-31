@@ -7,7 +7,8 @@ import shutil
 import subprocess
 import uuid
 
-from .config import MAX_CONTEXT_TOKENS, MIN_CONTEXT_TOKENS, configuration_path, save_settings, saved_settings
+from .config import (MAX_CONTEXT_TOKENS, MIN_CONTEXT_TOKENS, MAX_OUTPUT_TOKENS, MIN_OUTPUT_TOKENS,
+                     configuration_path, save_settings, saved_settings)
 from .harnesses import choose_harness
 from .installation import discover_executable, endpoint_candidates, is_wsl, linux_node
 from .models import ModelManager
@@ -20,34 +21,49 @@ ROOT = Path(__file__).resolve().parents[1]
 _DOWNLOAD_MODEL = object()
 
 
+def _choose_token_count(name, presets, default, minimum, limit, suggested, *, ask=input):
+    sizes = {size for size in presets if minimum <= size <= limit}
+    sizes.update((default, limit))
+    options = []
+    for size in sorted(sizes):
+        label = f"{size // 1024}K ({size:,} tokens)" if size % 1024 == 0 else f"{size:,} tokens"
+        if size == suggested:
+            label += "; suggested starting point"
+        options.append((size, label))
+    options.append((None, "Custom... (enter a token count)"))
+    count = select_option(f"{name} tokens", options, default, ask=ask)
+    if count is not None:
+        return count
+    while True:
+        reply = ask(f"Custom {name.lower()} tokens ({minimum}-{limit}) [{default}]: ").strip()
+        try:
+            count = int(reply or default)
+        except ValueError:
+            print("Enter a whole number of tokens.")
+            continue
+        if minimum <= count <= limit:
+            return count
+        print(f"{name} must be between {minimum:,} and {limit:,} tokens.")
+
+
 def _choose_context(config, maximum, *, ask=input):
     if type(maximum) is not int or maximum < MIN_CONTEXT_TOKENS:
         raise ValueError("Selected model does not advertise a supported context size")
     limit = min(maximum, MAX_CONTEXT_TOKENS)
     default = min(config.context_tokens, limit)
-    sizes = {1024 * size for size in (4, 8, 16, 32, 64, 128, 256) if 1024 * size <= limit}
-    sizes.update((default, limit))
-    options = []
-    for size in sorted(sizes):
-        label = f"{size // 1024}K ({size:,} tokens)" if size % 1024 == 0 else f"{size:,} tokens"
-        if size == 32768:
-            label += "; suggested starting point"
-        options.append((size, label))
-    options.append((None, "Custom... (enter a token count)"))
+    presets = [1024 * size for size in (4, 8, 16, 32, 64, 128, 256)]
     print("Larger contexts can require more memory. Memory fit is checked when loading.")
-    context = select_option("Context tokens", options, default, ask=ask)
-    if context is not None:
-        return context
-    while True:
-        reply = ask(f"Custom context tokens ({MIN_CONTEXT_TOKENS}-{limit}) [{default}]: ").strip()
-        try:
-            context = int(reply or default)
-        except ValueError:
-            print("Enter a whole number of tokens.")
-            continue
-        if MIN_CONTEXT_TOKENS <= context <= limit:
-            return context
-        print(f"Context must be between {MIN_CONTEXT_TOKENS:,} and {limit:,} tokens.")
+    return _choose_token_count("Context", presets, default, MIN_CONTEXT_TOKENS, limit, 32768, ask=ask)
+
+
+def _choose_output(config, context, *, ask=input):
+    if type(context) is not int or not MIN_CONTEXT_TOKENS <= context <= MAX_CONTEXT_TOKENS:
+        raise ValueError("Choose a supported context size before output tokens")
+    limit = min(MAX_OUTPUT_TOKENS, context - 1)
+    default = config.max_output_tokens if config.max_output_tokens <= limit else max(MIN_OUTPUT_TOKENS, context // 8)
+    presets = [256, 512, 1024, 2048, 4096, 8192, 16384]
+    print("Output tokens set the maximum reply length; replies can finish earlier.")
+    return _choose_token_count("Output", presets, default, MIN_OUTPUT_TOKENS, limit, 4096, ask=ask)
 
 
 def _choose_model(config, manager, catalog, *, ask=input):
@@ -171,8 +187,7 @@ def guided_setup(path=None, *, ask=input, register_path=True):
     selected = _choose_model(config, manager, catalog, ask=ask)
     if selected:
         context = _choose_context(config, selected.get("max_context_length"), ask=ask)
-        output_default = min(config.max_output_tokens, max(1, context // 8))
-        output = int(ask(f"Output tokens [{output_default}]: ").strip() or output_default)
+        output = _choose_output(config, context, ask=ask)
         config = replace(config, default_model_key=selected["key"], context_tokens=context, max_output_tokens=output)
     else:
         print("Download a model in LM Studio on the inference host when ready, then rerun qode setup and qode load.")

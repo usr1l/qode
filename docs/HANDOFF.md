@@ -197,8 +197,8 @@ stays highlighted; nonstandard current values and the available maximum are
 included. `Custom...` remains the last choice and accepts a whole token count,
 retrying invalid or out-of-range values. Validation bounds are shared with saved
 configuration. Smaller model limits are honored, including below the smallest
-common preset. Output-token entry retains its existing behavior. Changing the
-setting does not load a model, and offered values do not establish memory fit.
+common preset. Output selection is covered by the following checkpoint. Changing
+the setting does not load a model, and offered values do not establish memory fit.
 
 All 165 non-native Python tests passed (175 discovered, 10 optional native tests
 skipped), together with the three JavaScript suites, Python compilation, Bash
@@ -207,6 +207,27 @@ nonstandard values, model/application limits, invalid custom input, custom defau
 settings/history preservation on cancellation, and atomic saving of custom values.
 Linux PTYs exercise arrows, custom text entry, and Esc with terminal restoration.
 No live model was loaded or used, and no personal configuration was changed.
+
+## Setup output-selection checkpoint
+
+Output tokens now use the same keyboard selector with 256, 512, 1K, 2K, 4K, 8K,
+and 16K presets plus `Custom...`. 4K is labeled as the suggested starting point.
+Valid current values, including nonstandard counts, remain selected. When a
+smaller chosen context makes the current output count invalid, setup retains the
+previous one-eighth-of-context fallback. Offered and custom counts are at least
+one, strictly below context, and at most the shared configuration limit of
+16,384. Context and output reuse one token-count selector and custom-entry
+validator. Invalid custom input is retried; cancellation preserves saved
+configuration and history. Loading and generation remain separate operations.
+
+All 169 non-native Python tests passed (179 discovered, 10 optional native tests
+skipped), together with all three JavaScript suites, Python compilation, Bash
+syntax, and whitespace checks. Four added tests cover output presets, retained
+saved values, smaller-context defaults, custom validation, and real Linux PTY
+navigation/custom entry/cancellation with terminal restoration. The setup fixture
+also saves custom context/output together and verifies cancellation at either
+custom prompt preserves original settings and history. Existing context tests
+passed after the selector reuse. No personal settings or live models were used.
 
 ## Remaining verification
 

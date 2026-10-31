@@ -19,7 +19,7 @@ import time
 
 from local_harness.config import RuntimeConfig, save_settings, saved_settings
 from local_harness.harnesses import choose_harness, launch, claude_profile
-from local_harness.setup_workflow import _choose_context, guided_setup, register_launcher
+from local_harness.setup_workflow import _choose_context, _choose_output, guided_setup, register_launcher
 from local_harness.external_terminal import build_launch
 from local_harness.installation import endpoint_candidates, linux_node
 
@@ -251,7 +251,7 @@ class ContextSelectionTests(unittest.TestCase):
                 _choose_context(RuntimeConfig(), maximum, ask=lambda _: self.fail("Do not prompt for unsupported models"))
 
     def test_custom_setup_saves_only_on_completion_and_preserves_history(self):
-        for cancelled in (False, True):
+        for cancelled in (None, "context", "output"):
             with self.subTest(cancelled=cancelled), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "config.json"
                 config = RuntimeConfig(state_dir=str(Path(directory) / "state"))
@@ -259,10 +259,11 @@ class ContextSelectionTests(unittest.TestCase):
                 original = path.read_bytes()
                 history = Path(directory) / "history"
                 history.write_bytes(b"saved conversation")
-                answers = iter(["", "", "", "", "", "Custom... (enter a token count)", "49152", "", ""])
+                answers = iter(["", "", "", "", "", "Custom... (enter a token count)", "49152",
+                                "Custom... (enter a token count)", "6000", ""])
 
                 def ask(prompt):
-                    if cancelled and prompt.startswith("Custom context tokens"):
+                    if cancelled and prompt.startswith(f"Custom {cancelled} tokens"):
                         raise KeyboardInterrupt()
                     return next(answers)
 
@@ -284,9 +285,40 @@ class ContextSelectionTests(unittest.TestCase):
                     self.assertFalse(list(path.parent.glob("*.before-setup-*")))
                 else:
                     self.assertEqual(saved_settings(path).context_tokens, 49152)
-                    self.assertEqual(saved_settings(path).max_output_tokens, 4096)
+                    self.assertEqual(saved_settings(path).max_output_tokens, 6000)
                     self.assertEqual(next(path.parent.glob("*.before-setup-*")).read_bytes(), original)
                 self.assertEqual(history.read_bytes(), b"saved conversation")
+
+
+class OutputSelectionTests(unittest.TestCase):
+    def test_output_presets_and_default_starting_suggestion(self):
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(_choose_output(RuntimeConfig(), 32768, ask=lambda _: ""), 4096)
+            self.assertEqual(_choose_output(RuntimeConfig(), 32768, ask=lambda _: "3"), 1024)
+        for label in ("256 tokens", "512 tokens", "1K (1,024 tokens)", "2K (2,048 tokens)",
+                      "4K (4,096 tokens); suggested starting point", "8K (8,192 tokens)",
+                      "16K (16,384 tokens)", "Custom..."):
+            self.assertIn(label, output.getvalue())
+
+    def test_saved_values_are_retained_and_smaller_context_uses_valid_default(self):
+        cases = [(6000, 32768, 6000), (8192, 16384, 8192), (4096, 4096, 512), (1, 1024, 1)]
+        for saved, context, expected in cases:
+            with self.subTest(saved=saved, context=context), redirect_stdout(io.StringIO()) as output:
+                config = RuntimeConfig(max_output_tokens=saved)
+                self.assertEqual(_choose_output(config, context, ask=lambda _: ""), expected)
+            self.assertIn(f"{min(16384, context - 1):,} tokens", output.getvalue())
+            if context <= 4096:
+                self.assertNotIn("4K (4,096 tokens)", output.getvalue())
+            if context <= 16384:
+                self.assertNotIn("16K (16,384 tokens)", output.getvalue())
+
+    def test_custom_output_retries_invalid_input_and_enforces_both_limits(self):
+        cases = [(4096, ["invalid", "0", "4096", "3072"], 3072),
+                 (32768, ["16385", "16384"], 16384), (32768, [""], 4096)]
+        for context, values, expected in cases:
+            replies = iter(["Custom... (enter a token count)", *values])
+            with self.subTest(context=context, values=values), redirect_stdout(io.StringIO()):
+                self.assertEqual(_choose_output(RuntimeConfig(), context, ask=lambda _: next(replies)), expected)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,8 @@ from .permissions import validate_mode
 
 MIN_CONTEXT_TOKENS = 1024
 MAX_CONTEXT_TOKENS = 262144
+MIN_OUTPUT_TOKENS = 1
+MAX_OUTPUT_TOKENS = 16384
 
 
 @dataclass(frozen=True)
@@ -133,8 +135,9 @@ class RuntimeConfig:
             raise ValueError("network_mode must be auto or offline")
         if self.instruction_policy not in ("leading", "preserve"):
             raise ValueError("instruction_policy must be leading or preserve")
-        if isinstance(self.max_output_tokens, bool) or not isinstance(self.max_output_tokens, int) or not 1 <= self.max_output_tokens <= 16384:
-            raise ValueError("max_output_tokens must be an integer from 1 through 16384")
+        if (isinstance(self.max_output_tokens, bool) or not isinstance(self.max_output_tokens, int)
+                or not MIN_OUTPUT_TOKENS <= self.max_output_tokens <= MAX_OUTPUT_TOKENS):
+            raise ValueError(f"max_output_tokens must be an integer from {MIN_OUTPUT_TOKENS} through {MAX_OUTPUT_TOKENS}")
         if self.max_output_tokens >= self.context_tokens:
             raise ValueError("context_tokens must exceed max_output_tokens")
         if isinstance(self.temperature, bool) or not isinstance(self.temperature, (int, float)) or not math.isfinite(self.temperature) or not 0 <= self.temperature <= 2:

@@ -8,7 +8,7 @@ uses the Codex backend, independently of the terminal preference.
 Setup and the harness chooser use Up/Down and Enter for fixed choices.
 At a selection, Esc or Ctrl+C exits setup. Saved choices are initially highlighted;
 yes/no confirmations initially highlight No. Paths, addresses, argument JSON,
-output tokens, and custom context counts use text input. Plain input streams and
+and custom token counts use text input. Plain input streams and
 dumb terminals use numbered choices instead of cursor controls.
 
 Context uses the same selector: 4K, 8K, 16K, 32K, 64K, 128K, and 256K where
@@ -17,6 +17,12 @@ current value remains selected. Nonstandard current values and the available
 maximum also appear. Unsupported sizes are omitted. Custom entry validates
 against the model and application limits and retries invalid input. Larger
 contexts can require more memory; memory fit is assessed during explicit loading.
+
+Output tokens use the same selector with 256, 512, 1K, 2K, 4K, 8K, and 16K
+presets plus `Custom...`. 4K is the suggested starting point. A valid current
+value remains selected. Choices stay below the selected context and within
+Qode's output limit; invalid custom counts are retried. Output tokens cap the
+response length; a reply can finish before reaching that cap.
 
 The setup model list identifies the inference host and ends with `Download a
 model...`. This explicit action opens that host's configured `lms get` in the

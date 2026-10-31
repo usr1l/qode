@@ -60,9 +60,9 @@ explicitly selected. Setup does not load a model, start a conversation, or
 transfer history. Model loading remains a separate `qode load` operation.
 
 Use Up/Down and Enter to select the inference host, downloaded model, context
-size, terminal harness, and yes/no choices. Saved choices are highlighted;
+size, output limit, terminal harness, and yes/no choices. Saved choices are highlighted;
 confirmations default to No. At a selection, Esc or Ctrl+C exits setup. Paths,
-addresses, output tokens, and custom context counts use text entry. Noninteractive
+addresses, and custom token counts use text entry. Noninteractive
 input streams and dumb terminals show numbered choices. The downloader needs an
 interactive terminal. Ctrl+C while it
 owns the terminal interrupts the downloader, then returns to a refreshed model
@@ -74,8 +74,11 @@ show newly installed setup changes.
 The default is 32,768 context and 4,096 output tokens when the model supports
 them. Context choices include 4K, 8K, 16K, 32K, 64K, 128K, and 256K within the
 model's supported limit, with 32K labeled as a suggested starting point. A valid
-saved value remains selected. `Custom...` accepts another whole token count;
-invalid input is retried. Larger contexts can require more memory, assessed when
+saved value remains selected. Output choices include 256, 512, 1K, 2K, 4K, 8K,
+and 16K, with 4K as the suggested starting point. Valid saved output counts remain
+selected, and choices stay below the selected context. Both selectors end with
+`Custom...` for another whole token count; invalid input is retried. Larger
+contexts can require more memory, assessed when
 loading. Hardware-specific GPU offload, quantization, paths, and native presets
 are optional saved settings rather than fresh-install
 requirements. Rerunning setup preserves saved data and backs up settings before
