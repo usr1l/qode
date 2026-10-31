@@ -141,24 +141,27 @@ class ConfigTests(unittest.TestCase):
         for kwargs in ({"endpoint": "https://api.openai.com/v1"}, {"endpoint": "http://8.8.8.8/v1"},
                        {"endpoint": "http://localhost:1234/v1?key=x"}, {"max_output_tokens": 16385},
                        {"context_tokens": True}, {"context_tokens": 262145}, {"network_mode": "online"},
-                       {"context_tokens": 8192}, {"max_output_tokens": True}):
+                       {"context_tokens": 512}, {"max_output_tokens": True}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 RuntimeConfig(**kwargs)
         self.assertEqual(RuntimeConfig(endpoint="http://172.17.240.1:1234/v1/").endpoint, "http://172.17.240.1:1234/v1")
 
     def test_output_reserve_and_removed_deadline_settings(self):
         self.assertEqual(RuntimeConfig().max_output_tokens, 4096)
-        self.assertEqual(RuntimeConfig().auto_compact_token_limit, 24985)
+        from local_harness.runtime import codex_context
+        self.assertEqual(codex_context(RuntimeConfig())[1], 24985)
         for context, output, expected in ((32768, 16384, 12697), (65536, 16384, 43827),
                                           (131072, 16384, 106086), (262144, 16384, 230604),
                                           (8192, 1024, 4710)):
             config = RuntimeConfig(context_tokens=context, max_output_tokens=output)
-            self.assertEqual(config.auto_compact_token_limit, expected)
+            self.assertEqual(codex_context(config)[1], expected)
+        with self.assertRaises(ConfigurationError):
+            codex_context(RuntimeConfig(context_tokens=8192))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
             path.write_text('{"timeout_seconds": 180}')
-            with self.assertRaisesRegex(ValueError, "timeout_seconds"):
-                RuntimeConfig.from_env(path)
+            self.assertEqual(RuntimeConfig.from_env(path).max_output_tokens, 4096)
+            self.assertIn("timeout_seconds", path.read_text())
 
     def test_qwen_instruction_normalization_preserves_history_and_order(self):
         payload = {"instructions": "Original instructions", "input": [

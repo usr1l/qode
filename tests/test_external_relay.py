@@ -1,0 +1,178 @@
+"""Exercise real HTTP forwarding, stream framing, and uncertain cleanup."""
+
+from contextlib import closing
+import http.client
+import http.server
+import json
+from pathlib import Path
+import socket
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+from local_harness.config import RuntimeConfig
+from local_harness.coordination import ModelAccessBusy, model_access
+from local_harness.external_relay import ExternalModelRelay
+from local_harness.inference_state import InferenceUnresolved, reconcile_inference
+
+
+class ExternalRelayTests(unittest.TestCase):
+    def setUp(self):
+        self.received = []
+        self.release = threading.Event()
+        self.entered = threading.Event()
+        self.mode = "success"
+        owner = self
+        class Provider(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                self.do_POST()
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                owner.received.append((self.path, body, dict(self.headers)))
+                owner.entered.set()
+                if owner.mode == "prefill":
+                    owner.release.wait(5)
+                self.close_connection = True
+                if owner.mode == "error":
+                    self.send_response(429)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Retry-After", "12")
+                    self.end_headers()
+                    self.wfile.write(b'{"error":{"type":"capacity","message":"busy"}}')
+                    return
+                if self.command == "GET":
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"data":[{"id":"instance"}]}')
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                if owner.mode == "hang":
+                    self.wfile.write(b'data: {"delta":"partial"}\n\n')
+                    self.wfile.flush()
+                    owner.release.wait(5)
+                    return
+                endings = {"/v1/messages": b'event: message_stop\r\ndata: {"type":"message_stop"}\r\n\r\n',
+                           "/v1/chat/completions": b'data: [DONE]\n\n',
+                           "/v1/responses": b'data: {"type":"response.completed"}\n\n'}
+                data = b': vendor heartbeat\r\n\r\ndata: {"content":"split"}\n\n' + endings[self.path]
+                for index in range(0, len(data), 3):
+                    try:
+                        self.wfile.write(data[index:index + 3])
+                        self.wfile.flush()
+                    except OSError:
+                        break
+        self.provider = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+        self.thread = threading.Thread(target=self.provider.serve_forever, daemon=True)
+        self.thread.start()
+        self.temporary = tempfile.TemporaryDirectory()
+        self.config = RuntimeConfig(state_dir=self.temporary.name, model="instance",
+                                    endpoint=f"http://127.0.0.1:{self.provider.server_port}/v1")
+        self.models = Mock()
+        self.models.state.return_value = {"ready": True}
+        self.relay = ExternalModelRelay(self.config, models=self.models)
+
+    def tearDown(self):
+        self.release.set()
+        self.relay.close()
+        self.provider.shutdown()
+        self.provider.server_close()
+        self.thread.join(2)
+        self.temporary.cleanup()
+
+    def request(self, path, body=None, headers=None):
+        port = int(self.relay.endpoint.split(":")[2].split("/")[0])
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        connection.request("GET" if body is None else "POST", path, body=body,
+                           headers={"Content-Type": "application/json", **(headers or {})})
+        response = connection.getresponse()
+        result = response.status, response.read(), dict(response.getheaders())
+        connection.close()
+        return result
+
+    def test_protocol_payloads_headers_streams_and_errors_are_preserved(self):
+        for path in ("/v1/responses", "/v1/chat/completions", "/v1/messages"):
+            with self.subTest(path=path):
+                body = b'{ "model":"instance", "messages":[{"role":"user","content":"hi"}],"stream":true,"vendor_field":42 }'
+                status, stream, _ = self.request(path, body, {"Authorization": "Bearer cloud-secret", "X-Api-Key": "cloud-key",
+                    "Anthropic-Version": "2023-06-01", "Anthropic-Beta": "test-beta"})
+                self.assertEqual(status, 200)
+                forwarded = self.received[-1]
+                self.assertEqual(forwarded[:2], (path, body))
+                self.assertNotIn("Authorization", forwarded[2])
+                self.assertNotIn("X-Api-Key", forwarded[2])
+                self.assertEqual(forwarded[2]["Anthropic-Version"], "2023-06-01")
+                self.assertEqual(forwarded[2]["Anthropic-Beta"], "test-beta")
+                self.assertTrue(stream.startswith(b': vendor heartbeat\r\n\r\ndata: {"content":"split"}\n\n'))
+        self.assertEqual(self.request("/v1/models")[1], b'{"data":[{"id":"instance"}]}')
+        self.mode = "error"
+        status, body, headers = self.request("/v1/messages", b'{"model":"instance"}')
+        self.assertEqual(status, 429)
+        self.assertIn(b'"capacity"', body)
+        self.assertEqual(headers["Retry-After"], "12")
+        self.assertEqual(list((Path(self.config.state_dir) / "inference-requests").glob("*.json")), [])
+
+    def test_silent_prefill_holds_access_and_idle_listener_holds_none(self):
+        connect_timeout = patch("local_harness.http_relay.CONNECT_TIMEOUT_SECONDS", .05)
+        connect_timeout.start()
+        self.addCleanup(connect_timeout.stop)
+        with model_access(self.config.state_dir, exclusive=True):
+            pass
+        self.mode = "prefill"
+        results = []
+        client = threading.Thread(target=lambda: results.append(self.request("/v1/responses", b'{"model":"instance"}')))
+        client.start()
+        try:
+            self.assertTrue(self.entered.wait(2))
+            with self.assertRaises(ModelAccessBusy):
+                with model_access(self.config.state_dir, exclusive=True):
+                    pass
+            time.sleep(.15)
+            self.assertTrue(client.is_alive())
+            self.release.set()
+            client.join(3)
+            self.assertEqual(results[0][0], 200)
+            deadline = time.monotonic() + 2
+            while self.relay._handlers and time.monotonic() < deadline:
+                time.sleep(.01)
+            with model_access(self.config.state_dir, exclusive=True):
+                pass
+        finally:
+            self.release.set()
+            client.join(5)
+
+    def test_disconnect_and_shutdown_keep_unknown_reservation_and_finish_workers(self):
+        self.mode = "hang"
+        port = int(self.relay.endpoint.split(":")[2].split("/")[0])
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        connection.request("POST", "/v1/chat/completions", body=b'{"model":"instance","stream":true}', headers={"Content-Type": "application/json"})
+        response = connection.getresponse()
+        self.assertTrue(self.entered.wait(2))
+        response.close()
+        connection.close()
+        self.relay.close()
+        self.assertEqual(self.relay._handlers, set())
+        with self.assertRaises(InferenceUnresolved):
+            with model_access(self.config.state_dir, exclusive=True):
+                pass
+        with model_access(self.config.state_dir, exclusive=True, inference_recovery=True):
+            records = reconcile_inference(self.config.state_dir)
+            self.assertEqual(records[0]["phase"], "unknown")
+            reconcile_inference(self.config.state_dir, confirm_stopped=True)
+
+    def test_wrong_model_and_browser_origin_never_reach_provider(self):
+        self.assertEqual(self.request("/v1/messages", b'{"model":"other"}')[0], 400)
+        self.assertEqual(self.request("/v1/messages", b'{"model":"instance"}', {"Origin": "https://foreign.example"})[0], 403)
+        self.assertEqual(self.request("/v1/unknown", b'{"model":"instance"}')[0], 404)
+        self.assertEqual(self.received, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

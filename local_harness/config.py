@@ -1,12 +1,14 @@
 """Validated application settings, independent of the user's Codex configuration."""
 
-from dataclasses import dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields
 import ipaddress
 import json
 import math
 import os
 from pathlib import Path
 import shutil
+import time
+import uuid
 from urllib.parse import urlsplit
 
 from .permissions import validate_mode
@@ -14,9 +16,17 @@ from .permissions import validate_mode
 
 @dataclass(frozen=True)
 class RuntimeConfig:
+    schema_version: int = 2
     executable: str = "codex"
     endpoint: str = "http://127.0.0.1:1234/v1"
     model: str = "qwen"
+    default_model_key: str = ""
+    terminal_harness: str = "qode"
+    harnesses: dict = field(default_factory=dict)
+    legacy_codex_executable: str = ""
+    deployment: str = "linux"
+    lms_executable: str = "lms"
+    model_load_options: dict = field(default_factory=dict)
     state_dir: str = "~/.local/state/local-llm-harness/runtime"
     context_tokens: int = 32768
     reasoning_effort: str = "medium"
@@ -37,6 +47,25 @@ class RuntimeConfig:
 
     def __post_init__(self):
         validate_mode(self.permission_mode)
+        if type(self.schema_version) is not int or self.schema_version != 2:
+            raise ValueError("Unsupported configuration schema_version")
+        if self.deployment not in ("linux", "wsl-windows"):
+            raise ValueError("deployment must be linux or wsl-windows")
+        for name in ("default_model_key", "legacy_codex_executable", "lms_executable"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or any(c in value for c in "\x00\r\n") or len(value) > 4096:
+                raise ValueError("Invalid " + name)
+        if not isinstance(self.model_load_options, dict):
+            raise ValueError("model_load_options must be an object")
+        # The SDK validates individual load fields. Reject non-JSON/oversized values here.
+        try:
+            options = json.dumps(self.model_load_options, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid model_load_options") from exc
+        if len(options) > 16384 or "contextLength" in self.model_load_options:
+            raise ValueError("Set context_tokens separately from model_load_options")
+        from .harness_profiles import validate_profiles
+        validate_profiles(self.terminal_harness, self.harnesses)
         for name in ("executable", "endpoint", "model", "state_dir", "reasoning_effort", "network_mode"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip() or "\x00" in value:
@@ -91,8 +120,8 @@ class RuntimeConfig:
             private_ranges = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
             if not (address.is_loopback or any(address in ipaddress.ip_network(n) for n in private_ranges)):
                 raise ValueError("Remote model endpoints are disabled")
-        if isinstance(self.context_tokens, bool) or not isinstance(self.context_tokens, int) or not 8192 <= self.context_tokens <= 262144:
-            raise ValueError("context_tokens must be an integer from 8192 through 262144")
+        if isinstance(self.context_tokens, bool) or not isinstance(self.context_tokens, int) or not 1024 <= self.context_tokens <= 262144:
+            raise ValueError("context_tokens must be an integer from 1024 through 262144")
         if self.reasoning_effort not in ("none", "minimal", "low", "medium", "high", "xhigh"):
             raise ValueError("Unsupported reasoning_effort")
         if self.network_mode not in ("auto", "offline"):
@@ -101,38 +130,25 @@ class RuntimeConfig:
             raise ValueError("instruction_policy must be leading or preserve")
         if isinstance(self.max_output_tokens, bool) or not isinstance(self.max_output_tokens, int) or not 1 <= self.max_output_tokens <= 16384:
             raise ValueError("max_output_tokens must be an integer from 1 through 16384")
-        if self.auto_compact_token_limit < 4096:
-            raise ValueError("95% of context_tokens must leave at least 4096 history tokens after output and 2048 overhead tokens")
+        if self.max_output_tokens >= self.context_tokens:
+            raise ValueError("context_tokens must exceed max_output_tokens")
         if isinstance(self.temperature, bool) or not isinstance(self.temperature, (int, float)) or not math.isfinite(self.temperature) or not 0 <= self.temperature <= 2:
             raise ValueError("temperature must be a finite number from 0 through 2")
         object.__setattr__(self, "state_dir", str(Path(self.state_dir).expanduser().absolute()))
         object.__setattr__(self, "endpoint", self.endpoint.rstrip("/"))
 
-    @property
-    def effective_context_tokens(self):
-        # Pinned Codex 0.163.0 uses 95% of the configured model window.
-        return self.context_tokens * 95 // 100
-
-    @property
-    def auto_compact_token_limit(self):
-        return self.effective_context_tokens - self.max_output_tokens - 2048
-
     @classmethod
     def from_env(cls, config_path=None):
         """Read defaults, one JSON file, then environment overrides; never write."""
         explicit = config_path or os.environ.get("LOCAL_HARNESS_CONFIG")
-        path = Path(explicit).expanduser() if explicit else Path.home() / ".config/local-llm-harness/config.json"
+        path = configuration_path(config_path)
         values = {}
         if explicit or path.exists():
             try:
-                values = json.loads(path.read_text(encoding="utf-8"))
+                values = read_values(path)
             except (OSError, ValueError) as exc:
                 raise ValueError(f"Cannot read runtime configuration: {path}") from exc
-            if not isinstance(values, dict):
-                raise ValueError("Runtime configuration must be a JSON object")
-            unknown = set(values) - {field.name for field in fields(cls)}
-            if unknown:
-                raise ValueError("Unknown runtime settings: " + ", ".join(sorted(unknown)))
+            values = migrate_values(values)
         env_names = {
             "executable": "CODEX_EXECUTABLE", "endpoint": "LOCAL_LLM_ENDPOINT",
             "model": "LOCAL_LLM_MODEL", "state_dir": "LOCAL_HARNESS_STATE_DIR",
@@ -151,7 +167,90 @@ class RuntimeConfig:
                 except ValueError as exc:
                     raise ValueError(f"Invalid {env_name}") from exc
         if "executable" not in values:
+            private = Path.home() / ".local/share/qode/codex/0.163.0/node_modules/.bin/codex"
             found = shutil.which("codex")
-            if found:
-                values["executable"] = found
+            if private.is_file() or found:
+                values["executable"] = str(private) if private.is_file() else found
         return cls(**values)
+
+
+def configuration_path(path=None):
+    return Path(path or os.environ.get("LOCAL_HARNESS_CONFIG") or
+                "~/.config/local-llm-harness/config.json").expanduser()
+
+
+def read_values(path):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate configuration key: " + key)
+            result[key] = value
+        return result
+    path = Path(path)
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+        raise ValueError("Configuration must be a regular JSON file of at most 64 KiB")
+    value = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+    if not isinstance(value, dict):
+        raise ValueError("Runtime configuration must be a JSON object")
+    return value
+
+
+def migrate_values(values):
+    values = dict(values)
+    version = values.get("schema_version", 1)
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("Unsupported configuration schema_version")
+    if version == 1:
+        values.pop("timeout_seconds", None)
+        if "deployment" not in values and isinstance(values.get("model_host_probe"), dict):
+            node = values["model_host_probe"].get("node", "")
+            if isinstance(node, str) and node.lower().endswith(".exe"):
+                values["deployment"] = "wsl-windows"
+        executable = values.get("executable", "")
+        if isinstance(executable, str) and "-qode." in executable:
+            values["legacy_codex_executable"] = values.pop("executable")
+        values["schema_version"] = 2
+    unknown = set(values) - {item.name for item in fields(RuntimeConfig)}
+    if unknown:
+        raise ValueError("Unknown runtime settings: " + ", ".join(sorted(unknown)))
+    return values
+
+
+def save_settings(config, path=None):
+    """Validate, back up original bytes, then atomically replace saved settings.
+
+    Setup callers load the saved file without session environment overrides.
+    Failed replacement leaves the previous file and its backup intact.
+    """
+    from .state import atomic_write
+    target = configuration_path(path)
+    validated = RuntimeConfig(**asdict(config))
+    text = json.dumps(asdict(validated), indent=2, allow_nan=False) + "\n"
+    if len(text.encode()) > 65536:
+        raise ValueError("Configuration exceeds 64 KiB")
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    import fcntl
+    with (target.parent / (target.name + ".lock")).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if target.exists() or target.is_symlink():
+            read_values(target)
+            previous = target.read_bytes()
+            if previous == text.encode():
+                return None
+            backup = target.with_name(target.name + ".before-setup-" + time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
+            descriptor = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "wb") as output:
+                output.write(previous)
+                output.flush()
+                os.fsync(output.fileno())
+        else:
+            backup = None
+        atomic_write(target, text)
+        return backup
+
+
+def saved_settings(path=None):
+    """Load saved defaults for editing, independently of session overrides."""
+    target = configuration_path(path)
+    return RuntimeConfig(**migrate_values(read_values(target))) if target.exists() or target.is_symlink() else RuntimeConfig()

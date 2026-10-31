@@ -89,10 +89,10 @@ class CliTests(unittest.TestCase):
             with self.subTest(arguments=arguments), \
                     patch.dict(os.environ, environment, clear=True), \
                     patch.object(cli.RuntimeConfig, "from_env", return_value=configuration) as load, \
-                    patch.dict(sys.modules, {"local_harness.terminal": SimpleNamespace(run_terminal=terminal)}):
+                    patch.dict(sys.modules, {"local_harness.harnesses": SimpleNamespace(launch=terminal)}):
                 self.assertEqual(cli.main(arguments), 7)
             load.assert_called_once_with(None)
-            terminal.assert_called_once_with(configuration, prompt=None, images=[], resume=False,
+            terminal.assert_called_once_with(configuration, harness=None, prompt=None, images=[], resume=False,
                                              session_id=None, last=False, no_alt_screen=False)
 
     def test_terminal_options_and_config_before_or_after_command(self):
@@ -102,19 +102,19 @@ class CliTests(unittest.TestCase):
             configuration, terminal = object(), Mock(return_value=0)
             with self.subTest(arguments=arguments), \
                     patch.object(cli.RuntimeConfig, "from_env", return_value=configuration) as load, \
-                    patch.dict(sys.modules, {"local_harness.terminal": SimpleNamespace(run_terminal=terminal)}):
+                    patch.dict(sys.modules, {"local_harness.harnesses": SimpleNamespace(launch=terminal)}):
                 result = cli.main([*arguments, "--image", "web", "--image", "second.png",
                                    "--no-alt-screen", "Explain both images"])
             self.assertEqual(result, 0)
             load.assert_called_once_with("custom.json")
-            terminal.assert_called_once_with(configuration, prompt="Explain both images",
+            terminal.assert_called_once_with(configuration, harness=None, prompt="Explain both images",
                                              images=["web", "second.png"], resume=False,
                                              session_id=None, last=False, no_alt_screen=True)
 
     def test_double_dash_allows_a_command_name_as_the_prompt(self):
         terminal = Mock(return_value=0)
         with patch.object(cli.RuntimeConfig, "from_env", return_value=object()), \
-                patch.dict(sys.modules, {"local_harness.terminal": SimpleNamespace(run_terminal=terminal)}):
+                patch.dict(sys.modules, {"local_harness.harnesses": SimpleNamespace(launch=terminal)}):
             cli.main(["--", "web"])
         self.assertEqual(terminal.call_args.kwargs["prompt"], "web")
 
@@ -124,10 +124,10 @@ class CliTests(unittest.TestCase):
             configuration, terminal = object(), Mock(return_value=0)
             with self.subTest(selection=selection), \
                     patch.object(cli.RuntimeConfig, "from_env", return_value=configuration) as load, \
-                    patch.dict(sys.modules, {"local_harness.terminal": SimpleNamespace(run_terminal=terminal)}):
+                    patch.dict(sys.modules, {"local_harness.harnesses": SimpleNamespace(launch=terminal)}):
                 cli.main(["--config", "custom.json", "resume", *selection])
             load.assert_called_once_with("custom.json")
-            terminal.assert_called_once_with(configuration, prompt=None, images=[], resume=True,
+            terminal.assert_called_once_with(configuration, harness=None, prompt=None, images=[], resume=True,
                                              session_id=session_id, last=last, no_alt_screen=False)
 
     def test_web_passes_only_web_options_to_supervisor(self):
@@ -162,7 +162,7 @@ class CliTests(unittest.TestCase):
             terminal, error = Mock(side_effect=failure), StringIO()
             with self.subTest(failure=failure), \
                     patch.object(cli.RuntimeConfig, "from_env", return_value=object()), \
-                    patch.dict(sys.modules, {"local_harness.terminal": SimpleNamespace(run_terminal=terminal)}), \
+                    patch.dict(sys.modules, {"local_harness.harnesses": SimpleNamespace(launch=terminal)}), \
                     redirect_stderr(error):
                 self.assertEqual(cli.main([]), 1)
             self.assertEqual(error.getvalue(), f"qode: error: {failure}\n")

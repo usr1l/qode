@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 ACTIVE_MODEL_PHASES = {"preparing", "unloading", "loading", "cancelling", "verifying", "unknown"}
+TERMINAL_MODEL_PHASES = {"succeeded", "failed", "cancelled", "needs_confirmation"}
 
 
 class ModelAccessBusy(ValueError):
@@ -31,17 +32,20 @@ def _check_recovery(directory):
     if not record.exists():
         return
     try:
+        if record.stat().st_size > 1024 * 1024:
+            raise ValueError("Oversized operation record")
         job = json.loads(record.read_text())
-        if not isinstance(job, dict) or not isinstance(job.get("phase"), str):
+        if (not isinstance(job, dict) or not isinstance(job.get("id"), str) or not job["id"] or not isinstance(job.get("phase"), str)
+                or job.get("phase") not in ACTIVE_MODEL_PHASES | TERMINAL_MODEL_PHASES):
             raise ValueError()
     except (OSError, ValueError) as exc:
-        raise ModelAccessBusy("The model-operation record cannot be read. Resolve it in Qode's web model controls before sending messages.") from exc
+        raise ModelAccessBusy("The model-operation record cannot be read. Run qode model recover before sending messages.") from exc
     if job["phase"] in ACTIVE_MODEL_PHASES:
-        raise ModelAccessBusy("A model change is active or unresolved. Finish or reconcile it in Qode's web model controls.")
+        raise ModelAccessBusy(f"Model operation {job['phase']} belongs to {job.get('owner_client', 'another client')} (PID {job.get('owner_pid', 'unknown')}). Finish it in that client or run qode model recover after it exits.")
 
 
 @contextmanager
-def model_access(state_dir, *, exclusive=False, recovery=False):
+def model_access(state_dir, *, exclusive=False, recovery=False, inference_recovery=False):
     """Share active inference; exclude model mutations until readers finish.
 
     The durable operation record keeps an uncertain load reserved after the
@@ -62,6 +66,9 @@ def model_access(state_dir, *, exclusive=False, recovery=False):
             raise ModelAccessBusy(message) from exc
         try:
             _check_legacy_frontend(directory)
+            if not inference_recovery:
+                from .inference_state import check_inference_recovery
+                check_inference_recovery(directory, exclusive=exclusive)
             if not recovery:
                 _check_recovery(directory)
             yield

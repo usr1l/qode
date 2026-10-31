@@ -16,7 +16,7 @@ for line in sys.stdin:
     if value['action']=='eof': break
     if value['action']=='silent': continue
     print(json.dumps({'id':value['id'],'event':'progress','progress':.5}),flush=True)
-    print(json.dumps({'id':value['id'],'result':{'action':value['action'],'token_inherited':'LM_API_TOKEN' in os.environ}}),flush=True)
+    print(json.dumps({'id':value['id'],'result':{'action':value['action'],'token_inherited':'LM_API_TOKEN' in os.environ,'isolated_signals':os.getpgrp()!=os.getpgid(os.getppid())}}),flush=True)
 '''
 
 
@@ -29,7 +29,7 @@ class TransportTests(unittest.TestCase):
             (root/'service.mjs').write_text(FAKE_SERVICE)
             config=RuntimeConfig(state_dir=str(root/'state'),model_service_node=sys.executable)
             with patch('local_harness.model_transport.SERVICE_DIR', root), \
-                 patch('local_harness.model_transport.subprocess.run', return_value=subprocess.CompletedProcess([],0,'v22.20.0','')), \
+                 patch('local_harness.model_transport.subprocess.run', return_value=subprocess.CompletedProcess([],0,'{"platform":"linux","major":22}','')), \
                  patch.dict('os.environ', {'LM_API_TOKEN':'must-not-inherit'}):
                 adapter=ModelAdapter(config)
                 try:
@@ -37,6 +37,7 @@ class TransportTests(unittest.TestCase):
                     identifier,result=adapter.begin('estimate', progress=progress.append)
                     value=adapter.finish(identifier,result,2)
                     self.assertEqual(progress,[.5]);self.assertFalse(value['token_inherited'])
+                    self.assertTrue(value['isolated_signals'])
                     with self.assertRaisesRegex(AdapterError,'unknown'):
                         adapter.call('silent',timeout=.05)
                     with self.assertRaisesRegex(AdapterError,'unknown'):
@@ -59,7 +60,7 @@ class TransportTests(unittest.TestCase):
         config=RuntimeConfig(model_host_probe={'endpoint':'http://127.0.0.1:9999/v1','node':'node.exe'})
         with patch('local_harness.model_transport.subprocess.run') as run:
             self.assertIn('error',host_memory(config));run.assert_not_called()
-        config=RuntimeConfig(model_host_probe={'endpoint':'http://127.0.0.1:1234/v1','node':'node.exe'})
+        config=RuntimeConfig(deployment='wsl-windows', model_host_probe={'endpoint':'http://127.0.0.1:1234/v1','node':'node.exe'})
         for platform in ('linux','win32'):
             value={'platform':platform,'available_ram':12345,'gpus':[]}
             with patch('local_harness.model_transport.subprocess.run',return_value=subprocess.CompletedProcess([],0,json.dumps(value),'')) as run:

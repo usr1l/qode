@@ -75,7 +75,7 @@ class CoordinationTests(unittest.TestCase):
     def test_durable_unknown_or_corrupt_record_blocks_after_process_exit(self):
         with tempfile.TemporaryDirectory() as directory:
             record = Path(directory) / "model-operation.json"
-            for content in ('{"id":"pending", "phase":"unknown"}', '{broken'):
+            for content in ('{"id":"pending", "phase":"unknown"}', '{broken', '{"id":"pending","phase":"invalid"}'):
                 with self.subTest(content=content):
                     record.write_text(content)
                     self.assertEqual(self.probe(directory).returncode, 3)

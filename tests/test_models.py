@@ -116,7 +116,7 @@ class ModelTests(unittest.TestCase):
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
             value = operations.snapshot()
-            if phase and value['phase'] == phase or not phase and not operations.busy: return value
+            if phase and value['phase'] == phase or not phase and value['phase'] not in {'preparing','unloading','loading','cancelling','verifying','unknown'}: return value
             time.sleep(.01)
         self.fail(str(operations.snapshot()))
 
@@ -252,12 +252,13 @@ class ModelTests(unittest.TestCase):
         adapter.release.clear();adapter.ignore_cancel=True
         manager.probe=lambda:({'available_ram':512*1024**2,'gpus':[]} if adapter.entered.is_set() else healthy_host())
         operations=self.operations(manager)
-        replace=Path.replace
+        import os
+        replace=os.replace
         def failed_save(path,target):
             if adapter.entered.is_set():raise OSError('Fixture disk full')
             return replace(path,target)
         try:
-            with patch.object(Path,'replace',failed_save):
+            with patch('local_harness.state.os.replace',failed_save):
                 operations.start('new');job=self.wait(operations,'unknown')
                 self.assertTrue(any(a=='cancel' for a,_ in adapter.calls))
                 self.assertTrue(job['cancel_requested'])
@@ -289,7 +290,9 @@ class ModelTests(unittest.TestCase):
         self.assertFalse(manager.state(job['identifier'])['ready'])
         operations._update(phase='loading')
         restarted=ModelOperations(manager,Runtime()); self.assertEqual(restarted.snapshot()['phase'],'unknown')
-        restarted._update(cancel_requested=True); self.assertEqual(restarted.reconcile(job['id'])['phase'],'cancelled')
+        with self.assertRaises(BusyError):restarted._update(cancel_requested=True)
+        operations._update(cancel_requested=True)
+        self.assertEqual(restarted.reconcile(job['id'])['phase'],'cancelled')
 
     def test_unrelated_models_and_invalid_configuration_have_no_effects(self):
         manager,backend=self.manager([model('new'),model('external',loaded_instances=[instance('other')])])
@@ -345,7 +348,7 @@ class ModelTests(unittest.TestCase):
     def test_failed_operation_save_cannot_start_or_reserve_a_load(self):
         manager,_=self.manager([model('new')])
         operations=self.operations(manager)
-        with patch.object(Path,'replace',side_effect=OSError('Fixture disk failure')):
+        with patch('local_harness.state.os.replace',side_effect=OSError('Fixture disk failure')):
             with self.assertRaises(OSError):operations.start('new')
         self.assertFalse(operations.busy)
         self.assertIsNone(operations.snapshot())

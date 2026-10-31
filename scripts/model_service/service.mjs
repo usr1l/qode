@@ -37,7 +37,7 @@ async function handle(request) {
   const client = clientFor(operation);
   if (action === 'load') operations.set(id, operation);
   try {
-    if (action === 'estimate') return await client.llm.estimateResourcesUsage(request.key, {}, {deviceIdentifier: null});
+    if (action === 'estimate') return await client.llm.estimateResourcesUsage(request.key, request.config || {}, {deviceIdentifier: null});
     if (action === 'snapshot') return await snapshot(client);
     if (action === 'unload') {
       await client.llm.unload(request.identifier, {deviceIdentifier: null});
@@ -48,7 +48,8 @@ async function handle(request) {
       const model = await client.llm.load(request.key, {
         identifier: request.identifier, deviceIdentifier: null, signal: operation.controller.signal,
         onProgress: progress => write({id, event: 'progress', progress}),
-        // Deliberately omit config and TTL. Native LM Studio preset defaults apply.
+        ...(request.config ? {config: request.config} : {}),
+        // No TTL or model fallback. Legacy native presets remain explicit opt-ins.
       });
       return {outcome: 'loaded', info: await model.getModelInfo(), config: await model.getLoadConfig()};
     } catch (error) {

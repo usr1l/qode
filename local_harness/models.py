@@ -4,7 +4,7 @@ import http.client
 import json
 from urllib.parse import urlsplit
 
-from .runtime import HarnessError
+from .errors import HarnessError
 from .model_transport import ModelAdapter, host_memory
 from .model_profile import profile_mismatches
 import time
@@ -164,11 +164,33 @@ class ModelManager:
             raise ModelError("Loaded instance does not match the requested native preset.")
         context = config.get("contextLength")
         mismatches = []
+        overrides = getattr(self.config, "model_load_options", {})
         if not isinstance(context, int) or context < self.config.context_tokens:
             mismatches.append("contextLength")
         if (model_key or actual_key) in self.config.model_load_presets.values():
-            mismatches.extend(profile_mismatches(config, self.config.context_tokens))
+            legacy = profile_mismatches(config, self.config.context_tokens)
+            mismatches.extend(key for key in legacy if key not in overrides
+                              and not (key == "gpu.ratio" and "ratio" in (overrides.get("gpu") or {})))
+        for key, value in overrides.items():
+            if key == "gpu":
+                if not isinstance(value, dict):
+                    raise ModelError("model_load_options.gpu must be an object.")
+                expected = {k: {"off": 0, "max": 1}.get(v, v) if isinstance(v, str) and k.endswith("atio") else v
+                            for k, v in value.items()}
+                if any((config.get("gpu") or {}).get(k) != v for k, v in expected.items()):
+                    mismatches.append("gpu")
+            elif config.get(key) != value:
+                mismatches.append(key)
         return {"identifier": identifier, "config": config, "mismatches": sorted(set(mismatches))}
+
+    def load_config(self, target):
+        """Portable explicit settings; legacy descriptor profiles remain opt-in."""
+        options = dict(getattr(self.config, "model_load_options", {}))
+        if "gpu" in options and not isinstance(options["gpu"], dict):
+            raise ModelError("model_load_options.gpu must be an object.")
+        if target in self.config.model_load_presets.values() and not options:
+            return {}
+        return {**options, "contextLength": self.config.context_tokens}
 
     def state(self, selected, *, refresh=False):
         if not refresh and self._state_cache and self._state_cache[0] == selected and time.monotonic() - self._state_cache[1] < 2:

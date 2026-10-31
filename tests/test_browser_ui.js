@@ -291,6 +291,13 @@ async function testLoadingLifecycle() {
   assert.equal(state.calls.filter(call => call.route === '/model').length, modelCalls, 'Polling never restarts loads');
   await get('model-load-cancel').click();
   assert.equal(state.calls.filter(call => call.route === '/model/cancel').at(-1).body.id, 'pending-job');
+  state.modelJob = {id:'cli-job',key:'q4-a',phase:'loading',cancelable:false,message:'Owner: cli (PID 123); status: loading.'};
+  await run('refreshRuntime()');
+  assert.equal(get('model-load-cancel').disabled, true);
+  const cancels = state.calls.filter(call => call.route === '/model/cancel').length;
+  await get('model-load-cancel').click();
+  assert.equal(state.calls.filter(call => call.route === '/model/cancel').length, cancels);
+  assert.match(get('model-loading-message').textContent, /Owner: cli/);
   state.modelJob = {id:'unknown-job',key:'q4-a',phase:'unknown',message:'Outcome unknown'};
   await run('refreshRuntime()');
   assert.equal(get('model-load-refresh').hidden, false);

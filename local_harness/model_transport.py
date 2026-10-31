@@ -8,6 +8,7 @@ import queue
 import subprocess
 import threading
 import uuid
+from .executables import linux_node
 
 SERVICE_DIR = Path(__file__).resolve().parents[1] / "scripts/model_service"
 
@@ -18,6 +19,16 @@ class AdapterError(RuntimeError):
 
 class AdapterSetupError(AdapterError):
     pass
+
+
+def validate_sdk(config):
+    try:
+        package = json.loads((SERVICE_DIR / "node_modules/@lmstudio/sdk/package.json").read_text())
+        if package.get("version") != "2.0.0":
+            raise ValueError("SDK version")
+        return linux_node(config.model_service_node)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise AdapterSetupError("The model service requires Linux Node 22+ and @lmstudio/sdk 2.0.0. Run ./setup.sh.") from exc
 
 
 class ModelAdapter:
@@ -33,23 +44,12 @@ class ModelAdapter:
     def _start(self):
         if self._process and self._process.poll() is None:
             return
-        if not (SERVICE_DIR / "node_modules/@lmstudio/sdk/package.json").is_file():
-            raise AdapterSetupError("Model service dependency is missing. Run npm ci in scripts/model_service using Linux Node 22 or newer.")
-        package = json.loads((SERVICE_DIR / "node_modules/@lmstudio/sdk/package.json").read_text())
-        if package.get("version") != "2.0.0":
-            raise AdapterSetupError("The model service requires @lmstudio/sdk 2.0.0; run npm ci in scripts/model_service.")
-        try:
-            version = subprocess.run([self.config.model_service_node, "--version"], capture_output=True, text=True,
-                                     timeout=5, check=True).stdout.strip()
-            if int(version.lstrip("v").split(".")[0]) < 22:
-                raise ValueError("Node version")
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            raise AdapterSetupError("Configure model_service_node to a Linux Node 22 or newer executable.") from exc
+        node = validate_sdk(self.config)
         env = {key: value for key, value in os.environ.items()
                if key in {"PATH", "HOME", "LANG", "SystemRoot", "WINDIR"}}
-        self._process = subprocess.Popen([self.config.model_service_node, str(SERVICE_DIR / "service.mjs"), self.config.endpoint],
+        self._process = subprocess.Popen([node, str(SERVICE_DIR / "service.mjs"), self.config.endpoint],
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                         env=env, text=True, encoding="utf-8", bufsize=1)
+                                         env=env, text=True, encoding="utf-8", bufsize=1, start_new_session=True)
         process = self._process
         self._processes.append(process)
         readers = [threading.Thread(target=self._read, args=(process,), daemon=True),
@@ -156,8 +156,9 @@ def host_memory(config):
         if len(result.stdout) > 65536:
             raise ValueError("Oversized probe response")
         value = json.loads(result.stdout)
-        if value.get("platform") != "win32" or not isinstance(value.get("available_ram"), int):
-            raise ValueError("Probe must measure the Windows inference host")
+        expected = "win32" if config.deployment == "wsl-windows" else "linux"
+        if value.get("platform") != expected or not isinstance(value.get("available_ram"), int):
+            raise ValueError("Probe must measure the configured inference host")
         return value
     except (OSError, ValueError, subprocess.SubprocessError):
         return {"error": "Inference-host memory telemetry unavailable"}

@@ -77,10 +77,10 @@ class TerminalTests(unittest.TestCase):
                     patch("local_harness.terminal.Runtime") as runtime, \
                     patch("local_harness.terminal.ModelManager") as manager, \
                     patch("local_harness.terminal.LocalResponsesAdapter") as adapter, \
-                    patch("local_harness.terminal.subprocess.Popen") as popen, patch("builtins.print"), \
-                    patch("local_harness.terminal.os.tcgetpgrp", return_value=123), \
-                    patch("local_harness.terminal._restore_foreground") as restore, \
-                    patch("local_harness.terminal._signal_terminal"):
+                    patch("local_harness.terminal_process.subprocess.Popen") as popen, patch("builtins.print"), \
+                    patch("local_harness.terminal_process.os.tcgetpgrp", return_value=123), \
+                    patch("local_harness.terminal_process.restore_foreground") as restore, \
+                    patch("local_harness.terminal_process.signal_terminal"):
                 runtime.return_value.prepare_terminal.return_value = (["native"], {}, Path(directory))
                 popen.return_value.poll.return_value = 7
 

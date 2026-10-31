@@ -1,4 +1,11 @@
-# Codex and Pi: selection evidence
+# Historical Codex and Pi selection evidence
+
+Current direction, 2026-10-31: built-in Qode is the default terminal chat.
+Codex remains the pinned browser backend and an optional terminal harness;
+Pi is a curated custom-launcher option. The measurements and initial integration
+choice below are historical evidence, not a restriction on the implemented
+harness chooser. See [TERMINAL.md](TERMINAL.md).
+
 
 Reviewed 2026-10-23, user-local date. Codex is the selected first integration runtime; Pi remains an alternative if its measured behavior better meets the application's requirements. This is an integration decision, not a universal benchmark ranking.
 
@@ -24,4 +31,4 @@ This was one small trial. Neither harness attempted a forbidden write in the pol
 
 Codex supplies native turns, session persistence, context handling, permissions, and a documented local interface. The [Python SDK](https://learn.chatgpt.com/docs/codex-sdk) is another supported route, but a compatible SDK/runtime pair must be verified. This application uses the pinned CLI's stdio app-server interface directly to retain its Python standard-library deployment. The [app-server documentation](https://learn.chatgpt.com/docs/app-server) labels parts of that surface experimental; pinning and native-protocol tests are required, particularly for the empty-environment tool restriction used here.
 
-[Pi](https://github.com/earendil-works/pi) offers RPC and a TypeScript SDK and remains embeddable. Reconsider it if Codex cannot meet the application's controls, local-provider compatibility, or response-time requirements. Do not build a second production adapter or restart the long four-harness benchmark without a specific unresolved decision.
+[Pi](https://github.com/earendil-works/pi) offers RPC and a TypeScript SDK and remains embeddable. Reconsider it if Codex cannot meet the application's controls, local-provider compatibility, or response-time requirements. The original comparison did not establish general rankings or validate the later built-in chat and custom launcher integrations.

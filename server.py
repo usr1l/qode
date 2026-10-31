@@ -382,6 +382,8 @@ def run_server(config: RuntimeConfig, *, port=PORT, reload_enabled=True):
 
 def _run_server(config: RuntimeConfig, *, port=PORT, reload_enabled=True):
     """Serve the browser application; return 75 when its supervisor should reload."""
+    from local_harness.model_selection import selected_config
+    config = selected_config(config)
     runtime = Runtime(config)
     runtime.start()
     live_reload = LiveReload(Path(__file__).resolve().parent, enabled=reload_enabled)

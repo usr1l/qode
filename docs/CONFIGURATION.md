@@ -1,146 +1,147 @@
 # Configuration and implementation reference
 
-Start with the [user guide](../README.md) for startup, reloading, and troubleshooting. This reference describes configuration and internal boundaries. Dated observations belong in [HANDOFF.md](HANDOFF.md).
+Start with [README.md](../README.md) for operator commands. [TERMINAL.md](TERMINAL.md)
+describes harness controls; [HANDOFF.md](HANDOFF.md) records verification limits.
 
-`qode` now starts the native terminal; `qode web` starts the browser server.
-See [TERMINAL.md](TERMINAL.md) for terminal controls, native resume, and switching
-between interfaces. Both read the same application settings and native history.
-Multiple terminal clients can stay open alongside one web backend, with many
-browser windows. Saved conversations have no configured count cap. The browser
-backend still accepts one active response at a time. Model-changing operations
-exclude active requests across these clients; unresolved operations keep that
-reservation after a restart. Native Codex retains per-conversation writer locks.
+## Saved settings and migration
 
-The selected `executable` can be Qode's separately built, branded runtime.
-Its source pin, presentation patch, build command, and upgrade procedure are
-documented in [CODEX_RUNTIME.md](CODEX_RUNTIME.md). It retains the same native
-version/protocol checks and application settings. The `model` field remains
-the server's loaded identifier or alias, independent of the application name.
+Settings remain at `~/.config/local-llm-harness/config.json`. `--config PATH`
+selects another file; otherwise `LOCAL_HARNESS_CONFIG` may select it. Session
+environment overrides take precedence over saved values and built-in defaults.
+Setup and harness selection edit saved defaults without persisting session
+environment overrides. No repository file grants permissions or authorizes
+remote transmission.
 
-## Settings file and precedence
+`schema_version: 2` separates terminal preferences and portable model settings.
+Loading version 1 settings migrates in memory without writing. The retired
+`timeout_seconds` field is removed; branded Codex executable paths are retained
+as `legacy_codex_executable`. A configured Windows Node probe identifies the
+legacy WSL/Windows deployment. Setup saves a private timestamped backup of the
+original bytes, then atomically replaces validated JSON. Repeated unchanged
+saves are no-ops; failed replacement preserves the previous file. Invalid,
+oversized, duplicate-key, symlink, and unknown-field files are rejected.
+There is no automatic repair of damaged settings.
 
-The app reads `~/.config/local-llm-harness/config.json` on Linux, including WSL2. Explicit `--config PATH` selects another file; otherwise `LOCAL_HARNESS_CONFIG` can select it. Environment settings override file values, which override built-in defaults. The loader does not save settings or read repository files to grant permissions.
+Shared settings:
 
-Use [config.example.json](../config.example.json) as a starting point and replace the executable, endpoint, and model placeholders. Invalid/unknown fields cause an error. Personal settings stay outside Git. Qode has no total response deadline. Remove the obsolete `timeout_seconds` field from older files; `LOCAL_LLM_TIMEOUT` no longer controls the runtime. The prior 180-second laptop setting and 600-second built-in default have been removed.
+- `endpoint` / `LOCAL_LLM_ENDPOINT`: default `http://127.0.0.1:1234/v1`; only
+  localhost, loopback, or private IP HTTP(S) URLs without credentials/query are
+  allowed. There is no cloud fallback or redirect following.
+- `deployment`: `linux` or `wsl-windows`. This identifies the inference host for
+  executable discovery and memory telemetry, independently of the Linux app host.
+- `model` / `LOCAL_LLM_MODEL`: legacy/startup client selection, default `qwen`.
+  An explicit environment value takes precedence over the active-instance pointer.
+- `default_model_key`: downloaded model key used by `qode load` without an argument;
+  default empty until setup. It is separate from a loaded instance identifier.
+- `state_dir` / `LOCAL_HARNESS_STATE_DIR`: default
+  `~/.local/state/local-llm-harness/runtime`; never use an unrelated personal directory.
+- `context_tokens` / `LOCAL_LLM_CONTEXT_TOKENS`: 1,024 through 262,144, default
+  32,768. Setup caps the default to the selected model's reported maximum. The
+  loaded model must have enough context. Configuration support is not proof of
+  memory fit or long-input accuracy.
+- `max_output_tokens` / `LOCAL_LLM_MAX_OUTPUT_TOKENS`: 1 through 16,384, default
+  4,096; context must exceed it. Setup permits smaller settings.
+- `temperature` / `LOCAL_LLM_TEMPERATURE`: finite 0 through 2, default 0.1.
+- `model_service_node`: Linux Node 22+ executable, default `node`.
+- `lms_executable`: explicit LM Studio server CLI on the inference host, default
+  `lms`. Setup discovers/saves a Windows `.exe` path under WSL when selected.
+- `model_load_options`: optional machine-specific SDK load configuration, default
+  `{}`. Fresh loads send only `contextLength`; GPU offload, quantization, and
+  other hardware settings remain opt-in. Set context via `context_tokens`.
+- `model_aliases`: descriptor-to-base mappings, default `{}`, without chains or
+  cycles. `model_load_presets` optionally chooses a native descriptor per group.
+  Legacy native presets retain their existing profile checks; setup does not
+  modify weights or descriptor files.
+- `model_load_timeout` and `model_cancel_grace`: 1 through 3600 seconds, defaults
+  180 and 30. These bound load/cleanup operations, not generation.
+- `model_ram_reserve_mb`, `model_vram_reserve_mb`, `model_critical_ram_mb`: integer
+  MiB from 0 through 65536, defaults 2048, 512, 1024. Estimates remain advisory;
+  critical RAM requests cancellation rather than claiming instantaneous cleanup.
+- `model_host_probe`: explicit `endpoint`, `node`, optional `nvidia_smi`. The probe
+  must match the endpoint and measure `linux` for Linux inference or `win32` for
+  Windows inference. WSL RAM is not Windows host RAM. Missing/failed telemetry
+  is unknown and requires review before a load.
 
-Fields and environment overrides:
+Harness settings:
 
-- `executable` / `CODEX_EXECUTABLE`: Codex CLI 0.163.0 executable; the default searches for `codex` on PATH.
-- `endpoint` / `LOCAL_LLM_ENDPOINT`: local model endpoint, default `http://127.0.0.1:1234/v1`. Use the actual Windows-host endpoint under WSL NAT.
-- `model` / `LOCAL_LLM_MODEL`: loaded name/alias, default `qwen`; the laptop uses `qode`.
-- `state_dir` / `LOCAL_HARNESS_STATE_DIR`: private state, default `~/.local/state/local-llm-harness/runtime`.
-- `context_tokens` / `LOCAL_LLM_CONTEXT_TOKENS`: 8,192 through 262,144; default 32,768. The separately loaded model must use the intended context too. Configuration support does not establish memory fit or long-input accuracy; measured profiles are recorded in [MODEL_TESTS.md](MODEL_TESTS.md).
-- `reasoning_effort` / `LOCAL_LLM_REASONING_EFFORT`: default `medium`; actual support depends on the provider/model. The app does not rewrite its template.
-- `model_aliases`: user-configured object mapping descriptor keys to verified base model keys, default `{}`. Each descriptor maps directly to a base, without chains or cycles. This merges equivalent weights in the model picker while retaining descriptor-specific reasoning controls. For example, `{"local-publisher/model-preset": "downloaded-base-key"}`. Both identifiers must come from the configured server and refer to the same weights; Qode does not discover or infer this equivalence. No environment override is provided.
+- `terminal_harness`: default `qode`; also `codex`, `claude`, or a configured name.
+- `harnesses`: custom profiles keyed by lowercase names. Each names `executable`,
+  a JSON `args` array, an `env` object, optional `protocol` (`openai` or `anthropic`),
+  and optional `resume_args`/`image_args` arrays. See [TERMINAL.md](TERMINAL.md)
+  for literal placeholders. Arguments are never evaluated by a shell.
+- `executable` / `CODEX_EXECUTABLE`: optional upstream Codex 0.163.0 executable.
+  Required only by the Codex terminal and web app. `legacy_codex_executable`
+  preserves the old branded path as migration information.
+
+Codex integration settings:
+
+- `reasoning_effort` / `LOCAL_LLM_REASONING_EFFORT`: default `medium`; provider
+  support varies. The browser validates effort against live model capabilities.
+- `instruction_policy` / `LOCAL_LLM_INSTRUCTION_POLICY`: `leading` or `preserve`,
+  default `leading`. Leading normalization moves outbound system/developer
+  instructions before history without rewriting native persisted messages.
+- `permission_mode` / `LOCAL_HARNESS_PERMISSION_MODE`: `full-access`, `default`,
+  `read-only`, default `full-access`. Tool activation remains separately disabled.
 - `network_mode` / `LOCAL_HARNESS_NETWORK_MODE`: `auto` or `offline`, default `auto`.
-- `instruction_policy` / `LOCAL_LLM_INSTRUCTION_POLICY`: `leading` or `preserve`, default `leading`.
-- `max_output_tokens` / `LOCAL_LLM_MAX_OUTPUT_TOKENS`: 1 through 16,384, default 4,096. The effective context (95% of the configured window in the pinned runtime) must leave at least 4,096 tokens for history after reserving this output allowance and 2,048 tokens of extra headroom. At the normal 32K context, effective context is 31,129 and automatic compaction starts at 24,985. A temporary `LOCAL_LLM_MAX_OUTPUT_TOKENS=16384 qode` allows longer output, moving compaction to 12,697. A smaller context may require a smaller output setting. Reasoning can consume part of the provider's output budget.
-- `temperature` / `LOCAL_LLM_TEMPERATURE`: 0 through 2, default 0.1.
-- `permission_mode` / `LOCAL_HARNESS_PERMISSION_MODE`: `full-access`, `default`, or `read-only`; default `full-access`. The composer and Settings change this value for the current application session only. Saved user configuration sets the startup default; environment overrides still take precedence. Permission fields in prompts or `/chat` requests cannot change the mode.
+  Auto uses a bounded TCP availability probe and falls back to offline. Offline
+  does not probe. Neither selects a hosted model; telemetry stays disabled.
+  Built-in chat has no network tools. External harness network/tool policies are
+  their own and are not constrained process-wide by Qode's relay.
 
-Restart the app after editing saved settings. In-page network changes remain temporary. Changing context does not reload the model or implement automatic context expansion.
+Codex alone reserves 5% of context and sets compaction to
+`floor(context_tokens * .95) - max_output_tokens - 2048`, requiring at least
+4096 history tokens. At 32K/4K the effective window is 31,129 and compaction
+starts at 24,985. Smaller contexts valid for built-in chat can be invalid for
+Codex. Built-in chat uses SDK `stopAtLimit` and never compacts automatically.
 
-The model picker changes the browser backend's session model identifier after a verified load or verified reuse. It preserves native conversation IDs and does not save model/effort selections or update another running client's settings. The picker and backend include all downloaded language-model quantizations. `/status` distinguishes native Codex readiness from the configured identifier, loaded instance, verified context/profile, connection state, and current model operation. A known-unavailable or incompatible model cannot receive a chat submission.
+## Model state, coordination, and recovery
 
-Mapped descriptors and base files share one visible row. `model_load_presets` maps the canonical base key to an explicitly preferred member of that alias group; other models retain capability-based selection. The active instance's capabilities determine effort choices. The private laptop configuration prefers native LM Studio descriptors for the two Q4 models, with existing reasoning fields preserved.
+`active-model.json` records a verified loaded identifier, its download key,
+endpoint, and effort after an explicit load/reuse. New clients read it once;
+already-open clients keep their own selection. Unload clears only a matching
+verified pointer. Neither operation changes `default_model_key` or redirects
+another client's active conversation.
 
-POST `/effort` accepts only `{"effort": "VALUE"}` and checks the selected model's live reasoning capabilities before changing `Runtime.config.reasoning_effort`. It performs no model load/unload. LM Studio `off` maps to Responses `none`; binary `on` maps to `medium`. Graded choices retain their advertised values; the redundant `on` choice is omitted when graded options exist. The relay explicitly writes this configured effort into outbound `reasoning.effort`, preserving other reasoning fields even if native Codex omitted effort. Changing models retains a supported choice or uses the advertised default. Selection, effort, and native turns share the busy reservation; invalid/unavailable/unsupported requests preserve the previous setting. These session changes do not save user defaults. Capability and transport integration follow [LM Studio's model inventory](https://lmstudio.ai/docs/developer/rest/list) and [Responses API](https://lmstudio.ai/docs/developer/openai-compat/responses).
+`model-operation.json` is a private atomic journal. The owner holds exclusive
+`.model-access.lock` while mutating. Every start/recovery refreshes the journal
+under lock; observers cannot replace cached active or unresolved state. CLI and
+browser cancellation target only their own operation. Unknown outcomes survive
+crashes. Standalone unload verifies the target instance is absent and preserves
+unresolved state after lost results. Only explicit recovery bypasses the journal.
 
-## Model lifecycle and native presets
+Predictions hold shared access before readiness checking through worker cleanup.
+Idle terminals hold no lease. Per-request records in `inference-requests/` reserve
+an uncertain outcome after disconnect, child exit, or lost final result. A closed
+socket is not proof that the server stopped. `qode model recover` inspects state;
+`--confirm-stopped` requires checking/stopping the request in LM Studio first.
+Live active owners cannot be cleared by another client. Old `.frontend.lock`
+owners require exit/restart; never remove a live lock file. The browser alone
+holds `.browser.lock`; management commands do not take that lifetime lease.
 
-The picker uses the optional Node adapter in `scripts/model_service`, pinned to official `@lmstudio/sdk@2.0.0` by its lockfile. It never invokes `scripts/load_model.py`. The adapter connects to the explicit configured endpoint using WebSockets and `deviceIdentifier: null`, without discovery, preferred-device fallback, or daemon startup. It sends no per-load profile or TTL overrides. Install only this project dependency with Linux Node 22 or newer:
+The shared HTTP transport forwards Responses, Chat Completions, Anthropic Messages,
+and model listing to one fixed configured local upstream. Generic forwarding
+preserves bodies, required protocol headers, event bytes, HTTP errors, and streaming
+without a generation deadline. Incoming Authorization/X-Api-Key values are dropped.
+An explicitly supplied `QODE_MODEL_API_KEY` is used only as local-server bearer
+authentication. Codex-specific payload changes and complete-event keepalives are
+confined to its adapter. No automatic retry or fallback model is implemented.
 
-```bash
-cd scripts/model_service
-npm ci --ignore-scripts --no-audit --no-fund
-```
+## History, privacy, and development reload
 
-`model_service_node` selects the Linux Node executable (default `node`). `model_load_presets` is a user-config object mapping base keys to preferred native descriptor keys; a descriptor must belong to the corresponding `model_aliases` group. No fields authorize model-driven configuration changes.
+Built-in conversations and private image copies live in `state_dir/basic/`.
+Codex browser/terminal history remains in `state_dir/codex/` and its private
+workspace; external harnesses keep their native session formats. Changing harness
+does not copy conversations. Export anything needed before removing application
+state. Do not remove `~/.codex`, cached binaries, or model weights as cleanup.
 
-The native descriptors contain the full agreed load defaults: 32K context, GPU ratio 0.22, Flash Attention, batch 2048, GPU KV offload, Q8 K/V, one parallel prediction, and MTP/simple drafting off. Auto-fit and the newer sidecar drafting switches are disabled to prevent inheritance from changing those explicit settings. `local_harness/model_profile.py` owns the expected native field values and post-load verification. `configure_presets.mjs` is an explicit, non-inference setup command: it reads trusted setup JSON on stdin, backs up existing descriptors outside the models directory, preserves unrelated YAML fields, and writes native LM Studio configuration. It is never called automatically at application startup. It also supplies `metadataOverrides: {}` when absent, which was needed for the new local descriptor to appear in the installed catalog. Base weights are never copied or changed by this setup.
+Browser local storage caches selection, instructions, and unsent text drafts;
+images stay in page memory. It does not become another authoritative session
+store. Native history display reads bounded data without opening local paths or
+fetching remote images. The browser's Stop preserves the conversation ID while
+reporting partial text separately from history Codex actually retained.
 
-Preflight estimates and loads use the exact same preferred descriptor key and empty API override layers. Estimates are advisory; they do not freeze server defaults or establish peak RAM fit. Actual SDK load settings are verified before adoption. A mismatch remains loaded but unavailable for chatting, with explicit recovery choices. The optional old Python operator helper remains a separate legacy command with its own SDK pin.
-
-POST `/model/preflight` accepts `{"key":"MODEL"}` and returns an assessment ID, exact target, estimate, host observations, warnings, and previous-model key. POST `/model` accepts the key, optional `assessment_id`, and boolean `accept_warnings`; it reserves an operation and returns HTTP 202 without waiting for provider inventory or load checks. Malformed arguments are rejected immediately; missing models and other provider-validation failures appear in the operation status. Status and scoped cancellation remain available while those checks run. A warning override requires a reviewed assessment for the current selection, at most 120 seconds old. The worker rechecks before unloading and after unloading; new warning categories require renewed confirmation. It never counts model file size as already reclaimed memory.
-
-POST `/model/cancel` accepts the current operation `id`. SDK AbortSignal cancels only that load channel; a rejected promise or socket close does not prove server cancellation. The adapter waits for channel cleanup, then Qode reconciles its owned instance. Cancellation remains effective during final settings verification until the verified selection is committed; cancelling reuse preserves the pre-existing instance. The configured load deadline defaults to 180 seconds (`model_load_timeout`); cancellation/reconciliation grace defaults to 30 seconds (`model_cancel_grace`). Both are 1 through 3600 seconds and apply only to loading, not generation. An unverified result stays `unknown` and blocks duplicate loads and competing mutations. POST `/model/reconcile` accepts the current `id` and optional boolean `confirm_stopped`. It adopts a late verified completion or cleans up an instance whose cancellation was requested. With no visible instance, an unknown outcome remains unresolved until the user stops the load in LM Studio and explicitly confirms it. Neither timeout nor adapter termination claims that the inference service freed memory.
-
-The current operation's identity, previous selection, stage, and owned instance ID are saved atomically as `model-operation.json` under `state_dir`, with mode 0600. A new operation must save its initial record before any model mutation. Later state-write failures cannot prevent cancellation or release an unresolved load reservation. Restarting during an active operation restores an unknown outcome for reconciliation, without starting another load. Retry and Restore previous are explicit user actions that repeat normal preflight. No automatic restoration, fallback, or inference-service termination occurs. Other loaded instances are preserved; users must resolve unrelated-instance conflicts in LM Studio. Model operations reserve the same busy boundary as chat/configuration changes and defer development reload. History display remains read-only.
-
-The composer shows stages, progress when supplied by the SDK, elapsed time, a separate load Cancel button, memory details, and explicit recovery actions. Polling or refreshing never starts a load. Results from cancelled preflights cannot replace a newer operation or clear its controls. Drafts, images, instructions, and native thread IDs remain intact; text drafts and selected conversations can be restored during a model operation. Main Stop still controls chat generation.
-
-### Inference-host memory
-
-`model_host_probe` is an explicit user configuration object containing `endpoint`, `node`, and optional `nvidia_smi`. Bind it to the exact model endpoint; use a Windows Node executable accessible from WSL and a Windows GPU executable path. The probe runs fixed source/arguments without a shell. It requires `process.platform == "win32"`; WSL free memory is never reported as Windows-host availability. An absent, mismatched, or failing probe becomes unknown telemetry rather than a fabricated fit result.
-
-The interface displays SDK estimated total memory and VRAM separately from measured Windows available RAM/GPU memory. It does not derive RAM demand by subtracting VRAM. The advisory conservative RAM comparison uses the published total estimate against free RAM minus `model_ram_reserve_mb` (default 2048); it is labelled a risk heuristic. VRAM reserve is `model_vram_reserve_mb` (default 512). Low confidence, unknown telemetry, and failed LM Studio guardrails also require explicit review. These reserves are application policy, not measured hardware requirements. LM Studio can still refuse a load under its own rules.
-
-Host RAM is checked before allocation and at one-second sampling intervals during loading. Below `model_critical_ram_mb` (default 1024), Qode requests cancellation of its load. Detection and engine cleanup are not instantaneous guarantees. The monitor cannot operate without host telemetry; accepting that warning acknowledges the limitation. Memory fields allow integer MiB values from 0 through 65536; zero disables the corresponding reserve/critical floor. No model quantization is prohibited by this policy.
-
-The compaction threshold is `floor(context_tokens * 0.95) - max_output_tokens - 2048`. Defaults give 12,697 tokens within Codex's 31,129-token effective window. This 95% adjustment was verified against pinned Codex usage reporting and must be rechecked on upgrades. It configures native Codex history compaction; it is not a separate context manager or a guarantee that arbitrary new input fits. The provider receives the configured output ceiling (or a smaller explicit native request cap). A short reply can finish well below it, and model/provider reasoning may share the allowance. Raising this setting does not enlarge the model's loaded context.
-
-Qode is the display/instruction name and `qode` is the launcher. `model` selects the loaded backend alias. Neither naming change moves existing state or changes conversation IDs.
-
-## Waiting and interruption
-
-There is no elapsed-time limit on a model turn or an upstream generation read, including waiting for response headers. Initial provider connection establishment remains bounded to 10 seconds. Codex initialization and thread setup use 15-second waits; local request uploads and blocked client writes use 30-second socket waits. These are connection/setup safeguards, not response deadlines.
-
-Codex 0.163.0 treats `stream_idle_timeout_ms = 0` as an immediate timeout. The local relay therefore sends SSE `ping` events every 10 seconds during silent response streaming. Native Codex ignores them as model content and resets its 60-second transport idle guard. Keepalives occur only between complete events, including when the provider splits an event across writes. A dead relay can still fail; a connected but stalled provider waits until Stop or a transport error. No retry is submitted automatically.
-
-Stop signals the turn reader, which sends native `turn/interrupt` with the active thread and turn IDs and waits for `turn/completed` with status `interrupted`. It allows five seconds for confirmation before terminating the owned process group. Native-confirmed interruption closes the app-server gracefully to flush session state. The interrupted response includes received partial text and the conversation ID. If the turn finishes before interruption takes effect, its completed answer is returned normally.
-
-Send another message with the same ID to continue through native `thread/resume`. The browser retains the ID after Stop and labels partial text as interrupted. In the pinned-native test, Codex retained the submitted user message and an interruption marker but omitted the unfinished assistant text from the next provider request. The visible partial reply is therefore not a promise of exact continuation. See the [official app-server protocol](https://learn.chatgpt.com/docs/app-server).
-
-Endpoints accept localhost, loopback, or private IP addresses and reject public endpoints, credentials, and query strings. A private address can point to another machine; validation does not prove same-machine inference. Configure the intended service explicitly.
-
-## Optional model loader
-
-`scripts/load_model.py` is an operator command separate from app startup. It reads the same `RuntimeConfig` using `--config` and requires `--model-key` for the downloaded model/descriptor. The configuration supplies the endpoint, loaded alias, and context. Run `--help` for arguments, including `--gpu-ratio` and `--ttl`.
-
-Its optional SDK dependency is pinned in `requirements-model-loader.txt`. Use a Linux virtual environment for native Linux inference, or a separate Windows environment for Windows-hosted LM Studio. Do not share a virtual environment across operating systems. The helper replaces the dated test-folder script. It never starts a server, downloads weights, sends inference prompts, or unloads another instance. It currently supports local HTTP endpoints ending in `/v1`; HTTPS and alternate paths are rejected.
-
-The laptop profile uses 0.22 GPU offload, q8 K/V cache, flash attention, GPU KV offload, batch 2048, one parallel prediction, and disabled speculative decoding. A new load disables idle unloading by default (`--ttl 0`). The helper explicitly passes `ttl=None` to SDK 1.5.0, overriding its one-hour default and omitting the expiry field on the load request. A positive `--ttl` opts into an idle timer. A compatible loaded instance is reused with its existing TTL unchanged; changing a live instance's policy requires explicit unload/reload. Conflicts or other loaded LLMs require explicit operator action.
-
-SDK 1.5.0 does not expose three required fields in its public typed configuration. The helper contains a version-checked compatibility override for parallel sessions and both speculative-decoding switches, restores that override afterward, and verifies actual load settings. Verify this private API boundary before upgrading the SDK. The installed CLI and documented REST load endpoint do not expose all settings needed for this profile.
-
-## Runtime boundaries
-
-`cli.py` defines the `qode` options, validates configuration, and dispatches the native terminal or browser server. `local_harness/terminal.py` owns the native TUI process and local relay; `Runtime.prepare_terminal()` supplies the shared isolated settings. `server.py` serves the loopback browser interface and validates input through `HarnessServer`; `run_server()` owns server startup and cleanup. `flight_chat.py` explicitly forwards older invocations to the `web` command. `local_harness/config.py` owns settings, `runtime.py` speaks to pinned Codex over stdio app-server, `relay.py` adapts local Responses requests, and `network.py` manages availability policy. Codex owns saved history and the turn lifecycle. This repository has no parallel agent loop or transcript database.
-
-Terminal requests use the same output cap, temperature, reasoning setting, and instruction normalization. Each request verifies the configured model's loaded settings before forwarding. The local catalog contains only that model; the temporary relay endpoint is passed on the native command line. Native terminal questions use `default_mode_request_user_input`; the browser still lacks a question handler. Worktree tools are disabled alongside the existing action features. The native TUI handles Ctrl+C itself, while the wrapper retains its relay for continued conversation.
-
-The runtime accepts text and supplied images. Model commands, file mutation, browser automation, subagent delegation, and web tools remain disabled. `local_harness/permissions.py` maps Full access to `danger-full-access` plus `never`, Default permissions to `workspace-write` plus `on-request`, and Read-only to `read-only` plus `on-request`. The mapping reaches both thread creation/resume and each turn. The current workspace is the application's private runtime workspace, displayed in Settings; choosing a task workspace belongs to the shell integration step.
-
-Permission selection does not register execution tools. The adapter still removes action tools through feature flags and experimental empty environments, rejects action events, and denies unknown callbacks. Supported native command/file approval callbacks are scoped to the current thread and turn. Restricted modes wait for explicit decisions through the origin-protected `/approval` endpoint; Full access answers supported requests directly. Decision IDs are opaque, single-use, invalidated at turn completion/cancellation, and never confer persistent command rules. Native network-only approval requests and permission-grant requests remain unsupported. The runtime protocol reader owns all replies so Stop can interrupt a pending approval. Upgrade checks must exercise the actual pinned binary.
-
-The native Full access sandbox has no separate network restriction. Auto/Offline continues to govern application availability and probing; it cannot constrain a future unrestricted shell by itself. Action tools remain disabled in this step. Network enforcement must be resolved before adding shell tools under Offline mode; do not describe the current toggle as a process firewall.
-
-The `leading` instruction policy moves system/developer messages into leading outbound instructions because the tested Qwen template rejects those roles later in a conversation. It preserves native saved history, images, and other request items. Choose `preserve` only after verifying a compatible provider. The loopback relay forwards to the configured endpoint, rejects redirects and browser cross-origin requests, and enforces the output cap and temperature.
-
-## Network and retained data
-
-Auto uses a short TCP check to `1.1.1.1:443`, cached for 30 seconds when needed, without prompts or application data. Failure can be a conservative false-offline result; it does not prove every destination is unavailable. Offline skips probing. Both retain local inference and neither enables hosted-model fallback.
-
-Telemetry, analytics, feedback export, remote plugins, and web search are disabled independently. The app mode is not a host firewall or a complete audit of LM Studio traffic.
-
-Native state defaults to `~/.local/state/local-llm-harness/runtime`, separate from the user's normal Codex profile. It can contain prompts, answers, and images. The conversation sidebar uses native `thread/list` and `thread/read`, filtered to the private workspace and local provider. It loads 40 conversations per page and bounds a native history response to 12 MiB; exceeding the display bound reports an error without truncating or changing native history. Only text and embedded PNG/JPEG/WebP images are rendered. History viewing never opens local file paths or retrieves remote image URLs. Reads do not start model turns.
-
-The browser stores selection, unsent text drafts, and per-chat instructions in local storage under `qode.workspace.v1`, scoped to the browser profile and origin. It does not duplicate native conversation history there. Image drafts are kept only in page memory. Exported chats may contain private content; keep them outside Git. Clear site data to remove browser drafts; that does not remove native conversations.
-
-`./qode web` forwards to `cli.py`, which validates arguments and supervises the Python server through `scripts/dev_server.py`. The supervisor explicitly starts `cli.py web` in worker mode, where it calls `server.run_server()`. Development reload watches `server.py`, `cli.py`, `local_harness/*.py`, the model service/probe scripts, and `ui/` HTML/CSS/JS. `/version` combines the loaded backend revision and current asset contents. The page polls every 1.5 seconds and reloads after an active request settles, preserving text drafts and selection. Unsent images or unavailable browser draft storage pause page reload. Backend changes reserve an idle server, close its owned runtime cleanly, and return exit code 75 so the supervisor restarts it; recoverable startup errors wait for another Python edit before retrying. An occupied browser-backend lease exits immediately with code 73; terminal clients do not hold that lease. The read-only history timeout is separate from unlimited model generation. `qode web --no-reload` disables watching and automatic page refresh. Configuration, launch scripts, and supervisor edits require manual restart. Native terminal sessions do not hot reload.
-
-To remove all app conversations, first export anything needed, stop the app, confirm the configured `state_dir`, and remove only that application-owned directory. Its saved IDs will become unusable. Do not delete `~/.codex` or model weights as part of this cleanup. Clearing the browser view or unloading Qwen does not delete saved conversations.
-
-## Maintainer checks
-
-Run the default suite in Ubuntu and enable native tests when runtime integration changes. Both commands are in the user guide. Additional checks:
-
-```bash
-python3 -m py_compile cli.py server.py flight_chat.py local_harness/config.py local_harness/runtime.py local_harness/network.py local_harness/relay.py scripts/load_model.py scripts/dev_server.py
-node tests/test_browser_ui.js
-node tests/test_model_service.js
-bash -n start-flight.sh qode
-git diff --check
-```
-
-Keep model loading/live GPU checks separate from default tests. Use temporary fixtures for denied operations, cancellation, provider failures, and configuration validation. Verify the serving checkout before browser testing and preserve messages before refreshing or replacing the helper. Keep the repository local until remote setup or pushing is authorized.
+`qode web` uses the reload supervisor. Python changes restart an idle backend;
+assets refresh after active work settles. Preserve drafts/images before manual
+refresh. `--no-reload` disables development watching. Terminal sessions require
+restart after code changes. No generation deadline or Qode idle-unload timer is
+imposed; connection/startup and cancellation cleanup use separate bounded waits.

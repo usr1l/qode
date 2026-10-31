@@ -1,13 +1,16 @@
 {
-  "executable": "/absolute/path/to/codex",
+  "schema_version": 2,
+  "terminal_harness": "qode",
+  "deployment": "linux",
   "endpoint": "http://127.0.0.1:1234/v1",
-  "model": "your-loaded-local-model-alias",
+  "default_model_key": "",
+  "model": "your-loaded-instance",
   "state_dir": "~/.local/state/local-llm-harness/runtime",
   "context_tokens": 32768,
-  "reasoning_effort": "medium",
-  "network_mode": "auto",
-  "instruction_policy": "leading",
   "max_output_tokens": 4096,
   "temperature": 0.1,
-  "permission_mode": "full-access"
+  "model_service_node": "node",
+  "lms_executable": "lms",
+  "model_load_options": {},
+  "harnesses": {}
 }

@@ -27,7 +27,13 @@ the harness are managed separately.
 
 ### Existing layout
 
-- `cli.py`: terminal argument parsing and application entry point.
+- `cli.py`: command parsing and application entry point.
+- `setup.sh` and `scripts/install.py`: Linux prerequisite checks and pinned core dependency installation.
+- `local_harness/setup_workflow.py`, `installation.py`: guided setup, discovery, doctor, and explicit server startup.
+- `local_harness/harnesses.py`, `harness_profiles.py`: terminal preferences and structured launch profiles.
+- `local_harness/basic_chat.py`, `chat_transport.py`, `chat_store.py`: built-in SDK streaming and separate SQLite history.
+- `local_harness/http_relay.py`, `external_relay.py`, `external_terminal.py`: protocol-preserving, coordinated external harness connections.
+- `local_harness/model_selection.py`, `inference_state.py`: verified loaded selection and durable uncertain inference reservations.
 - `server.py`: local HTTP routes and browser server lifecycle.
 - `flight_chat.py`: compatibility entry point for older commands.
 - `ui/`: browser markup, styles, message controls, and conversation sidebar.
@@ -67,12 +73,13 @@ Keep model communication separate from application behavior. Isolate
 provider-specific requests and response handling so changing models
 does not require rewriting tools or interfaces.
 
-Reuse the selected upstream agent runtime through its supported SDK or
-protocol before implementing another agent loop, context manager, or
-session store. Keep application controls and presentation outside that
-runtime. Pin compatible SDK/runtime versions, verify upgrades, and
-document a concrete integration gap before maintaining a core fork.
-The selected runtime and comparison evidence belong in docs/HANDOFF.md.
+Built-in Qode is a streaming chat interface using the pinned LM Studio SDK.
+It has no agent tools, automatic summarization, or context eviction. Keep its
+SQLite history separate from every external harness. External integrations
+reuse their upstream interfaces and session formats. Keep Codex-specific
+context calculations and executable requirements inside its integration.
+Pin compatible SDK/runtime versions and verify upgrades. Current integration
+evidence and its limits belong in docs/HANDOFF.md.
 
 Keep harness startup separate from inference-server and model lifecycle
 operations. Use the configured backend; do not silently start another
@@ -85,7 +92,9 @@ boundaries, and verify each environment before claiming support.
 Keep executable operator commands in README.md. Separate native Linux
 from WSL2 with Windows-hosted inference, and label every command's shell.
 Application startup, model-server startup, and model loading remain
-separate explicit operations. There is no packaged setup.sh installer yet.
+separate explicit operations. setup.sh installs pinned core dependencies and
+begins guided setup; core installation does not require Codex. Setup changes
+PATH only after showing the exact change and receiving an explicit choice.
 
 ### Native Linux
 
@@ -156,31 +165,37 @@ Create directories when needed; avoid empty scaffolding.
 Preserve existing entry points and browser behavior unless the task
 requires changing them.
 
-`qode` opens the native Codex terminal; `qode web` opens the browser server.
-Reuse native terminal rendering, input, interruption, and session persistence.
-Keep shared provider policy in `Runtime` and the Responses relay. Allow multiple
-terminal clients alongside one browser backend per state directory. Hold shared
-model access from readiness checking through request cleanup; require exclusive
-access for model changes and recovery. Preserve durable unresolved-operation
-reservations after crashes. Native Codex owns per-conversation writer locks.
-Keep child configuration and terminal catalogs independent between clients.
-Legacy `start-flight.sh` and `flight_chat.py` explicitly select the browser.
-Native terminal integration requires `worktrees=false` as well as the existing
-disabled action features. Recheck actual advertised tools and malicious action
-refusals with the pinned binary when changing those settings.
+`qode` opens the selected terminal harness; built-in Qode is the default.
+`qode web` always uses the pinned Codex integration. Harness selection saves
+only a preference; it does not load a model or transfer conversations.
+Shared model management must work without any Codex executable or process.
+Keep the saved default model key, verified loaded instance, and running client
+selection distinct. Refresh journals under the appropriate lock. Only the
+operation owner writes progress/results or accepts cancellation; recovery is
+an explicit exclusive operation. CLI processes never take the browser lease.
 
-Keep Qode's visible branding as a tracked patch on the pinned Codex source.
-`patches/codex/manifest.json` and `scripts/build_codex.py` define the separate
-build; see `docs/CODEX_RUNTIME.md`. Preserve that patch during upstream updates,
-stop on patch drift, and rerun native policy and terminal checks before changing
-the selected runtime. Do not patch or replace the user's standard npm Codex
-installation to make cosmetic changes.
+Hold shared model access from readiness checking through request cleanup;
+require exclusive access for model changes and recovery. Idle terminals hold
+no model lease. Preserve unresolved operation/inference reservations after
+uncertain outcomes. A disconnected transport does not prove server cancellation.
+External harnesses retain their own tools, permissions, and histories. The relay
+coordinates only requests sent through it and does not provide process isolation.
 
-Keep visible conversation history in the native runtime. Browser storage may
-cache selection and unsent drafts, but must not become another authoritative
-session store. Do not fetch remote resources or open paths while displaying
-saved messages. Defer development reload while a request or interruption is
-active; preserve unsent text and do not discard an unsent image automatically.
+Use structured argument lists for external launchers. Never evaluate shell
+strings. Preserve protocol payloads and events in generic forwarding; keep
+Codex-specific transformations in relay.py. Do not forward cloud credentials.
+Keep upstream Codex branding and the pinned action-tool restrictions, including
+worktrees=false. Recheck advertised tools and malicious action refusals with
+the pinned binary when changing those settings. The historical branding patch
+and build tooling are retired from the supported install path. Preserve cached
+binaries and existing conversations; never replace the user's general Codex.
+
+Browser and Codex terminal history remains native. Built-in history lives in
+state_dir/basic/conversations.sqlite3 with private attachment copies. Resuming
+starts another turn; no interface resumes an exact generation checkpoint.
+Do not fetch remote resources or open saved paths while displaying history.
+Defer browser development reload while requests or interruption cleanup are
+active; preserve unsent text and images.
 
 Document proposed structures in `docs/` until implemented.
 
@@ -272,11 +287,11 @@ Bound file reads, tool output, execution time, and repeated tool calls.
 Support cancellation and report partial results accurately.
 
 Model generation has no total response deadline. Keep connection/startup and
-cancellation cleanup waits separate from generation. Use native Codex
-interruption before process termination; preserve the conversation ID and
-distinguish displayed partial text from history actually retained by Codex.
-Reserve configured output tokens plus prompt headroom when setting native
-compaction thresholds. Do not claim dynamic context expansion is implemented.
+cancellation cleanup waits separate from generation. Use each integration's cancellation mechanism before process termination; preserve conversation
+identity and received partial text. Built-in chat saves partial results; native
+Codex may omit unfinished assistant text from its own history. Keep uncertain
+provider cleanup unresolved. Reserve configured output tokens plus prompt
+headroom when setting native Codex compaction thresholds. Do not claim dynamic context expansion is implemented.
 
 Test permission boundaries using malicious-content fixtures, invalid
 arguments, denied operations, and attempts to change configuration.
@@ -301,7 +316,9 @@ Run applicable commands from the repository root on Linux, including WSL2:
 python3 -m py_compile cli.py server.py flight_chat.py
 python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
-bash -n start-flight.sh qode
+node tests/test_model_service.js
+node tests/test_chat_sdk.js
+bash -n setup.sh start-flight.sh qode
 git diff --check
 ```
 

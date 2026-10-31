@@ -239,13 +239,9 @@ class NativeTerminalTests(unittest.TestCase):
                 _, status = os.waitpid(pid, 0)
             os.close(master)
         self.assertEqual(status, 0, output.decode(errors="replace")[-12000:])
-        if os.environ.get("QODE_EXPECT_BRANDING") == "1":
-            plain = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", output)
-            self.assertIn(f"Qode (v{PINNED_VERSION})".encode(), plain)
-            self.assertIn(b"Ask Qode to do anything", plain)
-            self.assertNotIn(b"OpenAI Codex", plain)
-            self.assertNotIn(b"instructions for Codex", plain)
-            self.assertNotIn(b"what Codex is allowed to do", plain)
+        plain = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", output)
+        self.assertIn(b"OpenAI Codex", plain)
+        self.assertNotIn(b"Ask Qode to do anything", plain)
         return output
 
     @staticmethod
@@ -372,6 +368,10 @@ class NativeTerminalTests(unittest.TestCase):
                 if (state["interrupt_at"] is not None and state["typed_at"] is None
                         and time.monotonic() - state["interrupt_at"] > 0.6
                         and provider.disconnected.is_set()):
+                    from local_harness.coordination import model_access
+                    from local_harness.inference_state import reconcile_inference
+                    with model_access(config.state_dir, exclusive=True, inference_recovery=True):
+                        reconcile_inference(config.state_dir, confirm_stopped=True)
                     os.write(master, b"QODE_CONTINUE_AFTER_INTERRUPT")
                     state["typed_at"] = time.monotonic()
                 if (state["typed_at"] is not None and not state["continued"]

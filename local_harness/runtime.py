@@ -26,6 +26,8 @@ from .conversations import HistoryError, query_history, thread_messages, thread_
 from .relay import LocalResponsesAdapter, STREAM_IDLE_TIMEOUT_MS
 from .permissions import ApprovalQueue, APPROVAL_METHODS, native_policy, validate_mode
 from .state import atomic_write, prepare_state_directory
+from .errors import HarnessError, ConfigurationError, BusyError, CancelledError
+from .inference_state import InferenceReservation
 
 PINNED_VERSION = "0.163.0"
 MAX_IMAGE_BYTES = 40 * 1024 * 1024
@@ -46,7 +48,7 @@ DISABLED_FEATURES = (
     "tool_suggest", "plugin_sharing", "system_proxy_fallback", "respect_system_proxy", "worktrees",
 )
 QODE_INSTRUCTIONS = (
-    "Your name is Qode. Shell, file-change, and web tools are disabled in this version. "
+    "Shell, file-change, and web tools are disabled in this integration. "
     "Selected permissions do not enable tools."
 )
 
@@ -57,32 +59,13 @@ def _toml_value(value):
     return json.dumps(value)
 
 
-class HarnessError(RuntimeError):
-    status_code = 502
-
-    def __init__(self, message, *, session_id=None, status_code=None):
-        super().__init__(message)
-        self.session_id = session_id
-        if status_code is not None:
-            self.status_code = status_code
-        self.http_status = self.status_code
-
-
-class ConfigurationError(HarnessError):
-    status_code = 503
-
-
-class BusyError(HarnessError):
-    status_code = 409
-
-
-class CancelledError(HarnessError):
-    status_code = 409
-
-    def __init__(self, message, *, session_id=None, partial_text="", interruption="cancelled"):
-        super().__init__(message, session_id=session_id)
-        self.partial_text = partial_text
-        self.interruption = interruption
+def codex_context(config):
+    """Pinned Codex reserves 5% of context and needs a compaction allowance."""
+    effective = config.context_tokens * 95 // 100
+    compact = effective - config.max_output_tokens - 2048
+    if compact < 4096:
+        raise ConfigurationError("Codex needs at least 4096 history tokens after output and 2048 overhead within 95% of context")
+    return effective, compact
 
 
 def _image_inputs(images):
@@ -160,8 +143,8 @@ class Runtime:
                     "instruction_policy": self.config.instruction_policy,
                     "agent_name": "Qode", "context_tokens": self.config.context_tokens,
                     "reasoning_effort": self.config.reasoning_effort,
-                    "effective_context_tokens": self.config.effective_context_tokens,
-                    "auto_compact_token_limit": self.config.auto_compact_token_limit,
+                    "effective_context_tokens": codex_context(self.config)[0],
+                    "auto_compact_token_limit": codex_context(self.config)[1],
                     "max_output_tokens": self.config.max_output_tokens, "temperature": self.config.temperature}
 
     def set_model(self, model, *, reasoning_effort=None):
@@ -249,7 +232,7 @@ class Runtime:
         return {
             "model": self.config.model, "model_provider": "local_harness",
             "model_context_window": self.config.context_tokens,
-            "model_auto_compact_token_limit": self.config.auto_compact_token_limit,
+            "model_auto_compact_token_limit": codex_context(self.config)[1],
             "model_reasoning_effort": self.config.reasoning_effort,
             "model_reasoning_summary": "none", "web_search": "disabled",
             "check_for_update_on_startup": False, "approval_policy": approval,
@@ -472,7 +455,9 @@ class Runtime:
             access.__enter__()
             adapter = LocalResponsesAdapter(self.config.endpoint,
                                             self.config.instruction_policy, self.config.max_output_tokens,
-                                            self.config.temperature, reasoning_effort=self.config.reasoning_effort)
+                                            self.config.temperature, reasoning_effort=self.config.reasoning_effort,
+                                            reservation_factory=lambda payload: InferenceReservation(
+                                                self.config.state_dir, self.config.endpoint, self.config.model))
             messages = queue.Queue(maxsize=1024)
             stderr = deque(maxlen=20)
             process = subprocess.Popen([*self._native_arguments(adapter.endpoint),

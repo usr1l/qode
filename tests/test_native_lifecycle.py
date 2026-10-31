@@ -167,7 +167,7 @@ class NativeLifecycleTests(unittest.TestCase):
         serving = threading.Thread(target=server.serve_forever, daemon=True)
         serving.start()
         with tempfile.TemporaryDirectory() as directory, \
-                patch("local_harness.relay.CONNECT_TIMEOUT_SECONDS", 0.1), \
+                patch("local_harness.http_relay.CONNECT_TIMEOUT_SECONDS", 0.1), \
                 patch("local_harness.relay.KEEPALIVE_SECONDS", 0.025), \
                 patch("local_harness.runtime.STREAM_IDLE_TIMEOUT_MS", 150):
             runtime = Runtime(RuntimeConfig(executable=os.environ["CODEX_NATIVE_TEST_EXECUTABLE"],
@@ -192,10 +192,18 @@ class NativeLifecycleTests(unittest.TestCase):
                 self.assertEqual(errors[0].interruption, "native")
                 self.assertEqual(errors[0].partial_text, "Partial streamed text")
                 self.assertTrue(disconnected.wait(2))
+                from local_harness.coordination import model_access
+                from local_harness.inference_state import reconcile_inference
+                # The controlled provider confirms its request ended. A socket
+                # close alone would require checking LM Studio before recovery.
+                with model_access(directory, exclusive=True, inference_recovery=True):
+                    self.assertTrue(reconcile_inference(directory))
+                    reconcile_inference(directory, confirm_stopped=True)
                 result = runtime.chat("continue", session_id=errors[0].session_id)
                 self.assertEqual(result["text"], "CONTINUED")
                 self.assertEqual(result["session_id"], errors[0].session_id)
-                self.assertEqual(result["usage"]["modelContextWindow"], runtime.config.effective_context_tokens)
+                from local_harness.runtime import codex_context
+                self.assertEqual(result["usage"]["modelContextWindow"], codex_context(runtime.config)[0])
                 history = json.dumps(requests[1]["input"])
                 self.assertIn("LARCH-913", history)
                 self.assertIn("turn_aborted", history)

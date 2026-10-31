@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 from pathlib import Path
 import queue
 import threading
@@ -10,8 +11,10 @@ import uuid
 
 from .models import ModelError, reasoning_options, validate_model_key
 from .model_transport import AdapterError, AdapterSetupError
-from .runtime import BusyError
-from .coordination import ACTIVE_MODEL_PHASES, model_access
+from .errors import BusyError
+from .coordination import ACTIVE_MODEL_PHASES, TERMINAL_MODEL_PHASES, model_access
+from .model_selection import ModelSelection, save_active_selection, clear_active_selection
+from .state import atomic_write
 
 MIB = 1024 * 1024
 ACTIVE = ACTIVE_MODEL_PHASES
@@ -23,53 +26,104 @@ class ConfirmationRequired(Exception):
 
 
 class ModelOperations:
-    def __init__(self, models, runtime):
-        self.models, self.runtime, self.config = models, runtime, models.config
+    def __init__(self, models, runtime=None, *, owner=None):
+        self.models, self.config = models, models.config
+        self.owner = owner or ("browser" if runtime is not None else "cli")
+        self.runtime = runtime if runtime is not None else ModelSelection(self.config)
         self._lock = threading.RLock()
         self._cancel = threading.Event()
         self._thread = None
         self._operation_access = None
+        self._write_access = False
+        self._owned_job_id = None
+        self._local_dirty = False
         self._assessments = {}
         self._record = Path(self.config.state_dir) / "model-operation.json"
         self._job = None
-        if self._record.exists():
+        self._refresh()
+
+    def _read_record(self):
+        if not self._record.exists():
+            return None
+        try:
+            if self._record.stat().st_size > 1024 * 1024:
+                raise ValueError("Oversized operation record")
+            job = json.loads(self._record.read_text(encoding="utf-8"))
+            if (not isinstance(job, dict) or not isinstance(job.get("id"), str) or not job["id"] or not isinstance(job.get("phase"), str)
+                    or job.get("phase") not in ACTIVE | TERMINAL_MODEL_PHASES):
+                raise ValueError("Invalid operation record")
+            return job
+        except (OSError, ValueError):
+            return {"id": "invalid-record", "phase": "unknown", "corrupt": True,
+                    "message": "Model operation recovery record cannot be read. Resolve the load in LM Studio and confirm stopped."}
+
+    def _refresh(self, *, classify=True):
+        """Observers never mutate the shared journal or a live owner's state."""
+        if self._operation_access is not None or self._write_access or self._local_dirty:
+            return
+        self._job = self._read_record()
+        if classify and self._job and self._job.get("phase") in ACTIVE - {"unknown"}:
             try:
-                job = json.loads(self._record.read_text())
-                if not isinstance(job, dict) or not isinstance(job.get("id"), str):
-                    raise ValueError("Invalid operation record")
-                self._job = job
-                if job.get("phase") in ACTIVE:
-                    self._update(phase="unknown", persist=False, message="Qode restarted during a model operation. Reconcile its actual state before retrying.")
-            except (OSError, ValueError):
-                self._job = {"id": str(uuid.uuid4()), "phase": "unknown", "message": "Model operation recovery record cannot be read. Resolve the load in LM Studio and confirm stopped."}
+                with model_access(self.config.state_dir, exclusive=True, recovery=True):
+                    self._job = self._read_record()
+                    if self._job and self._job.get("phase") in ACTIVE:
+                        self._job = {**self._job, "phase": "unknown",
+                                     "message": "The model operation no longer owns its lease. Reconcile its state before retrying."}
+            except ValueError:
+                pass  # The active owner still has the exclusive model lease.
 
     @property
     def busy(self):
         with self._lock:
+            self._refresh()
             return self._operation_access is not None or self._job is not None and self._job.get("phase") in ACTIVE
 
     def snapshot(self):
         with self._lock:
+            self._refresh()
             job = copy.deepcopy(self._job)
         if job:
             job["elapsed_seconds"] = round(max(0, time.time() - job.get("started", time.time())), 1)
+            job["cancelable"] = self._owned_job_id == job["id"]
+            if not job["cancelable"] and job.get("phase") in ACTIVE | {"needs_confirmation"}:
+                job["message"] = (job.get("message", "") +
+                    f" Owner: {job.get('owner_client', 'another client')} (PID {job.get('owner_pid', 'unknown')}); status: {job['phase']}.")
         return job
+
+    def _busy_message(self):
+        job = self.snapshot() or {}
+        return (f"Model operation {job.get('phase', 'active')} belongs to {job.get('owner_client', 'another client')} "
+                f"(PID {job.get('owner_pid', 'unknown')}). Stop it in that client or run qode model recover after it exits.")
 
     def _update(self, *, persist=True, require_persist=False, **changes):
         with self._lock:
+            if persist and self._operation_access is None and not self._write_access:
+                if not self._job or self._owned_job_id != self._job.get("id"):
+                    raise BusyError("Only the operation owner may update this journal. Use recovery for unresolved work.")
+                with model_access(self.config.state_dir, exclusive=True, recovery=True):
+                    current = self._read_record()
+                    if current and self._job and current["id"] != self._job["id"]:
+                        raise BusyError("A newer model operation owns the recovery record.")
+                    if current and not self._local_dirty:
+                        self._job = current
+                    self._write_access = True
+                    try:
+                        return self._update(persist=persist, require_persist=require_persist, **changes)
+                    finally:
+                        self._write_access = False
             self._job.update(changes)
             self._job["updated"] = time.time()
             if persist:
                 try:
                     self._record.parent.mkdir(parents=True, exist_ok=True)
-                    temporary = self._record.with_suffix(".json.new")
-                    temporary.write_text(json.dumps(self._job), encoding="utf-8")
-                    temporary.chmod(0o600)
-                    temporary.replace(self._record)
+                    atomic_write(self._record, json.dumps(self._job))
+                    self._record.chmod(0o600)
+                    self._local_dirty = False
                 except OSError as exc:
                     if require_persist:
                         raise
                     self._job["persistence_error"] = str(exc)[:1000]
+                    self._local_dirty = True
                     if self._job.get("phase") in ACTIVE:
                         # Persistence cannot prevent cancellation or release an unresolved load.
                         self._cancel.set()
@@ -109,7 +163,9 @@ class ModelOperations:
                         if instance["id"] != selected and instance["id"] != self._cleanup_identifier():
                             raise ModelError("Another model is loaded in LM Studio. Unload it there before starting this load.")
             try:
-                result["estimate"] = self.models.adapter.call("estimate", key=target["key"])
+                load_config = self.models.load_config(target["key"])
+                result["estimate"] = self.models.adapter.call("estimate", key=target["key"],
+                                                              **({"config": load_config} if load_config else {}))
             except AdapterSetupError:
                 raise
             except Exception:
@@ -146,7 +202,7 @@ class ModelOperations:
             raise ValueError("accept_warnings must be a boolean")
         with self._lock:
             if self.busy:
-                raise BusyError("A model operation is active or unresolved. Reconcile it first.")
+                raise BusyError(self._busy_message())
             reviewed = self._assessments.get(assessment_id)
             if accept_warnings and (not reviewed or reviewed["key"] != key or
                                     reviewed["selected"] != self.runtime.status()["model"] or time.time() - reviewed["created"] > 120):
@@ -156,21 +212,33 @@ class ModelOperations:
             previous_job, previous_cancel = self._job, self._cancel
             access = model_access(self.config.state_dir, exclusive=True, recovery=True)
             access.__enter__()
+            current = self._read_record()
+            if current and current.get("phase") in ACTIVE:
+                access.__exit__(None, None, None)
+                raise BusyError("A model operation is active or unresolved. Reconcile it first.")
+            # Recheck the current journal only after acquiring exclusive access.
+            self._job = current
+            cleanup = self._cleanup_identifier()
+            previous_key = current.get("previous_key") if current else None
             self._cancel = threading.Event()
             self._job = {"id": str(uuid.uuid4()), "key": key, "phase": "preparing", "started": time.time(),
                          "endpoint": self.config.endpoint,
                          "previous_model": self.runtime.status()["model"], "previous_key": previous_key, "cleanup_identifier": cleanup,
                          "identifier": "qode-load-" + uuid.uuid4().hex, "cancel_requested": False,
+                          "action": "load", "owner_pid": os.getpid(), "owner_client": self.owner,
                          "message": "Checking LM Studio settings and memory."}
+            self._owned_job_id = self._job["id"]
+            self._operation_access = access
             try:
                 self._update(require_persist=True)
             except OSError:
                 self._job, self._cancel = previous_job, previous_cancel
+                self._operation_access = None
+                self._owned_job_id = None
                 access.__exit__(None, None, None)
                 raise
             acknowledged = set(reviewed["warning_codes"]) if accept_warnings else set()
             self._thread = threading.Thread(target=self._run, args=(acknowledged,), daemon=True)
-            self._operation_access = access
             try:
                 self._thread.start()
             except Exception:
@@ -182,13 +250,18 @@ class ModelOperations:
 
     def cancel(self, identifier):
         with self._lock:
+            self._refresh()
             if not self._job or self._job["id"] != identifier:
                 raise ValueError("This model operation is no longer current.")
+            if self._job["phase"] in ACTIVE | {"needs_confirmation"} and self._owned_job_id != identifier:
+                raise BusyError(f"This operation belongs to {self._job.get('owner_client', 'another client')} (PID {self._job.get('owner_pid', 'unknown')}). Cancel it in that client.")
             if self._job["phase"] == "needs_confirmation":
                 self._update(phase="cancelled", message="Model change cancelled before unloading anything.")
                 return self.snapshot()
             if self._job["phase"] not in ACTIVE:
                 return self.snapshot()
+            if self._owned_job_id != identifier:
+                raise BusyError("This model operation belongs to another process. Cancel it in the terminal or browser that started it.")
             self._cancel.set()
             self._update(cancel_requested=True, message="Cancellation requested; waiting for LM Studio.")
             return self.snapshot()
@@ -199,6 +272,83 @@ class ModelOperations:
         if self._job.get("phase") in {"failed", "cancelled", "needs_confirmation"}:
             return self._job.get("identifier") if self._job.get("load_started") else self._job.get("cleanup_identifier")
         return self._job.get("cleanup_identifier")
+
+    def unload(self, identifier=None):
+        """Unload exactly one selected or explicitly named instance."""
+        with self._lock:
+            if self.busy:
+                raise BusyError(self._busy_message())
+            access = model_access(self.config.state_dir, exclusive=True, recovery=True)
+            access.__enter__()
+            try:
+                current = self._read_record()
+                if current and current.get("phase") in ACTIVE:
+                    raise BusyError("A model operation is active or unresolved. Reconcile it first.")
+                chosen = identifier or self.runtime.status()["model"]
+                validate_model_key(chosen)
+                catalog = self.models._catalog()
+                candidates = [(m, i) for m in catalog if m.get("type") == "llm"
+                              for i in self.models._instances(m) if i["id"] == chosen]
+                if not candidates:
+                    canonical = self.config.model_aliases.get(chosen, chosen)
+                    candidates = [(m, i) for m in catalog if m.get("type") == "llm"
+                                  and self.config.model_aliases.get(m["key"], m["key"]) == canonical
+                                  for i in self.models._instances(m)]
+                if len(candidates) != 1:
+                    raise ModelError("Choose one loaded instance to unload." if candidates else "The selected model is not loaded. Nothing was unloaded.")
+                target, instance = candidates[0]
+                self._job = {"id": str(uuid.uuid4()), "phase": "unloading", "action": "unload",
+                             "started": time.time(), "endpoint": self.config.endpoint, "owner_pid": os.getpid(), "owner_client": self.owner,
+                             "key": target["key"], "target": target["key"], "identifier": instance["id"],
+                             "cancel_requested": False, "message": "Unloading the selected instance."}
+                self._cancel = threading.Event()
+                self._owned_job_id = self._job["id"]
+                self._operation_access = access
+                self._update(require_persist=True)
+                self._thread = threading.Thread(target=self._run_unload, daemon=True)
+                self._thread.start()
+                return self.snapshot()
+            except BaseException:
+                self._operation_access = None
+                self._owned_job_id = None
+                self._job = self._read_record()
+                access.__exit__(None, None, None)
+                raise
+
+    def _run_unload(self):
+        submitted = False
+        try:
+            self._check_cancel()
+            submitted = True
+            self.models.adapter.call("unload", identifier=self._job["identifier"])
+            if self._owned_present():
+                raise AdapterError("LM Studio still reports the selected instance as loaded.")
+            clear_active_selection(self.config, self._job["identifier"])
+            self._update(phase="succeeded", message="The selected instance is unloaded.")
+        except InterruptedError as exc:
+            self._update(phase="cancelled", message=str(exc))
+        except Exception as exc:
+            self._update(phase="unknown" if submitted else "failed", message=str(exc)[:1200])
+        finally:
+            self.models._state_cache = None
+            with self._lock:
+                access, self._operation_access = self._operation_access, None
+                if access is not None:
+                    access.__exit__(None, None, None)
+
+    def _reconcile_unload(self, *, confirm_stopped=False):
+        if self._job.get("endpoint") != self.config.endpoint:
+            if not confirm_stopped:
+                raise ModelError("This operation belongs to a different endpoint. Resolve it on that server before confirming stopped.")
+            self._update(phase="cancelled", message="You confirmed the operation on its original server was stopped.")
+        elif not self._owned_present():
+            clear_active_selection(self.config, self._job["identifier"])
+            self._update(phase="succeeded", message="The selected instance is confirmed unloaded.")
+        elif confirm_stopped:
+            self._update(phase="cancelled", message="You confirmed unloading stopped; the instance remains loaded.")
+        else:
+            self._update(message="The instance is still loaded. Check LM Studio before confirming unloading stopped.")
+        return self.snapshot()
 
     def _check_cancel(self):
         if self._cancel.is_set():
@@ -227,6 +377,7 @@ class ModelOperations:
             # A cancellation accepted during provider verification must win before adoption.
             if self._cancel.is_set():
                 return False
+            save_active_selection(self.config, identifier, target, effort)
             self.runtime.set_model(identifier, reasoning_effort=effort)
             self.models._state_cache = None
             self._update(phase="succeeded", message=message)
@@ -255,6 +406,7 @@ class ModelOperations:
                 self._check_cancel()
                 mutated = True
                 self.models.adapter.call("unload", identifier=identifier)
+                clear_active_selection(self.config, identifier)
             self._check_cancel()
             if any(self.models._instances(m) for m in self.models._catalog() if m.get("type") == "llm"):
                 raise ModelError("A language model is still loaded. No new load was started.")
@@ -292,7 +444,9 @@ class ModelOperations:
             with self._lock:
                 if self._job["id"] == owner_id:
                     self._update(progress=value, persist=False)
-        rpc_id, result = self.models.adapter.begin("load", key=self._job["target"], identifier=self._job["identifier"], progress=progress)
+        load_config = self.models.load_config(self._job["target"])
+        rpc_id, result = self.models.adapter.begin("load", key=self._job["target"], identifier=self._job["identifier"], progress=progress,
+                                                  **({"config": load_config} if load_config else {}))
         started, cancelled_at, next_probe = time.monotonic(), None, 0
         while True:
             now = time.monotonic()
@@ -359,7 +513,25 @@ class ModelOperations:
             if self._thread and self._thread.is_alive():
                 raise BusyError("The current operation is still running.")
             with model_access(self.config.state_dir, exclusive=True, recovery=True):
-                return self._reconcile(identifier, confirm_stopped=confirm_stopped)
+                current = self._read_record()
+                if current is None or current["id"] != identifier:
+                    raise ValueError("This model operation is no longer current.")
+                if not self._local_dirty:
+                    self._job = current
+                if self._job.get("phase") in ACTIVE:
+                    self._job["phase"] = "unknown"
+                self._write_access = True
+                try:
+                    if self._job.get("corrupt"):
+                        if not confirm_stopped:
+                            raise ModelError("The recovery record is damaged. Resolve LM Studio state before confirming stopped.")
+                        self._update(phase="cancelled", message="You confirmed the damaged operation was stopped.")
+                        return self.snapshot()
+                    if self._job.get("action") == "unload":
+                        return self._reconcile_unload(confirm_stopped=confirm_stopped)
+                    return self._reconcile(identifier, confirm_stopped=confirm_stopped)
+                finally:
+                    self._write_access = False
 
     def _reconcile(self, identifier, *, confirm_stopped=False):
         with self._lock:
