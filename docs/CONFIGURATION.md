@@ -43,15 +43,18 @@ Shared settings:
   4,096; context must exceed it. Setup permits smaller settings.
 - `temperature` / `LOCAL_LLM_TEMPERATURE`: finite 0 through 2, default 0.1.
 - `model_service_node`: Linux Node 22+ executable, default `node`.
-- `lms_executable`: explicit LM Studio server CLI on the inference host, default
-  `lms`. Setup discovers/saves a Windows `.exe` path under WSL when selected.
+- `lms_executable`: explicit LM Studio CLI on the inference host, default `lms`.
+  Used for server startup and setup's explicit download action. Setup discovers
+  and saves a Windows `.exe` path under WSL when selected; downloading rejects a
+  CLI for the other operating system instead of using another model directory.
 - `model_load_options`: optional machine-specific SDK load configuration, default
   `{}`. Fresh loads send only `contextLength`; GPU offload, quantization, and
   other hardware settings remain opt-in. Set context via `context_tokens`.
 - `model_aliases`: descriptor-to-base mappings, default `{}`, without chains or
   cycles. `model_load_presets` optionally chooses a native descriptor per group.
   Legacy native presets retain their existing profile checks; setup does not
-  modify weights or descriptor files.
+  rewrite existing weights or descriptor files. An explicit setup download adds
+  files through the inference host's own LM Studio CLI.
 - `model_load_timeout` and `model_cancel_grace`: 1 through 3600 seconds, defaults
   180 and 30. These bound load/cleanup operations, not generation.
 - `model_ram_reserve_mb`, `model_vram_reserve_mb`, `model_critical_ram_mb`: integer

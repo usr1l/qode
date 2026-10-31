@@ -45,16 +45,30 @@ To install dependencies separately or check prerequisites:
 ```
 
 Setup verifies the chosen endpoint, selects a downloaded model and context/output
-settings, and asks which terminal harness to use. It can finish without a
-downloaded model if the server is reachable. Download a model in LM Studio,
-then rerun setup and explicitly load it. Setup itself does not load a model,
-start a conversation, transfer history, or change model files.
+settings, and asks which terminal harness to use. The model list comes from the
+selected inference host's LM Studio. Its bottom entry, `Download a model...`,
+opens that host's configured [`lms get`](https://lmstudio.ai/docs/cli/local-models/get)
+with LM Studio's own choices and download prompts. Under WSL with Windows
+inference, this uses Windows `lms.exe` and its Windows model directory. Without
+a model name, `lms get` offers staff-picked models. Qode passes no automatic
+approval flag. When it exits, setup refreshes the model list for selection.
+
+When no downloaded language models exist, setup offers downloading or continuing
+without a model; continuing is selected by default. You can also download through
+LM Studio on the inference host and rerun setup later. Downloads happen only when
+explicitly selected. Setup does not load a model, start a conversation, or
+transfer history. Model loading remains a separate `qode load` operation.
 
 Use Up/Down and Enter to select the inference host, downloaded model, terminal
 harness, and yes/no choices. Saved choices are highlighted; confirmations default
 to No. At a selection, Esc or Ctrl+C exits setup. Paths, addresses, and numeric
 settings use text entry. Noninteractive input streams and dumb terminals show
-numbered choices.
+numbered choices. The downloader needs an interactive terminal. Ctrl+C while it
+owns the terminal interrupts the downloader, then returns to a refreshed model
+list; LM Studio manages partial downloads. Ctrl+C in setup itself exits setup.
+If the CLI is missing, correct its inference-host path when rerunning setup or
+download through LM Studio's UI. An already-running wizard needs a restart to
+show newly installed setup changes.
 
 The default is 32,768 context and 4,096 output tokens when the model supports
 them. Setup allows smaller values. Hardware-specific GPU offload, quantization,

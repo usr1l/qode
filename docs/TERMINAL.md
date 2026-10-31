@@ -11,6 +11,15 @@ yes/no confirmations initially highlight No. Paths, addresses, argument JSON,
 and numeric settings still use text input. Plain input streams and dumb terminals
 use numbered choices instead of cursor controls.
 
+The setup model list identifies the inference host and ends with `Download a
+model...`. This explicit action opens that host's configured `lms get` in the
+foreground terminal, retaining its native choices and confirmation prompts.
+No automatic approval flag is passed. Windows-hosted inference uses the Windows
+CLI and its model directory. An empty inventory still offers downloading and
+continuing without a model; continuing is the default. When the downloader exits
+or Ctrl+C interrupts it, setup refreshes the inventory and returns to model
+selection. LM Studio manages any partial download. Setup does not load the model.
+
 ## Built-in chat
 
 The built-in interface uses `@lmstudio/sdk` 2.0.0 through an owned Linux Node

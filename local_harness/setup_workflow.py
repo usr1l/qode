@@ -13,8 +13,42 @@ from .installation import discover_executable, endpoint_candidates, is_wsl, linu
 from .models import ModelManager
 from .state import atomic_write
 from .prompts import confirm, select_option
+from .model_downloads import download_model
+from .terminal_text import terminal_text
 
 ROOT = Path(__file__).resolve().parents[1]
+_DOWNLOAD_MODEL = object()
+
+
+def _choose_model(config, manager, catalog, *, ask=input):
+    host = "Windows" if config.deployment == "wsl-windows" else "Linux"
+    while True:
+        models = [row for row in catalog if row.get("type") == "llm"]
+        options = [(row["key"], f"{row['key']}; maximum context {row.get('max_context_length', 'unknown')}") for row in models]
+        default = config.default_model_key or (models[0]["key"] if models else None)
+        if not models:
+            print(f"No downloaded language models were found in {host} LM Studio.")
+            options.append((None, "Continue setup without downloading a model"))
+        options.append((_DOWNLOAD_MODEL, f"Download a model... (open {host} lms get)"))
+        choice = select_option(f"Models downloaded in {host} LM Studio", options, default, ask=ask)
+        if choice is not _DOWNLOAD_MODEL:
+            return next((row for row in models if row["key"] == choice), None)
+        try:
+            result = download_model(config)
+        except (OSError, ValueError) as exc:
+            print(terminal_text("Cannot open the downloader: " + str(exc)))
+            continue
+        if result == 0:
+            print("Returned from lms get. Refreshing the inference host's model list.")
+        elif result in (130, -2):
+            print("Downloader interrupted. LM Studio manages any partial download. Refreshing the model list.")
+        else:
+            print(f"Downloader exited with status {result}. Refreshing the model list; you can retry or choose an existing model.")
+        try:
+            catalog = manager._catalog()
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise ValueError("Cannot refresh models after lms get. Check the inference host's server, then rerun qode setup. "
+                             "Settings have not been saved. " + str(exc)) from exc
 
 
 def register_launcher(*, ask=input, home=None, shell=None):
@@ -104,25 +138,20 @@ def guided_setup(path=None, *, ask=input, register_path=True):
         if probe_node:
             config = replace(config, model_host_probe={"endpoint": config.endpoint, "node": probe_node,
                 **({"nvidia_smi": discover_executable("nvidia-smi", windows=windows)} if discover_executable("nvidia-smi", windows=windows) else {})})
-    models = [row for row in catalog if row.get("type") == "llm"]
-    if models:
-        choice = select_option("Downloaded model", [(row["key"],
-            f"{row['key']}; maximum context {row.get('max_context_length', 'unknown')}") for row in models],
-            config.default_model_key or models[0]["key"], ask=ask)
-        selected = next(row for row in models if row["key"] == choice)
-        if selected:
-            maximum = selected.get("max_context_length")
-            if type(maximum) is not int or maximum < 1024:
-                raise ValueError("Selected model does not advertise a supported context size")
-            default_context = min(config.context_tokens, maximum)
-            context = int(ask(f"Context tokens [{default_context}]: ").strip() or default_context)
-            output_default = min(config.max_output_tokens, max(1, context // 8))
-            output = int(ask(f"Output tokens [{output_default}]: ").strip() or output_default)
-            if context > maximum:
-                raise ValueError("Context exceeds the selected model's supported size")
-            config = replace(config, default_model_key=selected["key"], context_tokens=context, max_output_tokens=output)
+    selected = _choose_model(config, manager, catalog, ask=ask)
+    if selected:
+        maximum = selected.get("max_context_length")
+        if type(maximum) is not int or maximum < 1024:
+            raise ValueError("Selected model does not advertise a supported context size")
+        default_context = min(config.context_tokens, maximum)
+        context = int(ask(f"Context tokens [{default_context}]: ").strip() or default_context)
+        output_default = min(config.max_output_tokens, max(1, context // 8))
+        output = int(ask(f"Output tokens [{output_default}]: ").strip() or output_default)
+        if context > maximum:
+            raise ValueError("Context exceeds the selected model's supported size")
+        config = replace(config, default_model_key=selected["key"], context_tokens=context, max_output_tokens=output)
     else:
-        print("No downloaded language model exists. Download one in LM Studio, then rerun qode setup and qode load.")
+        print("Download a model in LM Studio on the inference host when ready, then rerun qode setup and qode load.")
     config = choose_harness(config, ask=ask)
     backup = save_settings(config, path)
     print("Saved settings: " + str(configuration_path(path)))

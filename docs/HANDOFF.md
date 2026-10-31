@@ -149,6 +149,40 @@ need `--bind` to the Windows startup command. Windows listener configuration is
 not automated by the wizard. Documentation syntax, local links, and whitespace
 were checked; application tests were not rerun for this documentation-only change.
 
+## Setup model-download checkpoint
+
+The model selector names the inference host and ends with an explicit `Download
+a model...` action. An empty inventory offers that action and `Continue setup
+without downloading a model`, with continuing selected by default. Existing
+downloaded models and saved preferences retain their selection behavior.
+`local_harness/model_downloads.py` launches the configured inference host's own
+`lms get` through the existing foreground process helper. Structured arguments
+preserve paths with spaces, with no shell evaluation or automatic approval flags.
+Windows inference requires the configured Windows `.exe`, rather than silently
+downloading into a Linux model directory. The host CLI owns its model store,
+variant choices, download confirmation, and partial files. No model is loaded.
+Returning from or interrupting the downloader refreshes the HTTP inventory and
+returns to selection. A missing CLI returns to the menu with an error. Failed
+inventory refresh exits setup without saving settings or changing history.
+
+All 158 non-native Python tests passed (168 discovered, 10 optional native tests
+skipped). The browser, model-service, and built-in SDK JavaScript suites, Python
+compilation, Bash syntax, and whitespace checks passed. Eight added tests cover
+explicit download selection from empty and populated lists, no implicit download,
+host CLI validation, missing CLI, noninteractive use, interrupted/failed children,
+inventory refresh, and settings/history preservation after a refresh failure.
+Real Linux PTYs exercise the foreground handoff to a fake Windows-named CLI,
+its confirmation, Ctrl+C, the refreshed selector, and terminal restoration.
+No network or real model files are used by those tests.
+
+The installed Windows CLI (commit `69d945a`) was inspected with `get --help`.
+Its flags differ from the current online examples; the integration uses the
+common bare `get` invocation. [LM Studio's download guide](https://lmstudio.ai/docs/cli/local-models/get)
+documents its model directory and default recommendations. Actual interactive
+Windows CLI downloading and clean native Linux downloading remain unverified;
+no weights were downloaded by these checks. README was updated after behavior
+verification. A running wizard needs a restart to show the new menu action.
+
 ## Remaining verification
 
 With a suitable LM Studio host, separately verify built-in generation, images,

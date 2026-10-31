@@ -31,6 +31,7 @@ the harness are managed separately.
 - `setup.sh` and `scripts/install.py`: Linux prerequisite checks and pinned core dependency installation.
 - `local_harness/setup_workflow.py`, `installation.py`: guided setup, discovery, doctor, and explicit server startup.
 - `local_harness/prompts.py`: shared keyboard selectors and numbered plain-input choices for setup.
+- `local_harness/model_downloads.py`: explicit inference-host CLI downloads with foreground terminal ownership.
 - `local_harness/harnesses.py`, `harness_profiles.py`: terminal preferences and structured launch profiles.
 - `local_harness/basic_chat.py`, `chat_transport.py`, `chat_store.py`: built-in SDK streaming and separate SQLite history.
 - `local_harness/http_relay.py`, `external_relay.py`, `external_terminal.py`: protocol-preserving, coordinated external harness connections.
@@ -96,6 +97,9 @@ Application startup, model-server startup, and model loading remain
 separate explicit operations. setup.sh installs pinned core dependencies and
 begins guided setup; core installation does not require Codex. Setup changes
 PATH only after showing the exact change and receiving an explicit choice.
+Setup offers model downloads only through an explicit menu action. Use the
+configured inference host's CLI and model directory, retain its own confirmation
+prompts, and refresh the server inventory afterward. Never auto-approve downloads.
 
 ### Native Linux
 
