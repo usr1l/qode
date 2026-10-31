@@ -45,6 +45,12 @@ downloaded model if the server is reachable. Download a model in LM Studio,
 then rerun setup and explicitly load it. Setup itself does not load a model,
 start a conversation, transfer history, or change model files.
 
+Use Up/Down and Enter to select the inference host, downloaded model, terminal
+harness, and yes/no choices. Saved choices are highlighted; confirmations default
+to No. At a selection, Esc or Ctrl+C exits setup. Paths, addresses, and numeric
+settings use text entry. Noninteractive input streams and dumb terminals show
+numbered choices.
+
 The default is 32,768 context and 4,096 output tokens when the model supports
 them. Setup allows smaller values. Hardware-specific GPU offload, quantization,
 paths, and native presets are optional saved settings rather than fresh-install

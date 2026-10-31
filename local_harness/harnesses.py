@@ -9,6 +9,7 @@ import subprocess
 
 from .config import save_settings
 from .installation import capture, prerequisites
+from .prompts import confirm, select_option
 
 CODEX_SOURCE = "https://github.com/openai/codex"
 CLAUDE_LICENSE = "https://github.com/anthropics/claude-code/blob/main/LICENSE.md"
@@ -62,10 +63,9 @@ def available_harnesses(config):
 def choose_harness(config, name=None, *, ask=input):
     """Configure a preference without starting a model or a conversation."""
     if name is None:
-        for row in available_harnesses(config):
-            print(f"{row['name']}: {row['status']}")
-        print("custom: an existing executable with JSON arguments and environment mappings")
-        name = ask(f"Terminal harness [{config.terminal_harness}]: ").strip().lower() or config.terminal_harness
+        options = [(row["name"], f"{row['name']}: {row['status']}") for row in available_harnesses(config)]
+        options.append(("custom", "Custom: configure an existing executable"))
+        name = select_option("Terminal harness", options, config.terminal_harness, ask=ask)
     if name == "qode":
         return replace(config, terminal_harness=name)
     if name == "codex":
@@ -77,7 +77,7 @@ def choose_harness(config, name=None, *, ask=input):
             print(str(exc))
             private = Path.home() / ".local/share/qode/codex/0.163.0"
             print(f"Optional private install: npm install --prefix {private} --no-audit --no-fund @openai/codex@0.163.0")
-            if ask("Install private pinned Codex now? [y/N]: ").strip().lower() == "y":
+            if confirm("Install private pinned Codex now?", ask=ask):
                 node, npm = prerequisites(config.model_service_node)
                 environment = {**os.environ, "PATH": str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")}
                 subprocess.run([npm, "install", "--prefix", str(private), "--no-audit", "--no-fund", "@openai/codex@0.163.0"], check=True, env=environment)
@@ -118,7 +118,10 @@ def choose_harness(config, name=None, *, ask=input):
         profile = {"executable": resolved,
                    "args": json.loads(ask('Arguments as a JSON array [[]]: ').strip() or "[]"),
                    "env": json.loads(ask('Endpoint/model environment mappings as JSON [{}]: ').strip() or "{}"),
-                   "protocol": ask("Endpoint convention, openai or anthropic [openai]: ").strip() or "openai"}
+                   "protocol": select_option("Endpoint convention", [
+                       ("openai", "OpenAI: endpoint includes /v1"),
+                       ("anthropic", "Anthropic: endpoint uses the server origin"),
+                   ], "openai", ask=ask)}
         resume = ask("Resume arguments as JSON (blank means unsupported): ").strip()
         if resume:
             profile["resume_args"] = json.loads(resume)

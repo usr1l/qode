@@ -12,7 +12,7 @@ from .harnesses import choose_harness
 from .installation import discover_executable, endpoint_candidates, is_wsl, linux_node
 from .models import ModelManager
 from .state import atomic_write
-from .terminal_text import terminal_text
+from .prompts import confirm, select_option
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,7 +22,7 @@ def register_launcher(*, ask=input, home=None, shell=None):
     destination = home / ".local/bin/qode"
     source = ROOT / "qode"
     print(f"Optional launcher: {destination} -> {source}")
-    if ask("Create the user-local launcher? [y/N]: ").strip().lower() != "y":
+    if not confirm("Create the user-local launcher?", ask=ask):
         print("Use ./qode from this checkout. PATH and shell configuration were not changed.")
         return
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -45,7 +45,7 @@ def register_launcher(*, ask=input, home=None, shell=None):
         path = Path(os.environ["ZDOTDIR"]) / ".zshrc"
     block = '\n# Qode launcher\nexport PATH="$HOME/.local/bin:$PATH"\n'
     print(f"Proposed addition to {path}:" + block)
-    if ask("Add this PATH entry? [y/N]: ").strip().lower() != "y":
+    if not confirm("Add this PATH entry?", ask=ask):
         print("PATH was not changed. Use ./qode or ~/.local/bin/qode.")
         return
     if path.is_symlink() or path.exists() and not path.is_file():
@@ -63,7 +63,10 @@ def guided_setup(path=None, *, ask=input, register_path=True):
     config = saved_settings(path)
     print("Qode setup. Existing conversations and model files are preserved.")
     default_deployment = config.deployment if configuration_path(path).exists() else "wsl-windows" if is_wsl() else "linux"
-    deployment = ask(f"Inference host, linux or wsl-windows [{default_deployment}]: ").strip() or default_deployment
+    deployment = select_option("Inference host", [
+        ("linux", "Linux: LM Studio runs on Linux"),
+        ("wsl-windows", "WSL with Windows: LM Studio runs on Windows"),
+    ], default_deployment, ask=ask)
     config = replace(config, deployment=deployment)
     node = ask(f"Linux Node 22+ executable [{shutil.which(config.model_service_node) or config.model_service_node}]: ").strip() or config.model_service_node
     config = replace(config, model_service_node=linux_node(node))
@@ -103,13 +106,10 @@ def guided_setup(path=None, *, ask=input, register_path=True):
                 **({"nvidia_smi": discover_executable("nvidia-smi", windows=windows)} if discover_executable("nvidia-smi", windows=windows) else {})})
     models = [row for row in catalog if row.get("type") == "llm"]
     if models:
-        for index, row in enumerate(models, 1):
-            print(terminal_text(f"{index}. {row['key']}; maximum context {row.get('max_context_length', 'unknown')}"))
-        default = config.default_model_key or "1"
-        choice = ask(f"Downloaded model number or key [{default}]: ").strip() or default
-        selected = next((row for i, row in enumerate(models, 1) if choice in {str(i), row["key"]}), None)
-        if choice and selected is None:
-            raise ValueError("Choose a displayed downloaded model")
+        choice = select_option("Downloaded model", [(row["key"],
+            f"{row['key']}; maximum context {row.get('max_context_length', 'unknown')}") for row in models],
+            config.default_model_key or models[0]["key"], ask=ask)
+        selected = next(row for row in models if row["key"] == choice)
         if selected:
             maximum = selected.get("max_context_length")
             if type(maximum) is not int or maximum < 1024:

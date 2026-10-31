@@ -106,6 +106,27 @@ A physical clean Linux install, native Linux GPU inference, a clean WSL/Windows
 host install, browser visual inspection, and live external harness inference
 remain unverified. Do not describe fixture coverage as those live checks.
 
+## Setup keyboard-selection checkpoint
+
+Fixed setup choices now use Up/Down and Enter through `local_harness/prompts.py`:
+inference host, downloaded model, terminal harness, endpoint protocol, and yes/no
+confirmations. Saved choices start highlighted and confirmations start at No.
+Free-form paths, addresses, JSON, and numeric settings retain text entry. Plain
+input streams and dumb terminals use numbered choices. No dependency was added.
+Esc, Ctrl+C, EOF, and SIGTERM restore the terminal's input mode and cursor;
+cancellation does not infer approval. An already-running setup needs a restart
+to load the selector code.
+
+All 150 non-native Python tests passed (160 discovered, 10 optional native tests
+skipped), along with browser handlers, Python compilation, Bash syntax, and
+whitespace checks. PTY checks cover arrow and fragmented-key navigation, saved
+defaults, explicit confirmation, large lists in a small terminal, untrusted
+labels, cancellation, EOF, and signals. A real `qode setup` subprocess selected
+the Windows host with arrow keys, reached text entry, and cancelled while
+preserving fixture settings/history. The existing native Codex integration
+was unchanged and was not rerun for this checkpoint. No personal setup or
+inference-host operation was performed.
+
 ## Remaining verification
 
 With a suitable LM Studio host, separately verify built-in generation, images,

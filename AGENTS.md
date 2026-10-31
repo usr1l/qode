@@ -30,6 +30,7 @@ the harness are managed separately.
 - `cli.py`: command parsing and application entry point.
 - `setup.sh` and `scripts/install.py`: Linux prerequisite checks and pinned core dependency installation.
 - `local_harness/setup_workflow.py`, `installation.py`: guided setup, discovery, doctor, and explicit server startup.
+- `local_harness/prompts.py`: shared keyboard selectors and numbered plain-input choices for setup.
 - `local_harness/harnesses.py`, `harness_profiles.py`: terminal preferences and structured launch profiles.
 - `local_harness/basic_chat.py`, `chat_transport.py`, `chat_store.py`: built-in SDK streaming and separate SQLite history.
 - `local_harness/http_relay.py`, `external_relay.py`, `external_terminal.py`: protocol-preserving, coordinated external harness connections.

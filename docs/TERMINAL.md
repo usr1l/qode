@@ -5,6 +5,12 @@ saves the default; `qode chat --harness NAME` overrides it for one launch.
 Neither action loads a model or transfers conversations. `qode web` always
 uses the Codex backend, independently of the terminal preference.
 
+Setup and the harness chooser use Up/Down and Enter for fixed choices.
+At a selection, Esc or Ctrl+C exits setup. Saved choices are initially highlighted;
+yes/no confirmations initially highlight No. Paths, addresses, argument JSON,
+and numeric settings still use text input. Plain input streams and dumb terminals
+use numbered choices instead of cursor controls.
+
 ## Built-in chat
 
 The built-in interface uses `@lmstudio/sdk` 2.0.0 through an owned Linux Node

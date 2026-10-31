@@ -1,0 +1,111 @@
+"""Real terminal selection and restoration without user settings or services."""
+
+from contextlib import redirect_stdout
+import io
+import os
+import pty
+import select
+import signal
+import subprocess
+import sys
+import termios
+import time
+import unittest
+from unittest.mock import patch
+
+from local_harness.prompts import confirm, select_option
+
+
+class PromptTests(unittest.TestCase):
+    def test_plain_input_supports_numbers_defaults_and_explicit_confirmation(self):
+        choices = [("linux", "Linux"), ("wsl-windows", "WSL with Windows")]
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(select_option("Host", choices, "wsl-windows", ask=lambda _: ""), "wsl-windows")
+            self.assertEqual(select_option("Host", choices, "linux", ask=lambda _: "2"), "wsl-windows")
+            self.assertFalse(confirm("Install?", ask=lambda _: ""))
+            self.assertTrue(confirm("Install?", ask=lambda _: "y"))
+            with self.assertRaises(EOFError):
+                confirm("Install?", ask=lambda _: (_ for _ in ()).throw(EOFError()))
+            with self.assertRaises(ValueError):
+                confirm("Install?", ask=lambda _: "maybe")
+        self.assertNotIn("\x1b", output.getvalue())
+        with patch("sys.stdin", io.StringIO("2\n")), redirect_stdout(io.StringIO()) as redirected:
+            self.assertEqual(select_option("Host", choices, "linux"), "wsl-windows")
+        self.assertNotIn("\x1b", redirected.getvalue())
+
+    def terminal(self, expression, *, keys=b"", interrupt=None, fragmented=False, columns=80, lines=24):
+        program = """from local_harness.prompts import select_option,confirm
+try:
+ result = EXPRESSION
+ print('RESULT=' + str(result),flush=True)
+except KeyboardInterrupt:
+ print('CANCELLED',flush=True)
+except EOFError:
+ print('END_OF_INPUT',flush=True)
+""".replace("EXPRESSION", expression)
+        master, slave = pty.openpty()
+        original = termios.tcgetattr(slave)
+        process = subprocess.Popen([sys.executable, "-c", program], stdin=slave, stdout=slave, stderr=slave,
+                                   env={**os.environ, "TERM": "xterm-256color", "COLUMNS": str(columns), "LINES": str(lines)})
+        output = b""
+        def read_until(marker):
+            nonlocal output
+            deadline = time.monotonic() + 5
+            while marker not in output and time.monotonic() < deadline:
+                if select.select([master], [], [], .1)[0]:
+                    output += os.read(master, 65536)
+            self.assertIn(marker, output, output.decode(errors="replace"))
+        try:
+            read_until(b"Enter: confirm" if columns >= 50 else b"Up/Down:")
+            if interrupt:
+                process.send_signal(interrupt)
+            elif fragmented:
+                for byte in keys:
+                    os.write(master, bytes([byte]))
+                    time.sleep(.01)
+            else:
+                os.write(master, keys)
+            expected = b"CANCELLED" if interrupt == signal.SIGINT or keys == b"\x1b" else b"END_OF_INPUT" if keys == b"\x04" else b"RESULT="
+            if interrupt != signal.SIGTERM:
+                read_until(expected)
+            self.assertEqual(process.wait(timeout=5), 143 if interrupt == signal.SIGTERM else 0)
+            while select.select([master], [], [], 0)[0]:
+                output += os.read(master, 65536)
+            self.assertEqual(termios.tcgetattr(slave), original, "Restore echo/canonical input for the shell")
+            self.assertIn(b"\x1b[?25h", output, "Restore the cursor on every exit")
+            return output
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=5)
+            os.close(master)
+            os.close(slave)
+
+    def test_arrows_and_fragmented_sequences_choose_values(self):
+        expression = "select_option('Host', [('linux','Linux'),('wsl-windows','WSL with Windows')], 'linux')"
+        output = self.terminal(expression, keys=b"\x1b[B\r", fragmented=True)
+        self.assertIn(b"RESULT=wsl-windows", output)
+        output = self.terminal(expression, keys=b"\x1bOA\r")
+        self.assertIn(b"RESULT=wsl-windows", output)
+
+    def test_enter_uses_saved_choice_and_confirm_defaults_to_no(self):
+        output = self.terminal("select_option('Host', [('linux','Linux'),('wsl-windows','Windows')], 'wsl-windows')", keys=b"\r")
+        self.assertIn(b"RESULT=wsl-windows", output)
+        self.assertIn(b"RESULT=False", self.terminal("confirm('Install?')", keys=b"\r"))
+        self.assertIn(b"RESULT=True", self.terminal("confirm('Install?')", keys=b"\x1b[B\r"))
+
+    def test_cancel_eof_and_signals_restore_terminal_without_approval(self):
+        for keys, signum in [(b"\x1b", None), (b"\x04", None), (b"", signal.SIGINT), (b"", signal.SIGTERM)]:
+            with self.subTest(keys=keys, signal=signum):
+                output = self.terminal("confirm('Install?')", keys=keys, interrupt=signum)
+                self.assertNotIn(b"RESULT=True", output)
+
+    def test_large_menu_scrolls_in_small_terminal_and_sanitizes_model_names(self):
+        expression = "select_option('Model', [(str(i),'model-' + str(i) + '\\x1b[2J\\n' + 'x'*80) for i in range(30)], '19')"
+        output = self.terminal(expression, keys=b"\x1b[F\x1b[A\r", columns=40, lines=8)
+        self.assertIn(b"RESULT=28", output)
+        self.assertNotIn(b"\x1b[2J", output)
+
+
+if __name__ == "__main__":
+    unittest.main()

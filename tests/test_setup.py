@@ -9,6 +9,13 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+import pty
+import select
+import signal
+import subprocess
+import sys
+import termios
+import time
 
 from local_harness.config import RuntimeConfig, save_settings, saved_settings
 from local_harness.harnesses import choose_harness, launch, claude_profile
@@ -76,6 +83,45 @@ class SetupTests(unittest.TestCase):
                 self.assertEqual(result.terminal_harness, "qode")
                 self.assertEqual(result.model_load_options, config.model_load_options)
                 self.assertEqual(history.read_bytes(), b'private history sentinel')
+
+    def test_real_setup_selects_windows_with_arrows_and_cancel_preserves_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            configuration = root / "config.json"
+            save_settings(RuntimeConfig(deployment="linux", state_dir=str(root / "state")), configuration)
+            original = configuration.read_bytes()
+            history = root / "history"
+            history.write_bytes(b"saved conversation")
+            master, slave = pty.openpty()
+            attributes = termios.tcgetattr(slave)
+            command = [sys.executable, str(Path(__file__).resolve().parents[1] / "cli.py"), "setup", "--config", str(configuration), "--no-path"]
+            process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave,
+                                       env={**os.environ, "TERM": "xterm-256color", "COLUMNS": "100", "LINES": "24"})
+            output = b""
+            def read_until(marker):
+                nonlocal output
+                deadline = time.monotonic() + 5
+                while marker not in output and time.monotonic() < deadline:
+                    if select.select([master], [], [], .1)[0]:
+                        output += os.read(master, 65536)
+                self.assertIn(marker, output, output.decode(errors="replace"))
+            try:
+                read_until(b"Enter: confirm")
+                os.write(master, b"\x1b[B\r")
+                read_until(b"Linux Node 22+ executable")
+                self.assertIn(b"Inference host: WSL with Windows", output)
+                process.send_signal(signal.SIGINT)
+                self.assertEqual(process.wait(timeout=5), 130)
+                self.assertEqual(termios.tcgetattr(slave), attributes)
+                self.assertEqual(configuration.read_bytes(), original)
+                self.assertEqual(history.read_bytes(), b"saved conversation")
+                self.assertFalse((root / "state").exists())
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.wait(timeout=5)
+                os.close(master)
+                os.close(slave)
 
     def test_declining_path_and_unknown_shell_leave_shell_files_untouched(self):
         with tempfile.TemporaryDirectory() as directory:
