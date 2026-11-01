@@ -9,6 +9,7 @@ import threading
 import unicodedata
 
 from .terminal_text import terminal_text
+from .terminal_ui import styled
 
 
 def _plain(value):
@@ -69,19 +70,25 @@ def _terminal_choice(title, options, index, groups):
         output.write("\x1b[?25l")
         while True:
             size = shutil.get_terminal_size()
-            count = min(len(options), max(1, min(10, size.lines - 4 - len(set(groups.values())))))
+            count = min(len(options), max(1, min(10, size.lines - 6 - 2 * len(set(groups.values())))))
             start = min(max(0, index - count + 1), len(options) - count)
-            lines = [title]
+            lines = [(title, "label"), ("", None)]
             previous_group = None
             for number in range(start, start + count):
                 group = groups.get(options[number][0])
                 if group and group != previous_group:
-                    lines.append(group)
+                    if previous_group is not None:
+                        lines.append(("", None))
+                    lines.append(("  " + group, "label"))
                 previous_group = group
-                lines.append(("> " if number == index else "  ") + options[number][1])
-            lines.append(f"Up/Down: select; Enter: confirm; Esc: cancel ({index + 1}/{len(options)})")
+                lines.append((("> " if number == index else "  ") + options[number][1],
+                              "selected" if number == index else None))
+            lines.extend([("", None),
+                          (f"Up/Down: select; Enter: confirm; Esc: cancel ({index + 1}/{len(options)})", "muted")])
             clear()
-            output.write("".join(_fit(line, max(1, size.columns - 1)) + "\n" for line in lines))
+            for line, role in lines:
+                text = _fit(line, max(1, size.columns - 1))
+                output.write((styled(text, role) if role else text) + "\n")
             output.flush()
             rows = len(lines)
             key = _key(descriptor)
@@ -118,18 +125,23 @@ def select_option(title, options, default=None, *, ask=input, aliases=None, grou
     title = _plain(title)
     groups = {value: _plain(label) for value, label in (groups or {}).items()}
     index = next((i for i, (value, _) in enumerate(options) if value == default), 0)
+    print()
     if ask is input and sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
         value, label = _terminal_choice(title, options, index, groups)
-        print(f"{title}: {label}")
+        print(styled(f"{title}: {label}") + "\n")
         return value
-    print(title)
+    print(styled(title))
+    print()
     previous_group = None
     for number, (value, label) in enumerate(options, 1):
         group = groups.get(value)
         if group and group != previous_group:
-            print(group)
+            if previous_group is not None:
+                print()
+            print(styled(group))
         previous_group = group
         print(f"  {number}. {label}")
+    print()
     reply = ask(f"Selection [{index + 1}]: ").strip()
     if not reply:
         return options[index][0]

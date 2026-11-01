@@ -11,6 +11,12 @@ yes/no confirmations initially highlight No. Paths, addresses, argument JSON,
 and custom token counts use text input. Plain input streams and
 dumb terminals use numbered choices instead of cursor controls.
 
+Setup uses spaced section headings, emphasized text prompts, highlighted current
+choices, and quieter helper text. Decoration is limited to supported interactive
+terminals; redirected output, missing/dumb TERM, and NO_COLOR use plain text.
+NO_COLOR disables styling while retaining the existing keyboard controls on an
+interactive terminal. No terminal styling is saved in application configuration.
+
 The harness chooser groups short names under `Available locally` and
 `Install or configure`. Headers are not selectable. Version, executable,
 verification, and licensing/compatibility details appear after selection rather

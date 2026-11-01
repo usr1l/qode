@@ -33,7 +33,7 @@ class PromptTests(unittest.TestCase):
             self.assertEqual(select_option("Host", choices, "linux"), "wsl-windows")
         self.assertNotIn("\x1b", redirected.getvalue())
 
-    def terminal(self, expression, *, keys=b"", interrupt=None, fragmented=False, columns=80, lines=24):
+    def terminal(self, expression, *, keys=b"", interrupt=None, fragmented=False, columns=80, lines=24, no_color=None):
         program = """from local_harness.prompts import select_option,confirm
 from local_harness.setup_workflow import _choose_context, _choose_output
 from local_harness.config import RuntimeConfig
@@ -47,8 +47,13 @@ except EOFError:
 """.replace("EXPRESSION", expression)
         master, slave = pty.openpty()
         original = termios.tcgetattr(slave)
+        environment = {**os.environ, "TERM": "xterm-256color", "COLUMNS": str(columns), "LINES": str(lines)}
+        if no_color is False:
+            environment.pop("NO_COLOR", None)
+        elif no_color:
+            environment["NO_COLOR"] = "1"
         process = subprocess.Popen([sys.executable, "-c", program], stdin=slave, stdout=slave, stderr=slave,
-                                   env={**os.environ, "TERM": "xterm-256color", "COLUMNS": str(columns), "LINES": str(lines)})
+                                   env=environment)
         output = b""
         def read_until(marker):
             nonlocal output
@@ -107,6 +112,15 @@ except EOFError:
         self.assertIn(b"RESULT=wsl-windows", output)
         self.assertIn(b"RESULT=False", self.terminal("confirm('Install?')", keys=b"\r"))
         self.assertIn(b"RESULT=True", self.terminal("confirm('Install?')", keys=b"\x1b[B\r"))
+
+    def test_highlighted_choice_respects_no_color_without_changing_keyboard_behavior(self):
+        expression = "select_option('Choose', [('first','First'),('second','Second')], 'first')"
+        colorful = self.terminal(expression, keys=b"\x1b[B\r", no_color=False)
+        self.assertIn(b"\x1b[1;36m> Second", colorful)
+        self.assertIn(b"RESULT=second", colorful)
+        plain = self.terminal(expression, keys=b"\x1b[B\r", no_color=True)
+        self.assertNotRegex(plain, rb"\x1b\[[0-9;]*m")
+        self.assertIn(b"RESULT=second", plain)
 
     def test_cancel_eof_and_signals_restore_terminal_without_approval(self):
         for keys, signum in [(b"\x1b", None), (b"\x04", None), (b"", signal.SIGINT), (b"", signal.SIGTERM)]:

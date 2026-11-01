@@ -11,6 +11,7 @@ from .executables import codex_install_directory, codex_version
 from .installation import capture, prerequisites
 from .prompts import confirm, select_option
 from .terminal_text import terminal_text
+from .terminal_ui import note, styled
 
 CODEX_SOURCE = "https://github.com/openai/codex"
 CLAUDE_LICENSE = "https://github.com/anthropics/claude-code/blob/main/LICENSE.md"
@@ -81,17 +82,20 @@ def describe_harness(config, name):
     from .harness_evidence import verification_status
     from .model_selection import selected_config
     row = next(row for row in available_harnesses(config) if row["name"] == name)
-    print(terminal_text(row["label"] + ": " + row["availability"]))
+    print()
+    print(styled(row["label"] + ": " + row["availability"]))
     if row.get("version"):
-        print(terminal_text(("SDK pin: " if name == "qode" else "Detected version: ") + row["version"]))
+        print(terminal_text("  " + ("SDK pin: " if name == "qode" else "Detected version: ") + row["version"]))
     if row.get("executable"):
-        print(terminal_text("Executable: " + row["executable"]))
+        print(terminal_text("  Executable: " + row["executable"]))
     try:
         evidence = verification_status(selected_config(config), row)
     except ValueError:
         evidence = "not tested for the current model selection"
-    print("Verification: " + evidence)
-    print("Selecting a harness does not send a prompt. Run qode harness verify " + name + " after loading a model.")
+    print("  Verification: " + evidence)
+    print()
+    note("Selecting a harness does not send a prompt. Run qode harness verify " + name + " after loading a model.")
+    print()
 
 
 def print_harnesses(config):

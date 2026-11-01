@@ -31,6 +31,7 @@ the harness are managed separately.
 - `setup.sh` and `scripts/install.py`: Linux prerequisite checks and pinned core dependency installation.
 - `local_harness/setup_workflow.py`, `installation.py`: guided setup, discovery, doctor, and explicit server startup.
 - `local_harness/prompts.py`: shared keyboard selectors and numbered plain-input choices for setup.
+- `local_harness/terminal_ui.py`: setup spacing and terminal emphasis with plain-output/NO_COLOR fallback.
 - `local_harness/model_downloads.py`: explicit inference-host CLI downloads with foreground terminal ownership.
 - `local_harness/harnesses.py`, `harness_profiles.py`: terminal preferences and structured launch profiles.
 - `local_harness/harness_probe.py`, `harness_verification.py`, `harness_evidence.py`: explicit live probes and scoped private verification results.

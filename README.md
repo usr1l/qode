@@ -71,6 +71,10 @@ If the CLI is missing, correct its inference-host path when rerunning setup or
 download through LM Studio's UI. An already-running wizard needs a restart to
 show newly installed setup changes.
 
+Setup separates sections and prompts with spacing, bold labels, and a subtle
+highlight for the current choice. Redirected output stays plain. Set `NO_COLOR=1`
+to disable decorative styling while keeping keyboard navigation.
+
 The default is 32,768 context and 4,096 output tokens when the model supports
 them. Context choices include 4K, 8K, 16K, 32K, 64K, 128K, and 256K within the
 model's supported limit, with 32K labeled as a suggested starting point. A valid

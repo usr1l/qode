@@ -416,6 +416,26 @@ in real Linux PTYs. These are fixture checks; no live LM Studio request or model
 operation was performed. Personal settings/history/model files and installed
 harness binaries were not changed.
 
+## Setup presentation checkpoint
+
+Setup now uses spaced connection/model/save/launcher/completion sections, bold
+text prompts and accepted selections, a subtle cyan current-choice highlight,
+and muted helper text. Menu groups have breathing room and a separate keyboard
+hint line. Native harness details are indented as a block. The completion message
+emphasizes the next command. `terminal_ui.py` owns this presentation without a new
+dependency or saved theme setting; redirected output, missing/dumb TERM, and
+NO_COLOR omit decorative ANSI styling. NO_COLOR retains interactive navigation.
+Menu width is measured before styling, and the viewport reserves room for spacing.
+
+All 203 non-native checks passed (215 discovered, 12 optional native checks
+skipped), followed by 47 targeted setup/chooser/CLI checks after final spacing
+adjustments. Real Linux PTYs exercised highlighted and NO_COLOR choices, narrow
+windows, grouped navigation, arrows/custom input, cancellation, and terminal
+restoration. An isolated full setup preview used mocked connections and temporary
+settings. Python compilation, Bash syntax, and whitespace checks passed. No
+personal configuration, model files, or live model connections were changed or
+used; runtime/native inference checks were not rerun for this presentation change.
+
 ## Remaining verification
 
 With a suitable LM Studio host, separately verify built-in generation, images,
