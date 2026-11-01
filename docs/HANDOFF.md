@@ -34,6 +34,19 @@ No live inference or application tests were rerun for this record update.
 
 ## Current direction
 
+### Claude Messages query routing correction
+
+The installed Claude Code 2.1.258 binary contains `/v1/messages?beta=true`.
+The relay previously matched the entire request target against its route list,
+rejecting that valid query-bearing route with 404. Routing now validates the
+URL path and preserves the query unchanged upstream. Absolute request URLs and
+fragments remain rejected; the configured upstream remains fixed. A regression
+test covers streamed completion, preserved query/body, and rejected targets.
+The full deterministic suite and browser checks passed, together with Python,
+Bash, and whitespace checks. Live Claude generation still requires retrying
+after exiting and relaunching Qode; an already-running relay retains old code.
+The separately observed Claude context-window warning remains unresolved.
+
 Built-in Qode is the default terminal chat. It uses the pinned LM Studio SDK
 without an external agent runtime, automatic summarization, or tools. Terminal
 harness selection supports upstream Codex, experimental Claude Code, and custom

@@ -134,7 +134,9 @@ class LocalHTTPRelay:
 
     def _handle(self, handler):
         handler.close_connection = True
-        if (handler.command, handler.path) not in self.routes:
+        target = urlsplit(handler.path)
+        if (target.scheme or target.netloc or target.fragment
+                or (handler.command, target.path) not in self.routes):
             handler.send_error(404, "Unsupported local model API route")
             return
         if (handler.headers.get("Host") != f"127.0.0.1:{self._server.server_port}"

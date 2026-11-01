@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from urllib.parse import urlsplit
 from unittest.mock import Mock, patch
 
 from local_harness.config import RuntimeConfig
@@ -62,7 +63,7 @@ class ExternalRelayTests(unittest.TestCase):
                 endings = {"/v1/messages": b'event: message_stop\r\ndata: {"type":"message_stop"}\r\n\r\n',
                            "/v1/chat/completions": b'data: [DONE]\n\n',
                            "/v1/responses": b'data: {"type":"response.completed"}\n\n'}
-                data = b': vendor heartbeat\r\n\r\ndata: {"content":"split"}\n\n' + endings[self.path]
+                data = b': vendor heartbeat\r\n\r\ndata: {"content":"split"}\n\n' + endings[urlsplit(self.path).path]
                 for index in range(0, len(data), 3):
                     try:
                         self.wfile.write(data[index:index + 3])
@@ -96,6 +97,17 @@ class ExternalRelayTests(unittest.TestCase):
         result = response.status, response.read(), dict(response.getheaders())
         connection.close()
         return result
+
+    def test_messages_query_is_preserved_and_cannot_change_upstream(self):
+        body = json.dumps({"model": "instance", "messages": []}).encode()
+        status, data, _ = self.request("/v1/messages?beta=true", body)
+        self.assertEqual(status, 200)
+        self.assertIn(b'message_stop', data)
+        self.assertEqual(self.received[0][:2], ("/v1/messages?beta=true", body))
+        for path in ("http://example.invalid/v1/messages?beta=true", "/other?route=/v1/messages",
+                     "/v1/messages#fragment"):
+            self.assertEqual(self.request(path, body)[0], 404)
+        self.assertEqual(len(self.received), 1)
 
     def test_protocol_payloads_headers_streams_and_errors_are_preserved(self):
         for path in ("/v1/responses", "/v1/chat/completions", "/v1/messages"):

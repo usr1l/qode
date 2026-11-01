@@ -431,6 +431,12 @@ host and review the assessment. A responding inventory endpoint or ready Codex
 process does not establish completed inference. Test a prompt, recall, and
 interruption separately.
 
+After updating Qode's relay, exit the external harness and run `qode` again
+before retrying a prompt. Existing terminals retain their original relay code.
+Claude's generic model-access error can also indicate an API routing failure;
+it does not by itself establish that the loaded model is missing. The relay
+accepts Messages requests with query parameters such as `?beta=true`.
+
 The Codex integration accepts different releases and reports the detected version.
 The terminal uses Codex's native tools and configuration; the browser additionally
 validates its restricted app-server integration. Future releases can still require
