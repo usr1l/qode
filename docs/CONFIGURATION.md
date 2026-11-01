@@ -75,7 +75,9 @@ Shared settings:
 
 Harness settings:
 
-- `terminal_harness`: default `qode`; also `codex`, `claude`, or a configured name.
+- `terminal_harness`: fresh setup saves `codex`; the unconfigured runtime fallback
+  is `qode`. Setup reruns preserve saved alternatives. Advanced selection also
+  accepts `claude` or a configured name.
 - `harnesses`: custom profiles keyed by lowercase names. Each names `executable`,
   a JSON `args` array, an `env` object, optional `protocol` (`openai` or `anthropic`),
   and optional `resume_args`/`image_args`/`version_args` arrays. `version_args`

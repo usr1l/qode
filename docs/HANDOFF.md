@@ -43,11 +43,27 @@ URL path and preserves the query unchanged upstream. Absolute request URLs and
 fragments remain rejected; the configured upstream remains fixed. A regression
 test covers streamed completion, preserved query/body, and rejected targets.
 The full deterministic suite and browser checks passed, together with Python,
-Bash, and whitespace checks. Live Claude generation still requires retrying
-after exiting and relaunching Qode; an already-running relay retains old code.
-The separately observed Claude context-window warning remains unresolved.
+Bash, and whitespace checks. The subsequent manual Claude retry reached LM Studio,
+whose log rejected a mid-conversation system message with "System message must be
+at the beginning." Claude generation remains unverified; that model-template
+compatibility issue and the context-window warning remain unresolved.
 
-Built-in Qode is the default terminal chat. It uses the pinned LM Studio SDK
+Fresh setup configures Codex as the primary agent interface without a harness
+chooser. Missing Codex offers the existing explicit private-install/path prompt;
+declining leaves a clear configuration instruction. Setup reruns preserve saved
+alternative interfaces. Advanced harness commands remain available, and the
+unconfigured runtime fallback is still built-in Qode. The next adaptation direction
+is a Qode-branded Codex derivative with tracked upstream patches and license
+attribution. The historical branding patch has not been rebased or reactivated;
+native terminal tools and permissions remain intact.
+
+This setup checkpoint passed 216 deterministic tests (228 discovered, 12 optional
+native checks skipped), 34 focused setup/download/Codex-selection checks, browser
+checks, Python compilation, Bash syntax, and whitespace checks. Fixtures cover
+fresh setup with Codex present or absent, declining installation, no harness menu,
+and rerun preservation. No personal configuration or live inference was changed.
+
+Built-in Qode uses the pinned LM Studio SDK
 without an external agent runtime, automatic summarization, or tools. Terminal
 harness selection supports upstream Codex, experimental Claude Code, and custom
 structured launchers, including a curated Pi installation route. `qode web`
@@ -69,7 +85,8 @@ on built-in chat.
 `setup.sh` checks Linux Bash, Python 3.10+, Linux Node 22+, and npm, installs the
 locked core dependencies, then starts guided setup. `qode setup` verifies the
 selected endpoint, distinguishes native Linux from WSL with Windows inference,
-discovers executable/connection candidates, selects settings and a harness, and
+discovers executable/connection candidates, selects settings, configures Codex on
+fresh installs (preserving saved alternatives on reruns), and
 offers an optional user-local launcher. PATH edits require an explicit choice
 after the exact addition is displayed. Missing system prerequisites produce
 platform-specific guidance. No Codex installation is required by core commands.

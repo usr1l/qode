@@ -1,6 +1,10 @@
 # Terminal harnesses
 
-Built-in Qode is the default terminal interface. `qode harness select NAME`
+Fresh setup configures Codex as the terminal agent interface, without a harness
+chooser. It reuses Codex or offers its installation/path prompt. Reruns preserve
+saved alternative selections; advanced harness commands remain available. Without
+setup or a saved preference, the runtime fallback is still built-in Qode chat.
+`qode harness select NAME`
 saves the default; `qode chat --harness NAME` overrides it for one launch.
 Neither action loads a model or transfers conversations. `qode web` always
 uses the Codex backend, independently of the terminal preference.

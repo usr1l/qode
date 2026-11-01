@@ -1,7 +1,8 @@
 # Qode
 
-Qode provides local chat, shared LM Studio model controls, and a selectable
-terminal harness. Built-in Qode is the default and requires no Codex installation.
+Qode provides local chat and shared LM Studio model controls, with Codex as the
+primary agent interface configured by fresh setup. Built-in chat and advanced
+harness selection remain available. Core model commands require no Codex installation.
 Codex, Claude Code, and custom harnesses retain their own interfaces and names.
 The existing browser app always uses the Codex backend.
 
@@ -45,7 +46,10 @@ To install dependencies separately or check prerequisites:
 ```
 
 Setup verifies the chosen endpoint, selects a downloaded model and context/output
-settings, and asks which terminal harness to use. The model list comes from the
+settings, and configures Codex directly without a harness chooser. It reuses an
+installed Codex or offers an explicit private install or executable path. Reruns
+preserve saved alternative interfaces; use `qode harness select codex` to switch
+an existing installation. The model list comes from the
 selected inference host's LM Studio. Its bottom entry, `Download a model...`,
 opens that host's configured [`lms get`](https://lmstudio.ai/docs/cli/local-models/get)
 with LM Studio's own choices and download prompts. Under WSL with Windows
@@ -60,7 +64,7 @@ explicitly selected. Setup does not load a model, start a conversation, or
 transfer history. Model loading remains a separate `qode load` operation.
 
 Use Up/Down and Enter to select the inference host, downloaded model, context
-size, output limit, terminal harness, and yes/no choices. Saved choices are highlighted;
+size, output limit, and yes/no choices. Saved choices are highlighted;
 confirmations default to No. At a selection, Esc or Ctrl+C exits setup. Paths,
 addresses, and custom token counts use text entry. Noninteractive
 input streams and dumb terminals show numbered choices. The downloader needs an
@@ -202,7 +206,10 @@ Open a new shell after accepting a PATH change. To skip registration entirely:
 
 All commands below can use `./qode` instead of `qode` from the checkout.
 
-## Choose a harness
+## Advanced harness selection
+
+Normal setup uses Codex. These commands select an alternative or change an
+existing preference; built-in Qode chat remains the fallback before setup.
 
 Linux Bash:
 

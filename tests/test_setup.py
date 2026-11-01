@@ -25,6 +25,34 @@ from local_harness.installation import endpoint_candidates, linux_node
 
 
 class SetupTests(unittest.TestCase):
+    def test_fresh_setup_configures_codex_without_harness_menu_or_implicit_install(self):
+        for available in (True, False):
+            with self.subTest(available=available), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "config.json"
+                config = RuntimeConfig(state_dir=str(Path(directory) / "state"))
+                prompts = []
+                def answer(prompt):
+                    prompts.append(prompt)
+                    return ""
+                with patch("local_harness.setup_workflow.saved_settings", return_value=config), \
+                     patch("local_harness.setup_workflow.endpoint_candidates", return_value=[config.endpoint]), \
+                     patch("local_harness.setup_workflow.ModelManager") as manager, \
+                     patch("local_harness.setup_workflow.linux_node", return_value="/linux/node"), \
+                     patch("local_harness.setup_workflow.discover_executable", return_value=""), \
+                     patch("local_harness.setup_workflow.shutil.which", return_value=None), \
+                     patch("local_harness.harnesses.describe_harness"), \
+                     patch("local_harness.harnesses.executable_version", side_effect=None if available else ValueError("missing")), \
+                     patch("local_harness.harnesses.subprocess.run") as install, \
+                     redirect_stdout(io.StringIO()) as output:
+                    manager.return_value._catalog.return_value = []
+                    self.assertEqual(guided_setup(path, ask=answer, register_path=False), 0)
+                    install.assert_not_called()
+                self.assertEqual(saved_settings(path).terminal_harness, "codex")
+                self.assertNotIn("Terminal harness", output.getvalue())
+                self.assertEqual("Install private Codex" in output.getvalue(), not available)
+                if not available:
+                    self.assertIn("Codex is unavailable", output.getvalue())
+
     def test_migration_is_read_only_until_atomic_save_with_exact_backup(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
@@ -80,6 +108,8 @@ class SetupTests(unittest.TestCase):
                     self.assertEqual(guided_setup(path, ask=lambda _: "", register_path=False), 0)
                     manager.return_value.adapter.begin.assert_not_called()
                 self.assertIn("Next: download a model, then rerun qode setup.", output.getvalue())
+                self.assertIn("Keeping your saved selection", output.getvalue())
+                self.assertNotIn("Terminal harness", output.getvalue())
                 self.assertNotIn("Next: qode load, then qode.", output.getvalue())
                 result = saved_settings(path)
                 self.assertEqual(result.terminal_harness, "qode")

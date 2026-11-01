@@ -212,7 +212,12 @@ project state, and model quality outside any blanket compatibility claim.
 Use launch profiles for argument/environment changes. For code adapters, reuse
 ExternalModelRelay transforms and run_external's relay_factory where possible;
 register their source files for evidence invalidation. See docs/HARNESS_ADAPTERS.md.
-Keep upstream Codex branding. Launch the terminal directly in the caller's current
+Fresh setup configures Codex directly without a harness chooser. Preserve saved
+alternative selections on reruns and keep advanced harness commands available.
+Continue adapting Codex as the primary agent path. A future Qode-branded build
+must retain license/NOTICE attribution and track its upstream revision and patches;
+do not restore old tool restrictions as part of branding work. The current
+supported binary still uses upstream branding. Launch it in the caller's current
 directory, with Codex managing its own tools, approvals, sandbox, and project
 instructions. Override local provider/model settings without a Qode tool allowlist,
 disabled-feature catalog, restricted model catalog, or control-protocol proxy.

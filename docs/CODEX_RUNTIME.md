@@ -5,6 +5,12 @@ and the browser backend use upstream Codex CLI without an exact version pin. Sou
 license are in [openai/codex](https://github.com/openai/codex). Its own terminal
 name and labels are retained.
 
+Fresh setup now configures Codex directly as the primary agent interface, without
+a harness menu. Reruns preserve explicitly saved alternatives. A Qode-branded
+derivative is the intended adaptation direction; the historical 0.163.0 patch
+has not yet been rebased or reactivated. That work must preserve native tools,
+license notices, and existing histories, with separately verified upgrades.
+
 `qode setup` or `qode harness select codex` checks the configured executable.
 It recognizes upstream Codex version output without rejecting other releases.
 If the executable is missing, the chooser offers a private install:

@@ -151,6 +151,9 @@ def register_launcher(*, ask=input, home=None, shell=None):
 
 def guided_setup(path=None, *, ask=input, register_path=True):
     config = saved_settings(path)
+    existing_settings = configuration_path(path).exists()
+    if not existing_settings:
+        config = replace(config, terminal_harness="codex")
     section("Qode setup")
     note("Existing conversations and model files are preserved.")
     note("Enter keeps the shown selection or default. Esc cancels a menu; Ctrl+C exits setup.")
@@ -211,7 +214,13 @@ def guided_setup(path=None, *, ask=input, register_path=True):
         config = replace(config, default_model_key=selected["key"], context_tokens=context, max_output_tokens=output)
     else:
         note("Download a model in LM Studio on the inference host when ready, then rerun qode setup and qode load.")
-    config = choose_harness(config, ask=ask)
+    section("Terminal interface")
+    if config.terminal_harness == "codex":
+        note("Codex provides the agent interface and tools. Qode manages the local model connection.")
+        config = choose_harness(config, "codex", ask=ask)
+    else:
+        detail("Saved interface", config.terminal_harness)
+        note("Keeping your saved selection. Use qode harness select codex to switch to the supported agent path.")
     backup = save_settings(config, path)
     section("Settings saved")
     detail("Saved settings", configuration_path(path))
