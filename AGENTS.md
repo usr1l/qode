@@ -33,6 +33,8 @@ the harness are managed separately.
 - `local_harness/prompts.py`: shared keyboard selectors and numbered plain-input choices for setup.
 - `local_harness/model_downloads.py`: explicit inference-host CLI downloads with foreground terminal ownership.
 - `local_harness/harnesses.py`, `harness_profiles.py`: terminal preferences and structured launch profiles.
+- `local_harness/harness_probe.py`, `harness_verification.py`, `harness_evidence.py`: explicit live probes and scoped private verification results.
+- `local_harness/model_observation.py`: client-scoped passive observation for explicit verification.
 - `local_harness/basic_chat.py`, `chat_transport.py`, `chat_store.py`: built-in SDK streaming and separate SQLite history.
 - `local_harness/http_relay.py`, `external_relay.py`, `external_terminal.py`: protocol-preserving, coordinated external harness connections.
 - `local_harness/model_selection.py`, `inference_state.py`: verified loaded selection and durable uncertain inference reservations.
@@ -194,6 +196,15 @@ coordinates only requests sent through it and does not provide process isolation
 Use structured argument lists for external launchers. Never evaluate shell
 strings. Preserve protocol payloads and events in generic forwarding; keep
 Codex-specific transformations in relay.py. Do not forward cloud credentials.
+Keep executable availability separate from compatibility evidence. Selection never
+generates a test prompt. Explicit harness verification uses the existing model
+coordinator and records only observed capabilities, scoped to version, executable,
+model, launch profile, and adapter sources. Unknown or failed verification never
+becomes a release pin or changes harness permissions. Keep native configuration,
+project state, and model quality outside any blanket compatibility claim.
+Use launch profiles for argument/environment changes. For code adapters, reuse
+ExternalModelRelay transforms and run_external's relay_factory where possible;
+register their source files for evidence invalidation. See docs/HARNESS_ADAPTERS.md.
 Keep upstream Codex branding. Launch the terminal directly in the caller's current
 directory, with Codex managing its own tools, approvals, sandbox, and project
 instructions. Override local provider/model settings without a Qode tool allowlist,

@@ -45,7 +45,7 @@ def _key(descriptor):
     return value
 
 
-def _terminal_choice(title, options, index):
+def _terminal_choice(title, options, index, groups):
     import termios
     import tty
 
@@ -69,10 +69,15 @@ def _terminal_choice(title, options, index):
         output.write("\x1b[?25l")
         while True:
             size = shutil.get_terminal_size()
-            count = min(len(options), max(1, min(10, size.lines - 4)))
+            count = min(len(options), max(1, min(10, size.lines - 4 - len(set(groups.values())))))
             start = min(max(0, index - count + 1), len(options) - count)
             lines = [title]
+            previous_group = None
             for number in range(start, start + count):
+                group = groups.get(options[number][0])
+                if group and group != previous_group:
+                    lines.append(group)
+                previous_group = group
                 lines.append(("> " if number == index else "  ") + options[number][1])
             lines.append(f"Up/Down: select; Enter: confirm; Esc: cancel ({index + 1}/{len(options)})")
             clear()
@@ -105,19 +110,25 @@ def _terminal_choice(title, options, index):
             output.flush()
 
 
-def select_option(title, options, default=None, *, ask=input, aliases=None):
+def select_option(title, options, default=None, *, ask=input, aliases=None, groups=None):
     """Return the chosen value only after confirmation; never infer approval."""
     options = [(value, _plain(label)) for value, label in options]
     if not options:
         raise ValueError("A selection needs at least one option")
     title = _plain(title)
+    groups = {value: _plain(label) for value, label in (groups or {}).items()}
     index = next((i for i, (value, _) in enumerate(options) if value == default), 0)
     if ask is input and sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
-        value, label = _terminal_choice(title, options, index)
+        value, label = _terminal_choice(title, options, index, groups)
         print(f"{title}: {label}")
         return value
     print(title)
-    for number, (_, label) in enumerate(options, 1):
+    previous_group = None
+    for number, (value, label) in enumerate(options, 1):
+        group = groups.get(value)
+        if group and group != previous_group:
+            print(group)
+        previous_group = group
         print(f"  {number}. {label}")
     reply = ask(f"Selection [{index + 1}]: ").strip()
     if not reply:

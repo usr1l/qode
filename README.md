@@ -210,6 +210,18 @@ Selection saves a preference without starting a model or conversation.
 `qode chat --harness NAME` overrides it for one launch. Harness changes do not
 transfer conversations.
 
+The chooser groups short names under `Available locally` and `Install or configure`.
+Detected versions, executable paths, verification results, and licensing/support
+details appear after selection. `qode harness list` reports installation status
+separately from verification. An installed harness can remain untested; untested
+versions are selectable and selecting one never sends a test prompt.
+
+To adapt a launcher, use `qode harness configure NAME`, replacing `NAME` with its
+profile name. It edits executable/argument/environment, protocol, version-command,
+and optional resume/image mappings without changing the default harness. Codex's
+entry edits its executable; native tools and permissions stay in Codex configuration.
+For protocol-specific code, see [building adapters](docs/HARNESS_ADAPTERS.md).
+
 Qode is built-in streaming chat with no agent tools. Codex runs the upstream CLI
 directly in your current directory, with its own tools, approvals, sandbox,
 project instructions, MCP servers, and plugins. Qode does not filter its tools.
@@ -293,6 +305,34 @@ clients keep their own selection and report a readiness error if that instance
 is unloaded. Loading does not redirect their active conversations. Active
 inference blocks model changes; idle terminals can remain open. Concurrent
 requests remain subject to LM Studio's configured capacity.
+
+## Verify a harness connection
+
+After the server is running and the intended model is loaded, run an explicit
+probe in Linux Bash. For example, to verify Codex generation and a file-read tool:
+
+```bash
+qode harness verify codex --tools
+```
+
+Codex opens normally with a test prompt. Let the reply finish, then exit normally
+to save the result. The optional `--tools` probe reads a temporary test file using
+the harness's own tools and approvals. Qode does not bypass them. Omit `--tools`
+to check generation only; `qode harness verify qode` checks one built-in SDK turn
+and returns. This command never installs a harness, starts the server, or loads a
+model. Qode does not retry or choose a fallback model.
+
+`qode harness list` shows the last matching probe result. Changed version, model,
+settings, launch profile, or adapter code makes old evidence stale. Passing covers
+the observed generation/file-read probes; images, resume, interruption, other
+tools, and general model quality require separate checks. Partial or unresolved
+responses do not pass. Follow the existing recovery steps if LM Studio's outcome
+is uncertain. Untested or failed verification does not block choosing a harness.
+If the probe fails, inspect the harness output and review its launcher mappings
+with `qode harness configure NAME` before explicitly testing again.
+
+Results live privately under `state_dir/harness-verifications/`; the test
+conversation stays in its normal history. See [verification details and limits](docs/TERMINAL.md).
 
 ## Daily built-in chat
 

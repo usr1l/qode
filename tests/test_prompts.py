@@ -90,6 +90,18 @@ except EOFError:
         output = self.terminal(expression, keys=b"\x1bOA\r")
         self.assertIn(b"RESULT=wsl-windows", output)
 
+    def test_group_headers_are_not_selectable_in_terminal_or_plain_input(self):
+        choices = [("qode", "Qode"), ("codex", "Codex CLI"), ("custom", "Custom...")]
+        groups = {"qode": "Available locally", "codex": "Available locally", "custom": "Install or configure"}
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(select_option("Harness", choices, "codex", groups=groups, ask=lambda _: "3"), "custom")
+        self.assertIn("Install or configure\n  3. Custom...", output.getvalue())
+        expression = f"select_option('Harness', {choices!r}, 'codex', groups={groups!r})"
+        output = self.terminal(expression, keys=b"\x1b[B\r")
+        self.assertIn(b"RESULT=custom", output)
+        self.assertIn(b"Available locally", output)
+        self.assertIn(b"Install or configure", output)
+
     def test_enter_uses_saved_choice_and_confirm_defaults_to_no(self):
         output = self.terminal("select_option('Host', [('linux','Linux'),('wsl-windows','Windows')], 'wsl-windows')", keys=b"\r")
         self.assertIn(b"RESULT=wsl-windows", output)

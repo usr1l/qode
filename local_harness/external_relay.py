@@ -10,7 +10,7 @@ from .state import prepare_state_directory
 
 
 class ExternalModelRelay(LocalHTTPRelay):
-    def __init__(self, config, *, models=None):
+    def __init__(self, config, *, models=None, transform=None):
         prepare_state_directory(config.state_dir)
         self.config = config
         self.models = models if models is not None else ModelManager(config)
@@ -28,7 +28,7 @@ class ExternalModelRelay(LocalHTTPRelay):
         super().__init__(config.endpoint, routes={
             ("POST", "/v1/responses"), ("POST", "/v1/chat/completions"),
             ("POST", "/v1/messages"), ("GET", "/v1/models")},
-            before_request=ready, request_context=lambda payload: model_access(config.state_dir),
+            transform=transform, before_request=ready, request_context=lambda payload: model_access(config.state_dir),
             reservation_factory=lambda payload: InferenceReservation(config.state_dir, config.endpoint, config.model),
             upstream_headers=headers)
 

@@ -19,6 +19,27 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CliTests(unittest.TestCase):
+    def test_harness_verify_dispatch_is_explicit_and_configure_does_not_select(self):
+        from local_harness.config import RuntimeConfig
+        configuration = RuntimeConfig()
+        verify = Mock(return_value=1)
+        with patch.object(cli.RuntimeConfig, "from_env", return_value=configuration), \
+                patch.dict(sys.modules, {"local_harness.harness_verification": SimpleNamespace(verify_harness=verify)}):
+            self.assertEqual(cli.main(["harness", "verify", "codex", "--tools"]), 1)
+        verify.assert_called_once_with(configuration, "codex", tools=True)
+        with tempfile.TemporaryDirectory() as directory:
+            from local_harness.config import save_settings, saved_settings
+            path = Path(directory) / "config.json"
+            original = RuntimeConfig(harnesses={"agent": {"executable": sys.executable}})
+            save_settings(original, path)
+            from dataclasses import replace
+            edited = replace(original, harnesses={"agent": {"executable": sys.executable, "args": ["new"]}})
+            with patch("local_harness.harness_profiles.configure_harness", return_value=edited), \
+                    patch("builtins.print"):
+                self.assertEqual(cli.main(["harness", "configure", "agent", "--config", str(path)]), 0)
+            self.assertEqual(saved_settings(path).terminal_harness, original.terminal_harness)
+            self.assertEqual(saved_settings(path).harnesses["agent"]["args"], ["new"])
+
     def run_command(self, command, directory):
         environment = {**os.environ, "CODEX_EXECUTABLE": "/nonexistent/qode-test-codex",
                        "LOCAL_HARNESS_CONFIG": str(Path(directory) / "missing-config.json")}

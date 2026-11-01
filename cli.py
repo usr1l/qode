@@ -31,13 +31,14 @@ def _parser(command):
     parser = argparse.ArgumentParser(
         prog="qode" + (" " + command if command else ""),
         description="Qode setup, shared model management, and selectable terminal chat." if command != "web" else "Start the Codex-backed Qode web interface.",
-        epilog="Commands: setup, doctor, harness list/select, server start/status, models, load, unload, model recover, chat, resume, web. qode defaults to built-in chat. qode web uses Codex.",
+        epilog="Commands: setup, doctor, harness list/select/configure/verify, server start/status, models, load, unload, model recover, chat, resume, web. qode defaults to built-in chat. qode web uses Codex.",
     )
     parser.add_argument("--config", help="Path to Qode's JSON configuration")
     if command in {"harness", "server", "model"}:
-        parser.add_argument("action", choices={"harness": ["list", "select"], "server": ["start", "status"], "model": ["recover"]}[command])
+        parser.add_argument("action", choices={"harness": ["list", "select", "configure", "verify"], "server": ["start", "status"], "model": ["recover"]}[command])
         if command == "harness":
             parser.add_argument("name", nargs="?")
+            parser.add_argument("--tools", action="store_true", help="Include a file-read tool probe in harness verify")
         elif command == "model":
             parser.add_argument("--confirm-stopped", action="store_true", help="Confirm you stopped unresolved work in LM Studio")
     elif command in {"load", "unload"}:
@@ -75,7 +76,7 @@ def main(argv=None):
     args = parser.parse_args(arguments)
     try:
         from local_harness.config import saved_settings
-        editing_settings = command == "setup" or command == "harness" and args.action == "select"
+        editing_settings = command == "setup" or command == "harness" and args.action in {"select", "configure"}
         config = saved_settings(args.config) if editing_settings else RuntimeConfig.from_env(args.config)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
@@ -91,14 +92,24 @@ def main(argv=None):
             from local_harness.installation import server_command
             return server_command(config, args.action)
         if command == "harness":
-            from local_harness.harnesses import available_harnesses, choose_harness
+            from local_harness.harnesses import print_harnesses, choose_harness
+            if args.tools and args.action != "verify":
+                raise ValueError("--tools applies only to qode harness verify")
             if args.action == "list":
                 if args.name:
                     raise ValueError("harness list takes no name")
-                for row in available_harnesses(config):
-                    print(f"{row['name']}: {row['status']}" + (" (default)" if config.terminal_harness == row['name'] else ""))
+                print_harnesses(config)
                 return 0
+            if args.action == "verify":
+                from local_harness.harness_verification import verify_harness
+                return verify_harness(config, args.name, tools=args.tools)
             from local_harness.config import save_settings
+            if args.action == "configure":
+                from local_harness.harness_profiles import configure_harness
+                configured = configure_harness(config, args.name)
+                save_settings(configured, args.config)
+                print("Harness configuration saved; default remains " + configured.terminal_harness)
+                return 0
             selected = choose_harness(saved_settings(args.config), args.name)
             save_settings(selected, args.config)
             print("Default terminal harness: " + selected.terminal_harness)

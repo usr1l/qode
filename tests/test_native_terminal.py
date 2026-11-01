@@ -66,6 +66,8 @@ class FakeTerminalProvider:
                     return
                 if not tools:
                     outputs = [owner.message("Fake session title")]
+                elif callable(owner.answer):
+                    outputs = owner.answer(request, tools, previous)
                 elif owner.answer is not None:
                     outputs = [owner.message(owner.answer)]
                 elif owner.interrupt:
@@ -138,6 +140,10 @@ class FakeTerminalProvider:
 
     def native_command_call(self, tools):
         command = "printf QODE_NATIVE_TOOL_OUTPUT > " + shlex.quote(str(self.canary)) + "; pwd"
+        return self.command_call(tools, command)
+
+    @staticmethod
+    def command_call(tools, command):
         if "exec_command" in tools:
             name, arguments = "exec_command", {"cmd": command}
         elif "shell_command" in tools:
@@ -172,7 +178,7 @@ class NativeTerminalTests(unittest.TestCase):
         finally:
             runtime.close()
 
-    def run_tui(self, config, prompt, driver, *, ready_check=None, **terminal_options):
+    def run_tui(self, config, prompt, driver, *, ready_check=None, verify_tools=False, **terminal_options):
         """Launch the application wrapper with a controlling PTY and mocked readiness."""
         pid, master = pty.fork()
         if pid == 0:
@@ -198,7 +204,11 @@ class NativeTerminalTests(unittest.TestCase):
                          "context_tokens": config.context_tokens}
                 with patch("local_harness.terminal.ModelManager.state", return_value=ready,
                            side_effect=ready_check):
-                    result = run_terminal(config, prompt=prompt, no_alt_screen=True, **terminal_options)
+                    if verify_tools:
+                        from local_harness.harness_verification import verify_harness
+                        result = verify_harness(config, "codex", tools=True)
+                    else:
+                        result = run_terminal(config, prompt=prompt, no_alt_screen=True, **terminal_options)
                 sys.stdout.flush()
                 sys.stderr.flush()
                 os._exit(result or 0)
@@ -305,6 +315,35 @@ class NativeTerminalTests(unittest.TestCase):
                       if isinstance(part, dict) and part.get("type") == "input_image"]
             self.assertTrue(images)
             self.assertTrue(all(base64.b64decode(url.split(",", 1)[1]) == image.read_bytes() for url in images))
+
+    def test_explicit_verification_records_native_generation_and_file_tool_round_trip(self):
+        with tempfile.TemporaryDirectory(prefix="qode-native-verify-") as directory:
+            provider = FakeTerminalProvider(Path(directory) / "unused")
+            self.addCleanup(provider.close)
+            fixtures = []
+
+            def answer(request, tools, previous):
+                body = json.dumps(request)
+                marker = re.search(r"QODE_VERIFY_[a-f0-9]{32}", body).group()
+                secret = re.search(r"QODE_FILE_[a-f0-9]{32}", json.dumps(previous))
+                if secret:
+                    return [provider.message(marker + " " + secret.group() + " QODE_VERIFICATION_FINISHED")]
+                path = re.search(r"/tmp/qode-harness-probe-[^\s\\\"]+/read-probe.txt", body).group()
+                fixtures.append(Path(path))
+                return provider.command_call(tools, "cat " + shlex.quote(path))
+
+            provider.answer = answer
+            config = self.config(directory, provider.endpoint)
+            output = self.run_tui(config, None, self.exit_after_answer(b"QODE_VERIFICATION_FINISHED"), verify_tools=True)
+            self.assertIn(b"Live probe passed", output)
+            from local_harness.harness_evidence import read_evidence
+            evidence = read_evidence(config, "codex")
+            self.assertEqual(evidence["status"], "passed")
+            self.assertEqual(evidence["capabilities"]["generation"], "passed")
+            self.assertEqual(evidence["capabilities"]["tools"], "passed")
+            self.assertTrue(fixtures)
+            self.assertTrue(all(not path.exists() for path in fixtures))
+            self.assertNotIn("QODE_FILE_", json.dumps(evidence))
 
     def test_two_terminals_and_browser_share_history_without_lifetime_lock(self):
         with tempfile.TemporaryDirectory(prefix="qode-native-multiclient-") as directory:

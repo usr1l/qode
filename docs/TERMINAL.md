@@ -11,6 +11,35 @@ yes/no confirmations initially highlight No. Paths, addresses, argument JSON,
 and custom token counts use text input. Plain input streams and
 dumb terminals use numbered choices instead of cursor controls.
 
+The harness chooser groups short names under `Available locally` and
+`Install or configure`. Headers are not selectable. Version, executable,
+verification, and licensing/compatibility details appear after selection rather
+than inside every option. Installed means the executable was found; it does not
+establish model compatibility. `qode harness list` shows availability and the last
+explicit verification result separately. A failed or untested result does not
+prevent selecting an installed harness.
+
+`qode harness configure NAME` edits an executable and structured launcher mappings
+without changing the selected default. Codex configuration here edits its executable;
+its own tools and permissions remain in native Codex configuration. Custom profiles
+also support `version_args`, including an empty array for executables without a
+version command. See [adapter development](HARNESS_ADAPTERS.md).
+
+After explicitly loading a model, `qode harness verify NAME` sends a marker prompt
+through that harness. External harnesses open their normal terminal interface;
+let the reply finish and exit normally to record the result. Built-in verification
+sends one SDK turn and returns. `--tools` additionally asks the external harness to
+read a temporary file using its own tools and approvals. Its secret content is
+absent from the prompt; passing requires it in a tool result and the assistant's
+completed reply. Built-in Qode reports this agent-tool probe as unsupported.
+
+Partial streams, upstream failures, missing exchanges, unresolved outcomes, and
+abnormal child exits do not pass. A disconnected upstream retains the normal
+recovery reservation. Resume, images, and interruption remain explicitly untested
+by this command. Verification creates ordinary native/built-in test conversations;
+selection and configuration do not. It never installs a harness, starts the server,
+loads a model, changes approvals, retries, or selects a fallback model.
+
 Context uses the same selector: 4K, 8K, 16K, 32K, 64K, 128K, and 256K where
 supported, followed by `Custom...`. 32K is the suggested starting point; a valid
 current value remains selected. Nonstandard current values and the available

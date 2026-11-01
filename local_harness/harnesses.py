@@ -7,10 +7,10 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from .config import save_settings
 from .executables import codex_install_directory, codex_version
 from .installation import capture, prerequisites
 from .prompts import confirm, select_option
+from .terminal_text import terminal_text
 
 CODEX_SOURCE = "https://github.com/openai/codex"
 CLAUDE_LICENSE = "https://github.com/anthropics/claude-code/blob/main/LICENSE.md"
@@ -18,13 +18,15 @@ CLAUDE_SETUP = "https://code.claude.com/docs/en/overview"
 LMSTUDIO_CLAUDE = "https://lmstudio.ai/blog/claudecode"
 ANTHROPIC_BOUNDARY = "https://code.claude.com/docs/en/llm-gateway"
 PI_SOURCE = "https://github.com/earendil-works/pi/tree/main/packages/coding-agent"
+_CUSTOM_ACTION = "__custom__"
 
 
-def executable_version(executable, *, codex=False):
+def executable_version(executable, *, codex=False, version_args=None):
     resolved = shutil.which(str(Path(executable).expanduser()))
     if not resolved:
         raise ValueError("Executable not found: " + executable)
-    version = capture([resolved, "--version"])
+    arguments = ["--version"] if version_args is None else version_args
+    version = capture([resolved, *arguments]) if arguments else "version not reported"
     if codex:
         codex_version(resolved, version)
     return resolved, version
@@ -40,34 +42,91 @@ def claude_profile(executable="claude"):
 
 
 def available_harnesses(config):
-    rows = [{"name": "qode", "status": "built-in; no external harness dependency"}]
+    rows = [{"name": "qode", "label": "Qode", "availability": "built-in", "executable": None,
+             "version": "@lmstudio/sdk 2.0.0", "status": "built-in; no external harness dependency"}]
     for name, executable, label in [("codex", config.executable, "open source"),
                                     ("claude", config.harnesses.get("claude", {}).get("executable", "claude"),
                                      "proprietary; local models experimental, unsupported by Anthropic")]:
+        resolved = shutil.which(str(Path(executable).expanduser()))
+        version = None
         try:
-            _, version = executable_version(executable, codex=name == "codex")
+            resolved, version = executable_version(executable, codex=name == "codex",
+                                                   version_args=config.harnesses.get(name, {}).get("version_args"))
             status = label + "; " + version
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             status = label + "; unavailable: " + str(exc)
-        rows.append({"name": name, "status": status})
+        rows.append({"name": name, "label": "Codex CLI" if name == "codex" else "Claude Code",
+                     "availability": "installed" if resolved else "missing", "executable": resolved,
+                     "version": version, "status": status})
     for name, profile in config.harnesses.items():
         if name == "claude":
             continue
-        rows.append({"name": name, "status": "configured; " + (shutil.which(str(Path(profile["executable"]).expanduser())) or "executable missing")})
+        resolved = shutil.which(str(Path(profile["executable"]).expanduser()))
+        version = None
+        if resolved:
+            try:
+                _, version = executable_version(resolved, version_args=profile.get("version_args"))
+            except (OSError, ValueError, subprocess.SubprocessError):
+                pass
+        rows.append({"name": name, "label": "Pi" if name == "pi" else name, "executable": resolved,
+                     "version": version, "availability": "installed" if resolved else "missing",
+                     "status": "configured; " + (resolved or "executable missing")})
     if "pi" not in config.harnesses:
-        rows.append({"name": "pi", "status": "curated installation; configure with qode harness select pi"})
+        rows.append({"name": "pi", "label": "Pi", "availability": "needs configuration", "executable": None,
+                     "version": None, "status": "curated installation; configure with qode harness select pi"})
     return rows
+
+
+def describe_harness(config, name):
+    from .harness_evidence import verification_status
+    from .model_selection import selected_config
+    row = next(row for row in available_harnesses(config) if row["name"] == name)
+    print(terminal_text(row["label"] + ": " + row["availability"]))
+    if row.get("version"):
+        print(terminal_text(("SDK pin: " if name == "qode" else "Detected version: ") + row["version"]))
+    if row.get("executable"):
+        print(terminal_text("Executable: " + row["executable"]))
+    try:
+        evidence = verification_status(selected_config(config), row)
+    except ValueError:
+        evidence = "not tested for the current model selection"
+    print("Verification: " + evidence)
+    print("Selecting a harness does not send a prompt. Run qode harness verify " + name + " after loading a model.")
+
+
+def print_harnesses(config):
+    from .harness_evidence import verification_status
+    from .model_selection import selected_config
+    try:
+        selected = selected_config(config)
+    except ValueError:
+        selected = config
+    rows = available_harnesses(config)
+    for group, available in (("Available locally", True), ("Install or configure", False)):
+        print(group)
+        for row in rows:
+            if (row["availability"] in {"built-in", "installed"}) != available:
+                continue
+            version = "; " + row["version"] if row["version"] else ""
+            default = " (default)" if config.terminal_harness == row["name"] else ""
+            print(terminal_text(f"  {row['name']}: {row['availability']}{version}{default}; " + verification_status(selected, row)))
 
 
 def choose_harness(config, name=None, *, ask=input):
     """Configure a preference without starting a model or a conversation."""
     if name is None:
-        options = [(row["name"], f"{row['name']}: {row['status']}") for row in available_harnesses(config)]
-        options.append(("custom", "Custom: configure an existing executable"))
-        name = select_option("Terminal harness", options, config.terminal_harness, ask=ask)
+        rows = sorted(available_harnesses(config), key=lambda row: row["availability"] not in {"built-in", "installed"})
+        options = [(row["name"], row["label"] + (" (built-in)" if row["name"] == "qode" else "")) for row in rows]
+        options.append((_CUSTOM_ACTION, "Custom..."))
+        groups = {row["name"]: "Available locally" if row["availability"] in {"built-in", "installed"}
+                  else "Install or configure" for row in rows}
+        groups[_CUSTOM_ACTION] = "Install or configure"
+        name = select_option("Terminal harness", options, config.terminal_harness, ask=ask, groups=groups)
     if name == "qode":
+        describe_harness(config, name)
         return replace(config, terminal_harness=name)
     if name == "codex":
+        describe_harness(config, name)
         print("Codex is open source. Sources: " + CODEX_SOURCE)
         executable = config.executable
         try:
@@ -88,6 +147,7 @@ def choose_harness(config, name=None, *, ask=input):
             executable_version(executable, codex=True)
         return replace(config, terminal_harness=name, executable=executable)
     if name == "claude":
+        describe_harness(config, name)
         print("Claude Code is proprietary. Local-model compatibility is experimental.")
         print("License: " + CLAUDE_LICENSE)
         print("LM Studio connection guide: " + LMSTUDIO_CLAUDE)
@@ -95,20 +155,20 @@ def choose_harness(config, name=None, *, ask=input):
         print("Official installation instructions: " + CLAUDE_SETUP)
         profile = config.harnesses.get("claude", claude_profile())
         try:
-            executable_version(profile["executable"])
+            executable_version(profile["executable"], version_args=profile.get("version_args"))
         except (OSError, ValueError, subprocess.SubprocessError):
             path = ask("Install using the official instructions, then enter its executable (blank skips): ").strip()
             if not path:
                 return config
-            executable_version(path)
-            profile = claude_profile(path)
+            executable_version(path, version_args=profile.get("version_args"))
+            profile = {**profile, "executable": path}
         return replace(config, terminal_harness=name, harnesses={**config.harnesses, name: profile})
     if name == "pi" and name not in config.harnesses:
         print("Pi installation and configuration: " + PI_SOURCE)
         print("Linux Bash: npm install -g --ignore-scripts @earendil-works/pi-coding-agent")
         print("Configure Pi's local provider using its documentation, then map its endpoint/model through this launcher.")
-        name = "custom"
-    if name == "custom":
+        name = _CUSTOM_ACTION
+    if name == _CUSTOM_ACTION or name == "custom" and name not in config.harnesses:
         name = ask("Profile name (lowercase): ").strip()
         executable = ask("Existing executable: ").strip()
         resolved, version = executable_version(executable)
@@ -127,13 +187,19 @@ def choose_harness(config, name=None, *, ask=input):
         return replace(config, terminal_harness=name, harnesses={**config.harnesses, name: profile})
     if name not in config.harnesses:
         raise ValueError("Unknown harness. Run qode harness select for available choices")
-    executable_version(config.harnesses[name]["executable"])
+    describe_harness(config, name)
+    executable_version(config.harnesses[name]["executable"], version_args=config.harnesses[name].get("version_args"))
     return replace(config, terminal_harness=name)
 
 
 def launch(config, *, harness=None, **options):
     from .model_selection import selected_config
     config = selected_config(config)
+    return launch_selected(config, harness=harness, **options)
+
+
+def launch_selected(config, *, harness=None, **options):
+    """Launch an already-resolved client selection without redirecting its model."""
     name = harness or config.terminal_harness
     if name == "qode":
         from .basic_chat import run_chat

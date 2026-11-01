@@ -24,7 +24,7 @@ _PLACEHOLDERS = re.compile(r"\{(endpoint|base_url|model|context_tokens|max_outpu
 
 def build_launch(config, profile, relay_endpoint, *, prompt=None, images=(), resume=False,
                  session_id=None, last=False, no_alt_screen=False):
-    """Expand four literal placeholders without shell evaluation or format syntax."""
+    """Expand literal placeholders without shell evaluation or format syntax."""
     if not isinstance(profile, dict) or profile.get("protocol", "openai") not in {"openai", "anthropic"}:
         raise ValueError("Choose an OpenAI-compatible or Anthropic-compatible custom profile")
     if images and not profile.get("image_args"):
@@ -80,14 +80,14 @@ def build_launch(config, profile, relay_endpoint, *, prompt=None, images=(), res
 
 
 def run_external(config, profile, prompt=None, images=(), resume=False, session_id=None,
-                 last=False, no_alt_screen=False):
+                 last=False, no_alt_screen=False, relay_factory=None):
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ValueError("Run this harness in an interactive terminal.")
     # Validate unsupported requests before starting the listener or SDK adapter.
     options = dict(prompt=prompt, images=images, resume=resume, session_id=session_id,
                    last=last, no_alt_screen=no_alt_screen)
     build_launch(config, profile, "http://127.0.0.1:1/v1", **options)
-    with closing(ExternalModelRelay(config)) as relay:
+    with closing((relay_factory or ExternalModelRelay)(config)) as relay:
         argv, environment = build_launch(config, profile, relay.endpoint, **options)
         print("Starting the selected harness with Qode's local model connection.", flush=True)
         print("Its own interface manages conversations and permissions. Exit it to return to the shell.", flush=True)

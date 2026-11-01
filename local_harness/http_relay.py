@@ -11,6 +11,8 @@ import socket
 import threading
 from urllib.parse import urlsplit
 
+from .model_observation import current_observer
+
 
 CONNECT_TIMEOUT_SECONDS = 10
 CLEANUP_TIMEOUT_SECONDS = 15
@@ -23,9 +25,10 @@ TERMINAL_EVENTS = {"response.completed", "response.failed", "response.incomplete
 
 class _Completion:
     """Observe SSE completion without changing any forwarded bytes."""
-    def __init__(self):
+    def __init__(self, observe=None):
         self.pending = b""
         self.complete = False
+        self.observe = observe
 
     def feed(self, chunk):
         self.pending += chunk
@@ -39,6 +42,8 @@ class _Completion:
             if data:
                 try:
                     value = json.loads(data)
+                    if self.observe:
+                        self.observe(value)
                     if isinstance(value, dict) and isinstance(value.get("type"), str) and value["type"] in TERMINAL_EVENTS:
                         self.complete = True
                 except (ValueError, UnicodeError):
@@ -66,6 +71,7 @@ class LocalHTTPRelay:
         self.before_request = before_request
         self.request_context = request_context
         self.reservation_factory = reservation_factory
+        self.observer = current_observer()
         self.upstream_headers = dict(upstream_headers or {})
         if any(key.lower() not in {"authorization", "x-api-key"} for key in self.upstream_headers):
             raise ValueError("Only explicit local-server authentication headers are configurable")
@@ -192,8 +198,12 @@ class LocalHTTPRelay:
         watcher = threading.Thread(target=watch, daemon=True)
         watcher.start()
         reservation = None
-        confirmed, headers_sent = False, False
+        observation = None
+        status = None
+        confirmed, headers_sent, submitted = False, False, False
         try:
+            if self.observer is not None and payload is not None:
+                observation = self.observer.start(payload)
             connection.connect()
             connection._local_harness_socket = connection.sock
             if self._closed.is_set() or aborted.is_set():
@@ -205,8 +215,10 @@ class LocalHTTPRelay:
             headers.update(self.upstream_headers)
             if payload is not None and self.reservation_factory:
                 reservation = self.reservation_factory(payload).begin()
+            submitted = True
             connection.request(handler.command, handler.path, body=body, headers=headers)
             response = connection.getresponse()
+            status = response.status
             if 300 <= response.status < 400:
                 confirmed = True  # A redirect response is a rejected local request.
                 handler.send_error(502, "Local model redirects are disabled")
@@ -219,7 +231,7 @@ class LocalHTTPRelay:
             handler.end_headers()
             headers_sent = True
             is_sse = response.getheader("Content-Type", "").split(";", 1)[0] == "text/event-stream"
-            completed = self._stream(handler, response, connection, done, is_sse)
+            completed = self._stream(handler, response, connection, done, is_sse, observation)
             confirmed = completed or (not is_sse and response.status >= 400)
         except (OSError, http.client.HTTPException, ValueError) as exc:
             if not headers_sent and not aborted.is_set() and not self._closed.is_set():
@@ -238,10 +250,12 @@ class LocalHTTPRelay:
                     reservation.complete()
                 else:
                     reservation.unknown("The model request ended without a confirmed final response. Check LM Studio before recovery.")
+            if observation is not None:
+                observation.finish(status, confirmed or not submitted)
 
-    def _stream(self, handler, response, connection, done, is_sse):
+    def _stream(self, handler, response, connection, done, is_sse, observation=None):
         events = queue.Queue(maxsize=1)
-        completion = _Completion()
+        completion = _Completion(observation.event if observation is not None else None)
         total = 0
         json_parts = []
 
@@ -309,9 +323,11 @@ class LocalHTTPRelay:
             if length is not None and total != int(length):
                 return False
             try:
-                json.loads(b"".join(json_parts))
+                value = json.loads(b"".join(json_parts))
             except (ValueError, UnicodeError):
                 return False
+            if observation is not None:
+                observation.event(value)
             return True
         finally:
             done.set()

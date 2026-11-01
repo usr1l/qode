@@ -78,7 +78,9 @@ Harness settings:
 - `terminal_harness`: default `qode`; also `codex`, `claude`, or a configured name.
 - `harnesses`: custom profiles keyed by lowercase names. Each names `executable`,
   a JSON `args` array, an `env` object, optional `protocol` (`openai` or `anthropic`),
-  and optional `resume_args`/`image_args` arrays. See [TERMINAL.md](TERMINAL.md)
+  and optional `resume_args`/`image_args`/`version_args` arrays. `version_args`
+  defaults to `["--version"]`; `[]` skips a version command while retaining
+  executable discovery. See [TERMINAL.md](TERMINAL.md)
   for literal placeholders. Arguments are never evaluated by a shell.
 - `executable` / `CODEX_EXECUTABLE`: optional upstream Codex executable, required
   only by the Codex terminal and web app. No exact release is required. Explicit
@@ -122,6 +124,25 @@ the selected loaded model and coordinates inference; it does not filter tools.
 Recognizable legacy Qode-generated restrictive config receives a unique atomic
 `config.toml.before-native-terminal-*` backup on first direct terminal launch.
 Browser settings use process arguments and never overwrite native terminal config.
+
+`qode harness configure NAME` atomically saves profile edits while retaining the
+default harness and unrelated settings. `qode harness verify [NAME] [--tools]`
+explicitly sends a probe through the selected integration and an already-loaded
+model. Private records live in `state_dir/harness-verifications/NAME.json`, with
+the last result, time, detected version, model/endpoint, context/output settings,
+and passed/failed/not-tested capabilities. Profile settings and executable/adapter
+identity are hashed; prompts, replies, file values, tool output, environment
+credentials, and raw error text are not copied into these records. Test sessions
+remain in the harness's normal conversation history.
+
+List/select read evidence without rewriting it. Changed version, executable stamp,
+model/settings, Qode launch profile, or registered adapter source invalidates its
+match. A malformed record is reported as unreadable and preserved until an explicit
+new verification replaces it. Saves are atomic and a failed save preserves the
+previous record. Evidence records are separate from model-operation/inference
+journals and never resolve uncertain model work. Results describe past observed
+probes, not every tool, native configuration change, project instruction, model
+behavior, or future release. No test runs automatically when selecting a harness.
 
 ## Windows server preparation
 
