@@ -1,17 +1,17 @@
 # Optional upstream Codex integration
 
-Qode's built-in terminal does not require Codex. The optional Codex terminal
-and the browser backend use upstream Codex CLI without an exact version pin. Sources and
-license are in [openai/codex](https://github.com/openai/codex). Its own terminal
-name and labels are retained.
+Codex is the only active Qode terminal harness and remains the browser backend.
+Alternative integrations and data are preserved but dormant. Qode accepts upstream
+Codex without an exact version pin. Sources and license are in
+[openai/codex](https://github.com/openai/codex).
 
-Fresh setup now configures Codex directly as the primary agent interface, without
-a harness menu. Reruns preserve explicitly saved alternatives. A Qode-branded
-derivative is the intended adaptation direction; the historical 0.163.0 patch
-has not yet been rebased or reactivated. That work must preserve native tools,
-license notices, and existing histories, with separately verified upgrades.
+Setup configures Codex directly on fresh installs and reruns, with the normal
+settings backup. The CLI always routes terminal launches to Codex, including
+legacy configurations naming another harness. A Qode-branded derivative remains
+planned; the historical 0.163.0 patch has not been rebased or reactivated.
+Native tools, permissions, license notices, and histories remain intact.
 
-`qode setup` or `qode harness select codex` checks the configured executable.
+`qode setup` or `qode harness configure codex` checks the configured executable.
 It recognizes upstream Codex version output without rejecting other releases.
 If the executable is missing, the chooser offers a private install:
 

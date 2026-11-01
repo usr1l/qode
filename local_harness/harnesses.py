@@ -148,7 +148,7 @@ def choose_harness(config, name=None, *, ask=input):
             else:
                 executable = ask_text("Existing upstream Codex path (blank keeps current preference)", ask=ask).strip()
                 if not executable:
-                    note("Codex is unavailable. Run qode harness select codex when ready to install or configure it.")
+                    note("Codex is unavailable. Rerun qode setup when ready to install or configure it.")
                     return config
             executable_version(executable, codex=True)
         return replace(config, terminal_harness=name, executable=executable)

@@ -118,13 +118,8 @@ def doctor(config):
         return value["version"]
     check("LM Studio SDK", sdk)
     check("Server", lambda: server_command(config, "status"))
-    from .harnesses import available_harnesses, executable_version
-    for row in available_harnesses(config):
-        print(f"Harness {row['name']}: {row['status']}")
-    if config.terminal_harness == "codex":
-        check("Selected Codex", lambda: executable_version(config.executable, codex=True))
-    elif config.terminal_harness != "qode":
-        check("Selected harness", lambda: executable_version(config.harnesses.get(config.terminal_harness, {}).get("executable", "claude")))
+    from .harnesses import executable_version
+    check("Codex", lambda: executable_version(config.executable, codex=True))
     from .model_operations import ModelOperations
     from .inference_state import _records
     manager = ModelManager(config)

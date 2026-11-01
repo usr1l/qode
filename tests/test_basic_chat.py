@@ -140,10 +140,11 @@ class BasicChatTests(unittest.TestCase):
         program = '''import sys
 from unittest.mock import Mock,patch
 from local_harness.chat_transport import ChatTransport
-import cli
+from local_harness.basic_chat import run_chat
+from local_harness.config import saved_settings
 manager=Mock();manager.state.return_value={'ready':True,'identifier':'instance'}
 with patch('local_harness.basic_chat.ModelManager',return_value=manager),patch('local_harness.basic_chat.ChatTransport',side_effect=lambda config:ChatTransport(config,command=[sys.executable,sys.argv[2]])):
- raise SystemExit(cli.main(['--config',sys.argv[1]]))
+ raise SystemExit(run_chat(saved_settings(sys.argv[1])))
 '''
         master, slave = pty.openpty()
         process = subprocess.Popen([sys.executable, "-c", program, str(configuration), str(worker)], stdin=slave, stdout=slave, stderr=slave)

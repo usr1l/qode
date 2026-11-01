@@ -48,30 +48,29 @@ whose log rejected a mid-conversation system message with "System message must b
 at the beginning." Claude generation remains unverified; that model-template
 compatibility issue and the context-window warning remain unresolved.
 
-Fresh setup configures Codex as the primary agent interface without a harness
-chooser. Missing Codex offers the existing explicit private-install/path prompt;
-declining leaves a clear configuration instruction. Setup reruns preserve saved
-alternative interfaces. Advanced harness commands remain available, and the
-unconfigured runtime fallback is still built-in Qode. The next adaptation direction
-is a Qode-branded Codex derivative with tracked upstream patches and license
-attribution. The historical branding patch has not been rebased or reactivated;
-native terminal tools and permissions remain intact.
+Codex is now the only active terminal harness. `qode`, `chat`, and `resume`
+explicitly route to Codex even when an old settings file names another harness.
+The runtime default is Codex. Setup saves that preference on fresh installs and
+reruns, retaining alternative profile data and the normal settings backup.
+The CLI no longer exposes `--harness` or harness list/select. Configure and verify
+accept only Codex. Doctor checks Codex without probing alternative executables.
+Built-in chat and external adapters, tests, and histories remain dormant.
+Shared model commands remain independent of Codex installation.
 
-This setup checkpoint passed 216 deterministic tests (228 discovered, 12 optional
-native checks skipped), 34 focused setup/download/Codex-selection checks, browser
-checks, Python compilation, Bash syntax, and whitespace checks. Fixtures cover
-fresh setup with Codex present or absent, declining installation, no harness menu,
-and rerun preservation. No personal configuration or live inference was changed.
+The next adaptation direction is a Qode-branded Codex derivative with tracked
+upstream patches and license attribution. The historical branding patch has not
+been rebased or reactivated; native tools and permissions remain intact. The
+browser retains its separate tool policy and native Codex histories. No live
+model operation or inference recovery is implied by changing harness policy.
 
-Built-in Qode uses the pinned LM Studio SDK
-without an external agent runtime, automatic summarization, or tools. Terminal
-harness selection supports upstream Codex, experimental Claude Code, and custom
-structured launchers, including a curated Pi installation route. `qode web`
-continues to use upstream Codex independently of that preference, without an exact
-release requirement. Browser configuration, protocol, and action-policy checks remain;
-the terminal uses native Codex tools and permissions.
-The supported Codex path retains upstream branding. Historical branding source,
-caches, binaries, and native conversations are preserved.
+Verification: 217 tests passed (229 discovered, 12 optional native checks skipped),
+plus 47 focused checks and 14 final CLI checks. Browser, model-service, and chat-SDK
+JavaScript suites, Python compilation, Bash syntax, help output, and whitespace
+checks passed. An intermediate run hit the pre-existing recovery-worker timing
+race; its isolated rerun and the final full suite passed. No recovery code changed.
+The user's saved terminal preference was changed to Codex with an atomic backup;
+alternative profiles and all other settings were retained. No live generation,
+model mutation, or unresolved-record clearing was performed.
 
 Server startup, model loading, and opening an interface are separate explicit
 operations. There is no generation deadline, Qode idle-unload timer, model download
@@ -86,7 +85,7 @@ on built-in chat.
 locked core dependencies, then starts guided setup. `qode setup` verifies the
 selected endpoint, distinguishes native Linux from WSL with Windows inference,
 discovers executable/connection candidates, selects settings, configures Codex on
-fresh installs (preserving saved alternatives on reruns), and
+fresh installs and reruns, and
 offers an optional user-local launcher. PATH edits require an explicit choice
 after the exact addition is displayed. Missing system prerequisites produce
 platform-specific guidance. No Codex installation is required by core commands.

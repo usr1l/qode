@@ -1,10 +1,9 @@
 # Qode
 
-Qode provides local chat and shared LM Studio model controls, with Codex as the
-primary agent interface configured by fresh setup. Built-in chat and advanced
-harness selection remain available. Core model commands require no Codex installation.
-Codex, Claude Code, and custom harnesses retain their own interfaces and names.
-The existing browser app always uses the Codex backend.
+Qode provides local model controls and a Codex-based agent interface. Codex is
+currently the only active terminal harness and also backs the browser app.
+Shared model commands require no Codex installation. Older alternative-harness
+profiles and conversations remain preserved but inactive.
 
 ## Prerequisites
 
@@ -47,9 +46,7 @@ To install dependencies separately or check prerequisites:
 
 Setup verifies the chosen endpoint, selects a downloaded model and context/output
 settings, and configures Codex directly without a harness chooser. It reuses an
-installed Codex or offers an explicit private install or executable path. Reruns
-preserve saved alternative interfaces; use `qode harness select codex` to switch
-an existing installation. The model list comes from the
+installed Codex or offers an explicit private install or executable path. Reruns save Codex as the terminal interface with the normal settings backup. The model list comes from the
 selected inference host's LM Studio. Its bottom entry, `Download a model...`,
 opens that host's configured [`lms get`](https://lmstudio.ai/docs/cli/local-models/get)
 with LM Studio's own choices and download prompts. Under WSL with Windows
@@ -206,49 +203,25 @@ Open a new shell after accepting a PATH change. To skip registration entirely:
 
 All commands below can use `./qode` instead of `qode` from the checkout.
 
-## Advanced harness selection
+## Codex integration
 
-Normal setup uses Codex. These commands select an alternative or change an
-existing preference; built-in Qode chat remains the fallback before setup.
-
-Linux Bash:
+Setup detects Codex or offers a private installation. To change the executable:
 
 ```bash
-qode harness list
-qode harness select
-qode harness select qode
-qode chat --harness codex
+qode harness configure codex
 ```
 
-Selection saves a preference without starting a model or conversation.
-`qode chat --harness NAME` overrides it for one launch. Harness changes do not
-transfer conversations.
+`qode`, `qode chat`, and `qode resume` always use Codex, including with old
+configuration files naming another harness. Harness list/select and `--harness`
+are no longer supported. Alternative modules and saved data remain dormant.
 
-The chooser groups short names under `Available locally` and `Install or configure`.
-Detected versions, executable paths, verification results, and licensing/support
-details appear after selection. `qode harness list` reports installation status
-separately from verification. An installed harness can remain untested; untested
-versions are selectable and selecting one never sends a test prompt.
-
-To adapt a launcher, use `qode harness configure NAME`, replacing `NAME` with its
-profile name. It edits executable/argument/environment, protocol, version-command,
-and optional resume/image mappings without changing the default harness. Codex's
-entry edits its executable; native tools and permissions stay in Codex configuration.
-For protocol-specific code, see [building adapters](docs/HARNESS_ADAPTERS.md).
-
-Qode is built-in streaming chat with no agent tools. Codex runs the upstream CLI
-directly in your current directory, with its own tools, approvals, sandbox,
-project instructions, MCP servers, and plugins. Qode does not filter its tools.
-There is no exact version requirement. The chooser reuses an installed version
-or offers a private install of `@openai/codex` without a version suffix; it never
-replaces the general-purpose Codex installation. Qode supplies the local model
-connection, context/output settings, and coordinated inference access. The relay
-prevents model changes during inference and retains uncertain outcomes for recovery.
-Native integration checks pass with Codex 0.166.0 and 0.163.0.
-The old branding patch is retired from the supported installation path.
-Existing caches and Codex conversations remain preserved.
-[Codex sources](https://github.com/openai/codex) and
-[integration details](docs/CODEX_RUNTIME.md).
+Codex runs directly in your current directory with its own tools, approvals,
+sandbox, project instructions, MCP servers, and plugins. Qode supplies the local
+model connection and coordinated inference access. There is no exact version
+requirement; upgrades still need compatibility verification. Setup never replaces
+your general-purpose Codex installation. The current binary retains upstream
+branding; a Qode-branded derivative remains planned. Existing caches and Codex
+conversations remain preserved. See [integration details](docs/CODEX_RUNTIME.md).
 
 Codex's Qode-specific native configuration lives at
 `~/.local/state/local-llm-harness/runtime/codex/config.toml` with its existing
@@ -257,20 +230,6 @@ browser restrictions into this file. On first direct launch, recognizable old
 Qode-generated configuration receives a unique `config.toml.before-native-terminal-*`
 backup; native defaults then apply. Existing native user configuration is preserved.
 The browser keeps its chat-only tool policy separately.
-
-Claude Code retains its original executable and is proprietary. Local-model
-compatibility is experimental: [LM Studio documents the connection](https://lmstudio.ai/blog/claudecode),
-while [Anthropic does not support routing Claude Code to non-Claude models](https://code.claude.com/docs/en/llm-gateway).
-See its [license](https://github.com/anthropics/claude-code/blob/main/LICENSE.md)
-and [official installation instructions](https://code.claude.com/docs/en/overview).
-The chooser shows these distinctions and rechecks the supplied executable.
-
-The chooser also offers [Pi installation instructions](https://github.com/earendil-works/pi/tree/main/packages/coding-agent),
-then configures it as a custom launcher. Custom profiles use an executable,
-a JSON argument array, and endpoint/model environment mappings. No shell-string
-evaluation occurs. Each external harness retains its tools, permissions, and
-session format. Unsupported resume/attachment features report explicit errors.
-See [terminal profiles and controls](docs/TERMINAL.md).
 
 ## Start the server and load a model
 
@@ -292,7 +251,7 @@ qode load
 qode
 ```
 
-`doctor` checks prerequisites, dependencies, connections, harness availability,
+`doctor` checks prerequisites, dependencies, connections, Codex availability,
 and recovery records. `server status` checks the configured server. `models`
 lists downloaded language models and loaded instance IDs; downloaded does not
 mean loaded. `load` without an argument uses the saved default download key.
@@ -320,7 +279,7 @@ is unloaded. Loading does not redirect their active conversations. Active
 inference blocks model changes; idle terminals can remain open. Concurrent
 requests remain subject to LM Studio's configured capacity.
 
-## Verify a harness connection
+## Verify the Codex connection
 
 After the server is running and the intended model is loaded, run an explicit
 probe in Linux Bash. For example, to verify Codex generation and a file-read tool:
@@ -332,23 +291,19 @@ qode harness verify codex --tools
 Codex opens normally with a test prompt. Let the reply finish, then exit normally
 to save the result. The optional `--tools` probe reads a temporary test file using
 the harness's own tools and approvals. Qode does not bypass them. Omit `--tools`
-to check generation only; `qode harness verify qode` checks one built-in SDK turn
-and returns. This command never installs a harness, starts the server, or loads a
+to check generation only. This command never installs a harness, starts the server, or loads a
 model. Qode does not retry or choose a fallback model.
 
-`qode harness list` shows the last matching probe result. Changed version, model,
-settings, launch profile, or adapter code makes old evidence stale. Passing covers
-the observed generation/file-read probes; images, resume, interruption, other
-tools, and general model quality require separate checks. Partial or unresolved
-responses do not pass. Follow the existing recovery steps if LM Studio's outcome
-is uncertain. Untested or failed verification does not block choosing a harness.
-If the probe fails, inspect the harness output and review its launcher mappings
-with `qode harness configure NAME` before explicitly testing again.
+The command reports the result and stores evidence scoped to the version, model,
+settings, and adapter. Passing covers the observed generation/file-read probes;
+images, resume, interruption, other tools, and model quality require separate
+checks. Partial or unresolved responses do not pass. Review the output before
+explicitly testing again. Verification does not guarantee general compatibility.
 
 Results live privately under `state_dir/harness-verifications/`; the test
 conversation stays in its normal history. See [verification details and limits](docs/TERMINAL.md).
 
-## Daily built-in chat
+## Daily Codex use
 
 Linux Bash:
 
@@ -361,23 +316,12 @@ qode resume --last
 qode resume CONVERSATION_UUID
 ```
 
-Built-in commands are `/help`, `/new`, `/resume [ID]`, `/attach FILE`, `/model`,
-`/status`, and `/quit`. `/model MODEL` explicitly loads a model;
-`/model use INSTANCE` selects an already-loaded instance for the current terminal.
-Supported image attachments are PNG, JPEG, WebP, and GIF, up to four per turn
-and 10 MiB each, subject to the loaded model's vision support.
-
-Ctrl+C interrupts the active reply through the SDK and saves received text as a
-partial result under the same conversation ID. Resuming starts another turn
-with saved history, not an exact generation checkpoint. Context exhaustion
-retains history; start `/new` or explicitly increase context settings and reload.
-Built-in mode has no automatic summarization, file search, editing, or commands.
-There is no total generation deadline or Qode-imposed idle-unload timer.
-
-With Codex selected, `qode resume` uses Codex's native picker/history, including
-browser conversations. Native interruption can omit unfinished assistant text
-from Codex's saved history. External harnesses keep their own history and resume
-semantics; Qode does not convert them.
+Codex manages its own slash commands, tools, permissions, and conversations.
+`qode resume` opens its native history picker; `--last` resumes the latest session.
+Image support depends on the selected model. Resuming starts another turn, not
+an exact generation checkpoint. Native interruption can omit unfinished assistant
+text from saved history. Qode imposes no total generation deadline or idle-unload
+timer. Provider cleanup still needs confirmation after uncertain interruptions.
 
 ## Interruption and recovery
 
@@ -405,15 +349,13 @@ the operation journal. There is no automatic retry, model fallback, or restorati
 
 ## Browser app
 
-Install/select the optional Codex integration, then start the browser app:
+After configuring Codex, start the browser app:
 
 ```bash
-qode harness select codex
 qode web
 ```
 
-The server prints its loopback URL. Selecting `qode` again as the terminal default
-does not change the web backend. `qode web --no-reload` disables development
+The server prints its loopback URL. `qode web --no-reload` disables development
 watching. Preserve unsent images and displayed partial text before a manual
 refresh. The existing browser uses native Codex history and its retained tool
 restrictions; it does not use the built-in SQLite conversations.

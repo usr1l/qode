@@ -1,5 +1,8 @@
 # Harness profiles and adapters
 
+Historical extension reference: alternative launchers are currently dormant. The
+public CLI supports only Codex configure/verify and Codex terminal launches.
+
 Keep three questions separate: whether an executable is available, how Qode
 connects it to the local model, and which behavior has actually been verified.
 No discovered version or saved result grants tools or permissions, pins a release,

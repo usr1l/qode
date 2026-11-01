@@ -8,7 +8,7 @@ describes harness controls; [HANDOFF.md](HANDOFF.md) records verification limits
 Settings remain at `~/.config/local-llm-harness/config.json`. `--config PATH`
 selects another file; otherwise `LOCAL_HARNESS_CONFIG` may select it. Session
 environment overrides take precedence over saved values and built-in defaults.
-Setup and harness selection edit saved defaults without persisting session
+Setup and Codex configuration edit saved defaults without persisting session
 environment overrides. No repository file grants permissions or authorizes
 remote transmission.
 
@@ -75,9 +75,9 @@ Shared settings:
 
 Harness settings:
 
-- `terminal_harness`: fresh setup saves `codex`; the unconfigured runtime fallback
-  is `qode`. Setup reruns preserve saved alternatives. Advanced selection also
-  accepts `claude` or a configured name.
+- `terminal_harness`: defaults to `codex`. The CLI always launches Codex, even
+  when a legacy configuration names another harness. Setup saves `codex` with
+  the normal backup. Legacy profiles remain stored but inactive.
 - `harnesses`: custom profiles keyed by lowercase names. Each names `executable`,
   a JSON `args` array, an `env` object, optional `protocol` (`openai` or `anthropic`),
   and optional `resume_args`/`image_args`/`version_args` arrays. `version_args`
@@ -127,9 +127,9 @@ Recognizable legacy Qode-generated restrictive config receives a unique atomic
 `config.toml.before-native-terminal-*` backup on first direct terminal launch.
 Browser settings use process arguments and never overwrite native terminal config.
 
-`qode harness configure NAME` atomically saves profile edits while retaining the
-default harness and unrelated settings. `qode harness verify [NAME] [--tools]`
-explicitly sends a probe through the selected integration and an already-loaded
+`qode harness configure [codex]` saves the Codex executable and preference while
+retaining unrelated settings. `qode harness verify [codex] [--tools]`
+explicitly sends a probe through Codex and an already-loaded
 model. Private records live in `state_dir/harness-verifications/NAME.json`, with
 the last result, time, detected version, model/endpoint, context/output settings,
 and passed/failed/not-tested capabilities. Profile settings and executable/adapter
@@ -137,7 +137,7 @@ identity are hashed; prompts, replies, file values, tool output, environment
 credentials, and raw error text are not copied into these records. Test sessions
 remain in the harness's normal conversation history.
 
-List/select read evidence without rewriting it. Changed version, executable stamp,
+Verification reports its evidence. Changed version, executable stamp,
 model/settings, Qode launch profile, or registered adapter source invalidates its
 match. A malformed record is reported as unreadable and preserved until an explicit
 new verification replaces it. Saves are atomic and a failed save preserves the

@@ -19,7 +19,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CliTests(unittest.TestCase):
-    def test_harness_verify_dispatch_is_explicit_and_configure_does_not_select(self):
+    def test_legacy_claude_preference_cannot_redirect_terminal_or_resume(self):
+        from local_harness.config import RuntimeConfig
+        config = RuntimeConfig(terminal_harness="claude")
+        for arguments in ([], ["chat"], ["resume", "--last"]):
+            with self.subTest(arguments=arguments), \
+                    patch.object(cli.RuntimeConfig, "from_env", return_value=config), \
+                    patch("local_harness.harnesses.launch", return_value=0) as launch:
+                self.assertEqual(cli.main(arguments), 0)
+                self.assertEqual(launch.call_args.kwargs["harness"], "codex")
+
+    def test_codex_verify_is_explicit_and_configure_preserves_legacy_profiles(self):
         from local_harness.config import RuntimeConfig
         configuration = RuntimeConfig()
         verify = Mock(return_value=1)
@@ -30,15 +40,17 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             from local_harness.config import save_settings, saved_settings
             path = Path(directory) / "config.json"
-            original = RuntimeConfig(harnesses={"agent": {"executable": sys.executable}})
+            original = RuntimeConfig(terminal_harness="claude", harnesses={"agent": {"executable": sys.executable}})
             save_settings(original, path)
             from dataclasses import replace
-            edited = replace(original, harnesses={"agent": {"executable": sys.executable, "args": ["new"]}})
-            with patch("local_harness.harness_profiles.configure_harness", return_value=edited), \
+            edited = replace(original, executable="/fixture/codex")
+            with patch("local_harness.harness_profiles.configure_harness", return_value=edited) as configure, \
                     patch("builtins.print"):
-                self.assertEqual(cli.main(["harness", "configure", "agent", "--config", str(path)]), 0)
-            self.assertEqual(saved_settings(path).terminal_harness, original.terminal_harness)
-            self.assertEqual(saved_settings(path).harnesses["agent"]["args"], ["new"])
+                self.assertEqual(cli.main(["harness", "configure", "codex", "--config", str(path)]), 0)
+            configure.assert_called_once_with(original, "codex")
+            self.assertEqual(saved_settings(path).terminal_harness, "codex")
+            self.assertEqual(saved_settings(path).executable, "/fixture/codex")
+            self.assertEqual(saved_settings(path).harnesses, original.harnesses)
 
     def run_command(self, command, directory):
         environment = {**os.environ, "CODEX_EXECUTABLE": "/nonexistent/qode-test-codex",
@@ -63,13 +75,13 @@ class CliTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn("usage: qode", result.stdout)
                     for option in ("--config", *options):
-                        self.assertIn(option, result.stdout)
+                        self.assertIn(option, " ".join(result.stdout.split()))
                     self.assertNotIn("Waiting for a Python code change", result.stdout)
                     self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_bad_arguments_fail_before_starting_the_reload_supervisor(self):
         with tempfile.TemporaryDirectory() as directory:
-            for arguments in (["--unknown-option"], ["--port", "8765"],
+            for arguments in (["--harness", "claude"], ["harness", "select"], ["harness", "verify", "claude"], ["--unknown-option"], ["--port", "8765"],
                               ["web", "--port", "not-a-number"], ["web", "--unknown-option"],
                               ["resume", "session-id", "--last"], ["--image"],
                               ["resume", "--search"], ["web", "--image", "screenshot.png"]):
@@ -113,7 +125,7 @@ class CliTests(unittest.TestCase):
                     patch.dict(sys.modules, {"local_harness.harnesses": SimpleNamespace(launch=terminal)}):
                 self.assertEqual(cli.main(arguments), 7)
             load.assert_called_once_with(None)
-            terminal.assert_called_once_with(configuration, harness=None, prompt=None, images=[], resume=False,
+            terminal.assert_called_once_with(configuration, harness="codex", prompt=None, images=[], resume=False,
                                              session_id=None, last=False, no_alt_screen=False)
 
     def test_terminal_options_and_config_before_or_after_command(self):
@@ -128,7 +140,7 @@ class CliTests(unittest.TestCase):
                                    "--no-alt-screen", "Explain both images"])
             self.assertEqual(result, 0)
             load.assert_called_once_with("custom.json")
-            terminal.assert_called_once_with(configuration, harness=None, prompt="Explain both images",
+            terminal.assert_called_once_with(configuration, harness="codex", prompt="Explain both images",
                                              images=["web", "second.png"], resume=False,
                                              session_id=None, last=False, no_alt_screen=True)
 
@@ -148,7 +160,7 @@ class CliTests(unittest.TestCase):
                     patch.dict(sys.modules, {"local_harness.harnesses": SimpleNamespace(launch=terminal)}):
                 cli.main(["--config", "custom.json", "resume", *selection])
             load.assert_called_once_with("custom.json")
-            terminal.assert_called_once_with(configuration, harness=None, prompt=None, images=[], resume=True,
+            terminal.assert_called_once_with(configuration, harness="codex", prompt=None, images=[], resume=True,
                                              session_id=session_id, last=last, no_alt_screen=False)
 
     def test_web_passes_only_web_options_to_supervisor(self):

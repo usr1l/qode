@@ -21,7 +21,7 @@ def verify_harness(config, name=None, *, tools=False):
         raise ValueError("Built-in Qode has no agent tools. Run verification without --tools.")
     row = next((item for item in available_harnesses(config) if item["name"] == name), None)
     if row is None or row["availability"] not in {"built-in", "installed"}:
-        raise ValueError("Harness is not installed/configured. Run qode harness select " + name)
+        raise ValueError("Harness is not installed/configured. Run qode setup to configure " + name)
     if name != "qode" and (not sys.stdin.isatty() or not sys.stdout.isatty()):
         raise ValueError("Verify external harnesses in an interactive terminal.")
     config = selected_config(config)

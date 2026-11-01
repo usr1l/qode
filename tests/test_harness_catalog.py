@@ -35,7 +35,7 @@ class HarnessCatalogTests(unittest.TestCase):
                 {"name": "qode", "label": "Qode", "availability": "built-in", "status": "long diagnostic"}]
         with patch("local_harness.harnesses.available_harnesses", return_value=rows), \
                 patch("local_harness.harnesses.select_option", return_value="qode") as select:
-            config = RuntimeConfig()
+            config = RuntimeConfig(terminal_harness="qode")
             self.assertEqual(choose_harness(config), config)
         self.assertEqual(select.call_args.args[1], [("qode", "Qode (built-in)"), ("codex", "Codex CLI"), ("__custom__", "Custom...")])
         self.assertEqual(select.call_args.kwargs["groups"], {"qode": "Available locally", "codex": "Install or configure",
@@ -47,7 +47,7 @@ class HarnessCatalogTests(unittest.TestCase):
         replies = iter(["", '["new", "{model}"]', "", "[]", '["resume", "{session_id}"]', '["--image", "{image}"]', ""])
         with redirect_stdout(io.StringIO()):
             result = configure_harness(config, "agent", ask=lambda _: next(replies))
-        self.assertEqual(result.terminal_harness, "qode")
+        self.assertEqual(result.terminal_harness, config.terminal_harness)
         self.assertEqual(result.harnesses["other"], config.harnesses["other"])
         self.assertEqual(result.harnesses["agent"]["args"], ["new", "{model}"])
         self.assertEqual(result.harnesses["agent"]["env"], original["env"])

@@ -184,9 +184,9 @@ Create directories when needed; avoid empty scaffolding.
 Preserve existing entry points and browser behavior unless the task
 requires changing them.
 
-`qode` opens the selected terminal harness; built-in Qode is the default.
-`qode web` always uses the Codex integration. Harness selection saves
-only a preference; it does not load a model or transfer conversations.
+`qode` opens Codex, the only active terminal harness. Legacy alternative modules
+and saved data remain dormant; do not expose them through the CLI.
+`qode web` always uses the Codex integration. Codex configuration does not load a model or transfer conversations.
 Shared model management must work without any Codex executable or process.
 Keep the saved default model key, verified loaded instance, and running client
 selection distinct. Refresh journals under the appropriate lock. Only the
@@ -212,8 +212,9 @@ project state, and model quality outside any blanket compatibility claim.
 Use launch profiles for argument/environment changes. For code adapters, reuse
 ExternalModelRelay transforms and run_external's relay_factory where possible;
 register their source files for evidence invalidation. See docs/HARNESS_ADAPTERS.md.
-Fresh setup configures Codex directly without a harness chooser. Preserve saved
-alternative selections on reruns and keep advanced harness commands available.
+Setup always configures Codex without a harness chooser. Back up existing settings
+when saving the Codex preference; preserve alternative profiles and histories.
+The CLI exposes Codex configure/verify only, with no harness selection or override.
 Continue adapting Codex as the primary agent path. A future Qode-branded build
 must retain license/NOTICE attribution and track its upstream revision and patches;
 do not restore old tool restrictions as part of branding work. The current

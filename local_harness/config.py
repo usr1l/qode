@@ -27,7 +27,7 @@ class RuntimeConfig:
     endpoint: str = "http://127.0.0.1:1234/v1"
     model: str = "qwen"
     default_model_key: str = ""
-    terminal_harness: str = "qode"
+    terminal_harness: str = "codex"
     harnesses: dict = field(default_factory=dict)
     legacy_codex_executable: str = ""
     deployment: str = "linux"

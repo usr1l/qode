@@ -60,7 +60,7 @@ class SetupTests(unittest.TestCase):
             path.write_bytes(original)
             config = saved_settings(path)
             self.assertEqual(path.read_bytes(), original)
-            self.assertEqual(config.terminal_harness, "qode")
+            self.assertEqual(config.terminal_harness, "codex")
             self.assertEqual(config.model, "old-alias")
             self.assertIn("qode.1", config.legacy_codex_executable)
             with patch("local_harness.state.os.replace", side_effect=OSError("fixture full disk")):
@@ -95,7 +95,8 @@ class SetupTests(unittest.TestCase):
             path = Path(directory) / "config.json"
             history = Path(directory) / "native-history"
             history.write_bytes(b'private history sentinel')
-            config = RuntimeConfig(state_dir=str(Path(directory) / "state"), model_load_options={"gpu": {"ratio": .22}})
+            config = RuntimeConfig(state_dir=str(Path(directory) / "state"), terminal_harness="claude",
+                                   harnesses={"claude": claude_profile()}, model_load_options={"gpu": {"ratio": .22}})
             save_settings(config, path)
             for attempt in range(2):
                 with patch("local_harness.setup_workflow.ModelManager") as manager, \
@@ -108,11 +109,11 @@ class SetupTests(unittest.TestCase):
                     self.assertEqual(guided_setup(path, ask=lambda _: "", register_path=False), 0)
                     manager.return_value.adapter.begin.assert_not_called()
                 self.assertIn("Next: download a model, then rerun qode setup.", output.getvalue())
-                self.assertIn("Keeping your saved selection", output.getvalue())
                 self.assertNotIn("Terminal harness", output.getvalue())
                 self.assertNotIn("Next: qode load, then qode.", output.getvalue())
                 result = saved_settings(path)
-                self.assertEqual(result.terminal_harness, "qode")
+                self.assertEqual(result.terminal_harness, "codex")
+                self.assertEqual(result.harnesses, config.harnesses)
                 self.assertEqual(result.model_load_options, config.model_load_options)
                 self.assertEqual(history.read_bytes(), b'private history sentinel')
 
@@ -190,8 +191,8 @@ class SetupTests(unittest.TestCase):
             self.assertFalse((home / ".config/fish").exists())
             self.assertIn('export PATH="$HOME/.local/bin:$PATH"', output.getvalue())
 
-    def test_builtin_default_dispatch_needs_no_codex(self):
-        config = RuntimeConfig(executable="/missing/codex")
+    def test_retained_builtin_module_needs_no_codex(self):
+        config = RuntimeConfig(executable="/missing/codex", terminal_harness="qode")
         with patch("local_harness.basic_chat.run_chat", return_value=7) as chat, \
              patch("local_harness.runtime.Runtime.start", side_effect=AssertionError("Codex must be absent")):
             self.assertEqual(launch(config), 7)
@@ -310,7 +311,7 @@ class ContextSelectionTests(unittest.TestCase):
                 history = Path(directory) / "history"
                 history.write_bytes(b"saved conversation")
                 answers = iter(["", "", "", "", "", "Custom... (enter a token count)", "49152",
-                                "Custom... (enter a token count)", "6000", ""])
+                                "Custom... (enter a token count)", "6000", "", ""])
 
                 def ask(prompt):
                     if cancelled and prompt.startswith(f"Custom {cancelled} tokens"):
