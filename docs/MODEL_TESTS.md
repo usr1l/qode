@@ -2,14 +2,90 @@
 
 | Reference | Value |
 | --- | --- |
-| Updated | 2026-10-30; local test batch 2026-10-29 |
+| Updated | 2026-10-31; local batches 2026-10-29 and 2026-10-31 (America/New_York) |
 | Test machine | Intel i9-14900HX; 32 GB RAM; RTX 4070 Laptop, 8 GB VRAM |
-| Inference path | Windows LM Studio; Qode Runtime.chat and Codex CLI 0.163.0 in WSL |
-| Editable data | [Profiles](benchmarks/profiles.csv), [individual runs](benchmarks/runs.csv), [context attempts](benchmarks/context_attempts.csv), [published benchmarks](benchmarks/published_benchmarks.csv) |
+| Inference paths | Windows LM Studio; October 29: Qode Runtime.chat and Codex CLI 0.163.0 in WSL. October 31: standalone LM Studio SDK 2.0.0 requests from WSL |
+| Editable data | [Profiles](benchmarks/profiles.csv), [individual runs](benchmarks/runs.csv), [concurrency batches](benchmarks/concurrency_batches.csv), [context attempts](benchmarks/context_attempts.csv), [published benchmarks](benchmarks/published_benchmarks.csv) |
 | Adding results | [File format and append instructions](benchmarks/README.md) |
 | Detailed history | [Original test notes and evidence locations](benchmarks/2026-10-29-notes.md) |
 
-## Installed models and tested profiles
+## Qwen3.5 9B Q6_K: context and concurrency, 2026-10-31
+
+Four concurrent requests completed with 65,536 tokens configured per slot;
+three completed with 131,072 configured per slot. Those concurrent tests used
+8,193-8,194 actual input tokens per request. A separate single request processed
+all 130,050 input tokens and returned the correct beginning, middle and end
+markers plus the arithmetic result. Multiple simultaneously full 64K or 128K
+histories remain unverified. These are working tested configurations, not
+absolute hardware limits or guarantees under other application loads.
+
+| Test definition | Recorded value |
+| --- | --- |
+| Weights | `unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q6_K.gguf`; standard Q6_K, not UD-Q6_K_XL |
+| File / package size | 7,458,301,152 bytes of weights; 9,282,363,168-byte LM Studio package including the shared vision projector. Neither is a runtime RAM requirement |
+| Fixture | `qode-concurrent-ledger-v1`: distinct synthetic archives; exact JSON with thread ID, three retrieval markers and an arithmetic sum |
+| Execution scope | Direct SDK 2.0.0; no agent tools or native Codex instructions. This does not verify the built-in Qode chat or an external coding harness |
+| Context | 64K = 65,536; 128K = 131,072 tokens per slot, including output. Unified KV cache disabled; engine logs confirm slot counts and per-slot windows |
+| Load settings | Q8 K/V cache, Flash Attention and GPU KV offload enabled; evaluation/physical batches 512/128. mmap, MTP, separate drafting, context checkpoints and keep-in-memory disabled; no idle TTL |
+| Prediction settings | Temperature 0; thinking disabled; `stopAtLimit`; 128 or 192 output-token cap, recorded per request. No total generation deadline |
+| Resource stops | Cancel at sampled host RAM below 3 GiB, free VRAM below 192 MiB, or system commit above 94%. Also monitor sustained page input with low RAM. These are operator thresholds, not observed OOM limits |
+| Estimate limitations | The SDK estimates did not predict observed VRAM closely. Some loads proceeded after a conservative RAM warning using preceding measured loads and the same live cancellation thresholds |
+| Version / dates | SDK version captured; backend build not captured in these artifacts. October 31 local time corresponds to November 1 UTC in raw event timestamps |
+| Evidence | [CSV conventions and local evidence roots](benchmarks/README.md); raw requests, results and telemetry remain outside Git |
+
+All completed requests below passed the fixture's exact JSON, retrieval and
+arithmetic checks. Rates are SDK-reported per-request generation rates. During
+concurrent work, other requests' prompt processing can delay token streams;
+these rates are not isolated GPU decoding throughput.
+
+| Window / slots / GPU ratio | Actual input tokens per request | Passed | Batch seconds: client monotonic / controller wall | SDK tok/s per request | Minimum free RAM (GiB) / VRAM (MiB) |
+| --- | --- | --- | --- | --- | --- |
+| 64K / 1 / 0.50 | 514 | 1/1 | 5.281 / 7.862 | 13.486 | 9.748 / 468 |
+| 64K / 2 / 0.40 | 514 | 2/2 | 8.694 / 8.693 | 8.860-8.861 | 8.608 / 476 |
+| 64K / 4 / 0.20 | 514 | 4/4 | 21.284 / 23.932 | 3.781-4.884 | 4.987 / 908 |
+| 64K / 5 / 0.20 | 514 | 5/5 | 25.209 / 27.891 | 2.727-4.132 | 4.281 / 228 |
+| 64K / 4 / 0.20 | 8,193-8,194 | 4/4 | 183.337 / 194.301 | 0.386-5.198 | 7.317 / 910 |
+| 128K / 1 / 0.35 | 514 | 1/1 | 6.276 / 6.276 | 10.949 | 10.547 / 1,094 |
+| 128K / 1 / 0.35 | 130,050 | 1/1 | 594.259 / 631.381 | 2.661 | 10.169 / 950 |
+| 128K / 2 / 0.20 | 514 | 2/2 | 11.758 / 11.757 | 7.033-7.152 | 8.142 / 752 |
+| 128K / 2 / 0.20 | 8,193-8,194 | 2/2 | 91.579 / 98.124 | 1.157-6.008 | 8.191 / 752 |
+| 128K / 3 / 0.15 | 514 | 3/3 | 16.703 / 16.701 | 5.561-5.745 | 5.523 / 574 |
+| 128K / 3 / 0.15 | 8,193-8,194 | 3/3 | 146.878 / 158.282 | 0.564-5.161 | 5.403 / 572 |
+
+| Stopped attempt | Observation | Interpretation |
+| --- | --- | --- |
+| 64K, 4 slots, GPU 0.30, short requests | 152 MiB free VRAM; all four requests acknowledged cancellation before output | Operator VRAM stop; the GPU 0.20 retry completed |
+| 64K, 5 slots, GPU 0.15, near-full prompts | Five 64,512-token prompts prepared; three engine transport errors and two acknowledged cancellations after 305.311 s controller wall time | No completed answer and no memory-guard trigger. Last reported progress reached 54,784 tokens for one request; preparing or admitting a prompt does not establish full processing |
+| 64K, 5 slots, GPU 0.15, 8K prompts | 2.833 GiB available RAM; all five requests acknowledged cancellation | The earlier five-slot short pass did not establish stability for larger work |
+| 64K, 6 slots, GPU 0.15, load | 2.808 GiB available RAM; load cancelled | Operator RAM stop; no inference test |
+| 128K, 4 slots, GPU 0.10, load | 180 MiB free VRAM; load cancelled | Operator VRAM stop; no inference test |
+
+The engine error was `Engine protocol predict request failed: fetch failed`.
+A transport timeout was suspected, but its cause was not established. The raw
+near-64K batch's aggregate `cancelled` status includes three requests with unknown
+SDK outcomes; subsequent engine logs showed all slots released. Those requests
+remain incomplete in the records.
+
+Client monotonic and controller wall clocks disagreed in several runs. Both are
+retained rather than combined. For the near-128K case, controller monotonic time
+was 594.257 s, close to the client's 594.259 s, while SDK total time was 629.921 s.
+The monotonic clocks share the WSL clock source; the cause of the difference
+remains unresolved. SDK rates here differ in source and definition from the
+older native-stream estimates below.
+
+Stream overlap and interleaved fragments establish overlapping responses, not
+simultaneous GPU execution. GPU ratios and background memory availability changed
+between profiles, so these are not controlled concurrency-scaling measurements.
+Headroom is sampled whole-host RAM and GPU memory, with brief peaks potentially
+missed. Windows paging counters are host-wide; transient activity cannot be
+attributed solely to the model, and the tests do not establish an absence of paging.
+One synthetic fixture per case does not establish general model accuracy.
+
+At the end of this batch, the observed idle instance was
+`qwen35-q6-128k-test`, with three 131,072-token slots, GPU ratio 0.15 and Q8 KV.
+That is a historical snapshot; saved application defaults were unchanged.
+
+## 2026-10-29 native Codex profiles and recorded inventory
 
 | Model / weights | Package size | Allocated / effective context | GPU ratio | K/V cache | Minimum free RAM / VRAM during inference |
 | --- | --- | --- | --- | --- | --- |
@@ -21,17 +97,17 @@
 
 | Profile detail | Recorded value |
 | --- | --- |
-| Inventory | Four chat weight files and one embedding model, verified with lms ls --json on 2026-10-30 |
+| Historical inventory | Four chat weight files and one embedding model, verified with lms ls --json on 2026-10-30. The later Q6_K download and tests are recorded above |
 | Preset alias | harnessbench20261023/qwen38-27b-ud-q4-medium references the same Q4 weights; it is not another model |
 | Package sizes | LM Studio totals include supporting files; disk sizes are not RAM requirements. Shared vision projectors are not extra copies for each quant |
 | Advertised context | 262,144 tokens for all four Qwen files; Nomic metadata reports 2,048. Nomic's original 8,192-token context requires extension and is locally untested ([source](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF#description)) |
-| Shared inference settings | Temperature 0; one slot; sequential requests; Flash Attention and GPU KV offload on; evaluation/physical batches 512/128 |
-| Shared load settings | mmap, MTP and separate drafting off; context checkpoints 0; keepModelInMemory false; no idle TTL |
+| Shared October 29 inference settings | Temperature 0; one slot; sequential requests; Flash Attention and GPU KV offload on; evaluation/physical batches 512/128 |
+| Shared October 29 load settings | mmap, MTP and separate drafting off; context checkpoints 0; keepModelInMemory false; no idle TTL |
 | Native permissions | Offline; read-only; action tools disabled. Native question handler enabled only for the assisted BF16 retry |
 | Saved application settings | 32K default context remains unchanged; no automatic context expansion |
 | Memory figures | Sampled whole-system headroom, not isolated model consumption or minimum hardware requirements |
 
-## Short number-sequence test
+## October 29: short number-sequence test
 
 | Model / context | Input / output tokens | First answer (s) | Output (tok/s) | Total (s) | Strict result |
 | --- | --- | --- | --- | --- | --- |
@@ -40,7 +116,7 @@
 | Qwen3.5 Q8 / 256K | 5,691 / 128 | 40.635 | 6.446 | 60.587 | Fail: correct numbers, fenced output |
 | Qwen3.5 BF16 / 32K | 5,692 / 124 | 62.026 | 4.533 | 89.779 | Pass |
 
-## Invoice reasoning test
+## October 29: invoice reasoning test
 
 | Model / context | Input / output (reasoning) | Requests | First answer (s) | Total (s) | Strict result |
 | --- | --- | --- | --- | --- | --- |
@@ -60,7 +136,7 @@
 | Assisted retry memory | 3,668.1 MiB minimum free RAM; 977 MiB free VRAM |
 | Approximate invoice stream rates | Q4 2.009; Q5 3.006; Q8 5.273; assisted BF16 3.414 tok/s. Includes reasoning and gaps between requests; assisted rate also spans operator wait |
 
-## Long-input retrieval test
+## October 29: long-input retrieval test
 
 | Model / context | Records | Input / output tokens | First answer (s) | Output (tok/s) | Total (s) | Strict result |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -75,9 +151,9 @@
 | Absent-record handling | Q4, Q5 and BF16 returned JSON null; Q8 returned the string "null" |
 | Strict checks across the three tasks | Q4 3/3; Q5 3/3; Q8 0/3; BF16 1/2 completed unassisted, plus one interrupted invoice. Assisted invoice also failed strict formatting |
 | Large-window latency | First answer took 24m 04s for Q4 at 119,325 input tokens and 29m 18s for Q8 at 239,662 input tokens |
-| Coverage | Single synthetic run per case/profile; contexts and load settings differ. No standardized local quality score, full coding-agent evaluation, vision test, or concurrency comparison |
+| Coverage of this native batch | Single synthetic run per case/profile; contexts and load settings differ. No standardized local quality score, full coding-agent evaluation, vision test, or concurrency comparison in this batch. The later direct-SDK concurrency tests use a separate fixture |
 
-## Load and context observations
+## October 29: load and context observations
 
 | Model / allocation | Observation | Measured evidence / remaining coverage |
 | --- | --- | --- |
@@ -92,7 +168,7 @@
 | BF16 / 64K | Blocked before load by external RAM reserve | 18,599.9 MiB available versus 17,181.9 MiB estimated host use + 2,048 MiB reserve |
 | BF16 / 32K | Loaded; two original turns and assisted retry completed | 18,539.3 MiB available versus 16,368.8 MiB estimate + 2,048 MiB reserve. Load minimum 4,839.4 MiB RAM / 1,041 MiB VRAM; operation 24.121 s |
 
-| Timing / test setting | Value |
+| October 29 timing / test setting | Value |
 | --- | --- |
 | Per-request effort and output cap | Numbers: none / 128; invoice: medium / 768; retrieval: none / 256 tokens |
 | Reported token counts | Include native instructions; multi-request invoice totals are cumulative. Output includes reasoning; partial interrupted usage remains separate |
@@ -121,7 +197,7 @@
 
 | Published reference scope | Qualification |
 | --- | --- |
-| Checkpoint scores | Reference scores for model families behind the installed weights; not measured scores for these local Q4, Q5, Q8 or BF16 GGUF files |
+| Checkpoint scores | Reference scores for model families behind the recorded weights; not measured scores for these local Q4, Q5, Q6, Q8 or BF16 GGUF files |
 | SWE-bench Pro 61.7 | Claude Code harness, temperature 1.0, top_p 0.95, 256K context, corrected tasks; not an unmodified cross-harness comparison |
 | HLE 30.8 | GPT-4o judge; card does not identify this row as a no-tools result |
 | Other rows | Per-row inference settings are not fully disclosed; missing values mean absent from the reviewed card |

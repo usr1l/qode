@@ -2,6 +2,36 @@
 
 Updated 2026-10-31. Verify Git and live service state before relying on observations.
 
+## Q6 direct-SDK benchmark checkpoint
+
+The October 31 local-time benchmark batch adds Qwen3.5 9B Q6_K measurements to
+[MODEL_TESTS.md](MODEL_TESTS.md) and the [benchmark CSVs](benchmarks/README.md).
+It records 11 load profiles, 42 individual request attempts, 14 concurrent
+batches and 13 load attempts, including interrupted requests and cancelled loads.
+Raw prompts, model files and telemetry remain in local evidence directories.
+
+One request processed all 130,050 input tokens within a 131,072-token window and
+passed the synthetic retrieval/arithmetic fixture. Four concurrent requests
+passed with 65,536 configured per slot, and three with 131,072 per slot, using
+about 8K actual input tokens each. Fully occupied concurrent 64K/128K histories
+remain unverified. Five-slot short success was followed by a RAM cancellation
+and a separate near-64K transport failure. Six-slot 64K and four-slot 128K loads
+were cancelled by the external resource thresholds, not observed OOM errors.
+
+These were standalone LM Studio SDK 2.0.0 requests from WSL to Windows inference.
+They do not establish built-in Qode, native Codex, tool, permission or recovery
+integration correctness. Client monotonic and wall/SDK timings differ; both
+measurements and their limits are retained. GPU ratios varied across profiles,
+and sampled host-wide paging is not attributable solely to the model.
+
+The last observed idle instance after the batch was `qwen35-q6-128k-test`, with
+three 131,072-token slots, unified KV disabled, Q8 K/V and GPU ratio 0.15. This
+snapshot does not change saved application defaults or guarantee current state.
+The benchmark-record update is documentation/data only. CSV integrity and links,
+preservation of prior rows, fixture answers, usage, timing, sampled memory and
+load settings were checked against the saved evidence; whitespace checks passed.
+No live inference or application tests were rerun for this record update.
+
 ## Current direction
 
 Built-in Qode is the default terminal chat. It uses the pinned LM Studio SDK
