@@ -58,7 +58,7 @@ class ModelDownloadTests(unittest.TestCase):
                      patch("local_harness.setup_workflow.download_model", return_value=result):
                     self.assertEqual(_choose_model(RuntimeConfig(), manager, [MODEL], ask=lambda _: next(answers)), MODEL)
                 manager._catalog.assert_called_once_with()
-                self.assertIn("Refreshing the model list", output.getvalue())
+                self.assertIn("Refreshing the model list", " ".join(output.getvalue().split()))
 
     def test_unavailable_downloader_returns_to_menu_without_fake_refresh(self):
         manager = Mock()
@@ -67,7 +67,8 @@ class ModelDownloadTests(unittest.TestCase):
              patch("local_harness.setup_workflow.download_model", side_effect=ValueError("CLI missing")):
             self.assertIsNone(_choose_model(RuntimeConfig(), manager, [], ask=lambda _: next(answers)))
         manager._catalog.assert_not_called()
-        self.assertIn("Cannot open the downloader: CLI missing", output.getvalue())
+        self.assertIn("Cannot open the downloader", output.getvalue())
+        self.assertIn("CLI missing", output.getvalue())
 
     def test_failed_refresh_preserves_saved_configuration_and_history(self):
         with tempfile.TemporaryDirectory() as directory:

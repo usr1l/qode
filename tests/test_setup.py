@@ -75,14 +75,33 @@ class SetupTests(unittest.TestCase):
                      patch("local_harness.setup_workflow.discover_executable", return_value=""), \
                      patch("local_harness.setup_workflow.shutil.which", return_value=None), \
                      patch("local_harness.setup_workflow.endpoint_candidates", return_value=[config.endpoint]), \
-                     redirect_stdout(io.StringIO()):
+                     redirect_stdout(io.StringIO()) as output:
                     manager.return_value._catalog.return_value = []
                     self.assertEqual(guided_setup(path, ask=lambda _: "", register_path=False), 0)
                     manager.return_value.adapter.begin.assert_not_called()
+                self.assertIn("Next: download a model, then rerun qode setup.", output.getvalue())
+                self.assertNotIn("Next: qode load, then qode.", output.getvalue())
                 result = saved_settings(path)
                 self.assertEqual(result.terminal_harness, "qode")
                 self.assertEqual(result.model_load_options, config.model_load_options)
                 self.assertEqual(history.read_bytes(), b'private history sentinel')
+
+    def test_failed_connection_is_visible_and_preserves_saved_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            save_settings(RuntimeConfig(state_dir=str(Path(directory) / "state")), path)
+            original = path.read_bytes()
+            with patch("local_harness.setup_workflow.ModelManager") as manager, \
+                    patch("local_harness.setup_workflow.linux_node", return_value="/linux/node"), \
+                    patch("local_harness.setup_workflow.endpoint_candidates", return_value=["http://127.0.0.1:1234/v1"]), \
+                    redirect_stdout(io.StringIO()) as output:
+                manager.return_value._catalog.side_effect = ValueError("Server unavailable")
+                self.assertEqual(guided_setup(path, ask=lambda _: "", register_path=False), 1)
+                manager.return_value.adapter.close.assert_called_once()
+            self.assertIn("Checking LM Studio connection...", output.getvalue())
+            self.assertIn("Connection could not be verified", output.getvalue())
+            self.assertIn("Server unavailable", output.getvalue())
+            self.assertEqual(path.read_bytes(), original)
 
     def test_real_setup_selects_windows_with_arrows_and_cancel_preserves_settings(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -136,9 +155,10 @@ class SetupTests(unittest.TestCase):
                 register_launcher(home=home, ask=lambda _: next(answers), shell="bash")
             self.assertTrue((home / ".local/bin/qode").is_symlink())
             self.assertEqual(rc.read_text(), "# personal\n")
-            with patch.dict(os.environ, {"PATH": "/usr/bin"}), redirect_stdout(io.StringIO()):
+            with patch.dict(os.environ, {"PATH": "/usr/bin", "COLUMNS": "40"}), redirect_stdout(io.StringIO()) as output:
                 register_launcher(home=home, ask=lambda _: "y", shell="fish")
             self.assertFalse((home / ".config/fish").exists())
+            self.assertIn('export PATH="$HOME/.local/bin:$PATH"', output.getvalue())
 
     def test_builtin_default_dispatch_needs_no_codex(self):
         config = RuntimeConfig(executable="/missing/codex")

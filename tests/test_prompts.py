@@ -63,7 +63,7 @@ except EOFError:
                     output += os.read(master, 65536)
             self.assertIn(marker, output, output.decode(errors="replace"))
         try:
-            read_until(b"Enter: confirm" if columns >= 50 else b"Up/Down:")
+            read_until(b"Resize" if columns < 20 or lines < 8 else b"Enter: confirm" if columns >= 50 else b"Up/Down:")
             if interrupt:
                 process.send_signal(interrupt)
             elif fragmented:
@@ -72,7 +72,7 @@ except EOFError:
                     time.sleep(.01)
             else:
                 os.write(master, keys)
-            expected = b"CANCELLED" if interrupt == signal.SIGINT or keys == b"\x1b" else b"END_OF_INPUT" if keys == b"\x04" else b"RESULT="
+            expected = b"CANCELLED" if interrupt == signal.SIGINT or keys.endswith(b"\x1b") else b"END_OF_INPUT" if keys == b"\x04" else b"RESULT="
             if interrupt != signal.SIGTERM:
                 read_until(expected)
             self.assertEqual(process.wait(timeout=5), 143 if interrupt == signal.SIGTERM else 0)
@@ -133,6 +133,23 @@ except EOFError:
         output = self.terminal(expression, keys=b"\x1b[F\x1b[A\r", columns=40, lines=8)
         self.assertIn(b"RESULT=28", output)
         self.assertNotIn(b"\x1b[2J", output)
+
+    def test_narrow_menu_keeps_all_keyboard_instructions_readable(self):
+        expression = "select_option('Choose', [('first','A long first model name to wrap'),('second','A long second model name to wrap')], 'first')"
+        output = self.terminal(expression, keys=b"\x1b[B\r", columns=28, lines=8, no_color=False)
+        self.assertIn(b"RESULT=second", output)
+        for instruction in (b"Up/Down: select", b"Enter: confirm", b"Esc: cancel"):
+            self.assertIn(instruction, output)
+        self.assertNotIn(b"\x1b[2m", output)
+        output = self.terminal(expression, keys=b"\x1b", columns=20, lines=8, no_color=True)
+        self.assertIn(b"CANCELLED", output)
+        self.assertIn(b"Esc: cancel", output)
+
+    def test_too_small_terminal_does_not_confirm_an_unseen_choice(self):
+        output = self.terminal("confirm('Install?')", keys=b"\r\x1b", columns=10, lines=8, no_color=True)
+        self.assertIn(b"Resize", output)
+        self.assertIn(b"CANCELLED", output)
+        self.assertNotIn(b"RESULT=", output)
 
     def test_context_presets_custom_entry_and_cancel_in_real_terminal(self):
         expression = "_choose_context(RuntimeConfig(), 262144)"

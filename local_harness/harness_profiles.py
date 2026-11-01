@@ -36,24 +36,26 @@ def configure_harness(config, name=None, *, ask=input):
     import json
     from .harnesses import claude_profile, executable_version
     from .prompts import select_option
+    from .terminal_ui import ask_text, section
 
     name = name or config.terminal_harness
     if name == "qode":
         raise ValueError("Built-in Qode has no external launch profile.")
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", name):
         raise ValueError("Invalid harness profile name")
+    section("Configure " + name)
     if name == "codex":
-        executable = ask(f"Codex executable [{config.executable}]: ").strip() or config.executable
+        executable = ask_text("Codex executable", config.executable, ask=ask).strip() or config.executable
         executable_version(executable, codex=True)
         return replace(config, executable=executable)
     current = config.harnesses.get(name, claude_profile() if name == "claude" else {})
-    executable = ask(f"Executable [{current.get('executable', name)}]: ").strip() or current.get("executable", name)
+    executable = ask_text("Executable", current.get("executable", name), ask=ask).strip() or current.get("executable", name)
     profile = {**current, "executable": executable}
     for key, label, default in (("args", "Arguments", []), ("env", "Environment mappings", {}),
                                 ("version_args", "Version arguments", ["--version"]),
                                 ("resume_args", "Resume arguments", []), ("image_args", "Image arguments", [])):
         value = current.get(key, default)
-        reply = ask(label + " as JSON [" + json.dumps(value) + "]: ").strip()
+        reply = ask_text(label + " as JSON", json.dumps(value), ask=ask).strip()
         profile[key] = json.loads(reply) if reply else value
     profile["protocol"] = select_option("Endpoint convention", [("openai", "OpenAI: endpoint includes /v1"),
                                          ("anthropic", "Anthropic: endpoint uses the server origin")],

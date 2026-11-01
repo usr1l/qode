@@ -416,25 +416,42 @@ in real Linux PTYs. These are fixture checks; no live LM Studio request or model
 operation was performed. Personal settings/history/model files and installed
 harness binaries were not changed.
 
-## Setup presentation checkpoint
+## Setup interface checkpoint
 
-Setup now uses spaced connection/model/save/launcher/completion sections, bold
-text prompts and accepted selections, a subtle cyan current-choice highlight,
-and muted helper text. Menu groups have breathing room and a separate keyboard
-hint line. Native harness details are indented as a block. The completion message
-emphasizes the next command. `terminal_ui.py` owns this presentation without a new
-dependency or saved theme setting; redirected output, missing/dumb TERM, and
-NO_COLOR omit decorative ANSI styling. NO_COLOR retains interactive navigation.
-Menu width is measured before styling, and the viewport reserves room for spacing.
+The setup flow now uses neutral bold headings, the terminal's default foreground
+for all instructions, and cyan only for the selected menu item. The `>` marker
+retains meaning without color. Text fields share a stacked label/default/entry
+layout, including custom harness creation and profile editing. Full literal paths,
+URLs, install commands, and PATH snippets remain available for copying; prose
+wraps independently. Harness metadata, connection results, failures, and saved-file
+locations use consistent indented blocks. Connection verification prints progress
+before waiting. Completion without a downloaded model gives the download-and-rerun
+step rather than directing the user to a default-model load that cannot succeed.
 
-All 203 non-native checks passed (215 discovered, 12 optional native checks
-skipped), followed by 47 targeted setup/chooser/CLI checks after final spacing
-adjustments. Real Linux PTYs exercised highlighted and NO_COLOR choices, narrow
-windows, grouped navigation, arrows/custom input, cancellation, and terminal
-restoration. An isolated full setup preview used mocked connections and temporary
-settings. Python compilation, Bash syntax, and whitespace checks passed. No
-personal configuration, model files, or live model connections were changed or
-used; runtime/native inference checks were not rerun for this presentation change.
+Menus keep questions close to choices, wrap long labels, and reserve the actual
+rows needed for visible groups and complete key/action help. Menus below 20 columns
+or 8 rows show a bounded resize/cancel screen; Enter cannot confirm an unseen
+choice. Resizing followed by a key refreshes the display. `terminal_ui.py` owns the
+shared formatting and cell-width helpers. No new dependency or theme setting was
+introduced. Redirected/dumb-terminal/NO_COLOR output remains plain; existing input,
+confirmation defaults, cancellation, profile mappings, save/backup behavior, and
+native harness permissions remain intact.
+
+All 214 non-native checks passed (226 discovered, 12 optional native checks
+skipped), together with 71 focused setup/UI/profile/download/CLI checks. Actual
+Linux PTYs cover normal-contrast help, one-accent highlighting, NO_COLOR, wrapping,
+narrow/tiny windows, refusal of hidden confirmation, arrows, custom input, Esc,
+Ctrl+C, EOF, and terminal restoration. Isolated helper tests verify complete
+paths/URLs, callback compatibility, and safe output. Download-result assertions
+were updated for wrapped prose and separated error blocks without changing their
+refresh/cancellation behavior checks. A full setup preview used mocked services
+and temporary settings. Compilation, Bash syntax, and whitespace checks passed.
+
+One intermediate full run hit the existing late-completion recovery test while
+its worker was still alive. That unchanged test passed in isolation, and the final
+full run passed. No model-operation code was changed. These are presentation and
+fixture checks; no live LM Studio request, model load/unload, personal settings,
+native conversations, or installed harness binaries were changed or used.
 
 ## Remaining verification
 

@@ -6,25 +6,13 @@ import shutil
 import signal
 import sys
 import threading
-import unicodedata
 
 from .terminal_text import terminal_text
-from .terminal_ui import styled
+from .terminal_ui import fit_text as _fit, styled, text_width, wrap_lines
 
 
 def _plain(value):
     return terminal_text(value).replace("\n", " ").replace("\t", " ")
-
-
-def _fit(text, columns):
-    result, width = [], 0
-    for character in text:
-        size = 0 if unicodedata.combining(character) else 2 if unicodedata.east_asian_width(character) in {"W", "F"} else 1
-        if width + size > columns:
-            break
-        result.append(character)
-        width += size
-    return "".join(result)
 
 
 def _key(descriptor):
@@ -70,21 +58,7 @@ def _terminal_choice(title, options, index, groups):
         output.write("\x1b[?25l")
         while True:
             size = shutil.get_terminal_size()
-            count = min(len(options), max(1, min(10, size.lines - 6 - 2 * len(set(groups.values())))))
-            start = min(max(0, index - count + 1), len(options) - count)
-            lines = [(title, "label"), ("", None)]
-            previous_group = None
-            for number in range(start, start + count):
-                group = groups.get(options[number][0])
-                if group and group != previous_group:
-                    if previous_group is not None:
-                        lines.append(("", None))
-                    lines.append(("  " + group, "label"))
-                previous_group = group
-                lines.append((("> " if number == index else "  ") + options[number][1],
-                              "selected" if number == index else None))
-            lines.extend([("", None),
-                          (f"Up/Down: select; Enter: confirm; Esc: cancel ({index + 1}/{len(options)})", "muted")])
+            lines, count = _menu_lines(title, options, index, groups, size.columns, size.lines)
             clear()
             for line, role in lines:
                 text = _fit(line, max(1, size.columns - 1))
@@ -92,6 +66,8 @@ def _terminal_choice(title, options, index, groups):
             output.flush()
             rows = len(lines)
             key = _key(descriptor)
+            if count == 0:
+                continue  # Resize before accepting a choice the user cannot see.
             if key in (b"\r", b"\n"):
                 return options[index]
             if key in (b"\x1b[A", b"\x1bOA", b"k"):
@@ -117,6 +93,47 @@ def _terminal_choice(title, options, index, groups):
             output.flush()
 
 
+def _menu_lines(title, options, index, groups, columns, height):
+    """Reserve actual visible rows for groups, wrapped options, and all controls."""
+    width = max(1, columns - 1)
+    if columns < 20 or height < 8:
+        budget = max(1, height - 1)
+        if budget < 3:
+            return [("Resize", "label"), ("Esc", None)][-budget:], 0
+        resize = [(line, "label") for line in wrap_lines("Resize terminal; press a key", width, break_words=True)]
+        cancel = [(line, None) for line in wrap_lines("Esc: cancel", width, break_words=True)]
+        return (resize[:max(0, budget - len(cancel))] + cancel)[-budget:], 0
+    footer = []
+    for control in ("Up/Down: select", "Enter: confirm", f"Esc: cancel ({index + 1}/{len(options)})"):
+        if footer and text_width(footer[-1][0] + "; " + control) <= width:
+            footer[-1] = (footer[-1][0] + "; " + control, None)
+        else:
+            footer.extend((line, None) for line in wrap_lines(control, width, break_words=True))
+    for count in range(min(10, len(options)), 0, -1):
+        start = min(max(0, index - count + 1), len(options) - count)
+        lines = [(_fit(title, width), "label")]
+        previous_group = None
+        for number in range(start, start + count):
+            group = groups.get(options[number][0])
+            if group and group != previous_group:
+                if previous_group is not None:
+                    lines.append(("", None))
+                lines.append(("  " + group, "label"))
+            previous_group = group
+            for offset, line in enumerate(wrap_lines(options[number][1], max(1, width - 2),
+                                                     break_words=True, max_lines=3)):
+                prefix = "> " if number == index and offset == 0 else "  "
+                lines.append((prefix + line, "selected" if number == index else None))
+        if len(lines) + len(footer) + 1 <= max(1, height - 1):
+            return lines + [("", None)] + footer, count
+        if len(lines) + len(footer) <= max(1, height - 1):
+            return lines + footer, count
+    # Keep the choice and Enter/Esc visible in short windows before extra spacing.
+    available = max(1, height - len(footer) - 2)
+    selected = [(line, role) for line, role in lines if role == "selected"]
+    return [(_fit(title, width), "label")] + selected[:available] + footer, 1
+
+
 def select_option(title, options, default=None, *, ask=input, aliases=None, groups=None):
     """Return the chosen value only after confirmation; never infer approval."""
     options = [(value, _plain(label)) for value, label in options]
@@ -131,7 +148,6 @@ def select_option(title, options, default=None, *, ask=input, aliases=None, grou
         print(styled(f"{title}: {label}") + "\n")
         return value
     print(styled(title))
-    print()
     previous_group = None
     for number, (value, label) in enumerate(options, 1):
         group = groups.get(value)

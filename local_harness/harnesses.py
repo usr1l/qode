@@ -11,7 +11,7 @@ from .executables import codex_install_directory, codex_version
 from .installation import capture, prerequisites
 from .prompts import confirm, select_option
 from .terminal_text import terminal_text
-from .terminal_ui import note, styled
+from .terminal_ui import ask_text, detail, note, styled
 
 CODEX_SOURCE = "https://github.com/openai/codex"
 CLAUDE_LICENSE = "https://github.com/anthropics/claude-code/blob/main/LICENSE.md"
@@ -85,14 +85,14 @@ def describe_harness(config, name):
     print()
     print(styled(row["label"] + ": " + row["availability"]))
     if row.get("version"):
-        print(terminal_text("  " + ("SDK pin: " if name == "qode" else "Detected version: ") + row["version"]))
+        detail("SDK pin" if name == "qode" else "Detected version", row["version"])
     if row.get("executable"):
-        print(terminal_text("  Executable: " + row["executable"]))
+        detail("Executable", row["executable"])
     try:
         evidence = verification_status(selected_config(config), row)
     except ValueError:
         evidence = "not tested for the current model selection"
-    print("  Verification: " + evidence)
+    detail("Verification", evidence)
     print()
     note("Selecting a harness does not send a prompt. Run qode harness verify " + name + " after loading a model.")
     print()
@@ -131,61 +131,63 @@ def choose_harness(config, name=None, *, ask=input):
         return replace(config, terminal_harness=name)
     if name == "codex":
         describe_harness(config, name)
-        print("Codex is open source. Sources: " + CODEX_SOURCE)
+        note("Codex is open source.")
+        detail("Source", CODEX_SOURCE)
         executable = config.executable
         try:
             executable_version(executable, codex=True)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            print(str(exc))
+            note(str(exc))
             private = codex_install_directory()
-            print(f"Optional private install: npm install --prefix {private} --no-audit --no-fund @openai/codex")
+            detail("Optional private install", f"npm install --prefix {private} --no-audit --no-fund @openai/codex")
             if confirm("Install private Codex now?", ask=ask):
                 node, npm = prerequisites(config.model_service_node)
                 environment = {**os.environ, "PATH": str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")}
                 subprocess.run([npm, "install", "--prefix", str(private), "--no-audit", "--no-fund", "@openai/codex"], check=True, env=environment)
                 executable = str(private / "node_modules/.bin/codex")
             else:
-                executable = ask("Existing upstream Codex path (blank keeps current preference): ").strip()
+                executable = ask_text("Existing upstream Codex path (blank keeps current preference)", ask=ask).strip()
                 if not executable:
                     return config
             executable_version(executable, codex=True)
         return replace(config, terminal_harness=name, executable=executable)
     if name == "claude":
         describe_harness(config, name)
-        print("Claude Code is proprietary. Local-model compatibility is experimental.")
-        print("License: " + CLAUDE_LICENSE)
-        print("LM Studio connection guide: " + LMSTUDIO_CLAUDE)
-        print("Anthropic does not support routing Claude Code to non-Claude models: " + ANTHROPIC_BOUNDARY)
-        print("Official installation instructions: " + CLAUDE_SETUP)
+        note("Claude Code is proprietary. Local-model compatibility is experimental.")
+        detail("License", CLAUDE_LICENSE)
+        detail("LM Studio connection guide", LMSTUDIO_CLAUDE)
+        note("Anthropic does not support routing Claude Code to non-Claude models.")
+        detail("Anthropic support boundary", ANTHROPIC_BOUNDARY)
+        detail("Official installation instructions", CLAUDE_SETUP)
         profile = config.harnesses.get("claude", claude_profile())
         try:
             executable_version(profile["executable"], version_args=profile.get("version_args"))
         except (OSError, ValueError, subprocess.SubprocessError):
-            path = ask("Install using the official instructions, then enter its executable (blank skips): ").strip()
+            path = ask_text("Install using the official instructions, then enter its executable (blank skips)", ask=ask).strip()
             if not path:
                 return config
             executable_version(path, version_args=profile.get("version_args"))
             profile = {**profile, "executable": path}
         return replace(config, terminal_harness=name, harnesses={**config.harnesses, name: profile})
     if name == "pi" and name not in config.harnesses:
-        print("Pi installation and configuration: " + PI_SOURCE)
-        print("Linux Bash: npm install -g --ignore-scripts @earendil-works/pi-coding-agent")
-        print("Configure Pi's local provider using its documentation, then map its endpoint/model through this launcher.")
+        detail("Pi installation and configuration", PI_SOURCE)
+        detail("Linux Bash", "npm install -g --ignore-scripts @earendil-works/pi-coding-agent")
+        note("Configure Pi's local provider using its documentation, then map its endpoint/model through this launcher.")
         name = _CUSTOM_ACTION
     if name == _CUSTOM_ACTION or name == "custom" and name not in config.harnesses:
-        name = ask("Profile name (lowercase): ").strip()
-        executable = ask("Existing executable: ").strip()
+        name = ask_text("Profile name (lowercase)", ask=ask).strip()
+        executable = ask_text("Existing executable", ask=ask).strip()
         resolved, version = executable_version(executable)
-        print("Found " + version)
-        print("Placeholders: {endpoint}, {model}, {context_tokens}, {max_output_tokens}, {session_id}, {prompt}, {image}")
+        detail("Detected version", version)
+        note("Placeholders: {endpoint}, {model}, {context_tokens}, {max_output_tokens}, {session_id}, {prompt}, {image}")
         profile = {"executable": resolved,
-                   "args": json.loads(ask('Arguments as a JSON array [[]]: ').strip() or "[]"),
-                   "env": json.loads(ask('Endpoint/model environment mappings as JSON [{}]: ').strip() or "{}"),
+                   "args": json.loads(ask_text("Arguments as a JSON array", "[]", ask=ask).strip() or "[]"),
+                   "env": json.loads(ask_text("Endpoint/model environment mappings as JSON", "{}", ask=ask).strip() or "{}"),
                    "protocol": select_option("Endpoint convention", [
                        ("openai", "OpenAI: endpoint includes /v1"),
                        ("anthropic", "Anthropic: endpoint uses the server origin"),
                    ], "openai", ask=ask)}
-        resume = ask("Resume arguments as JSON (blank means unsupported): ").strip()
+        resume = ask_text("Resume arguments as JSON (blank means unsupported)", ask=ask).strip()
         if resume:
             profile["resume_args"] = json.loads(resume)
         return replace(config, terminal_harness=name, harnesses={**config.harnesses, name: profile})

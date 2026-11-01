@@ -71,9 +71,12 @@ If the CLI is missing, correct its inference-host path when rerunning setup or
 download through LM Studio's UI. An already-running wizard needs a restart to
 show newly installed setup changes.
 
-Setup separates sections and prompts with spacing, bold labels, and a subtle
-highlight for the current choice. Redirected output stays plain. Set `NO_COLOR=1`
-to disable decorative styling while keeping keyboard navigation.
+Setup uses bold neutral headings, normal text for instructions, and one color
+accent for the selected choice. Text fields show their defaults above the entry
+line; Enter keeps the displayed value. Paths and commands stay complete, and
+keyboard help wraps in narrow windows. Menus below 20 columns or 8 rows request
+a resize; resize and press a key to continue, or Esc to cancel. Redirected output
+stays plain. Set `NO_COLOR=1` to disable styling while keeping keyboard navigation.
 
 The default is 32,768 context and 4,096 output tokens when the model supports
 them. Context choices include 4K, 8K, 16K, 32K, 64K, 128K, and 256K within the
