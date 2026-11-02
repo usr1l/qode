@@ -28,6 +28,27 @@ BusyError. Model operation code is unchanged. Focused setup, Codex, transport,
 and verification checks passed, as did browser/model-service JavaScript checks.
 No live LM Studio generation or model mutation was performed.
 
+## Second cleanup pass and final verification
+
+Removed the separate Python model loader and its dependency manifest/tests,
+`flight_chat.py`, `start-flight.sh`, and the machine-specific Windows shortcut.
+Use `qode load` and `qode web`. The current browser reload supervisor remains;
+its workers invoke `web` explicitly. The former environment-only redirect from
+bare `qode` to the browser is removed. Unused native-load field construction is
+removed; active native-preset validation and the preset setup utility remain.
+Historical Codex build/branding tooling and its tests are retained.
+
+Final verification: 201 Python tests discovered, 189 passed and 12 optional native
+checks skipped. All 12 native checks then passed with upstream Codex 0.166.0
+against controlled local providers (10 lifecycle/terminal plus two browser-policy
+checks). The final 13 CLI checks, both browser/model-service JavaScript suites,
+Python compilation, Bash syntax and whitespace checks passed. Native checks
+covered tool execution, browser action refusals, image forwarding, cancellation,
+resume, context behavior and shared history. They used temporary state, not user
+conversations. The earlier recovery timing failure did not recur in the final
+suite; recovery code remains unchanged. No live LM Studio or native Linux GPU
+verification occurred. No remote operations were performed.
+
 ## Current architecture
 
 Setup verifies the configured inference endpoint and distinguishes native Linux

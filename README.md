@@ -17,7 +17,8 @@ Install [LM Studio](https://lmstudio.ai/download) on the inference host. The mod
 and its context must fit that host's available memory. Qode does not download
 models at ordinary startup. Native Linux GPU behavior has not been verified by
 this project's current checks; see [verification limits](docs/HANDOFF.md).
-Codex is optional for terminal use and required for the browser app.
+Codex is required for terminal chat and the browser app. Installation, setup,
+and model-management commands work without it.
 
 ## Install from a fresh clone
 
@@ -360,6 +361,11 @@ watching. Preserve unsent images and displayed partial text before a manual
 refresh. The existing browser uses native Codex history and its retained tool
 restrictions. Retired built-in SQLite conversations remain untouched.
 
+The legacy `flight_chat.py`, `start-flight.sh`, Windows shortcut, and separate
+Python model loader have been removed. Use `qode web` for the browser and
+`qode load` for coordinated loading. After updating from a version using an old
+browser supervisor, stop that supervisor and restart with `qode web`.
+
 ## Settings and troubleshooting
 
 Settings remain at `~/.config/local-llm-harness/config.json`. Private state remains
@@ -380,11 +386,8 @@ host and review the assessment. A responding inventory endpoint or ready Codex
 process does not establish completed inference. Test a prompt, recall, and
 interruption separately.
 
-After updating Qode's relay, exit the external harness and run `qode` again
-before retrying a prompt. Existing terminals retain their original relay code.
-Claude's generic model-access error can also indicate an API routing failure;
-it does not by itself establish that the loaded model is missing. The relay
-accepts Messages requests with query parameters such as `?beta=true`.
+After updating Qode's relay, exit Codex and run `qode` again before retrying
+a prompt. Existing terminals retain their original relay code.
 
 The Codex integration accepts different releases and reports the detected version.
 The terminal uses Codex's native tools and configuration; the browser additionally
@@ -404,11 +407,11 @@ mode selects a hosted fallback. Offline mode is not a host-wide firewall claim.
 Linux Bash, from the repository root:
 
 ```bash
-python3 -m py_compile cli.py server.py flight_chat.py
+python3 -m py_compile cli.py server.py
 python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
 node tests/test_model_service.js
-bash -n setup.sh start-flight.sh qode
+bash -n setup.sh qode
 git diff --check
 ```
 

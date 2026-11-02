@@ -3,26 +3,6 @@
 import math
 
 
-def native_load_fields(context_tokens=32768):
-    values = {
-        "llm.load.contextLength": context_tokens,
-        "llm.load.llama.autoFit": False,
-        "llm.load.llama.acceleration.offloadRatio": 0.22,
-        "llm.load.llama.flashAttention": True,
-        "llm.load.llama.evalBatchSize": 2048,
-        "llm.load.offloadKVCacheToGpu": True,
-        "llm.load.llama.kCacheQuantizationType": {"checked": True, "value": "q8_0"},
-        "llm.load.llama.vCacheQuantizationType": {"checked": True, "value": "q8_0"},
-        "llm.load.numParallelSessions": 1,
-        "llm.load.llama.speculativeDecoding.draftMtp": False,
-        "llm.load.llama.speculativeDecoding.draftSimple": False,
-        "llm.load.llama.speculativeDecoding.draftDflashSidecar": False,
-        "llm.load.llama.speculativeDecoding.draftDsparkSidecar": False,
-        "llm.load.llama.speculativeDecoding.draftMtpSidecar": False,
-    }
-    return [{"key": key, "value": value} for key, value in values.items()]
-
-
 def profile_mismatches(config, context_tokens):
     expected = {
         "contextLength": context_tokens, "autoFit": False, "flashAttention": True, "evalBatchSize": 2048,

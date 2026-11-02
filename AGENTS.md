@@ -33,13 +33,12 @@ the harness are managed separately.
 - `local_harness/prompts.py`: shared keyboard selectors and numbered plain-input choices for setup.
 - `local_harness/terminal_ui.py`: shared setup fields, wrapping, and theme-adaptive emphasis with plain-output/NO_COLOR fallback.
 - `local_harness/model_downloads.py`: explicit inference-host CLI downloads with foreground terminal ownership.
-- `local_harness/harnesses.py`, `harness_profiles.py`: terminal preferences and structured launch profiles.
+- `local_harness/harnesses.py`, `harness_profiles.py`: Codex discovery/configuration and legacy profile validation.
 - `local_harness/harness_probe.py`, `harness_verification.py`, `harness_evidence.py`: explicit live probes and scoped private verification results.
 - `local_harness/model_observation.py`: client-scoped passive observation for explicit verification.
 - `local_harness/http_relay.py`: shared coordinated HTTP transport.
 - `local_harness/model_selection.py`, `inference_state.py`: verified loaded selection and durable uncertain inference reservations.
 - `server.py`: local HTTP routes and browser server lifecycle.
-- `flight_chat.py`: compatibility entry point for older commands.
 - `ui/`: browser markup, styles, message controls, and conversation sidebar.
 - `local_harness/conversations.py`: bounded native history reads and display conversion.
 - `local_harness/live_reload.py`: source revisions and idle backend reload coordination.
@@ -56,11 +55,7 @@ the harness are managed separately.
 - `scripts/model_service/`: pinned LM Studio SDK adapter and explicit native preset setup.
 - `tests/`: deterministic runtime, HTTP, and network-policy checks.
 - `qode`: user-facing Linux launcher, including installed symlinks.
-- `start-flight.sh`: compatible browser-helper entry point without model loading.
-- `scripts/load_model.py`: explicit model loading with an optional pinned SDK.
 - `scripts/dev_server.py`: foreground reload supervisor and recovery after invalid edits.
-- `requirements-model-loader.txt`: dependencies for that separate operator helper.
-- `Start Local Harness.cmd`: launches the Ubuntu script from Windows.
 - `README.md`: installation, usage, and supported behavior.
 - `docs/`: architecture decisions, feature specifications, and plans.
 - `docs/HANDOFF.md`: current implementation state, verification, and next work.
@@ -79,7 +74,7 @@ Keep terminal instructions in the default foreground, neutral bold headings,
 and one accent for the selected choice. Preserve complete literal paths/commands,
 readable keyboard help, and cancellation when resizing. Do not accept a menu
 choice hidden by an undersized viewport. Keep presentation helpers shared across
-setup and harness profile prompts.
+setup and Codex configuration prompts.
 
 Keep model communication separate from application behavior. Isolate
 provider-specific requests and response handling so changing models
@@ -114,9 +109,8 @@ prompts, and refresh the server inventory afterward. Never auto-approve download
 ### Native Linux
 
 Run the application and optional Codex runtime on Linux. For same-host
-LM Studio, run the model server and optional loader on Linux too, using
-the loopback endpoint http://127.0.0.1:1234/v1. Keep the optional loader
-dependency in a Linux virtual environment outside the repository.
+LM Studio, run the model server on Linux too, using the loopback endpoint
+http://127.0.0.1:1234/v1. Use qode load for coordinated model loading.
 
 Use the selected distribution's package manager for OS prerequisites;
 do not present Ubuntu-specific installation commands as universal Linux
@@ -130,10 +124,8 @@ has not been verified in this project's current integration checks.
 Run the application and optional Linux Codex runtime inside WSL2. Keep the
 checkout and app configuration on the Linux filesystem. In this deployment,
 Windows LM Studio owns inference. Qode's Linux Node adapter controls explicit
-model operations; a configured Windows Node probe measures host memory. The
-legacy operator loader uses a separate Windows Python environment. Do not
-reuse a virtual environment across operating systems
-or accidentally install the Windows Codex package from a WSL shell.
+model operations; a configured Windows Node probe measures host memory. Do not
+accidentally install the Windows Codex package from a WSL shell.
 
 For NAT networking, discover the Windows host address from the WSL default
 route and match it to the saved endpoint and Windows server bind address.
@@ -141,18 +133,16 @@ Do not assume WSL localhost reaches Windows. Mirrored networking differs;
 verify the connection before using localhost. Do not enable CORS, bind all
 interfaces, or change firewall policy merely to bypass a connection error.
 
-The checked-in Windows shortcut currently names Ubuntu and a specific
-checkout. Treat it as a local convenience, not a portable installer.
 The verified deployment uses Windows LM Studio with Ubuntu under WSL2;
 native Windows execution of the Python application is not implemented.
 
 ### Installation and first-run verification
 
-Respect the runtime and optional SDK pins enforced by the implementation.
+Respect the SDK dependency pins enforced by the implementation.
 Preserve existing configuration and installed model files. Check executable
 resolution, including Linux Node/npm versus inherited Windows PATH entries,
-before suggesting installation or upgrades. Do not upgrade the user's
-general-purpose Codex installation to repair this project's pin conflict.
+before suggesting installation or upgrades. Do not replace the user's
+general-purpose Codex installation to repair this project's integration.
 
 Confirm the serving checkout through /health and the actual loaded alias
 through lms ps. A responding /v1/models endpoint may list downloaded models
@@ -352,11 +342,11 @@ implementation inside the test.
 Run applicable commands from the repository root on Linux, including WSL2:
 
 ```bash
-python3 -m py_compile cli.py server.py flight_chat.py
+python3 -m py_compile cli.py server.py
 python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
 node tests/test_model_service.js
-bash -n setup.sh start-flight.sh qode
+bash -n setup.sh qode
 git diff --check
 ```
 

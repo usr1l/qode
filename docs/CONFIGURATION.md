@@ -78,12 +78,9 @@ Harness settings:
 - `terminal_harness`: defaults to `codex`. The CLI always launches Codex, even
   when a legacy configuration names another harness. Setup saves `codex` with
   the normal backup. Legacy profiles remain stored but inactive.
-- `harnesses`: custom profiles keyed by lowercase names. Each names `executable`,
-  a JSON `args` array, an `env` object, optional `protocol` (`openai` or `anthropic`),
-  and optional `resume_args`/`image_args`/`version_args` arrays. `version_args`
-  defaults to `["--version"]`; `[]` skips a version command while retaining
-  executable discovery. See [TERMINAL.md](TERMINAL.md)
-  for literal placeholders. Arguments are never evaluated by a shell.
+- `harnesses`: inert legacy profile data, validated and preserved on saves for
+  compatibility. It cannot select or launch an alternative harness. Existing
+  argument/environment mappings remain stored without being evaluated.
 - `executable` / `CODEX_EXECUTABLE`: optional upstream Codex executable, required
   only by the Codex terminal and web app. No exact release is required. Explicit
   settings retain their precedence. Without an explicit selection, discovery
@@ -184,8 +181,9 @@ Live active owners cannot be cleared by another client. Old `.frontend.lock`
 owners require exit/restart; never remove a live lock file. The browser alone
 holds `.browser.lock`; management commands do not take that lifetime lease.
 
-The shared HTTP transport forwards Responses, Chat Completions, Anthropic Messages,
-and model listing to one fixed configured local upstream. Generic forwarding
+The production Codex adapter forwards Responses to the configured local upstream.
+The shared HTTP transport retains protocol-neutral forwarding and tests for
+Chat Completions, Messages, and model listing. Generic forwarding
 preserves bodies, required protocol headers, event bytes, HTTP errors, and streaming
 without a generation deadline. Incoming Authorization/X-Api-Key values are dropped.
 An explicitly supplied `QODE_MODEL_API_KEY` is used only as local-server bearer

@@ -1,2 +1,0 @@
-# Optional operational helper only; the browser application uses the standard library.
-lmstudio==1.5.0

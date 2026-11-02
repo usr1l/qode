@@ -64,9 +64,7 @@ class CliTests(unittest.TestCase):
                     ([str(ROOT / "qode"), "chat", "--help"], ("--image", "prompt")),
                     ([str(ROOT / "qode"), "resume", "--help"], ("session_id", "--last")),
                     ([str(ROOT / "qode"), "web", "--help"], ("--port", "--no-reload")),
-                    ([str(ROOT / "start-flight.sh"), "--help"], ("--port", "--no-reload")),
                     ([sys.executable, str(ROOT / "cli.py"), "--help"], ("--image", "--no-alt-screen")),
-                    ([sys.executable, str(ROOT / "flight_chat.py"), "--help"], ("--port", "--no-reload")),
                     ([sys.executable, str(ROOT / "scripts/dev_server.py"), "--help"], ("--port", "--no-reload"))]
         with tempfile.TemporaryDirectory() as directory:
             for command, options in commands:
@@ -117,7 +115,7 @@ class CliTests(unittest.TestCase):
             self.assertNotIn("Waiting for a Python code change", result.stdout)
 
     def test_default_and_explicit_chat_dispatch_to_terminal(self):
-        for arguments, environment in (([], {}), (["chat"], {"QODE_RELOAD_SUPERVISED": "1"})):
+        for arguments, environment in (([], {}), ([], {"QODE_RELOAD_SUPERVISED": "1"}), (["chat"], {"QODE_RELOAD_SUPERVISED": "1"})):
             configuration, terminal = object(), Mock(return_value=7)
             with self.subTest(arguments=arguments), \
                     patch.dict(os.environ, environment, clear=True), \
@@ -172,22 +170,14 @@ class CliTests(unittest.TestCase):
             supervise.assert_called_once_with(["--config", "custom.json", "--port", "9001", "--no-reload"])
 
     def test_supervised_cli_passes_saved_config_and_options_to_server(self):
-        for prefix in (["web"], []):
-            configuration = object()
-            with self.subTest(prefix=prefix), \
-                    patch.dict(os.environ, {"QODE_RELOAD_SUPERVISED": "1"}), \
-                    patch.object(cli.RuntimeConfig, "from_env", return_value=configuration) as load, \
-                    patch("server.run_server", return_value=75) as serve:
-                result = cli.main([*prefix, "--config", "custom.json", "--port", "9001", "--no-reload"])
-            self.assertEqual(result, 75)
-            load.assert_called_once_with("custom.json")
-            serve.assert_called_once_with(configuration, port=9001, reload_enabled=False)
-
-    def test_legacy_python_entry_point_preserves_web_dispatch(self):
-        import flight_chat
-        with patch.object(flight_chat, "qode_main", return_value=75) as launch:
-            self.assertEqual(flight_chat.main(["--port", "9001"]), 75)
-        launch.assert_called_once_with(["web", "--port", "9001"])
+        configuration = object()
+        with patch.dict(os.environ, {"QODE_RELOAD_SUPERVISED": "1"}), \
+                patch.object(cli.RuntimeConfig, "from_env", return_value=configuration) as load, \
+                patch("server.run_server", return_value=75) as serve:
+            result = cli.main(["web", "--config", "custom.json", "--port", "9001", "--no-reload"])
+        self.assertEqual(result, 75)
+        load.assert_called_once_with("custom.json")
+        serve.assert_called_once_with(configuration, port=9001, reload_enabled=False)
 
     def test_terminal_startup_error_has_no_traceback(self):
         for failure in (cli.HarnessError("configured model is unavailable"),
