@@ -36,8 +36,7 @@ the harness are managed separately.
 - `local_harness/harnesses.py`, `harness_profiles.py`: terminal preferences and structured launch profiles.
 - `local_harness/harness_probe.py`, `harness_verification.py`, `harness_evidence.py`: explicit live probes and scoped private verification results.
 - `local_harness/model_observation.py`: client-scoped passive observation for explicit verification.
-- `local_harness/basic_chat.py`, `chat_transport.py`, `chat_store.py`: built-in SDK streaming and separate SQLite history.
-- `local_harness/http_relay.py`, `external_relay.py`, `external_terminal.py`: protocol-preserving, coordinated external harness connections.
+- `local_harness/http_relay.py`: shared coordinated HTTP transport.
 - `local_harness/model_selection.py`, `inference_state.py`: verified loaded selection and durable uncertain inference reservations.
 - `server.py`: local HTTP routes and browser server lifecycle.
 - `flight_chat.py`: compatibility entry point for older commands.
@@ -86,10 +85,7 @@ Keep model communication separate from application behavior. Isolate
 provider-specific requests and response handling so changing models
 does not require rewriting tools or interfaces.
 
-Built-in Qode is a streaming chat interface using the pinned LM Studio SDK.
-It has no agent tools, automatic summarization, or context eviction. Keep its
-SQLite history separate from every external harness. External integrations
-reuse their upstream interfaces and session formats. Keep Codex-specific
+Codex is the sole supported harness. Keep Codex-specific
 context calculations and executable requirements inside its integration.
 Pin SDK dependencies. Accept upstream Codex versions through configuration,
 protocol checks instead of an exact version requirement. Browser-only tool
@@ -209,9 +205,9 @@ coordinator and records only observed capabilities, scoped to version, executabl
 model, launch profile, and adapter sources. Unknown or failed verification never
 becomes a release pin or changes harness permissions. Keep native configuration,
 project state, and model quality outside any blanket compatibility claim.
-Use launch profiles for argument/environment changes. For code adapters, reuse
-ExternalModelRelay transforms and run_external's relay_factory where possible;
-register their source files for evidence invalidation. See docs/HARNESS_ADAPTERS.md.
+Keep Codex provider adaptation in relay.py and register its sources for
+verification evidence invalidation. Legacy launch profiles are inert settings
+retained for data compatibility.
 Setup always configures Codex without a harness chooser. Back up existing settings
 when saving the Codex preference; preserve alternative profiles and histories.
 The CLI exposes Codex configure/verify only, with no harness selection or override.
@@ -233,8 +229,8 @@ The historical branding patch
 and build tooling are retired from the supported install path. Preserve cached
 binaries and existing conversations; never replace the user's general Codex.
 
-Browser and Codex terminal history remains native. Built-in history lives in
-state_dir/basic/conversations.sqlite3 with private attachment copies. Resuming
+Browser and Codex terminal history remains native. Preserve retired built-in
+history in state_dir/basic/conversations.sqlite3 and its attachment copies. Resuming
 starts another turn; no interface resumes an exact generation checkpoint.
 Do not fetch remote resources or open saved paths while displaying history.
 Defer browser development reload while requests or interruption cleanup are
@@ -331,7 +327,7 @@ Support cancellation and report partial results accurately.
 
 Model generation has no total response deadline. Keep connection/startup and
 cancellation cleanup waits separate from generation. Use each integration's cancellation mechanism before process termination; preserve conversation
-identity and received partial text. Built-in chat saves partial results; native
+identity and received partial text. Native
 Codex may omit unfinished assistant text from its own history. Keep uncertain
 provider cleanup unresolved. Reserve configured output tokens plus prompt
 headroom when setting native Codex compaction thresholds. Do not claim dynamic context expansion is implemented.
@@ -360,7 +356,6 @@ python3 -m py_compile cli.py server.py flight_chat.py
 python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
 node tests/test_model_service.js
-node tests/test_chat_sdk.js
 bash -n setup.sh start-flight.sh qode
 git diff --check
 ```

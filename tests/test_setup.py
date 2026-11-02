@@ -18,9 +18,8 @@ import termios
 import time
 
 from local_harness.config import RuntimeConfig, save_settings, saved_settings
-from local_harness.harnesses import choose_harness, launch, claude_profile
+from local_harness.harnesses import choose_harness, launch
 from local_harness.setup_workflow import _choose_context, _choose_output, guided_setup, register_launcher
-from local_harness.external_terminal import build_launch
 from local_harness.installation import endpoint_candidates, linux_node
 
 
@@ -96,7 +95,7 @@ class SetupTests(unittest.TestCase):
             history = Path(directory) / "native-history"
             history.write_bytes(b'private history sentinel')
             config = RuntimeConfig(state_dir=str(Path(directory) / "state"), terminal_harness="claude",
-                                   harnesses={"claude": claude_profile()}, model_load_options={"gpu": {"ratio": .22}})
+                                   harnesses={"claude": {"executable": "claude"}}, model_load_options={"gpu": {"ratio": .22}})
             save_settings(config, path)
             for attempt in range(2):
                 with patch("local_harness.setup_workflow.ModelManager") as manager, \
@@ -191,36 +190,7 @@ class SetupTests(unittest.TestCase):
             self.assertFalse((home / ".config/fish").exists())
             self.assertIn('export PATH="$HOME/.local/bin:$PATH"', output.getvalue())
 
-    def test_retained_builtin_module_needs_no_codex(self):
-        config = RuntimeConfig(executable="/missing/codex", terminal_harness="qode")
-        with patch("local_harness.basic_chat.run_chat", return_value=7) as chat, \
-             patch("local_harness.runtime.Runtime.start", side_effect=AssertionError("Codex must be absent")):
-            self.assertEqual(launch(config), 7)
-        chat.assert_called_once_with(config)
-        self.assertEqual(choose_harness(config, "qode"), config)
 
-    def test_custom_arguments_are_literal_and_credentials_are_removed(self):
-        import sys
-        config = RuntimeConfig(model="local-instance")
-        profile = {"executable": sys.executable, "args": ["$(touch /tmp/forbidden)", "{model}"],
-                   "env": {"MY_ENDPOINT": "{endpoint}", "MY_MODEL": "{model}"},
-                   "resume_args": ["--resume", "{session_id}"]}
-        with patch.dict(os.environ, {"OPENAI_API_KEY": "secret", "ANTHROPIC_AUTH_TOKEN": "secret", "HTTPS_PROXY": "cloud",
-                                    "CLAUDE_CODE_USE_BEDROCK": "1", "ANTHROPIC_CUSTOM_HEADERS": "Authorization: cloud"}):
-            argv, env = build_launch(config, profile, "http://127.0.0.1:7654/v1", resume=True, session_id="foreign-id")
-        self.assertIn("$(touch /tmp/forbidden)", argv)
-        self.assertEqual(argv[-2:], ["--resume", "foreign-id"])
-        self.assertEqual(env["MY_MODEL"], "local-instance")
-        self.assertEqual(env["MY_ENDPOINT"], "http://127.0.0.1:7654/v1")
-        self.assertNotIn("OPENAI_API_KEY", env)
-        self.assertNotIn("ANTHROPIC_AUTH_TOKEN", env)
-        self.assertNotIn("HTTPS_PROXY", env)
-        self.assertNotIn("CLAUDE_CODE_USE_BEDROCK", env)
-        self.assertNotIn("ANTHROPIC_CUSTOM_HEADERS", env)
-        with self.assertRaisesRegex(ValueError, "attachment"):
-            build_launch(config, profile, "http://127.0.0.1:1/v1", images=["example.png"])
-        with self.assertRaisesRegex(ValueError, "Resume"):
-            build_launch(config, {**profile, "resume_args": []}, "http://127.0.0.1:1/v1", resume=True)
 
     def test_wsl_candidates_use_route_and_windows_node_is_rejected(self):
         with patch("local_harness.installation.is_wsl", return_value=True), \
@@ -231,16 +201,6 @@ class SetupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Linux Node"):
                 linux_node("node.exe")
 
-    def test_claude_profile_uses_local_origin_and_same_model_for_background_requests(self):
-        import sys
-        config = RuntimeConfig(model="local-instance")
-        profile = claude_profile(sys.executable)
-        argv, environment = build_launch(config, profile, "http://127.0.0.1:7654/v1", resume=True, session_id="native-claude-session")
-        self.assertEqual(argv[-4:], ["--model", "local-instance", "--resume", "native-claude-session"])
-        self.assertEqual(environment["ANTHROPIC_BASE_URL"], "http://127.0.0.1:7654")
-        self.assertEqual(environment["ANTHROPIC_AUTH_TOKEN"], "lmstudio")
-        for name in ("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL"):
-            self.assertEqual(environment[name], config.model)
 
     def test_setup_selects_small_model_and_preserves_explicit_portable_load_options(self):
         with tempfile.TemporaryDirectory() as directory:

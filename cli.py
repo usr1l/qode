@@ -16,9 +16,9 @@ def _command_arguments(arguments):
     index = 0
     while index < len(arguments):
         value = arguments[index]
-        if value in ("--config", "--image", "-i", "--harness"):
+        if value in ("--config", "--image", "-i"):
             index += 2
-        elif value == "--no-alt-screen" or value.startswith(("--config=", "--image=", "--harness=")):
+        elif value == "--no-alt-screen" or value.startswith(("--config=", "--image=")):
             index += 1
         else:
             if value in ("chat", "web", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model"):
@@ -75,7 +75,7 @@ def main(argv=None):
     args = parser.parse_args(arguments)
     try:
         from local_harness.config import saved_settings
-        editing_settings = command == "setup" or command == "harness" and args.action in {"select", "configure"}
+        editing_settings = command == "setup" or command == "harness" and args.action == "configure"
         config = saved_settings(args.config) if editing_settings else RuntimeConfig.from_env(args.config)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

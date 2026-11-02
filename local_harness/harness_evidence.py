@@ -12,8 +12,6 @@ _COMMON = ("harnesses.py", "harness_profiles.py", "http_relay.py", "harness_prob
            "model_observation.py", "harness_evidence.py")
 ADAPTER_SOURCES = {
     "codex": ("codex_launch.py", "terminal.py", "relay.py"),
-    "qode": ("basic_chat.py", "chat_transport.py", "chat_store.py", "../scripts/model_service/chat.mjs"),
-    "external": ("external_terminal.py", "external_relay.py"),
 }
 _CAPABILITIES = {"generation", "tools", "images", "resume", "interruption"}
 
@@ -29,7 +27,7 @@ def identity(config, row):
             stamp = [str(path.resolve()), value.st_size, value.st_mtime_ns]
         except OSError:
             pass
-    adapter = row["name"] if row["name"] in ADAPTER_SOURCES else "external"
+    adapter = "codex"
     source = hashlib.sha256()
     root = Path(__file__).parent
     for name in (*_COMMON, *ADAPTER_SOURCES[adapter]):

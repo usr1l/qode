@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 
 from local_harness.config import RuntimeConfig
 from local_harness.coordination import ModelAccessBusy, model_access
-from local_harness.external_relay import ExternalModelRelay
+from relay_fixture import ExternalModelRelay
 from local_harness.inference_state import InferenceUnresolved, reconcile_inference
 
 

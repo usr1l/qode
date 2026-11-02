@@ -1,6 +1,5 @@
 """Explicit live checks through the selected harness and normal model coordinator."""
 
-from contextlib import closing
 from pathlib import Path
 import sys
 import subprocess
@@ -16,33 +15,25 @@ from .terminal_text import terminal_text
 def verify_harness(config, name=None, *, tools=False):
     from .harnesses import available_harnesses, launch_selected
 
-    name = name or config.terminal_harness
-    if tools and name == "qode":
-        raise ValueError("Built-in Qode has no agent tools. Run verification without --tools.")
+    name = name or "codex"
+    if name != "codex":
+        raise ValueError("Only Codex is supported")
     row = next((item for item in available_harnesses(config) if item["name"] == name), None)
-    if row is None or row["availability"] not in {"built-in", "installed"}:
+    if row is None or row["availability"] != "installed":
         raise ValueError("Harness is not installed/configured. Run qode setup to configure " + name)
-    if name != "qode" and (not sys.stdin.isatty() or not sys.stdout.isatty()):
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ValueError("Verify external harnesses in an interactive terminal.")
     config = selected_config(config)
     stamp = identity(config, row)
     print(terminal_text("Verifying " + row["label"] + " with " + config.model + ". The model must already be loaded."))
     print("This sends a test prompt. External harnesses keep their normal tools and approvals.")
-    if name != "qode":
-        print("Let the reply finish, then exit the harness normally to record the result.")
+    print("Let the reply finish, then exit Codex normally to record the result.")
     exit_code, error = 0, None
     with tempfile.TemporaryDirectory(prefix="qode-harness-probe-") as directory:
         probe = HarnessProbe(Path(directory) / "read-probe.txt" if tools else None)
         try:
-            if name == "qode":
-                from .basic_chat import BasicChat
-                with closing(BasicChat(config)) as chat:
-                    result = chat.turn(probe.prompt, emit=lambda text: print(text, end="", flush=True))
-                    probe.sdk_result(result)
-                    print()
-            else:
-                with observe_requests(probe):
-                    exit_code = launch_selected(config, harness=name, prompt=probe.prompt)
+            with observe_requests(probe):
+                exit_code = launch_selected(config, harness="codex", prompt=probe.prompt)
         except KeyboardInterrupt:
             exit_code, error = 130, "interrupted"
         except SystemExit as exc:

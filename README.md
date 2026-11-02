@@ -213,7 +213,7 @@ qode harness configure codex
 
 `qode`, `qode chat`, and `qode resume` always use Codex, including with old
 configuration files naming another harness. Harness list/select and `--harness`
-are no longer supported. Alternative modules and saved data remain dormant.
+are no longer supported. Alternative implementation code is removed; saved data remains untouched.
 
 Codex runs directly in your current directory with its own tools, approvals,
 sandbox, project instructions, MCP servers, and plugins. Qode supplies the local
@@ -358,14 +358,14 @@ qode web
 The server prints its loopback URL. `qode web --no-reload` disables development
 watching. Preserve unsent images and displayed partial text before a manual
 refresh. The existing browser uses native Codex history and its retained tool
-restrictions; it does not use the built-in SQLite conversations.
+restrictions. Retired built-in SQLite conversations remain untouched.
 
 ## Settings and troubleshooting
 
 Settings remain at `~/.config/local-llm-harness/config.json`. Private state remains
-at `~/.local/state/local-llm-harness/runtime`. Built-in history and attachment
-copies live under `basic/`; native Codex history remains under `codex/`.
-Other harnesses keep their own stores. These locations can contain private
+at `~/.local/state/local-llm-harness/runtime`. Retired built-in history and
+attachment copies remain under `basic/`; native Codex history remains under
+`codex/`. Previously used harnesses retain their own stores. These locations can contain private
 prompts, replies, and images. Export anything needed before removing state;
 never remove model weights or the user's ordinary `~/.codex` as Qode cleanup.
 
@@ -408,7 +408,6 @@ python3 -m py_compile cli.py server.py flight_chat.py
 python3 -m unittest discover -s tests -v
 node tests/test_browser_ui.js
 node tests/test_model_service.js
-node tests/test_chat_sdk.js
 bash -n setup.sh start-flight.sh qode
 git diff --check
 ```

@@ -1,10 +1,7 @@
 # Historical Codex and Pi selection evidence
 
-Current direction, 2026-10-31: built-in Qode is the default terminal chat.
-Codex remains the browser backend and an optional terminal harness;
-Pi is a curated custom-launcher option. The measurements and initial integration
-choice below are historical evidence, not a restriction on the implemented
-harness chooser. See [TERMINAL.md](TERMINAL.md).
+Current direction, 2026-11-01: Codex is the sole supported harness. The comparison
+below records historical evaluation, not current launcher availability.
 
 
 Reviewed 2026-10-23, user-local date. Codex is the selected first integration runtime; Pi remains an alternative if its measured behavior better meets the application's requirements. This is an integration decision, not a universal benchmark ranking.

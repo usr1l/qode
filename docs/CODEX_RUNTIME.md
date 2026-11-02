@@ -1,7 +1,7 @@
 # Optional upstream Codex integration
 
 Codex is the only active Qode terminal harness and remains the browser backend.
-Alternative integrations and data are preserved but dormant. Qode accepts upstream
+Alternative implementation code is removed; saved data remains preserved. Qode accepts upstream
 Codex without an exact version pin. Sources and license are in
 [openai/codex](https://github.com/openai/codex).
 

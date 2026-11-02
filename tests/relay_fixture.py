@@ -1,12 +1,12 @@
-"""Protocol-preserving local model access for external terminal harnesses."""
+"""Test-only coordinated transport fixture."""
 
 import os
 
-from .coordination import model_access
-from .http_relay import LocalHTTPRelay
-from .inference_state import InferenceReservation
-from .models import ModelManager
-from .state import prepare_state_directory
+from local_harness.coordination import model_access
+from local_harness.http_relay import LocalHTTPRelay
+from local_harness.inference_state import InferenceReservation
+from local_harness.models import ModelManager
+from local_harness.state import prepare_state_directory
 
 
 class ExternalModelRelay(LocalHTTPRelay):

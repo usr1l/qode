@@ -66,12 +66,6 @@ continuing without a model; continuing is the default. When the downloader exits
 or Ctrl+C interrupts it, setup refreshes the inventory and returns to model
 selection. LM Studio manages any partial download. Setup does not load the model.
 
-## Dormant built-in chat
-
-The SDK chat implementation and its SQLite history under
-`state_dir/basic/conversations.sqlite3` remain preserved. The CLI no longer
-launches this mode. Its internal tests remain as regression coverage.
-
 ## Codex
 
 Qode uses upstream Codex CLI with its own name and terminal labels.
@@ -103,12 +97,6 @@ its saved history; displayed partial text is not proof of retained native histor
 A relay disconnect without an upstream final result leaves a recovery reservation.
 The same conversation can continue after the unresolved provider state is checked
 and explicitly reconciled. Native title requests use the same local relay.
-
-## Dormant external launchers
-
-Claude and custom launcher modules and saved profiles remain preserved, but no
-public CLI command launches or configures them. Their conversations remain in
-those harnesses' own stores. The generic relay remains available internally.
 
 ## Shared model access
 

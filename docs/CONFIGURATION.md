@@ -107,14 +107,13 @@ Codex integration settings:
 - `network_mode` / `LOCAL_HARNESS_NETWORK_MODE`: `auto` or `offline`, default `auto`.
   In the browser, Auto uses a bounded TCP availability probe and falls back to offline. Offline
   does not probe. Neither selects a hosted model; telemetry stays disabled.
-  Built-in chat has no network tools. External harness network/tool policies are
-  their own and are not constrained process-wide by Qode's relay.
+  Native Codex network/tool policies are its own and are not constrained
+  process-wide by Qode's relay.
 
 Codex alone reserves 5% of context and sets compaction to
 `floor(context_tokens * .95) - max_output_tokens - 2048`, requiring at least
 4096 history tokens. At 32K/4K the effective window is 31,129 and compaction
-starts at 24,985. Smaller contexts valid for built-in chat can be invalid for
-Codex. Built-in chat uses SDK `stopAtLimit` and never compacts automatically.
+starts at 24,985. Context/output settings must leave room for that reserve.
 
 Codex terminals run the installed CLI directly in the launch directory, with
 their own native tools, project instructions, approvals, and sandbox. Qode sets
@@ -195,11 +194,10 @@ confined to its adapter. No automatic retry or fallback model is implemented.
 
 ## History, privacy, and development reload
 
-Built-in conversations and private image copies live in `state_dir/basic/`.
+Retired built-in conversations and image copies remain in `state_dir/basic/`;
+the removed chat implementation no longer reads or writes them.
 Codex browser/terminal history remains in `state_dir/codex/`. Terminal sessions use
-the launch directory; the browser uses its private workspace. External harnesses
-keep their native session formats. Changing harness
-does not copy conversations. Export anything needed before removing application
+the launch directory; the browser uses its private workspace. Previously used external harness histories remain untouched. Export anything needed before removing application
 state. Do not remove `~/.codex`, cached binaries, or model weights as cleanup.
 
 Browser local storage caches selection, instructions, and unsent text drafts;

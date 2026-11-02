@@ -22,16 +22,6 @@ def _tool_outputs(payload):
     for item in payload.get("input", []) if isinstance(payload.get("input"), list) else []:
         if isinstance(item, dict) and item.get("type") in ("function_call_output", "custom_tool_call_output"):
             yield from _content_text(item.get("output"))
-    for message in _items(payload.get("messages")):
-        if not isinstance(message, dict):
-            continue
-        if message.get("role") == "tool":
-            yield from _content_text(message.get("content"))
-        content = message.get("content")
-        if isinstance(content, list):
-            for part in content:
-                if isinstance(part, dict) and part.get("type") == "tool_result":
-                    yield from _content_text(part.get("content"))
 
 
 class HarnessProbe:
@@ -55,16 +45,6 @@ class HarnessProbe:
         with self._lock:
             self.requests += 1
         return _ResponseProbe(self, tool_result)
-
-    def sdk_result(self, result):
-        with self._lock:
-            self.requests += 1
-            if result.get("status") == "unknown":
-                self.unresolved += 1
-            elif result.get("status") != "complete":
-                self.errors += 1
-            else:
-                self.generation = self.marker in result.get("content", "")
 
     def results(self, exit_code=0):
         with self._lock:
@@ -100,18 +80,6 @@ class _ResponseProbe:
             self.failed = True
         if kind == "response.output_text.delta":
             self.text(value.get("delta"))
-        if kind == "content_block_delta":
-            delta = value.get("delta")
-            if isinstance(delta, dict):
-                self.text(delta.get("text"))
-        for choice in _items(value.get("choices")):
-            if isinstance(choice, dict):
-                message = choice.get("delta") or choice.get("message")
-                if isinstance(message, dict):
-                    for text in _content_text(message.get("content")):
-                        self.text(text)
-        for text in _content_text(value.get("content")):
-            self.text(text)
         response = value.get("response", value)
         if isinstance(response, dict):
             if response.get("status") in ("failed", "incomplete"):
