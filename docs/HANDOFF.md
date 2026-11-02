@@ -2,6 +2,28 @@
 
 Updated 2026-11-02. Verify Git and live service state before relying on observations.
 
+## Live startup and four-slot inference check, 2026-11-02
+
+At checkout f9839c1, unloaded the current Q6_K instance, stopped Windows LM Studio's
+server and successfully ran qode server start from WSL with the configured Windows
+bind address. Connectivity passed; startup did not load a model. Reloaded Qwen3.5
+9B Q6_K at 64K context and GPU ratio 0.3. This reload required accepting the
+conservative RAM warning; a monitored 3 GiB free-RAM floor was not reached.
+
+The loaded backend reports four prediction slots and unified 64K KV storage.
+All 15 direct SDK retrieval/arithmetic requests across 1/2/4/8-request batches
+passed. At most four decoding streams overlapped; the eight-request batch queued.
+These were approximately 2K-input short tasks with cache reuse, not full-window
+concurrency or a hardware maximum search. SDK 2.0.0 was used. A separate production
+Qode Responses relay request streamed the expected text and completed with HTTP
+200. No Codex UI/tool turn was run. The model remains loaded; final loaded-setting
+verification passed and no unresolved inference records remained.
+
+Private evidence and reproducible scripts: ~/outputs/qode-live-2026-11-02/REPORT.md,
+summary.csv, per-request JSON, lifecycle logs and sampled host telemetry. No saved
+settings changed. This supersedes the untested stopped-server note in the original
+implementation checkpoint below; native Linux startup/GPU behavior remains untested.
+
 ## Explicit server binding
 
 `qode server start` now passes the configured endpoint IP and port to the
