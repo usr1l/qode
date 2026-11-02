@@ -11,6 +11,7 @@
   "temperature": 0.1,
   "model_service_node": "node",
   "lms_executable": "lms",
+  "lms_server_bind": "",
   "model_load_options": {},
   "harnesses": {}
 }

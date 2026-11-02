@@ -10,7 +10,7 @@ import uuid
 from .config import (MAX_CONTEXT_TOKENS, MIN_CONTEXT_TOKENS, MAX_OUTPUT_TOKENS, MIN_OUTPUT_TOKENS,
                      configuration_path, save_settings, saved_settings)
 from .harnesses import choose_harness
-from .installation import discover_executable, endpoint_candidates, is_wsl, linux_node
+from .installation import discover_executable, endpoint_candidates, is_wsl, linux_node, server_bind_address
 from .models import ModelManager
 from .state import atomic_write
 from .prompts import confirm, select_option
@@ -197,6 +197,11 @@ def guided_setup(path=None, *, ask=input, register_path=True):
     else:
         note("CLI not found. Server startup will need its executable; HTTP chat can use the verified server.")
     config = replace(config, lms_executable=lms)
+    try:
+        detail("Server startup bind address", server_bind_address(config))
+    except ValueError as exc:
+        note(str(exc))
+    note("qode server start uses this interface on the inference host; setup does not start or restart the server.")
     if not config.model_host_probe or config.model_host_probe.get("endpoint") != config.endpoint:
         probe_node = discover_executable("node", windows=windows) if windows else config.model_service_node
         if windows:

@@ -32,6 +32,7 @@ class RuntimeConfig:
     legacy_codex_executable: str = ""
     deployment: str = "linux"
     lms_executable: str = "lms"
+    lms_server_bind: str = ""
     model_load_options: dict = field(default_factory=dict)
     state_dir: str = "~/.local/state/local-llm-harness/runtime"
     context_tokens: int = 32768
@@ -61,6 +62,15 @@ class RuntimeConfig:
             value = getattr(self, name)
             if not isinstance(value, str) or any(c in value for c in "\x00\r\n") or len(value) > 4096:
                 raise ValueError("Invalid " + name)
+        if not isinstance(self.lms_server_bind, str):
+            raise ValueError("lms_server_bind must be an IP address or empty")
+        if self.lms_server_bind:
+            try:
+                address = ipaddress.ip_address(self.lms_server_bind)
+            except ValueError as exc:
+                raise ValueError("lms_server_bind must be an IP address or empty") from exc
+            if address.is_unspecified or address.is_multicast:
+                raise ValueError("Choose a specific server interface, not a wildcard or multicast bind")
         if not isinstance(self.model_load_options, dict):
             raise ValueError("model_load_options must be an object")
         # The SDK validates individual load fields. Reject non-JSON/oversized values here.

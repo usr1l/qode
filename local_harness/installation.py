@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 import json
+import ipaddress
 import os
 from pathlib import Path
 import platform
@@ -12,7 +13,7 @@ from urllib.parse import urlsplit
 
 from .model_transport import SERVICE_DIR
 from .models import ModelManager
-from .executables import capture, linux_node
+from .executables import capture, linux_node, inference_host_cli
 
 
 def prerequisites(node="node"):
@@ -90,13 +91,32 @@ def server_command(config, action):
         finally:
             manager.adapter.close()
         return 0
-    executable = shutil.which(str(Path(config.lms_executable).expanduser()))
-    if not executable:
-        raise ValueError("LM Studio CLI was not found. Run qode setup and configure its path")
-    port = urlsplit(config.endpoint).port or (443 if config.endpoint.startswith("https:") else 80)
-    # No bind-address, firewall, CORS, daemon fallback, or model-load changes.
-    subprocess.run([executable, "server", "start", "--port", str(port)], check=True, timeout=30)
-    return server_command(config, "status")
+    arguments = server_start_command(config)
+    print(f"Starting LM Studio on {config.deployment}: bind {arguments[-1]}, port {arguments[-3]}", flush=True)
+    subprocess.run(arguments, check=True, timeout=30)
+    try:
+        return server_command(config, "status")
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise ValueError("LM Studio startup returned, but the configured endpoint is unreachable. "
+                         "An existing server may use a different bind address. Check the host listener "
+                         "and endpoint; Qode did not stop or restart it.") from exc
+
+
+def server_bind_address(config):
+    """Use the saved interface, otherwise the explicitly configured endpoint IP."""
+    host = config.lms_server_bind or urlsplit(config.endpoint).hostname
+    if host == "localhost":
+        host = "127.0.0.1"
+    # RuntimeConfig validates both the endpoint and an explicit bind override.
+    return str(ipaddress.ip_address(host))
+
+
+def server_start_command(config):
+    endpoint = urlsplit(config.endpoint)
+    if endpoint.scheme != "http":
+        raise ValueError("Managed server startup requires an http endpoint; start an HTTPS/proxy deployment on its host.")
+    return [inference_host_cli(config), "server", "start", "--port", str(endpoint.port or 80),
+            "--bind", server_bind_address(config)]
 
 
 def doctor(config):

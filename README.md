@@ -183,11 +183,27 @@ Node path can provide Windows-host memory telemetry; Linux/WSL memory is not
 reported as Windows availability. Connection verification and model inventory
 do not establish that inference or cancellation works.
 
-`qode server start` currently passes the configured port to the host CLI; it
-does not pass `--bind`. When your NAT deployment requires an explicit listener,
-use the Windows startup command above and recheck the bind address after a
-restart. The wizard discovers connection candidates and executable paths, but
-does not configure the Windows server's bind address.
+`qode server start` runs that host CLI with an explicit port and bind address.
+By default, it uses the saved endpoint's IP; `localhost` becomes `127.0.0.1`.
+For Windows-hosted inference, WSL launches Windows `lms.exe`, and Windows owns
+that listening interface. Setup displays the address. No usernames or host IPs
+are hard-coded into startup.
+
+A saved `lms_server_bind` can override the default interface. For a temporary
+change, run in Linux/WSL Bash:
+
+```bash
+qode server start --bind 'WINDOWS_INTERFACE_IP'
+```
+
+Replace the placeholder with the current Windows interface IP. This does not
+change the saved endpoint, which must remain reachable through the listener.
+Qode rejects wildcard/multicast binds and checks the connection after startup.
+If an existing server uses a different interface, inspect it on Windows before
+explicitly stopping/restarting it. Qode does not restart it automatically or
+change firewall/CORS settings. After a network change, recheck the WSL route,
+Windows interface, saved endpoint and any bind override. HTTPS/proxy servers
+require host-side startup rather than this managed command.
 
 ## Launcher and PATH
 
@@ -237,9 +253,8 @@ The browser keeps its chat-only tool policy separately.
 These remain explicit operations, separate from opening chat. Run them after
 setup has saved the intended host executable and endpoint.
 
-For WSL NAT requiring an explicit bind address, use the Windows startup step
-in [WSL2 connections](#wsl2-with-windows-hosted-lm-studio) instead of the
-`qode server start` line below.
+For WSL NAT, the saved endpoint must name the current Windows interface IP.
+`qode server start` passes that IP to Windows LM Studio as its bind address.
 
 In Linux Bash:
 

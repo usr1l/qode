@@ -55,6 +55,12 @@ Shared settings:
   Used for server startup and setup's explicit download action. Setup discovers
   and saves a Windows `.exe` path under WSL when selected; downloading rejects a
   CLI for the other operating system instead of using another model directory.
+- `lms_server_bind`: optional explicit server interface IP. Empty (default)
+  uses the configured endpoint IP; `localhost` maps to `127.0.0.1`. The address
+  belongs to the inference host, including Windows when invoked through WSL.
+  `qode server start --bind ADDRESS` overrides it for one command without saving.
+  Wildcard and multicast addresses are rejected. This controls server startup,
+  not the client endpoint; an override does not rewrite the endpoint.
 - `model_load_options`: optional machine-specific SDK load configuration, default
   `{}`. Fresh loads send only `contextLength`; GPU offload, quantization, and
   other hardware settings remain opt-in. Set context via `context_tokens`.
@@ -145,17 +151,21 @@ behavior, or future release. No test runs automatically when selecting a harness
 ## Windows server preparation
 
 The setup wizard verifies an already-reachable endpoint. Windows-hosted LM Studio
-installation, server startup, and listener configuration remain explicit host-side
-operations. Under WSL NAT, verify that the server listens on the current Windows
+installation remains host-side. Server startup is explicit, either through the
+host CLI directly or through qode server start after configuring that CLI. Under WSL NAT, verify that the server listens on the current Windows
 WSL adapter address used by the endpoint. A Windows loopback-only listener does
 not accept requests to that adapter address. Mirrored networking differs.
 Shell-labeled preparation, listener inspection, targeted binding, and WSL
 verification commands are in [README.md](../README.md#wsl2-with-windows-hosted-lm-studio).
 
-Saving `lms_executable` records the Windows CLI path. `qode server start` supplies
-the endpoint's port but does not supply `--bind`; it does not configure a Windows
-bind address, change firewall rules, or enable CORS. Use the documented Windows command when an
-explicit NAT bind address is required, and verify it after a restart.
+Saving `lms_executable` records the inference host's CLI path. `qode server start`
+checks its operating-system selection and supplies the endpoint's port plus an
+explicit bind IP. Setup displays the resolved bind address. No firewall or CORS
+changes, model loads, automatic retries, or server stops/restarts occur. The
+configured endpoint must respond after startup. If a server already listens on
+another interface, inspect it on the host and stop/restart it explicitly. A stale
+Windows interface address requires reviewing the route, endpoint and bind setting.
+Managed startup supports HTTP; HTTPS/proxy deployments need host-side startup.
 
 ## Model state, coordination, and recovery
 

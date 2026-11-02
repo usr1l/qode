@@ -1,6 +1,25 @@
 # Qode: current handoff
 
-Updated 2026-11-01. Verify Git and live service state before relying on observations.
+Updated 2026-11-02. Verify Git and live service state before relying on observations.
+
+## Explicit server binding
+
+`qode server start` now passes the configured endpoint IP and port to the
+inference host's LM Studio CLI. Localhost maps to 127.0.0.1. Optional
+`lms_server_bind` and a temporary `--bind ADDRESS` override specify a different
+host interface without changing the client endpoint. Setup displays the bind.
+Startup and downloads share CLI host selection checks, including Windows lms.exe
+under WSL. Wildcard/multicast binds are rejected. HTTP startup is supported;
+HTTPS/proxy startup remains host-managed. Endpoint verification follows a
+successful CLI exit; no automatic retry, stop/restart, or model load is added.
+
+The installed Windows CLI advertises --bind. Read-only construction using the
+saved configuration selects Windows lms.exe, port 1234 and bind 172.17.240.1.
+No live server start/restart, model operation, or personal settings write was
+performed for this change. A stopped-server startup remains a manual live check.
+Verification: 205 Python tests discovered, 193 passed and 12 optional native
+Codex tests skipped. Six focused server checks, browser/model-service JavaScript,
+Python compilation, Bash syntax, CLI help and whitespace checks passed.
 
 ## Codex-only cleanup
 

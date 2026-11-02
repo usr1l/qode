@@ -130,7 +130,11 @@ accidentally install the Windows Codex package from a WSL shell.
 For NAT networking, discover the Windows host address from the WSL default
 route and match it to the saved endpoint and Windows server bind address.
 Do not assume WSL localhost reaches Windows. Mirrored networking differs;
-verify the connection before using localhost. Do not enable CORS, bind all
+verify the connection before using localhost. Server startup uses the saved
+endpoint IP unless lms_server_bind or a temporary --bind override supplies an
+explicit interface. Validate the inference-host CLI, pass structured arguments,
+and verify the endpoint afterward. Never silently restart an existing server.
+Do not enable CORS, bind all
 interfaces, or change firewall policy merely to bypass a connection error.
 
 The verified deployment uses Windows LM Studio with Ubuntu under WSL2;

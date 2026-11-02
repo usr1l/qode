@@ -1,22 +1,14 @@
 """Explicit operator downloads through the inference host's own LM Studio CLI."""
 
 import os
-from pathlib import Path
-import shutil
 import sys
 
 from .terminal_process import run_foreground
+from .executables import inference_host_cli
 
 
 def download_command(config):
-    executable = shutil.which(str(Path(config.lms_executable).expanduser()))
-    if not executable:
-        raise ValueError("LM Studio CLI was not found. Configure its path or download through LM Studio on the inference host.")
-    windows_executable = executable.lower().endswith(".exe")
-    if config.deployment == "wsl-windows" and not windows_executable:
-        raise ValueError("Choose the Windows lms.exe path to download into Windows LM Studio.")
-    if config.deployment == "linux" and windows_executable:
-        raise ValueError("Choose the Linux LM Studio CLI to download on the Linux inference host.")
+    executable = inference_host_cli(config)
     # LM Studio owns search, variant selection, confirmation, and its model store.
     # No automatic approval, model loading, or shell-string evaluation.
     return [executable, "get"]

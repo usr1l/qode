@@ -39,6 +39,8 @@ def _parser(command):
         if command == "harness":
             parser.add_argument("name", nargs="?", choices=["codex"], default="codex")
             parser.add_argument("--tools", action="store_true", help="Include a file-read tool probe in harness verify")
+        elif command == "server":
+            parser.add_argument("--bind", metavar="ADDRESS", help="Server interface IP for this start only")
         elif command == "model":
             parser.add_argument("--confirm-stopped", action="store_true", help="Confirm you stopped unresolved work in LM Studio")
     elif command in {"load", "unload"}:
@@ -85,6 +87,11 @@ def main(argv=None):
             return doctor(config)
         if command == "server":
             from local_harness.installation import server_command
+            if args.bind is not None:
+                if args.action != "start":
+                    raise ValueError("--bind applies only to qode server start")
+                from dataclasses import replace
+                config = replace(config, lms_server_bind=args.bind)
             return server_command(config, args.action)
         if command == "harness":
             if args.tools and args.action != "verify":

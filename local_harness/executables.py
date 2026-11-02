@@ -48,3 +48,16 @@ def linux_node(executable="node"):
     if not isinstance(value, dict) or value.get("platform") != "linux" or type(value.get("major")) is not int or value["major"] < 22:
         raise ValueError("Select Linux Node 22+, not an inherited Windows Node executable")
     return found
+
+
+def inference_host_cli(config):
+    """Resolve the LM Studio CLI for the configured inference operating system."""
+    executable = shutil.which(str(Path(config.lms_executable).expanduser()))
+    if not executable:
+        raise ValueError("LM Studio CLI was not found. Run qode setup and configure its path")
+    windows = executable.lower().endswith(".exe")
+    if config.deployment == "wsl-windows" and not windows:
+        raise ValueError("Choose the Windows lms.exe path for Windows LM Studio.")
+    if config.deployment == "linux" and windows:
+        raise ValueError("Choose the Linux LM Studio CLI for the Linux inference host.")
+    return executable
