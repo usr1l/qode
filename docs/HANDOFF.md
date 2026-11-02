@@ -2,6 +2,20 @@
 
 Updated 2026-11-02. Verify Git and live service state before relying on observations.
 
+## Six-slot live follow-up, 2026-11-02
+
+A temporary configuration increased Qwen3.5 9B Q6_K from four to six prediction
+slots while retaining GPU ratio 0.3 and unified 64K context. Verified load settings
+differed only in slot count. All six approximately 2K-input SDK retrieval/arithmetic
+requests passed, with six overlapping decoding streams. Batch duration was 44.77
+seconds; sampled free RAM/VRAM minima were 7.88/2.12 GiB. No memory stop triggered.
+These are short direct-SDK tasks, not six full 64K conversations, Codex agent tests,
+or an absolute concurrency limit. Cache and host conditions differ from prior runs.
+
+Restored and verified the four-slot model afterward. Saved user settings were not
+edited, and no unresolved inference remains. Private evidence and scripts are in
+~/outputs/qode-six-slots-2026-11-02/REPORT.md with summary.csv and per-request data.
+
 ## Live startup and four-slot inference check, 2026-11-02
 
 At checkout f9839c1, unloaded the current Q6_K instance, stopped Windows LM Studio's
