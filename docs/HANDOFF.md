@@ -2,6 +2,28 @@
 
 Updated 2026-11-02. Verify Git and live service state before relying on observations.
 
+## 27B Q4/Q5 four-slot live checks, 2026-11-02
+
+Temporary four-slot profiles used 16K shared context and GPU ratio 0.28; 64K
+estimates left insufficient headroom. Q4 used its saved native preset backed by
+Qwen3.8-27B-UD-Q4_K_M.gguf. Its first inference batch was cancelled at 2.90 GiB
+free RAM before any answers. Reducing eval batch 2048 to 512, physical batch 512
+to 128 and context checkpoints 32 to zero yielded four correct short responses
+with four overlapping decoding streams in 182.35 seconds. Q8 K/V cache remained
+enabled. Sampled free RAM/VRAM minima: 3.88/1.35 GiB.
+
+Q5's load with that lower-memory profile was cancelled; no inference ran. Free
+RAM fell from 4.05 GiB to 0.114 GiB (about 117 MiB) between samples, then recovered
+after confirmed unload. The 3 GiB cancellation threshold is reactive, not a
+reserved memory guarantee. Do not treat Q5 as verified for four slots or retry
+with insufficient headroom. No OOM was established.
+
+Q4 is restored and verified with the successful temporary profile; no unresolved
+inference remains. Saved defaults are unchanged. Private evidence, scripts and
+profile-specific launch command: ~/outputs/qode-27b-four-2026-11-02/REPORT.md and
+summary.csv. These are direct SDK short-task checks with settings differing from
+the 9B tests, not a controlled speed ranking or a Codex agent test.
+
 ## Q8 four-slot live follow-up, 2026-11-02
 
 Qwen3.5 9B Q8_K_XL was tested with unified 64K context and four slots. At GPU
