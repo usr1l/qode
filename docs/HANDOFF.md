@@ -2,6 +2,23 @@
 
 Updated 2026-11-03. Verify Git and live service state before relying on observations.
 
+## BF16 successful four-slot retry, 2026-11-03
+
+The user requested a 2 GiB RAM cancellation threshold. Retained the 384 MiB VRAM
+threshold and half-second pauses between probes. Loads at GPU ratios 0.30 and
+0.26 hit VRAM limits (89 and 271 MiB free); cancellation/unload were confirmed
+in Windows logs and empty snapshots before recovery. At GPU ratio 0.22, BF16
+loaded successfully with unified 16K context, four slots, Q8 KV, batch 512/128,
+flash attention and no context checkpoints.
+
+All four short SDK retrieval/arithmetic requests passed with four overlapping
+decoding streams in 157.84 seconds. Sampled minimum free RAM/VRAM: 2.675/1.022 GiB.
+The 212 output tokens followed approximately 2K input per request. No unresolved
+inference remains. BF16 is left loaded with the temporary profile; saved defaults
+are unchanged. This supersedes the earlier unverified-generation status, but is
+not a sustained/full-context workload or a Codex agent test. Evidence, exact launch
+command and scripts: ~/outputs/qode-bf16-2gib-2026-11-03/REPORT.md and summary.csv.
+
 ## BF16 load trial, November 2-3, 2026
 
 After the user closed applications, free host RAM rose from 17.52 to 20.50 GiB.
