@@ -2,6 +2,25 @@
 
 Updated 2026-11-02. Verify Git and live service state before relying on observations.
 
+## Q8 four-slot live follow-up, 2026-11-02
+
+Qwen3.5 9B Q8_K_XL was tested with unified 64K context and four slots. At GPU
+ratio 0.3, loading crossed the 192 MiB free-VRAM monitoring floor (189 MiB) and
+was cancelled. The transient unknown cleanup record was reconciled only after
+Windows LM Studio logged cancellation/unload and SDK/HTTP inventories were empty.
+This was not an observed OOM. Evidence preserves that attempt and recovery.
+
+At temporary GPU ratio 0.22, loading succeeded and all four approximately 2K-input
+SDK retrieval/arithmetic requests passed with four overlapping decoding streams.
+Batch duration: 44.32 seconds. Sampled minimum free RAM/VRAM: 3.16/0.845 GiB,
+close to the 3 GiB RAM monitoring floor. No inference cancellation was required.
+This is short-task concurrency, not four full 64K contexts or a Codex agent test.
+
+Q8 remains loaded and verified with no unresolved inference. Saved defaults are
+unchanged (Q6 and 0.3 GPU ratio), so use the temporary profile to launch against
+this Q8 instance. Evidence, the exact launch command and scripts are retained in
+~/outputs/qode-q8-four-2026-11-02/REPORT.md; the successful profile is under gpu-022/.
+
 ## Six-slot live follow-up, 2026-11-02
 
 A temporary configuration increased Qwen3.5 9B Q6_K from four to six prediction
