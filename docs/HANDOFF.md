@@ -1,6 +1,22 @@
 # Qode: current handoff
 
-Updated 2026-11-02. Verify Git and live service state before relying on observations.
+Updated 2026-11-03. Verify Git and live service state before relying on observations.
+
+## BF16 load trial, November 2-3, 2026
+
+After the user closed applications, free host RAM rose from 17.52 to 20.50 GiB.
+Attempted Qwen3.5 9B BF16 with four slots, unified 16K context, GPU ratio 0.3,
+Q8 KV cache, batch 512/128 and zero context checkpoints. In response to the prior
+Q5 allocation spike, the monitor used an earlier 5 GiB RAM floor, 384 MiB VRAM
+floor and half-second pauses between probes. The load was cancelled at 4.426 GiB
+free RAM; sampled minimum free VRAM was 2.126 GiB. Cleanup confirmed no loaded
+BF16 instance. No inference ran. This is a cancelled trial under stricter limits,
+not proof BF16 cannot fit or a result comparable to the previous 3 GiB floor.
+
+Restored and verified the prior Q4 temporary profile through its native preset.
+No unresolved inference remains; saved settings unchanged. Private evidence:
+~/outputs/qode-bf16-four-2026-11-02/REPORT.md, summary.csv and raw load telemetry.
+The trial started before midnight; restoration completed November 3.
 
 ## 27B Q4/Q5 four-slot live checks, 2026-11-02
 
