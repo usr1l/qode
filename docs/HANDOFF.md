@@ -27,6 +27,28 @@ remains unverified. Snapshot screenshot: /tmp/qode-installed-model-picker.png.
 
 ## Q6 256K four-slot trials, 2026-11-05
 
+Follow-up runs at GPU ratios 0.10 and 0 completed all four short SDK tasks
+correctly, in 94.65 and 103.62 seconds respectively (zero offload took 9.47%
+longer in these single batches). Both produced 212 output tokens and four
+overlapping client-observed decoding streams. Sampled minimum free RAM/VRAM:
+8.418/1.871 GiB at 0.10, 6.033/3.457 GiB at 0. Full SDK load configurations
+differed only in GPU ratio; pre-load host memory availability also varied.
+No memory cancellation triggered. Each prompt used about 2K tokens, with
+thinking disabled and output capped at 128; these are not full-context or
+DeepSeek agent tests. A later 0.08 run also passed all four tasks in 96.39 seconds,
+with 212 output tokens and four overlapping streams. Its minimum free RAM/VRAM
+was 6.342/1.779 GiB, but it started with less free host RAM. The 1.83% time
+difference from 0.10 in single batches establishes no meaningful advantage or
+optimum. It used a private source snapshot at 54c8d6b because unrelated edits
+were arriving in the shared checkout; the SDK and benchmark fixture were retained.
+
+After each follow-up, restored the original 64K/four-slot/0.30 profile with
+every SDK load setting matching its pre-test snapshot. Readiness passed,
+saved configuration bytes stayed unchanged, and no unresolved inference
+remains. Existing clients need restarting to use the new loaded instance.
+Evidence: gpu-010/REPORT.md, gpu-008/REPORT.md, gpu-000/REPORT.md and completed-comparison.csv
+under the evidence directory below. No production code changed.
+
 Attempted Q6_K with unified 262,144-token context, four slots, Q8 KV cache,
 batch 512/128, zero checkpoints, flash attention and GPU KV offload. At GPU ratio
 0.15, loading/settings verification succeeded. Four short SDK requests were
