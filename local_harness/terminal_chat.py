@@ -17,6 +17,7 @@ HELP = """Type a message and press Enter. Follow-ups continue the same conversat
 /new          Start a new conversation; keep existing history
 /resume ID    Continue a terminal session on the next message (same directory)
 /session      Show the current session ID
+/status       Show workspace, model selection and configured context
 /models       List installed models and loaded instances
 /exit         Exit Qode (Ctrl+D also exits)
 Ctrl+C stops the current task, or clears the input while idle.
@@ -27,10 +28,27 @@ def say(value):
     print(terminal_text(value), flush=True)
 
 
+class PlainTerminal:
+    """Accessible scrollback fallback, also used by scripted interaction tests."""
+
+    def say(self, value, *, detail=False):
+        say(value)
+
+    def section(self, value):
+        section(value)
+
+    def status(self, value):
+        say(value)
+
+    def session(self, value):
+        pass
+
+
 class TerminalTurn:
     """Present native events without executing or interpreting their content."""
 
-    def __init__(self, session_id=None):
+    def __init__(self, session_id=None, view=None):
+        self.view = view or PlainTerminal()
         self.session_id = session_id
         self.final = False
         self.texts = []
@@ -39,7 +57,8 @@ class TerminalTurn:
     def output(self, channel, line):
         if channel == "stderr":
             if line.strip():
-                say(line)
+                diagnostic = any(word in line.lower() for word in ('error', 'failed', 'warning', 'dsh:'))
+                self.view.say(line, detail=not diagnostic)
             return
         try:
             event = json.loads(line)
@@ -53,48 +72,49 @@ class TerminalTurn:
             if self.session_id is not None and session_id != self.session_id:
                 raise ValueError("DeepSeek returned a different session; stopping this task")
             if self.session_id is None:
-                say("Session: " + session_id)
+                self.view.say("Session: " + session_id, detail=True)
             self.session_id = session_id
+            self.view.session(session_id)
         elif kind == "text":
             text = event.get("text", "")
             if not isinstance(text, str):
                 raise ValueError("DeepSeek returned a non-text message")
             if text:
-                section("Assistant")
-                say(text)
+                self.view.section("Assistant")
+                self.view.say(text)
                 if sum(map(len, self.texts)) + len(text) <= 1024 * 1024:
                     self.texts.append(text)
                 else:
                     self.truncated = True
             self.truncated |= bool(event.get("truncated"))
         elif kind == "tool_call":
-            say("Tool: " + str(event.get("tool", "unknown")))
+            self.view.say("Tool: " + str(event.get("tool", "unknown")))
             if "input" in event:
-                say(json.dumps(event["input"], ensure_ascii=False))
+                self.view.say(json.dumps(event["input"], ensure_ascii=False), detail=True)
             self.texts.clear()
             self.truncated = False
         elif kind == "tool_result":
             status = event.get("status", "unknown")
-            say("Tool result: " + str(status))
+            self.view.say("Tool result: " + str(status))
             if status == "error":
-                say(str(event.get("result", "")))
+                self.view.say(str(event.get("result", "")))
         elif kind == "status" and event.get("phase") == "step_start":
-            say("Working...")
+            self.view.status("Working")
             self.texts.clear()
             self.truncated = False
         elif kind == "error":
-            say("Error: " + str(event.get("message", "DeepSeek task failed")))
+            self.view.say("Error: " + str(event.get("message", "DeepSeek task failed")))
         elif kind == "final":
             text = event.get("text", "")
             if not isinstance(text, str):
                 raise ValueError("DeepSeek returned a non-text final answer")
             if text and (self.truncated or text not in ("".join(self.texts), "\n".join(self.texts))):
-                section("Assistant (complete answer)" if self.truncated else "Assistant")
-                say(text)
+                self.view.section("Assistant (complete answer)" if self.truncated else "Assistant")
+                self.view.say(text)
             self.final = True
 
 
-def run_terminal(config, *, ask=None):
+def run_terminal(config, *, ask=None, plain=False):
     if ask is None:
         if not sys.stdin.isatty():
             raise ValueError('qode needs an interactive terminal; use qode chat "your task" for scripts')
@@ -104,22 +124,43 @@ def run_terminal(config, *, ask=None):
         except ImportError:
             pass
         ask = input
+    view = PlainTerminal()
+    from .terminal_screen import TerminalScreen, screen_available
+    if ask is input and not plain and screen_available():
+        view = TerminalScreen(config)
+        import signal
+        def terminate(_sig, _frame):
+            raise SystemExit(143)
+        previous = signal.signal(signal.SIGTERM, terminate)
+        try:
+            view.start()
+            return _chat_loop(config, view.ask, view)
+        finally:
+            view.close()
+            signal.signal(signal.SIGTERM, previous)
+            if view.session_id:
+                say('Resume later: qode, then /resume ' + view.session_id)
     section("Qode | DeepSeek Harness")
     detail("Workspace", Path.cwd())
     detail("Startup model", selected_config(config).model)
     say("Type /help for commands. Ctrl+C stops a task; Ctrl+D exits.")
     say("Approval dialogs and attachments currently require qode web.")
+    return _chat_loop(config, ask, view)
+
+
+def _chat_loop(config, ask, view):
+    say = view.say
     session_id = None
     while True:
         try:
-            prompt = ask("\nqode> ").strip()
+            prompt = ask("\nqode> ")
         except EOFError:
             say("\nQode closed.")
             return 0
         except KeyboardInterrupt:
             say("\nInput cleared. /exit or Ctrl+D exits.")
             continue
-        if not prompt:
+        if not prompt.strip():
             continue
         if prompt.startswith("/"):
             command, _, argument = prompt.partition(" ")
@@ -130,26 +171,42 @@ def run_terminal(config, *, ask=None):
                 say(HELP)
             elif command == "/new" and not argument:
                 session_id = None
+                view.session(None)
                 say("New conversation. History is preserved.")
             elif command == "/session" and not argument:
                 say("Session: " + session_id if session_id else "No session yet. Send a message first.")
+            elif command == "/status" and not argument:
+                from .terminal_screen import startup_details
+                values = startup_details(config)
+                say(f"Workspace: {values['workspace']}\nStartup selection: {values['model']}\n"
+                    f"Instance: {values['instance']}\nConfigured context: {values['context']:,} tokens\n"
+                    "This is configuration, not measured context usage.\n"
+                    "Runtime: DeepSeek Harness. Approval dialogs and attachments: qode web.")
             elif command == "/resume":
                 try:
                     session_id = validate_session_id(argument)
+                    view.session(session_id)
                     say("Will resume " + session_id + " on your next message; DeepSeek will verify it then.")
                 except ValueError as exc:
                     say(str(exc))
             elif command == "/models" and not argument:
                 from .model_commands import run_model_command
                 try:
-                    run_model_command(config, "models")
+                    if isinstance(view, PlainTerminal):
+                        run_model_command(config, "models")
+                    else:
+                        import io
+                        from contextlib import redirect_stdout, redirect_stderr
+                        with redirect_stdout(io.StringIO()) as output, redirect_stderr(output):
+                            run_model_command(config, "models")
+                        say(output.getvalue())
                 except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
                     say("Error: " + str(exc))
             else:
                 say("Unknown command or arguments. Type /help.")
             continue
-        turn = TerminalTurn(session_id)
-        say("Starting task. Ctrl+C stops it.")
+        turn = TerminalTurn(session_id, view)
+        view.status("Starting task; Ctrl+C stops it")
         try:
             result = launch(config, web=False, prompt=prompt, session_id=session_id,
                             json_events=True, output=turn.output)
@@ -168,4 +225,4 @@ def run_terminal(config, *, ask=None):
         finally:
             session_id = turn.session_id
             if session_id:
-                say("Session: " + session_id + "  (/resume " + session_id + " in a later terminal)")
+                say("Session: " + session_id + "  (/resume " + session_id + " in a later terminal)", detail=True)

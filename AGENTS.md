@@ -14,6 +14,8 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `harnesses.py`, `deepseek_launch.py`, `deepseek_runtime.py`: private runtime
   installation, native web/headless lifecycle, and narrowly scoped runtime patches.
 - `terminal_chat.py`: interactive prompt loop and presentation of native events.
+- `terminal_screen.py`: full-screen layout, input and rendering, with plain fallback.
+- `terminal_dependencies.py`, `scripts/terminal_runtime/`: pinned private UI dependencies.
 - `process_output.py`: bounded child pipe reads for the terminal event transport.
 - `scripts/deepseek_runtime/`: locked npm dependency manifests and Node preload.
 - `model_relay.py`, `http_relay.py`: coordinated fixed-upstream HTTP forwarding.
@@ -47,6 +49,10 @@ native task and follows up through the returned session ID. Preserve native hist
 and cancellation cleanup; no second agent loop or history store belongs in the UI.
 Keep terminal output plain and sanitize untrusted controls. Bound child pipe reads
 and drain stdout/stderr together. Terminal startup alone does not generate a prompt.
+Keep UI rendering separate from the main-thread runtime/signal owner. Preserve drafts
+on resize and never submit hidden input or automatically queue a draft during work.
+Retain `qode --plain`, NO_COLOR and unsupported-terminal fallback. Install pinned
+UI dependencies only during explicit setup, outside global Python packages.
 A quoted CLI task remains one-shot. Native web owns attachments and interactive
 approval/question controls. Unsupported terminal features must be explicit; never
 approve an action simply because the terminal has no answerer. Headless sessions

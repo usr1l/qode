@@ -12,7 +12,7 @@ DeepSeek account or hosted model is needed for Qode's configured local provider.
 
 ## Requirements
 
-- Linux Bash, Python 3.10+, Linux Node 22.19+ and npm, including inside WSL2.
+- Linux Bash, Python 3.10+ with pip for setup, Linux Node 22.19+ and npm, including inside WSL2.
 - LM Studio installed on the selected inference host, with its local server
   enabled and a downloaded model available before loading.
 - Enough RAM/VRAM for the selected model, context and concurrent predictions.
@@ -140,18 +140,31 @@ Skip `server start` when the configured server already runs. `qode load` uses th
 saved default download; `qode load MODEL` selects a key from `qode models`. Loading
 and interface startup remain separate operations.
 
-The terminal shows your working directory and startup model, then a `qode>`
-prompt. Type a message and press Enter; follow-ups continue the same native
-DeepSeek session. `/help` lists commands: `/new`, `/resume ID`, `/session`,
-`/models`, and `/exit`. Ctrl+D exits; Ctrl+C clears idle input or interrupts a
-running task and returns to the prompt after cleanup. Standard line editing and
-input history work when Python's readline is available; input history is kept
-only in memory. Native DeepSeek still persists conversation history.
+The terminal has a compact model/workspace header, a scrollable conversation,
+status row and persistent message box. Type a message and press Enter; follow-ups
+continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
+multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
+`/session`, `/status`, `/models`, and `/exit`. Tab completes commands. Ctrl+D exits
+when the input is empty; Ctrl+C clears idle input or interrupts a running task.
 
-This first terminal uses ordinary scrollback and displays completed assistant
-steps and tool activity. It starts a headless process for each message, so there
-is startup overhead and no per-token text display. Approval dialogs, interactive
-questions, attachments, transcript browsing and in-session model switching are
+Page Up/Down scroll, Ctrl+End returns to the latest entry, and F2 toggles tool
+arguments and routine diagnostics. Errors remain visible. You can draft your next
+message while the model works; press Enter once the task settles to send it.
+Small windows show resize guidance and retain the draft. NO_COLOR disables color.
+The header reports configured context, not measured usage; its friendly model
+label comes from the saved selection, not a live availability probe.
+
+`qode --plain` uses the simple scrollback interface. It is also the fallback for
+unsupported terminals or missing UI dependencies. Explicit setup installs pinned
+`prompt_toolkit` and `wcwidth` into `scripts/terminal_runtime/vendor/`; startup
+never downloads them or changes global Python packages. Run `./setup.sh --no-setup`
+after updating an older checkout to install dependencies. Input history stays in
+memory; DeepSeek persists conversations. See the [design reference](docs/TERMINAL_DESIGN.md).
+
+The terminal displays completed assistant steps and tool activity. It starts a
+headless process for each message, so there is startup overhead and no per-token
+text display. Approval dialogs, interactive questions, attachments, transcript
+browsing and in-session model switching are
 not implemented. Native actions requiring an unavailable answerer fail closed;
 no approval policy is relaxed. `/resume ID` selects a terminal session for the
 next message; DeepSeek then verifies its identity and working directory. It does
@@ -196,6 +209,7 @@ by DeepSeek; no automatic conversation transfer occurs.
 | `qode unload [INSTANCE]` | Unload through the same model coordinator |
 | `qode model recover` | Inspect and reconcile interrupted model operations |
 | `qode` | Open interactive terminal chat |
+| `qode --plain` | Use the simple scrollback terminal |
 | `qode web` | Start DeepSeek's native web interface |
 | `qode web --no-open --port 8766` | Print the authenticated address on another port |
 | `qode chat "TASK" [--json]` | Run one native headless task |

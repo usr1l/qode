@@ -84,6 +84,11 @@ class TerminalChatTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'interactive terminal'):
                 run_terminal(RuntimeConfig())
 
+    def test_multiline_message_keeps_indentation(self):
+        prompt = '    first line\n        second line\n'
+        _, _, launch = self.run_chat([prompt, '/exit'], self.successful_turn)
+        self.assertEqual(launch.call_args.kwargs['prompt'], prompt)
+
     def test_sigterm_exits_loop_and_incomplete_success_is_not_claimed(self):
         result, _, launch = self.run_chat(['task'], lambda *args, **kwargs: 143)
         self.assertEqual(result, 143)
@@ -141,7 +146,7 @@ class TerminalChatTests(unittest.TestCase):
             config = Path(d) / 'config.json'
             save_settings(RuntimeConfig(state_dir=str(Path(d) / 'state')), config)
             master, slave = pty.openpty()
-            process = subprocess.Popen([str(ROOT / 'qode'), '--config', str(config)],
+            process = subprocess.Popen([str(ROOT / 'qode'), '--plain', '--config', str(config)],
                                        stdin=slave, stdout=slave, stderr=slave, cwd=d)
             os.close(slave)
             transcript = bytearray()

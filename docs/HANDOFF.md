@@ -2,9 +2,53 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Terminal visual skeleton, 2026-11-05
+
+`qode` now uses a full-screen layout in supported terminals: compact Qode/DeepSeek
+header, cached model label, workspace/configured context, scrollable conversation,
+activity/session row and persistent multiline composer. Enter sends; Ctrl+J or
+Alt+Enter adds a line; Tab completes commands; Page Up/Down scroll; Ctrl+End follows
+new output; F2 reveals detail. Errors remain visible. Drafting during a turn does
+not submit or queue another request. Below 48x14, input remains preserved but cannot
+be submitted unseen. `/status` reports configuration without claiming measured usage.
+`qode --plain`, unsupported terminals and missing UI dependencies retain scrollback.
+
+`terminal_screen.py` owns rendering/input on a separate thread. The existing
+`terminal_chat.py` loop retains the main-thread runtime/signal owner and uses the
+same launcher, relay and native history. Shutdown restores terminal state and
+prints the resumable session ID. No approval modes or model lifecycle settings
+changed. This is terminal presentation work; native web remains a separate UI
+over the shared services. Design reference and expansion boundaries are in
+[TERMINAL_DESIGN.md](TERMINAL_DESIGN.md), with official Codex/Claude Code sources.
+
+Explicit setup now installs hash-checked prompt_toolkit 3.0.53 and wcwidth 0.2.13
+into ignored `scripts/terminal_runtime/vendor/` using Python pip. Those packages
+were installed locally for this work; global Python packages were not changed.
+Startup does not download packages. NO_COLOR retains monochrome output. The
+paused nodemon work remains separate.
+
+Verification includes real key decoding, multiline/bracketed paste, input preserved
+across resize, hidden-input submission refusal, draft retention during work, detail
+toggle, interruption routing, rendering-thread shutdown and plain fallback. A real
+PTY with installed DeepSeek 0.2.1-rc.5 completed two turns against a controlled
+provider, retained the earlier marker and an unsent draft, and left no unresolved
+inference. The existing native suite also passed, including authenticated web
+startup, cancellation and refusal behavior. Terminal captures were inspected at
+110x30 and 60x20, in color and monochrome. Header rows wrap to preserve complete
+paths and labels; the minimum usable size also accounts for wrapped headers and
+composer height. No live LM Studio generation or model loading ran.
+The default suite's existing setup PTY interrupt test intermittently timed out;
+three subsequent isolated runs passed without a source change to setup.
+The final full run passed: 144 tests discovered, 136 passed and eight optional
+native tests skipped. Those eight native tests passed separately (the ten-check
+DeepSeek suite includes three unit tests, plus one native full-screen check).
+Model-service JavaScript, Python compilation, Bash syntax and whitespace checks
+passed. No remaining test failure was observed in the final run.
+
 ## Initial interactive terminal and separate entry points, 2026-11-05
 
-Bare `qode` now opens a scrollback terminal chat; `qode web` retains the native
+At this initial checkpoint, bare `qode` opened scrollback chat, superseded by the
+visual skeleton above; `qode web` retains the native
 browser. The terminal shows the caller's workspace and startup model, accepts
 successive messages, and continues the native session ID. `/help`, `/new`,
 `/resume ID`, `/session`, `/models` and `/exit` provide initial controls. Ctrl+C
@@ -18,13 +62,13 @@ still owns the native runtime, provider overlay, model coordination and lifecycl
 `process_output.py` drains bounded stdout/stderr lines without blocking signal
 handling. Output controls are sanitized, malformed events fail explicitly, and
 native history remains authoritative. Startup alone runs no model request or
-package download. No UI dependency was added; optional standard-library readline
+package download. No UI dependency was added in this initial checkpoint; standard-library readline
 provides line editing and in-memory input history. The paused nodemon files in
 `scripts/dev_runtime/` remain separate and no `qode dev` integration was added.
 
 Each message currently starts a new native headless process and displays committed
 steps, not individual tokens. No approval/question dialog, attachment input,
-transcript replay, full-screen layout or in-session model switching is implemented.
+transcript replay or in-session model switching was implemented at this checkpoint.
 Native unavailable approvals still fail closed. Web presets remain incompatible
 with headless resume. Existing compaction limitations remain documented below.
 

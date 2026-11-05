@@ -79,15 +79,22 @@ permissions. Telemetry is disabled with DeepSeek's supported environment switch.
 
 ## Interfaces and limitations
 
-`qode` opens the scrollback terminal frontend in `terminal_chat.py`. Each message
+`qode` opens the terminal frontend in `terminal_chat.py`, using the full-screen
+`terminal_screen.py` layout where supported. Each message
 uses the shared launch/provider path with native JSON events and continues the
 returned session ID on the next turn. `/new` drops only the current UI selection;
 `/resume ID` defers native validation until the next message. `/session` reports
-the identity, `/models` uses shared inventory, and `/help`/`/exit` control the UI.
+the identity, `/models` uses shared inventory, `/status` reports configuration,
+and `/help`/`/exit` control the UI.
 Startup shows the caller's directory and configured selection without starting
 inference. Redirected stdin requires the explicit one-shot `qode chat` command.
-Readline editing/history is optional and memory-only. No separate conversation
-store or tools implementation is introduced.
+Pinned prompt_toolkit handles the composer, keyboard decoding and resize on a
+rendering thread; the existing chat/launch loop retains main-thread signal ownership.
+Drafts remain editable during tasks but cannot be submitted until cleanup completes.
+UI input history is memory-only; no separate conversation store or tools
+implementation is introduced. `qode --plain` and missing dependencies/unsupported
+terminals retain the readline scrollback fallback. Explicit setup owns dependency
+installation; see [terminal design](TERMINAL_DESIGN.md).
 
 `process_output.py` drains both child pipes through selectors, caps individual
 lines at 1 MiB and decodes split UTF-8 only at line boundaries. Invalid/oversized
@@ -101,8 +108,8 @@ unresolved until the existing recovery workflow verifies them. Idle chat owns no
 browser or inference lease. Each turn has a new process/catalog snapshot, while
 native history retains the conversation's selected model without fallback.
 
-This initial terminal has no approval/question answerer, attachments, transcript
-picker/replay, full-screen layout or model-switch control. Native approval requests
+This initial terminal has no approval/question answerer, attachments, persisted
+transcript picker/replay or model-switch control. Native approval requests
 retain fail-closed behavior. The headless bundle and its user patches still own
 tool policy. The terminal does not change permissions or create blanket approvals.
 

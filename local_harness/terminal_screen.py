@@ -1,0 +1,324 @@
+"""Qode's terminal layout. The main thread retains runtime and signal ownership."""
+
+import os
+from pathlib import Path
+import queue
+import signal
+import sys
+import threading
+import time
+
+from .model_selection import read_active_selection, selected_config
+from .terminal_dependencies import enable_terminal_dependencies
+from .terminal_text import terminal_text
+from .terminal_ui import text_width
+
+
+def startup_details(config):
+    selected = selected_config(config)
+    active = read_active_selection(config)
+    key = active['model_key'] if active and active['identifier'] == selected.model else selected.model
+    name = key.rsplit('/', 1)[-1]
+    if name.lower().endswith('.gguf'):
+        name = name[:-5]
+    workspace = terminal_text(Path.cwd()).replace('\n', '\\n').replace('\t', '\\t')
+    return {'model': terminal_text(name), 'instance': selected.model,
+            'workspace': workspace, 'context': config.context_tokens}
+
+
+def screen_available():
+    return (sys.stdin.isatty() and sys.stdout.isatty()
+            and os.environ.get('TERM', '') not in ('', 'dumb')
+            and enable_terminal_dependencies())
+
+
+class TerminalScreen:
+    """Presentation only: accept input and display events from the shared chat loop."""
+
+    MAX_TRANSCRIPT = 500_000
+
+    def __init__(self, config, *, input=None, output=None):
+        if not enable_terminal_dependencies():
+            raise ValueError('Terminal dependencies are missing. Run ./setup.sh --no-setup.')
+        from prompt_toolkit import Application
+        from prompt_toolkit.document import Document
+        from prompt_toolkit.history import InMemoryHistory
+        from prompt_toolkit.key_binding import KeyBindings
+        from prompt_toolkit.layout import HSplit, VSplit, Layout, Window, ConditionalContainer
+        from prompt_toolkit.layout.controls import FormattedTextControl
+        from prompt_toolkit.layout.margins import ScrollbarMargin
+        from prompt_toolkit.filters import Condition
+        from prompt_toolkit.lexers import Lexer
+        from prompt_toolkit.output import ColorDepth
+        from prompt_toolkit.styles import Style
+        from prompt_toolkit.widgets import Frame, TextArea
+
+        self.Document = Document
+        self.details = startup_details(config)
+        self.workspace_line = 'Workspace  ' + self.details['workspace']
+        self.session_id = None
+        self.entries = []
+        self.characters = 0
+        self.show_details = False
+        self.follow = True
+        self.awaiting_input = False
+        self.state = 'Ready'
+        self.started = None
+        self.pending = queue.Queue(maxsize=1)
+        self.ready = threading.Event()
+        self.closed = False
+        self.thread = None
+
+        class TranscriptLexer(Lexer):
+            def lex_document(self, document):
+                def line(index):
+                    text = document.lines[index]
+                    style = 'class:role' if text in ('You', 'Assistant', 'Assistant (complete answer)') else ''
+                    if text.startswith(('Tool:', 'Tool result:', 'Session:', 'Note:')):
+                        style = 'class:subtle'
+                    return [(style, text)]
+                return line
+
+        self.transcript = TextArea(read_only=True, scrollbar=True, wrap_lines=True,
+                                   lexer=TranscriptLexer(), name='conversation')
+        self.transcript.window.right_margins = [ScrollbarMargin(display_arrows=False)]
+        self.composer = TextArea(multiline=True,
+                                 height=lambda: min(6, max(2, self.composer.buffer.document.line_count + 1)),
+                                 dont_extend_height=True,
+                                 prompt=[('class:accent', '> ')], wrap_lines=True,
+                                 history=InMemoryHistory(), name='message')
+        keys = KeyBindings()
+
+        @keys.add('enter')
+        def submit(event):
+            if not self.awaiting_input or self.small():
+                return
+            value = self.composer.text
+            if not value.strip():
+                return
+            if len(value) > 100000:
+                self.state = 'Message exceeds 100,000 characters; shorten it before sending'
+                return
+            self.awaiting_input = False
+            self.composer.buffer.append_to_history()
+            self.composer.buffer.reset()
+            self.pending.put_nowait(value)
+            if not value.startswith('/'):
+                self._append('You\n' + value)
+
+        @keys.add('c-j')
+        @keys.add('escape', 'enter')
+        def newline(event):
+            self.composer.buffer.insert_text('\n')
+
+        @keys.add('c-c')
+        def interrupt(event):
+            if self.awaiting_input:
+                self.composer.buffer.reset()
+                self.state = 'Input cleared'
+            else:
+                self.state = 'Stopping; waiting for cleanup'
+                os.kill(os.getpid(), signal.SIGINT)
+
+        @keys.add('c-d')
+        def exit_chat(event):
+            if self.awaiting_input and not self.composer.text:
+                self.awaiting_input = False
+                self.pending.put_nowait(EOFError())
+            elif self.composer.text:
+                self.composer.buffer.delete()
+
+        @keys.add('f2')
+        def details(event):
+            self.show_details = not self.show_details
+            self._refresh_transcript()
+
+        @keys.add('pageup')
+        def page_up(event):
+            self.follow = False
+            self.transcript.buffer.cursor_up(count=max(1, self.app.output.get_size().rows // 2))
+
+        @keys.add('pagedown')
+        def page_down(event):
+            self.transcript.buffer.cursor_down(count=max(1, self.app.output.get_size().rows // 2))
+            self.follow = self.transcript.buffer.cursor_position == len(self.transcript.text)
+
+        @keys.add('c-end')
+        def latest(event):
+            self.follow = True
+            self.transcript.buffer.cursor_position = len(self.transcript.text)
+
+        @keys.add('tab')
+        def complete(event):
+            commands = ['/help', '/new', '/resume', '/session', '/status', '/models', '/exit']
+            matches = [value for value in commands if value.startswith(self.composer.text)]
+            if len(matches) == 1:
+                self.composer.buffer.document = Document(matches[0] + (' ' if matches[0] == '/resume' else ''))
+            elif self.composer.text.startswith('/'):
+                self.state = '  '.join(matches) or 'Unknown command; /help'
+
+        def text_row(text, **kwargs):
+            return Window(FormattedTextControl(text), **kwargs)
+
+        header = HSplit([
+            text_row([('class:brand', 'QODE'), ('', '  /  DeepSeek Harness')], height=1),
+            text_row(self.header_fragments, wrap_lines=True,
+                     height=self.startup_height, dont_extend_height=True),
+            text_row(lambda: [('class:subtle', 'Workspace  '), ('', self.details['workspace'])],
+                     wrap_lines=True, height=lambda: self.row_height(self.workspace_line), dont_extend_height=True),
+            Window(height=1, char='─', style='class:line'),
+        ])
+        body = HSplit([
+            header,
+            self.transcript,
+            text_row(self.status_fragments, height=1),
+            Frame(self.composer, title=' Message ', style='class:composer'),
+            text_row(self.footer, height=1),
+        ])
+        normal = VSplit([Window(width=2), body, Window(width=2)])
+        small = text_row('Qode: enlarge this window to show the editor.\nDraft preserved. Ctrl+C stops work; Ctrl+D exits when empty.',
+                         wrap_lines=True)
+        root = HSplit([
+            ConditionalContainer(normal, Condition(lambda: not self.small())),
+            ConditionalContainer(small, Condition(self.small)),
+        ])
+        self.app = Application(layout=Layout(root, focused_element=self.composer), key_bindings=keys,
+                               full_screen=True, mouse_support=False,
+                               style=Style.from_dict({'brand': 'bold ansicyan', 'accent': 'ansicyan',
+                                                      'role': 'bold', 'subtle': 'ansibrightblack',
+                                                      'line': 'ansibrightblack', 'frame.border': 'ansicyan',
+                                                      'frame.label': 'bold'}),
+                               color_depth=ColorDepth.DEPTH_1_BIT if 'NO_COLOR' in os.environ else ColorDepth.DEPTH_4_BIT,
+                               include_default_pygments_style=False, input=input, output=output,
+                               refresh_interval=.25, terminal_size_polling_interval=.25)
+        self._refresh_transcript()
+
+    def small(self):
+        size = self.app.output.get_size()
+        editor_rows = min(6, max(2, self.composer.buffer.document.line_count + 1))
+        required = max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 9)
+        return size.columns < 48 or size.rows < required
+
+    def header_fragments(self):
+        context = f"{self.details['context']:,} context configured"
+        separator = '\nContext    ' if self.app.output.get_size().columns < 85 else '   |   '
+        return [('class:subtle', 'Startup    '), ('', self.details['model']),
+                ('class:subtle', separator + context)]
+
+    def startup_height(self):
+        return self.row_height(''.join(text for _, text in self.header_fragments()))
+
+    def row_height(self, text):
+        width = max(1, self.app.output.get_size().columns - 4)
+        return sum(max(1, (text_width(line) + width - 1) // width) for line in text.split('\n'))
+
+    def footer(self):
+        if not self.awaiting_input:
+            value = 'Ctrl+C stop   |   Draft stays here   |   F2 details'
+        elif self.app.output.get_size().columns < 85:
+            value = 'Enter send | Ctrl+J newline | /help | F2 details'
+        else:
+            value = 'Enter send   Ctrl+J newline   / commands   PgUp scroll   F2 details   Ctrl+D exit'
+        return [('class:subtle', value)]
+
+    def status_fragments(self):
+        elapsed = f'  {int(time.monotonic() - self.started)}s' if self.started else ''
+        session = 'New conversation' if not self.session_id else 'Session ' + self.session_id[-12:]
+        state = self.state if self.awaiting_input else self.state + elapsed
+        return [('class:accent', state), ('class:subtle', '   |   ' + session)]
+
+    def _on_ui(self, action):
+        if self.closed:
+            return
+        if self.app.loop is not None:
+            self.app.loop.call_soon_threadsafe(action)
+        else:
+            action()
+
+    def start(self):
+        def run():
+            try:
+                self.app.run(pre_run=self.ready.set, handle_sigint=False)
+            except BaseException as exc:
+                if not self.closed:
+                    try:
+                        self.pending.put_nowait(ValueError('Terminal renderer failed: ' + str(exc)))
+                    except queue.Full:
+                        pass
+            finally:
+                self.ready.set()
+                if not self.closed:
+                    try:
+                        self.pending.put_nowait(EOFError())
+                    except queue.Full:
+                        pass
+        self.thread = threading.Thread(target=run, name='qode-terminal', daemon=True)
+        self.thread.start()
+        if not self.ready.wait(5):
+            raise ValueError('Terminal renderer did not start')
+
+    def ask(self, _prompt):
+        def ready():
+            self.awaiting_input = True
+            self.started = None
+            self.state = 'Ready'
+            self.app.invalidate()
+        self._on_ui(ready)
+        value = self.pending.get()
+        if isinstance(value, BaseException):
+            raise value
+        return value
+
+    def _append(self, text, detail=False):
+        text = terminal_text(text)
+        if len(text) > self.MAX_TRANSCRIPT:
+            prefix = '[Display truncated; native session retains the result]\n'
+            text = prefix + text[-(self.MAX_TRANSCRIPT - len(prefix)):]
+        self.entries.append((text, detail))
+        self.characters += len(text)
+        while self.characters > self.MAX_TRANSCRIPT and len(self.entries) > 1:
+            self.characters -= len(self.entries.pop(0)[0])
+        self._refresh_transcript()
+
+    def _refresh_transcript(self):
+        if self.entries:
+            text = '\n\n'.join(value for value, detail in self.entries if self.show_details or not detail)
+        else:
+            text = ('\nYour workspace, one conversation.\n\n'
+                    'Ask a question or describe a change.\n\n'
+                    '/new       Start a conversation\n/resume ID Continue a terminal session\n'
+                    '/models    Browse installed models\n/help      Commands and limitations')
+        position = len(text) if self.follow and self.entries else min(self.transcript.buffer.cursor_position, len(text))
+        self.transcript.buffer.set_document(self.Document(text, position), bypass_readonly=True)
+        self.app.invalidate()
+
+    def say(self, value, *, detail=False):
+        self._on_ui(lambda: self._append(str(value), detail))
+
+    def section(self, value):
+        self.say(value)
+
+    def status(self, value):
+        def update():
+            if self.started is None:
+                self.started = time.monotonic()
+            self.state = terminal_text(value)
+            self.app.invalidate()
+        self._on_ui(update)
+
+    def session(self, value):
+        def update():
+            self.session_id = value
+            self.app.invalidate()
+        self._on_ui(update)
+
+    def close(self):
+        self.closed = True
+        try:
+            self.pending.put_nowait(EOFError())
+        except queue.Full:
+            pass
+        if self.thread is not None and self.thread.is_alive():
+            if self.app.loop is not None:
+                self.app.loop.call_soon_threadsafe(lambda: self.app.exit() if self.app.is_running else None)
+            self.thread.join(timeout=5)

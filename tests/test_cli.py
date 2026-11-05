@@ -27,6 +27,11 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(cli.main(args), 0)
                 for key, value in expected.items(): self.assertEqual(launch.call_args.kwargs[key], value)
 
+    def test_plain_terminal_is_explicit(self):
+        with patch.object(cli.RuntimeConfig, 'from_env', return_value=RuntimeConfig()), patch('local_harness.terminal_chat.run_terminal', return_value=0) as terminal:
+            self.assertEqual(cli.main(['--plain']), 0)
+            self.assertTrue(terminal.call_args.kwargs['plain'])
+
     def test_unsupported_features_are_explicit_and_do_not_launch(self):
         for args in (["--image", "x.png"], ["resume", "old-codex-id"], ["resume", "--last"], ["resume", "--prompt", "hello"], ["chat"], ["chat", " "], ["--json"]):
             with self.subTest(args=args), patch.object(cli.RuntimeConfig, "from_env", return_value=RuntimeConfig()), patch("local_harness.deepseek_launch.launch") as launch:

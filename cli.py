@@ -17,7 +17,7 @@ def _command_arguments(arguments):
         value = arguments[index]
         if value in ("--config", "--image", "-i"):
             index += 2
-        elif value in ("--no-open", "--json") or value.startswith(("--config=", "--image=")):
+        elif value in ("--no-open", "--json", "--plain") or value.startswith(("--config=", "--image=")):
             index += 1
         else:
             if value in ("chat", "web", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model"):
@@ -57,6 +57,7 @@ def _parser(command):
         parser.add_argument("-i", "--image", action="append", default=[], metavar="FILE", help="Unsupported in CLI; use the DeepSeek web composer")
         parser.add_argument("--no-open", action="store_true", help="Do not open a browser")
         parser.add_argument("--json", action="store_true", help="Emit native headless events, including the session ID")
+        parser.add_argument("--plain", action="store_true", help="Use the simple scrollback terminal interface")
         if command == "resume":
             selection = parser.add_mutually_exclusive_group()
             selection.add_argument("session_id", nargs="?", help="Session ID; omit to open the session picker")
@@ -122,7 +123,9 @@ def main(argv=None):
             if args.json:
                 raise ValueError('--json requires a task: qode chat --json "your task"')
             from local_harness.terminal_chat import run_terminal
-            return run_terminal(config)
+            return run_terminal(config, plain=args.plain)
+        if args.plain:
+            raise ValueError('--plain applies only to interactive qode without a task prompt')
         if command == "chat" and (args.prompt is None or not args.prompt.strip()):
             raise ValueError('qode chat needs a task; use qode for interactive terminal chat')
         if command == "resume":

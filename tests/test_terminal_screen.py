@@ -1,0 +1,246 @@
+"""Layout interaction with real key decoding, resize handling and private fixtures."""
+
+import os
+from pathlib import Path
+import queue
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+from local_harness.config import RuntimeConfig
+from local_harness.model_selection import save_active_selection
+from local_harness.terminal_dependencies import enable_terminal_dependencies
+from local_harness.terminal_screen import startup_details, screen_available
+
+AVAILABLE = enable_terminal_dependencies()
+
+
+class TerminalMetadataTests(unittest.TestCase):
+    def test_cached_weight_label_requires_matching_selected_instance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(state_dir=directory)
+            save_active_selection(config, 'qode-load-fixture', 'publisher/Qwen-9B-Q6_K.gguf')
+            with patch.dict(os.environ, {}, clear=True):
+                values = startup_details(config)
+                self.assertEqual(values['model'], 'Qwen-9B-Q6_K')
+                self.assertEqual(values['instance'], 'qode-load-fixture')
+            with patch.dict(os.environ, {'LOCAL_LLM_MODEL': 'explicit'}):
+                self.assertEqual(startup_details(config)['model'], config.model)
+
+    def test_missing_dependencies_and_dumb_terminals_have_plain_fallback(self):
+        with patch('sys.stdin.isatty', return_value=True), patch('sys.stdout.isatty', return_value=True):
+            with patch.dict(os.environ, {'TERM': 'dumb'}):
+                self.assertFalse(screen_available())
+            with patch.dict(os.environ, {'TERM': 'xterm'}), patch('local_harness.terminal_screen.enable_terminal_dependencies', return_value=False):
+                self.assertFalse(screen_available())
+
+
+@unittest.skipUnless(AVAILABLE, 'install pinned terminal dependencies with setup.sh')
+class TerminalScreenTests(unittest.TestCase):
+    def setUp(self):
+        from prompt_toolkit.data_structures import Size
+        from prompt_toolkit.input import create_pipe_input
+        from prompt_toolkit.output import DummyOutput
+        from local_harness.terminal_screen import TerminalScreen
+        class Output(DummyOutput):
+            size = Size(rows=28, columns=100)
+            def get_size(self): return self.size
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.input_context = create_pipe_input()
+        self.pipe = self.input_context.__enter__()
+        self.addCleanup(self.input_context.__exit__, None, None, None)
+        self.output = Output()
+        self.screen = TerminalScreen(RuntimeConfig(state_dir=self.directory.name), input=self.pipe, output=self.output)
+        self.screen.start()
+        self.addCleanup(self.screen.close)
+
+    def until(self, condition):
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            if condition(): return
+            time.sleep(.01)
+        self.fail('Terminal condition did not become true')
+
+    def ask(self):
+        result = queue.Queue()
+        def read():
+            try: result.put(self.screen.ask(''))
+            except BaseException as exc: result.put(exc)
+        thread = threading.Thread(target=read, daemon=True)
+        thread.start()
+        self.until(lambda: self.screen.awaiting_input)
+        return result
+
+    def test_bracketed_paste_multiline_submission_and_exit(self):
+        result = self.ask()
+        self.pipe.send_text('\x1b[200~  first\n    second\x1b[201~')
+        self.until(lambda: self.screen.composer.text == '  first\n    second')
+        self.assertTrue(result.empty())
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), '  first\n    second')
+        self.assertIn('You', self.screen.transcript.text)
+        result = self.ask()
+        self.pipe.send_text('\x04')
+        self.assertIsInstance(result.get(timeout=5), EOFError)
+
+
+    def test_resize_blocks_hidden_submission_and_keeps_draft(self):
+        from prompt_toolkit.data_structures import Size
+        result = self.ask()
+        self.pipe.send_text('keep this draft')
+        self.until(lambda: self.screen.composer.text == 'keep this draft')
+        self.output.size = Size(rows=10, columns=35)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\r')
+        time.sleep(.15)
+        self.assertTrue(result.empty())
+        self.assertEqual(self.screen.composer.text, 'keep this draft')
+        self.output.size = Size(rows=28, columns=100)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), 'keep this draft')
+
+    def test_busy_draft_is_not_sent_until_next_prompt(self):
+        result = self.ask()
+        self.pipe.send_text('first\r')
+        self.assertEqual(result.get(timeout=5), 'first')
+        self.pipe.send_text('next draft\r')
+        self.until(lambda: self.screen.composer.text == 'next draft')
+        self.assertTrue(self.screen.pending.empty())
+        result = self.ask()
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), 'next draft')
+
+    def test_detail_toggle_keeps_errors_visible_and_removes_controls(self):
+        self.screen.say('Tool: read')
+        self.screen.say('internal arguments', detail=True)
+        self.screen.say('Error: unavailable\x1b[2J\x07')
+        self.until(lambda: 'Error: unavailable' in self.screen.transcript.text)
+        self.assertNotIn('internal arguments', self.screen.transcript.text)
+        self.assertNotIn('\x1b', self.screen.transcript.text)
+        self.pipe.send_text('\x1bOQ')
+        self.until(lambda: 'internal arguments' in self.screen.transcript.text)
+
+    def test_idle_ctrl_c_clears_input_and_tab_completes_command(self):
+        result = self.ask()
+        self.pipe.send_text('unsent')
+        self.until(lambda: self.screen.composer.text == 'unsent')
+        self.pipe.send_text('\x03')
+        self.until(lambda: not self.screen.composer.text)
+        self.assertTrue(result.empty())
+        self.pipe.send_text('/sta\t\r')
+        self.assertEqual(result.get(timeout=5), '/status')
+
+    def test_busy_ctrl_c_requests_the_existing_signal_cleanup(self):
+        import signal
+        result = self.ask()
+        self.pipe.send_text('task\r')
+        self.assertEqual(result.get(timeout=5), 'task')
+        with patch('local_harness.terminal_screen.os.kill') as stop:
+            self.pipe.send_text('\x03')
+            self.until(lambda: stop.called)
+            stop.assert_called_once_with(os.getpid(), signal.SIGINT)
+
+    def test_close_restores_renderer_and_unblocks_pending_input(self):
+        result = self.ask()
+        self.screen.close()
+        self.assertFalse(self.screen.thread.is_alive())
+        self.assertIsInstance(result.get(timeout=5), EOFError)
+
+
+@unittest.skipUnless(AVAILABLE and os.environ.get('QODE_TEST_DEEPSEEK') == '1',
+                     'set QODE_TEST_DEEPSEEK=1 for native full-screen verification')
+class NativeTerminalScreenTests(unittest.TestCase):
+    def test_native_followup_and_draft_through_real_terminal(self):
+        import fcntl
+        import http.server
+        import json
+        import pty
+        import select
+        import struct
+        import subprocess
+        import sys
+        from local_harness.config import save_settings
+        from local_harness.executables import default_deepseek_executable
+        root = Path(__file__).resolve().parents[1]
+        requests = []
+        accepted, release = threading.Event(), threading.Event()
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args): pass
+            def do_POST(self):
+                data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                requests.append(data)
+                if len(requests) == 1:
+                    accepted.set()
+                    release.wait(10)
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                for delta, reason in [({'role': 'assistant', 'content': 'TERMINAL_UI_OK'}, None), ({}, 'stop')]:
+                    event = {'id': 'test', 'object': 'chat.completion.chunk', 'created': 1, 'model': data['model'],
+                             'choices': [{'index': 0, 'delta': delta, 'finish_reason': reason}]}
+                    self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
+                self.wfile.write(b'data: [DONE]\n\n')
+                self.wfile.flush()
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(state_dir=str(Path(directory) / 'state'), model='fixture',
+                                   executable=default_deepseek_executable(),
+                                   endpoint=f'http://127.0.0.1:{server.server_port}/v1')
+            path = Path(directory) / 'config.json'
+            save_settings(config, path)
+            script = '''import sys
+sys.path[:0] = [sys.argv[1], sys.argv[1] + '/tests']
+import cli
+from test_deepseek import fixture_manager
+from local_harness.config import RuntimeConfig
+import local_harness.model_relay as relay
+relay.ModelManager = lambda config: fixture_manager(config)
+raise SystemExit(cli.main(['--config', sys.argv[2]]))
+'''
+            master, slave = pty.openpty()
+            fcntl.ioctl(slave, 0x5414, struct.pack('HHHH', 30, 110, 0, 0))
+            process = subprocess.Popen([sys.executable, '-c', script, str(root), str(path)], cwd=directory,
+                                       stdin=slave, stdout=slave, stderr=slave,
+                                       env={**os.environ, 'TERM': 'xterm-256color'})
+            os.close(slave)
+            transcript = bytearray()
+            def until(marker, offset=0):
+                end = time.monotonic() + 15
+                while marker not in transcript[offset:] and time.monotonic() < end:
+                    if select.select([master], [], [], .1)[0]:
+                        try: transcript.extend(os.read(master, 65536))
+                        except OSError: break
+                self.assertIn(marker, transcript[offset:], transcript.decode(errors='replace')[-2000:])
+                return transcript.index(marker, offset) + len(marker)
+            try:
+                until(b'Your workspace')
+                os.write(master, b'Remember FULLSCREEN_ALPHA.\r')
+                self.assertTrue(accepted.wait(10))
+                os.write(master, b'Repeat the previous marker.')
+                release.set()
+                end = until(b'TERMINAL_UI_OK')
+                until(b'Ready', end)
+                self.assertEqual(len(requests), 1)
+                os.write(master, b'\r')
+                end = until(b'TERMINAL_UI_OK', end)
+                until(b'Ready', end)
+                self.assertEqual(len(requests), 2)
+                self.assertIn('FULLSCREEN_ALPHA', json.dumps(requests[-1]['messages']))
+                self.assertIn('Repeat the previous marker.', json.dumps(requests[-1]['messages']))
+                os.write(master, b'/exit\r')
+                self.assertEqual(process.wait(timeout=10), 0)
+                from local_harness.inference_state import _records
+                self.assertEqual(_records(config.state_dir), [])
+            finally:
+                release.set()
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait(timeout=15)
+                os.close(master)

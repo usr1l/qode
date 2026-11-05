@@ -25,6 +25,8 @@ def main(argv=None):
         print("Linux Python, Node, and npm prerequisites passed.", flush=True)
         if args.check:
             return 0
+        from local_harness.terminal_dependencies import install_terminal_dependencies
+        install_terminal_dependencies()
         environment = {**os.environ, "PATH": str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")}
         subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=SERVICE_DIR, env=environment, check=True)
         from local_harness.harnesses import install_deepseek
