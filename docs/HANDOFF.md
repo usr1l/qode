@@ -43,12 +43,12 @@ ran for this change; real-model turns through the new loop remain unverified.
 ## Context allocation boundaries at 8% offload, 2026-11-05
 
 The initial sweep comprised twelve live attempts with current Windows memory;
-the table also includes later BF16 trials. The common reduced-memory profile uses
-GPU ratio 0.08, unified Q8_0 K/V cache, flash attention, GPU KV offload,
+the table also includes later BF16 and Q4 trials. The common reduced-memory
+profile uses GPU ratio 0.08, unified Q8_0 K/V cache, flash attention, GPU KV offload,
 batch 512/128 and zero checkpoints.
 The RAM monitoring floor was initially 3 GiB, then 2 GiB for the latest BF16
-four-slot and one-slot trials at the user's request. The VRAM floor remained
-384 MiB. These are reactive samples, not reserved memory. Largest completed
+four-slot/one-slot and Q4 128K/one-slot trials at the user's request. The VRAM floor
+remained 384 MiB. These are reactive samples, not reserved memory. Largest completed
 configurations are:
 
 | Model | Shared context | Requests | Batch seconds | Minimum free RAM / VRAM GiB | Boundary evidence |
@@ -56,16 +56,17 @@ configurations are:
 | Qwen3.5 9B Q6_K | 256K | 4 | 96.39 | 6.342 / 1.779 | Earlier same-day pass reused; reported model maximum |
 | Qwen3.5 9B Q8_K_XL | 208K | 8 | 249.03 | 3.663 / 0.429 | 224K and 256K cancelled during loading for VRAM |
 | Qwen3.5 9B BF16 | 32K | 1 | 54.44 | 3.634 / 2.266 | Highest BF16 context tested at 8%; 16K/four also passed |
-| Qwen3.8 27B Q4 native preset | 48K | 4 | 243.32 | 3.348 / 3.683 | 64K inference cancelled for RAM before any request completed |
+| Qwen3.8 27B Q4 native preset | 128K | 1 | 64.63 | 2.067 / 3.273 | Highest Q4 context tested; 48K/four also passed; only 68 MiB above RAM floor |
 | Qwen3.8 27B Q5_K_M | None established | 4 | n/a | n/a | 12K loading cancelled for RAM |
 
 Q8 also passed 192K/eight in 247.60 seconds. Q4 passed 16K/four in 244.32 seconds.
 BF16 at 4K loaded, but the benchmark rejected its undersized shared pool before
 submitting a request; it is load-only evidence. The historical BF16 16K/four
 success used 22% offload and a 2 GiB RAM floor, so it does not validate this profile.
-Q4 uses the saved qwen38-27b-ud-q4-medium native preset. Q4/Q8 boundaries were
-narrowed in 16K steps; exact hardware maxima and sustained daily defaults are not
-established. Q8 at 208K had only 55 MiB above the VRAM cancellation floor.
+Q4 uses the saved qwen38-27b-ud-q4-medium native preset. The initial Q4 four-slot
+and Q8 eight-slot boundaries were narrowed in 16K steps; exact hardware maxima
+and sustained daily defaults are not established. Q8 at 208K had only 55 MiB
+above the VRAM cancellation floor.
 
 Each completed batch passed all exact JSON checks; multi-request batches showed
 overlapping client streams. Prompts were about 2K tokens with output capped at 128,
@@ -109,6 +110,16 @@ stayed unchanged, readiness passed and unresolved inference is empty. Only the
 private benchmark monitor used the 2 GiB floor; no application default changed.
 Combined evidence: ~/outputs/qode-bf16-2gib-2026-11-05/REPORT.md, summary.csv/json
 and postflight.json; earlier two-slot evidence: ~/outputs/qode-bf16-slots-2026-11-05/.
+
+The later Q4 128K/one-slot trial passed its single exact JSON check in 64.63 seconds,
+with 2,050 input tokens and 59 output tokens. It retained 8% offload, Q8_0 KV cache,
+batch 512/128 and zero checkpoints. Initial free RAM was 21.925 GiB; minimum free
+RAM/VRAM during inference was 2.067/3.273 GiB. No stop triggered, but RAM was only
+68 MiB above the retained 2 GiB monitoring floor. This validates a short request
+with that allocation; full-window, sustained and 128K/four-request behavior remain
+untested. Cleanup and exact Q6 restoration passed, saved settings are unchanged,
+and unresolved inference is empty. Evidence:
+~/outputs/qode-q4-128k-one-2026-11-05/REPORT.md, summary.csv/json and postflight.json.
 
 ## Q8 128K eight-slot trial at 8% GPU offload, 2026-11-05
 
