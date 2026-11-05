@@ -99,7 +99,7 @@ configurations are:
 |---|---:|---:|---:|---:|---|
 | Qwen3.5 9B Q6_K | 256K | 4 | 96.39 | 6.342 / 1.779 | Earlier same-day pass reused; reported model maximum |
 | Qwen3.5 9B Q8_K_XL | 208K | 8 | 249.03 | 3.663 / 0.429 | 224K and 256K cancelled during loading for VRAM |
-| Qwen3.5 9B BF16 | 32K | 1 | 54.44 | 3.634 / 2.266 | Highest BF16 context tested at 8%; 16K/four also passed |
+| Qwen3.5 9B BF16 | 64K | 1 | 56.62 | 2.065 / 1.843 | 128K loading cancelled for RAM; only 66 MiB above RAM floor at 64K |
 | Qwen3.8 27B Q4 native preset | 128K | 1 | 64.63 | 2.067 / 3.273 | Highest Q4 context tested; 48K/four also passed; only 68 MiB above RAM floor |
 | Qwen3.8 27B Q5_K_M | None established | 4 | n/a | n/a | 12K loading cancelled for RAM |
 
@@ -147,7 +147,7 @@ After the user lowered that floor to 2 GiB, 16K/four passed 4/4 in 189.20 second
 four-slot run started with 22.016 GiB free RAM, versus 20.082 GiB in the cancelled
 retry; these results do not isolate slot count or the threshold as the cause.
 The 16K two/four-slot SDK load settings differed only in maxParallelPredictions.
-32K/four and 128K remain untested for BF16 at 8%.
+32K/four remains untested for BF16 at 8%; later 64K/128K single-slot trials follow below.
 
 Cleanup and exact Q6 restoration were verified after these trials; saved settings
 stayed unchanged, readiness passed and unresolved inference is empty. Only the
@@ -164,6 +164,20 @@ with that allocation; full-window, sustained and 128K/four-request behavior rema
 untested. Cleanup and exact Q6 restoration passed, saved settings are unchanged,
 and unresolved inference is empty. Evidence:
 ~/outputs/qode-q4-128k-one-2026-11-05/REPORT.md, summary.csv/json and postflight.json.
+
+BF16 later passed 64K/one at 8% in 56.62 seconds, with 2,050 input tokens and
+53 output tokens. Initial free RAM was 20.111 GiB; minimum free RAM/VRAM during
+inference was 2.065/1.843 GiB, only 66 MiB above the retained 2 GiB RAM floor.
+The requested 128K/one follow-up started with 20.678 GiB free RAM and was cancelled
+while loading at 1.778 GiB free RAM (minimum free VRAM 1.640 GiB). No 128K request
+was submitted. The SDK snapshot was empty, the operation ended as cancelled and
+unresolved inference was empty; no backend OOM was established. Intermediate
+contexts and full-window/sustained performance remain untested.
+
+After both trials, exact Q6 restoration and readiness passed, saved configuration
+bytes were unchanged and no unresolved inference remained. No application default
+changed. Evidence: ~/outputs/qode-bf16-64k-one-2026-11-05/REPORT.md and
+~/outputs/qode-bf16-128k-one-2026-11-05/REPORT.md, summary.csv/json and postflight.json.
 
 ## Q8 128K eight-slot trial at 8% GPU offload, 2026-11-05
 
