@@ -1,6 +1,28 @@
 # Qode: current handoff
 
-Updated 2026-11-04. Verify Git and live service state before relying on observations.
+Updated 2026-11-05. Verify Git and live service state before relying on observations.
+
+## Q8 eight-slot live test, 2026-11-05
+
+Qwen3.5 9B Q8_K_XL loaded through the shared coordinator using a temporary
+profile: GPU ratio 0.22, unified 64K context and eight prediction slots. No model
+was loaded before this run. All eight approximately 2K-input retrieval/arithmetic
+requests passed strict JSON checks in 91.82 seconds, with eight overlapping
+client-observed decoding streams. Each returned 53 output tokens. Pinned SDK
+2.0.0 was used directly; these were not DeepSeek agent tasks.
+
+Sampled minimum free RAM/VRAM during inference: 5.31/0.810 GiB. The monitor
+paused half a second between host probes; neither the 3 GiB RAM nor 384 MiB VRAM
+cancellation threshold triggered. All requests returned normal final responses,
+cleanup completed and no unresolved inference remained. Q8 remains loaded with
+the temporary profile; saved configuration bytes are unchanged. Previous Q8
+four-slot timing was 44.32 seconds, but host/cache conditions were not controlled.
+This verifies eight short requests, not eight independent 64K contexts, sustained
+load, a hardware maximum or agent reliability.
+
+Private evidence, scripts and matching Qode launch command:
+~/outputs/qode-q8-eight-2026-11-05/REPORT.md, summary.csv and test-config.json.
+This loaded-state observation supersedes the historical BF16 observation below.
 
 ## DeepSeek swap, 2026-11-04
 
