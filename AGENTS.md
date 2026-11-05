@@ -31,6 +31,12 @@ focused helpers, preserve existing identifiers, and avoid unrelated refactoring.
 Keep README.md the human guide; update it with behavior changes, after verification.
 Keep instructions stable here; progress belongs in docs/HANDOFF.md.
 
+Apply shared behavior changes to both the headless terminal and native web
+interfaces. Reuse the shared configuration/launch path where it fits, and cover
+both compositions in verification. Web agent presets and the headless base can
+own separate plugin instances; changing one does not establish parity. Identify
+surface-specific changes and unsupported features explicitly.
+
 ## Integration boundaries
 
 `qode` and `qode web` launch DeepSeek's native local web interface. A quoted task

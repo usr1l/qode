@@ -21,6 +21,16 @@ Explicit launch overlays take precedence for Qode's provider/default selection.
 DeepSeek retains each existing conversation's model selection. A different model
 in an old session produces an explicit readiness/model error, not silent routing.
 
+The web `standard` preset and headless base mount separate tool/compaction trees.
+Shared edits must cover both. The [2026-11-05 defaults audit](DEFAULTS_AUDIT.md)
+found that native compaction headroom defaults to 65,536 tokens, incompatible
+with Qode's current 64K/2K and fresh 32K/4K profiles. The pressure handler warns
+and continues without compaction; no correction is implemented yet. LM Studio's
+base prediction settings also report thinking enabled and `truncateMiddle`,
+neither explicitly overridden by Qode's HTTP path. Long-context behavior remains
+unverified. Provider retry count zero does not disable native compaction/image
+recovery workflows that can rebuild and repeat a request.
+
 `model_relay.py` reuses `http_relay.py`. It holds shared access before readiness
 checks until request cleanup, caps output, applies Qode temperature, and keeps
 the upstream fixed. Incoming cloud credentials are discarded. Optional
@@ -59,7 +69,9 @@ streams reasoning diagnostics to stderr. `qode resume ID --prompt "continue"`
 continues a native DeepSeek session; `qode resume` opens the web session picker.
 Use the web composer for attachments. There is no interactive terminal TUI or
 CLI attachment mapping in this integration. Unknown Codex session IDs are not
-converted to DeepSeek sessions. Legacy histories remain on disk.
+converted to DeepSeek sessions. The native headless runner also rejects sessions
+carrying a web agent preset; shared history storage does not establish cross-profile
+resume compatibility. Legacy histories remain on disk.
 
 The previous custom browser, reload supervisor, Codex RPC/Responses adapter,
 branding patches, and build tooling were retired. The old browser permission and

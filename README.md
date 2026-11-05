@@ -209,6 +209,7 @@ model lease. Explicit loading updates the selection for newly launched clients;
 already-open clients retain their chosen model. Restart an interface after
 changing models, and choose the appropriate model explicitly for an old session.
 There is no Qode generation deadline, automatic retry, or idle-unload timer.
+Native compaction and image-recovery workflows are separate from provider retries.
 
 ## Troubleshooting and verification limits
 
@@ -224,6 +225,12 @@ interruption and resumed recall separately. Native DeepSeek tests use simulated
 providers; live LM Studio results and their limits are in
 [HANDOFF.md](docs/HANDOFF.md). Benchmark records remain in
 [MODEL_TESTS.md](docs/MODEL_TESTS.md).
+
+The [settings and defaults audit](docs/DEFAULTS_AUDIT.md) distinguishes Qode's
+defaults, saved machine settings and native DeepSeek behavior. It records an
+unresolved compaction-headroom mismatch with the current local context settings;
+do not assume long conversations have been validated. Shared behavior changes
+must cover both headless terminal and web profiles.
 
 Legacy `permission_mode`, `network_mode`, `instruction_policy` and
 `reasoning_effort` settings are preserved for migration but do not configure

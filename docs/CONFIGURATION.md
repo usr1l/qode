@@ -7,6 +7,10 @@ session overrides. Settings saves are atomic with a private backup of original
 bytes. Invalid, duplicate-key, oversized, symlink, and unknown-field files fail
 without modification.
 
+See [the defaults audit](DEFAULTS_AUDIT.md) for fresh defaults versus observed
+machine settings, LM Studio's inherited four slots, native DeepSeek defaults,
+terminal/web differences and the unresolved compaction-headroom mismatch.
+
 Schema 3 migrates schema 1/2 in memory. The old executable is retained in
 `legacy_codex_executable`; the active executable and harness become DeepSeek.
 Reading does not save a migration. `qode setup` or `qode harness configure` saves

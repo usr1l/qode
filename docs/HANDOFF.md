@@ -2,6 +2,35 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Defaults audit and setup continuation, 2026-11-05
+
+The user returned to the normal setup walkthrough, unloaded the benchmark model
+and ran bare `qode load`. Read-only verification now shows Q6_K at GPU ratio 0.3,
+64K context and four prediction slots, superseding temporary benchmark loaded
+states below. Four comes from LM Studio defaults; Qode's saved load options only
+specify GPU ratio. Output cap is 2K and temperature 0.1.
+
+[DEFAULTS_AUDIT.md](DEFAULTS_AUDIT.md) separates all Qode configuration fields,
+effective LM Studio load/base-prediction settings, native defaults and interface
+differences. The user requires future shared changes to cover terminal and web;
+this is now stable guidance in AGENTS.md. No runtime/profile values changed.
+
+Audit findings: native compaction defaults to 65,536-token headroom, invalid for
+the current 64K/2K and fresh 32K/4K routes. Source shows the pre-step handler warns
+and continues without compaction. LM Studio base prediction reports thinking
+enabled and `truncateMiddle`; Qode does not explicitly override either. Legacy
+Qode reasoning/permission/network fields do not control native behavior. Headless
+does not compose web agent presets and rejects their sessions for CLI resume.
+These require policy decisions and paired integration tests, not assumptions
+from short direct-SDK benchmarks.
+
+Both native configuration dumps succeeded without booting apps. Headless schema
+export was complete; web schema export was partial and exited 1 on four preset
+carriers. Installed source supplied standard-preset details. No inference, tool
+execution or context-pressure test ran. Private exports:
+~/outputs/qode-defaults-audit-2026-11-05/. Native image/tool/cancellation/resume
+verification and a compaction correction remain next work.
+
 ## Q6 eight-slot GPU 0.33 test, 2026-11-05
 
 After unloading Q8, loaded Qwen3.5 9B Q6_K at GPU ratio 0.33 with unified 64K
