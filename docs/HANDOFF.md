@@ -2,6 +2,19 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Saved GPU offload changed to 8%, 2026-11-05
+
+At the user's request, saved model_load_options.gpu.ratio is now 0.08 globally
+for future ordinary Qode loads, shared by terminal and web. Context remains
+64K and output remains 2K; no other saved field changed. Used the existing
+atomic save and verified its exact-byte backup. Generated load configurations
+for all five downloaded model keys and configured native presets use 0.08.
+The existing Q6 instance remains at 64K/four slots/0.30 until explicit reload;
+its full loaded settings were unchanged. No inference or model mutation ran.
+Historical benchmark profiles retain their measured settings. Only Q6 at the
+256K/four-slot profile has completed inference verification at 0.08 so far.
+The prior defaults audit is a snapshot taken before this saved-setting change.
+
 ## Installed-model discovery in both harness profiles, 2026-11-05
 
 Web and headless launches now populate qode-local from the shared LM Studio
