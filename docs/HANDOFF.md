@@ -2,6 +2,35 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Q6 256K four-slot trials, 2026-11-05
+
+Attempted Q6_K with unified 262,144-token context, four slots, Q8 KV cache,
+batch 512/128, zero checkpoints, flash attention and GPU KV offload. At GPU ratio
+0.15, loading/settings verification succeeded. Four short SDK requests were
+submitted, then cancelled when the user specified 0.30 offload. One finished
+correctly; three acknowledged userStopped and all cleanup completed. This is
+not a completed batch or a full-context test. Sampled minimum free RAM/VRAM:
+7.825/1.417 GiB; the cancellation was user-directed, not a memory stop.
+
+At requested GPU ratio 0.30, loading reached 144 MiB free VRAM and triggered the
+384 MiB monitoring floor; minimum free RAM was 8.623 GiB. No inference ran.
+The initially unknown journal was reconciled only after Windows logs confirmed
+cancellation/abort/unload, the SDK snapshot was empty and memory recovered.
+Backend estimates (5.154 GiB VRAM) did not predict the observed pressure.
+
+Restored original Q6 settings exactly: 64K context, four slots, GPU ratio 0.3,
+original cache/buffer/checkpoint configuration. First restoration verification
+rejected an explicitly copied GPU `numCpuExpertLayersRatio: off` because expected
+normalization produced 0 while the SDK returned `off`; retry with the original
+ratio-only override verified/reused the same instance. This verifier edge case
+remains unfixed. Final configuration comparison found no differences, readiness
+passed, saved configuration bytes are unchanged and no unresolved inference
+remains. Existing harnesses retain the old instance ID and need a restart.
+
+Evidence and per-attempt results:
+~/outputs/qode-q6-256k-four-2026-11-05/REPORT.md and attempts.csv. No DeepSeek
+compaction changes or long-context agent verification were performed.
+
 ## Defaults audit and setup continuation, 2026-11-05
 
 The user returned to the normal setup walkthrough, unloaded the benchmark model
