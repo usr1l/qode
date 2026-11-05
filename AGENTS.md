@@ -13,6 +13,8 @@ behavior; document discrepancies rather than assuming historical plans still app
   setup, discovery, server startup, and shared terminal presentation.
 - `harnesses.py`, `deepseek_launch.py`, `deepseek_runtime.py`: private runtime
   installation, native web/headless lifecycle, and narrowly scoped runtime patches.
+- `terminal_chat.py`: interactive prompt loop and presentation of native events.
+- `process_output.py`: bounded child pipe reads for the terminal event transport.
 - `scripts/deepseek_runtime/`: locked npm dependency manifests and Node preload.
 - `model_relay.py`, `http_relay.py`: coordinated fixed-upstream HTTP forwarding.
 - `models.py`, `model_catalog.py`, `model_operations.py`, `model_transport.py`, `model_profile.py`,
@@ -39,10 +41,16 @@ surface-specific changes and unsupported features explicitly.
 
 ## Integration boundaries
 
-`qode` and `qode web` launch DeepSeek's native local web interface. A quoted task
-uses its headless profile; resume with an ID and new prompt uses native DeepSeek
-history. No shipped terminal TUI or CLI image mapping exists. Unsupported features
-must fail clearly. Native web owns attachments, workspaces and session selection.
+`qode` opens the initial Qode terminal prompt loop over DeepSeek's headless profile;
+`qode web` launches its native local web interface. Each terminal message runs one
+native task and follows up through the returned session ID. Preserve native history
+and cancellation cleanup; no second agent loop or history store belongs in the UI.
+Keep terminal output plain and sanitize untrusted controls. Bound child pipe reads
+and drain stdout/stderr together. Terminal startup alone does not generate a prompt.
+A quoted CLI task remains one-shot. Native web owns attachments and interactive
+approval/question controls. Unsupported terminal features must be explicit; never
+approve an action simply because the terminal has no answerer. Headless sessions
+cannot adopt web presets; shared storage does not imply cross-interface resume.
 Do not reintroduce Codex RPC, branding patches, or the retired custom browser.
 Preserve old user histories, configuration backups, installed runtimes and weights.
 

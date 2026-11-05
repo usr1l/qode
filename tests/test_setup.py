@@ -110,7 +110,7 @@ class SetupTests(unittest.TestCase):
                     manager.return_value.adapter.begin.assert_not_called()
                 self.assertIn("Next: download a model, then rerun qode setup.", output.getvalue())
                 self.assertNotIn("Terminal harness", output.getvalue())
-                self.assertNotIn("Next: qode load, then qode.", output.getvalue())
+                self.assertNotIn("Next: qode load", output.getvalue())
                 result = saved_settings(path)
                 self.assertEqual(result.terminal_harness, "deepseek")
                 self.assertEqual(result.harnesses, config.harnesses)

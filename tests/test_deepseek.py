@@ -1,5 +1,7 @@
 """DeepSeek launch configuration, ownership, and real optional runtime checks."""
 import http.server
+from contextlib import redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -65,6 +67,39 @@ class DeepSeekTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK')=='1','set QODE_TEST_DEEPSEEK=1 for installed-runtime checks')
 class NativeDeepSeekTests(unittest.TestCase):
+    def test_interactive_terminal_followups_use_native_history(self):
+        from local_harness.terminal_chat import run_terminal
+        requests = []
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args): pass
+            def do_POST(self):
+                data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                requests.append(data)
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                for delta, finish in [({'role': 'assistant', 'content': 'TERMINAL_OK'}, None), ({}, 'stop')]:
+                    event = {'id': 'test', 'object': 'chat.completion.chunk', 'created': 1,
+                             'model': data['model'], 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
+                    self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
+                self.wfile.write(b'data: [DONE]\n\n')
+                self.wfile.flush()
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with tempfile.TemporaryDirectory() as d:
+            config = RuntimeConfig(state_dir=d, executable=default_deepseek_executable(), model='fixture',
+                                   endpoint=f'http://127.0.0.1:{server.server_port}/v1')
+            commands = iter(['Remember TERMINAL_ALPHA. Reply TERMINAL_OK.', 'Repeat the marker.', '/exit'])
+            with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(config)), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(run_terminal(config, ask=lambda _: next(commands)), 0)
+            self.assertEqual(len(requests), 2, output.getvalue())
+            self.assertIn('TERMINAL_ALPHA', json.dumps(requests[-1]['messages']))
+            self.assertEqual(output.getvalue().count('TERMINAL_OK'), 2)
+            self.assertEqual(len(list((Path(d) / 'deepseek/sessions').rglob('session.v*.jsonl*'))), 1)
+            self.assertEqual(_records(d), [])
+
     def test_streaming_and_resume_through_real_headless(self):
         requests=[]
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -148,6 +183,52 @@ class NativeDeepSeekTests(unittest.TestCase):
                 self.assertEqual(records[0]['phase'],'unknown')
         finally:
             release.set();worker.join(11);server.shutdown();server.server_close()
+
+    def test_terminal_refuses_write_requiring_unavailable_approval(self):
+        from local_harness.terminal_chat import run_terminal
+        requests = []
+        with tempfile.TemporaryDirectory() as d:
+            target = Path(d) / 'denied-write.txt'
+            class Handler(http.server.BaseHTTPRequestHandler):
+                def log_message(self, *args): pass
+                def do_POST(self):
+                    data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                    requests.append(data)
+                    if len(requests) <= 2:
+                        arguments = {'file_path': str(target), 'content': 'SHOULD_NOT_EXIST'}
+                        if len(requests) == 2:
+                            arguments.update(sandbox_permissions='workspace-write', justification='Fixture retry of denied write')
+                        delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'call_denied',
+                                 'type': 'function', 'function': {'name': 'write', 'arguments': json.dumps(
+                                     arguments)}}]}
+                        finish = 'tool_calls'
+                    else:
+                        delta = {'role': 'assistant', 'content': 'Write was denied.'}
+                        finish = 'stop'
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/event-stream')
+                    self.end_headers()
+                    for chunk, reason in [(delta, None), ({}, finish)]:
+                        event = {'id': 'test', 'object': 'chat.completion.chunk', 'created': 1,
+                                 'model': data['model'], 'choices': [{'index': 0, 'delta': chunk, 'finish_reason': reason}]}
+                        self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
+                    self.wfile.write(b'data: [DONE]\n\n')
+                    self.wfile.flush()
+            server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            config = RuntimeConfig(state_dir=str(Path(d) / 'state'), executable=default_deepseek_executable(),
+                                   model='fixture', endpoint=f'http://127.0.0.1:{server.server_port}/v1')
+            commands = iter(['Try the requested write.', '/exit'])
+            with patch.dict(os.environ, {'DSH_PERMISSION_MODE': 'read-only'}), patch(
+                    'local_harness.model_relay.ModelManager', return_value=fixture_manager(config)), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(run_terminal(config, ask=lambda _: next(commands)), 0)
+            self.assertFalse(target.exists())
+            self.assertEqual(len(requests), 3, output.getvalue())
+            self.assertIn('Tool: write', output.getvalue())
+            self.assertIn('Tool result: error', output.getvalue())
+            self.assertIn('approval', output.getvalue().lower())
 
     def test_authenticated_web_page_and_graceful_shutdown(self):
         import http.cookiejar

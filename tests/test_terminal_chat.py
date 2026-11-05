@@ -1,0 +1,168 @@
+"""Terminal interaction and owned event transport without a model or user state."""
+
+from contextlib import redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from local_harness.config import RuntimeConfig
+from local_harness.deepseek_launch import run_child
+from local_harness.terminal_chat import run_terminal, TerminalTurn
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TerminalChatTests(unittest.TestCase):
+    def run_chat(self, entries, launch):
+        entries = iter(entries)
+        def ask(_):
+            entry = next(entries)
+            if isinstance(entry, BaseException):
+                raise entry
+            return entry
+        with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()) as output, patch(
+                'local_harness.terminal_chat.launch', side_effect=launch) as mocked:
+            result = run_terminal(RuntimeConfig(state_dir=d), ask=ask)
+        return result, output.getvalue(), mocked
+
+    @staticmethod
+    def successful_turn(config, **kwargs):
+        session = kwargs['session_id'] or 'session-fixture'
+        kwargs['output']('stdout', json.dumps({'type': 'session', 'sessionId': session}))
+        kwargs['output']('stdout', json.dumps({'type': 'text', 'text': 'ANSWER'}))
+        kwargs['output']('stdout', json.dumps({'type': 'final', 'text': 'ANSWER'}))
+        return 0
+
+    def test_followups_new_and_resume_use_native_identity(self):
+        result, output, launch = self.run_chat(
+            ['/help', 'first', 'second', '/new', 'third', '/resume session-old', 'fourth', '/exit'],
+            self.successful_turn)
+        self.assertEqual(result, 0)
+        self.assertEqual([call.kwargs['session_id'] for call in launch.call_args_list],
+                         [None, 'session-fixture', None, 'session-old'])
+        self.assertTrue(all(not call.kwargs['web'] and call.kwargs['json_events'] for call in launch.call_args_list))
+        self.assertEqual(output.count('ANSWER'), 4)
+        self.assertIn('History is preserved', output)
+
+    def test_interrupted_and_failed_tasks_keep_prompt_and_session(self):
+        calls = []
+        def task(config, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                kwargs['output']('stdout', '{"type":"session","sessionId":"session-partial"}')
+                return 130
+            if len(calls) == 2:
+                raise OSError('provider unavailable')
+            return self.successful_turn(config, **kwargs)
+        result, output, _ = self.run_chat(['first', 'second', 'third', EOFError()], task)
+        self.assertEqual(result, 0)
+        self.assertEqual(calls[2]['session_id'], 'session-partial')
+        self.assertIn('Task interrupted', output)
+        self.assertIn('provider unavailable', output)
+        self.assertIn('ANSWER', output)
+
+    def test_invalid_commands_and_idle_interrupt_do_not_generate(self):
+        result, output, launch = self.run_chat(
+            [KeyboardInterrupt(), '', '/resume ../bad', '/unknown', '/session', '/exit'], self.successful_turn)
+        self.assertEqual(result, 0)
+        launch.assert_not_called()
+        self.assertIn('Input cleared', output)
+        self.assertIn('Invalid DeepSeek session ID', output)
+
+    def test_noninteractive_input_requires_explicit_task(self):
+        with patch('sys.stdin', io.StringIO('dangerous task\n')):
+            with self.assertRaisesRegex(ValueError, 'interactive terminal'):
+                run_terminal(RuntimeConfig())
+
+    def test_sigterm_exits_loop_and_incomplete_success_is_not_claimed(self):
+        result, _, launch = self.run_chat(['task'], lambda *args, **kwargs: 143)
+        self.assertEqual(result, 143)
+        launch.assert_called_once()
+        result, output, _ = self.run_chat(['task', '/exit'], lambda *args, **kwargs: 0)
+        self.assertIn('completion is unverified', output)
+
+    def test_events_sanitize_controls_and_restore_truncated_final(self):
+        turn = TerminalTurn()
+        with redirect_stdout(io.StringIO()) as output:
+            turn.output('stdout', json.dumps({'type': 'text', 'text': 'short', 'truncated': True}))
+            turn.output('stdout', json.dumps({'type': 'final', 'text': 'short full\x1b[2J\x07'}))
+            turn.output('stderr', 'diagnostic\x1b]52;c;secret\x07')
+        self.assertIn('complete answer', output.getvalue())
+        self.assertNotIn('\x1b', output.getvalue())
+        self.assertNotIn('\x07', output.getvalue())
+        for line in ('not json', '[]', '{"type":"session","sessionId":"../bad"}'):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                turn.output('stdout', line)
+        with self.assertRaisesRegex(ValueError, 'different session'):
+            TerminalTurn('session-a').output('stdout', '{"type":"session","sessionId":"session-b"}')
+
+    def test_process_output_drains_both_pipes_and_split_utf8(self):
+        lines = []
+        code = "import os; os.write(1, b'hel'); os.write(2, b'warning\\n'); os.write(1, 'lo \\u03bb\\nlast'.encode())"
+        self.assertEqual(run_child([sys.executable, '-c', code], os.environ.copy(),
+                                  output=lambda *row: lines.append(row)), 0)
+        self.assertEqual([text for channel, text in lines if channel == 'stdout'], ['hello λ', 'last'])
+        self.assertIn(('stderr', 'warning'), lines)
+
+    def test_process_output_failure_reaps_child(self):
+        with tempfile.TemporaryDirectory() as d:
+            pid_file = Path(d) / 'pid'
+            code = 'import os, pathlib, sys, time; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); print("x"*1100000, flush=True); time.sleep(60)'
+            with self.assertRaisesRegex(ValueError, '1 MiB'):
+                run_child([sys.executable, '-c', code, str(pid_file)], os.environ.copy(), output=lambda *row: None)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(pid_file.read_text()), 0)
+
+    def test_process_output_interrupt_forwards_signal_and_restores_handler(self):
+        previous = signal.getsignal(signal.SIGINT)
+        received = []
+        def output(channel, line):
+            received.append(line)
+            if line == 'ready':
+                os.kill(os.getpid(), signal.SIGINT)
+        code = 'import signal, time; signal.signal(signal.SIGINT, lambda *args: exit(0)); print("ready", flush=True); time.sleep(60)'
+        self.assertEqual(run_child([sys.executable, '-c', code], os.environ.copy(), output=output), 130)
+        self.assertEqual(received, ['ready'])
+        self.assertEqual(signal.getsignal(signal.SIGINT), previous)
+
+    def test_initial_interface_in_real_terminal(self):
+        with tempfile.TemporaryDirectory() as d:
+            from local_harness.config import save_settings
+            config = Path(d) / 'config.json'
+            save_settings(RuntimeConfig(state_dir=str(Path(d) / 'state')), config)
+            master, slave = pty.openpty()
+            process = subprocess.Popen([str(ROOT / 'qode'), '--config', str(config)],
+                                       stdin=slave, stdout=slave, stderr=slave, cwd=d)
+            os.close(slave)
+            transcript = bytearray()
+            def until(marker):
+                end = time.monotonic() + 10
+                while marker not in transcript and time.monotonic() < end:
+                    if select.select([master], [], [], .1)[0]:
+                        transcript.extend(os.read(master, 65536))
+                self.assertIn(marker, transcript)
+            try:
+                until(b'qode> ')
+                os.write(master, b'/help\n')
+                until(b'/resume ID')
+                process.send_signal(signal.SIGINT)
+                until(b'Input cleared')
+                os.write(master, b'/new\n/session\n/exit\n')
+                self.assertEqual(process.wait(timeout=5), 0)
+                self.assertIn(b'Qode | DeepSeek Harness', transcript)
+                self.assertFalse((Path(d) / 'state/deepseek').exists())
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+                os.close(master)

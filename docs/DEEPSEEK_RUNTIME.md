@@ -1,6 +1,7 @@
 # DeepSeek Harness integration
 
-Qode launches the native DeepSeek Harness web and headless profiles. It does not
+Qode launches the native DeepSeek Harness web and headless profiles. Its initial
+terminal UI presents successive headless tasks as one interactive chat. It does not
 embed a second agent loop or reimplement DeepSeek's tools, approvals, sandbox,
 compaction, workspace picker, image composer, or session persistence.
 
@@ -78,15 +79,42 @@ permissions. Telemetry is disabled with DeepSeek's supported environment switch.
 
 ## Interfaces and limitations
 
-`qode` / `qode web` open DeepSeek's authenticated loopback web app. Open the
+`qode` opens the scrollback terminal frontend in `terminal_chat.py`. Each message
+uses the shared launch/provider path with native JSON events and continues the
+returned session ID on the next turn. `/new` drops only the current UI selection;
+`/resume ID` defers native validation until the next message. `/session` reports
+the identity, `/models` uses shared inventory, and `/help`/`/exit` control the UI.
+Startup shows the caller's directory and configured selection without starting
+inference. Redirected stdin requires the explicit one-shot `qode chat` command.
+Readline editing/history is optional and memory-only. No separate conversation
+store or tools implementation is introduced.
+
+`process_output.py` drains both child pipes through selectors, caps individual
+lines at 1 MiB and decodes split UTF-8 only at line boundaries. Invalid/oversized
+events stop the owned child with normal cleanup and an explicit error. The UI
+sanitizes terminal controls in events and diagnostics. JSON text events arrive
+at committed steps, not per token; the final event restores a truncated answer
+within that line limit. Ctrl+C forwards to the native process group and returns
+to the prompt after cleanup. SIGTERM exits the terminal after cleanup. Session
+identity survives failed/interrupted turns; uncertain provider reservations remain
+unresolved until the existing recovery workflow verifies them. Idle chat owns no
+browser or inference lease. Each turn has a new process/catalog snapshot, while
+native history retains the conversation's selected model without fallback.
+
+This initial terminal has no approval/question answerer, attachments, transcript
+picker/replay, full-screen layout or model-switch control. Native approval requests
+retain fail-closed behavior. The headless bundle and its user patches still own
+tool policy. The terminal does not change permissions or create blanket approvals.
+
+`qode web` opens DeepSeek's authenticated loopback web app. Open the
 complete tokenized address printed by DeepSeek. The browser exchanges that token
 for a cookie. Choose a workspace there; terminal tasks use the invoking directory.
 
 `qode chat "task"` runs one headless task and prints the final answer. Upstream
 streams reasoning diagnostics to stderr. `qode resume ID --prompt "continue"`
 continues a native DeepSeek session; `qode resume` opens the web session picker.
-Use the web composer for attachments. There is no interactive terminal TUI or
-CLI attachment mapping in this integration. Unknown Codex session IDs are not
+Use the web composer for attachments. There is no CLI attachment mapping in
+this integration. Unknown Codex session IDs are not
 converted to DeepSeek sessions. The native headless runner also rejects sessions
 carrying a web agent preset; shared history storage does not establish cross-profile
 resume compatibility. Legacy histories remain on disk.
@@ -100,6 +128,7 @@ network access. There is no automatic hosted-model fallback.
 ## References
 
 - [Native launch profiles](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md)
+- [Headless events and native session continuation](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md)
 - [Provider configuration](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/providers.md)
 - [Plugin architecture](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/architecture.md)
 

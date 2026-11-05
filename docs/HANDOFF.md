@@ -2,6 +2,44 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Initial interactive terminal and separate entry points, 2026-11-05
+
+Bare `qode` now opens a scrollback terminal chat; `qode web` retains the native
+browser. The terminal shows the caller's workspace and startup model, accepts
+successive messages, and continues the native session ID. `/help`, `/new`,
+`/resume ID`, `/session`, `/models` and `/exit` provide initial controls. Ctrl+C
+interrupts a task and returns to input after owned child/relay cleanup; Ctrl+D
+exits. One-shot `qode chat "task"`, quoted-prompt shorthand and existing `qode
+resume` behavior remain available. Empty `qode chat` now errors instead of opening
+a browser. Help and setup guidance describe the separate commands.
+
+`terminal_chat.py` owns presentation and the prompt loop; shared `deepseek_launch`
+still owns the native runtime, provider overlay, model coordination and lifecycle.
+`process_output.py` drains bounded stdout/stderr lines without blocking signal
+handling. Output controls are sanitized, malformed events fail explicitly, and
+native history remains authoritative. Startup alone runs no model request or
+package download. No UI dependency was added; optional standard-library readline
+provides line editing and in-memory input history. The paused nodemon files in
+`scripts/dev_runtime/` remain separate and no `qode dev` integration was added.
+
+Each message currently starts a new native headless process and displays committed
+steps, not individual tokens. No approval/question dialog, attachment input,
+transcript replay, full-screen layout or in-session model switching is implemented.
+Native unavailable approvals still fail closed. Web presets remain incompatible
+with headless resume. Existing compaction limitations remain documented below.
+
+Verification: 132 Python tests discovered; 125 passed and seven optional native
+checks skipped. All seven native checks also passed on installed 0.2.1-rc.5 with
+controlled providers, including terminal follow-up recall and denied writes with
+unavailable approval. The denial fixture uses read-only policy because native
+workspace-write deliberately permits temporary directories. PTY checks exercised
+startup, help, idle Ctrl+C and exit; process tests verified task signal forwarding,
+handler restoration, split output, output limits and child cleanup. Model-service
+JavaScript, compilation, Bash syntax, CLI help and whitespace checks passed.
+The installed `qode` launcher resolves to this checkout. Personal settings and
+the existing browser were preserved. No model loads or live LM Studio requests
+ran for this change; real-model turns through the new loop remain unverified.
+
 ## Context allocation boundaries at 8% offload, 2026-11-05
 
 Completed twelve live attempts with current Windows memory availability, as the
@@ -241,9 +279,10 @@ This loaded-state observation supersedes the historical BF16 observation below.
 
 ## DeepSeek swap, 2026-11-04
 
-DeepSeek Harness replaces Codex in all current interface commands. `qode` and
-`web` launch native web; `chat PROMPT` launches headless; `resume ID --prompt TEXT`
-continues a DeepSeek session. There is no shipped interactive TUI. Native web owns
+DeepSeek Harness replaced Codex in all interface commands. At this checkpoint,
+both `qode` and `web` launched native web; the later initial-terminal checkpoint
+supersedes bare-command routing. `chat PROMPT` launches headless;
+`resume ID --prompt TEXT` continues a DeepSeek session. Native web owns
 workspaces, tools, approvals, attachments and history. Qode retains shared model
 management, server startup, locks, uncertainty records and setup.
 

@@ -5,10 +5,10 @@ provides the agent interface, tools, permissions, workspace selection, attachmen
 and conversations. Qode manages setup, server startup, model loading, memory
 assessment and coordinated access to the model.
 
-`qode` opens DeepSeek's native local web interface. `qode chat "task"` runs a
-one-shot terminal task. There is no interactive terminal TUI in the shipped
-DeepSeek distribution. No DeepSeek account or hosted model is needed for Qode's
-configured local provider.
+`qode` opens Qode's initial interactive terminal chat. `qode web` opens DeepSeek's
+native local web interface. `qode chat "task"` runs a one-shot terminal task.
+Both interfaces use the same DeepSeek runtime and Qode model services. No
+DeepSeek account or hosted model is needed for Qode's configured local provider.
 
 ## Requirements
 
@@ -140,13 +140,30 @@ Skip `server start` when the configured server already runs. `qode load` uses th
 saved default download; `qode load MODEL` selects a key from `qode models`. Loading
 and interface startup remain separate operations.
 
-DeepSeek prints an authenticated URL such as
+The terminal shows your working directory and startup model, then a `qode>`
+prompt. Type a message and press Enter; follow-ups continue the same native
+DeepSeek session. `/help` lists commands: `/new`, `/resume ID`, `/session`,
+`/models`, and `/exit`. Ctrl+D exits; Ctrl+C clears idle input or interrupts a
+running task and returns to the prompt after cleanup. Standard line editing and
+input history work when Python's readline is available; input history is kept
+only in memory. Native DeepSeek still persists conversation history.
+
+This first terminal uses ordinary scrollback and displays completed assistant
+steps and tool activity. It starts a headless process for each message, so there
+is startup overhead and no per-token text display. Approval dialogs, interactive
+questions, attachments, transcript browsing and in-session model switching are
+not implemented. Native actions requiring an unavailable answerer fail closed;
+no approval policy is relaxed. `/resume ID` selects a terminal session for the
+next message; DeepSeek then verifies its identity and working directory. It does
+not replay the transcript. `/new` preserves existing history.
+
+For the browser, run `qode web`. DeepSeek prints an authenticated URL such as
 `http://127.0.0.1:8765/?token=...` and normally opens it. Open the **complete URL**
 if automatic opening fails. Choose your workspace in the native interface.
 Its permissions and approval controls govern tool actions. The former Qode
 browser's controls no longer apply.
 
-For a terminal task, run from the intended working directory:
+For a one-shot terminal task, run from the intended working directory:
 
 ```bash
 qode chat "Explain the files in this directory without editing them."
@@ -178,7 +195,8 @@ by DeepSeek; no automatic conversation transfer occurs.
 | `qode load [MODEL] [--accept-warnings]` | Assess memory and explicitly load/reuse a model |
 | `qode unload [INSTANCE]` | Unload through the same model coordinator |
 | `qode model recover` | Inspect and reconcile interrupted model operations |
-| `qode` / `qode web` | Start DeepSeek's native web interface |
+| `qode` | Open interactive terminal chat |
+| `qode web` | Start DeepSeek's native web interface |
 | `qode web --no-open --port 8766` | Print the authenticated address on another port |
 | `qode chat "TASK" [--json]` | Run one native headless task |
 | `qode resume [ID] [--prompt TEXT]` | Open web history or continue a headless session |
@@ -188,8 +206,10 @@ selects a hosted fallback when a local model fails.
 
 ## Interruption, recovery and model changes
 
-Use DeepSeek's stop control for a web turn. Ctrl+C stops a headless task or shuts
-down the web process launched in that terminal. Qode waits for child/relay cleanup.
+Use DeepSeek's stop control for a web turn. In interactive `qode`, Ctrl+C stops
+the task and returns to the prompt after cleanup. It stops a one-shot headless
+command or shuts down the web process when used in those launch terminals.
+Qode waits for child/relay cleanup.
 An interrupted request can leave an uncertain server outcome; transport closure
 alone does not establish that LM Studio stopped generating.
 

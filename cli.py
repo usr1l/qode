@@ -30,7 +30,7 @@ def _parser(command):
     parser = argparse.ArgumentParser(
         prog="qode" + (" " + command if command else ""),
         description="Qode setup, shared model management, and DeepSeek Harness." if command != "web" else "Start DeepSeek Harness locally.",
-        epilog="Commands: setup, doctor, harness configure/verify, server start/status, models, load, unload, model recover, chat, resume, web. qode opens DeepSeek web. qode chat PROMPT runs a terminal task.",
+        epilog="Commands: setup, doctor, harness configure/verify, server start/status, models, load, unload, model recover, chat, resume, web. qode opens terminal chat. qode web opens the browser. qode chat PROMPT runs one task.",
     )
     parser.add_argument("--config", help="Path to Qode's JSON configuration")
     if command in {"harness", "server", "model"}:
@@ -118,6 +118,13 @@ def main(argv=None):
             return launch(config, port=8765 if args.port is None else args.port, no_open=args.no_open)
         if args.image:
             raise ValueError("Attach images in DeepSeek's web composer; CLI attachments are not supported.")
+        if command is None and args.prompt is None:
+            if args.json:
+                raise ValueError('--json requires a task: qode chat --json "your task"')
+            from local_harness.terminal_chat import run_terminal
+            return run_terminal(config)
+        if command == "chat" and (args.prompt is None or not args.prompt.strip()):
+            raise ValueError('qode chat needs a task; use qode for interactive terminal chat')
         if command == "resume":
             if args.last:
                 raise ValueError("Select the conversation in DeepSeek web, or use qode resume ID --prompt TEXT")

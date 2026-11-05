@@ -230,7 +230,7 @@ def guided_setup(path=None, *, ask=input, register_path=True):
     section("Setup complete")
     note("Setup does not load a model or open a conversation.")
     if selected:
-        print("  " + styled("Next: qode load, then qode."))
+        print("  " + styled("Next: qode load, then qode (terminal) or qode web (browser)."))
     else:
         note("No downloaded model was selected.")
         print("  " + styled("Next: download a model, then rerun qode setup."))

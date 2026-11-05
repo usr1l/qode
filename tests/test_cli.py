@@ -11,16 +11,24 @@ from local_harness.config import RuntimeConfig, saved_settings, save_settings
 ROOT = Path(__file__).resolve().parents[1]
 
 class CliTests(unittest.TestCase):
-    def test_default_web_chat_and_resume_dispatch(self):
-        for args, expected in [([], {"web": True}), (["web", "--no-open", "--port", "9123"], {"port": 9123, "no_open": True}),
+    def test_default_terminal_dispatch_does_not_launch_browser(self):
+        with patch.object(cli.RuntimeConfig, "from_env", return_value=RuntimeConfig()), patch("local_harness.terminal_chat.run_terminal", return_value=0) as terminal, patch("local_harness.deepseek_launch.launch") as launch:
+            self.assertEqual(cli.main([]), 0)
+            terminal.assert_called_once()
+            launch.assert_not_called()
+
+    def test_web_chat_and_resume_dispatch(self):
+        for args, expected in [(["web", "--no-open", "--port", "9123"], {"port": 9123, "no_open": True}),
                                (["chat", "hello"], {"web": False, "prompt": "hello"}),
+                               (["hello"], {"web": False, "prompt": "hello"}),
+                               (["resume"], {"web": True}),
                                (["resume", "session-123", "--prompt", "continue"], {"web": False, "session_id": "session-123"})]:
             with self.subTest(args=args), patch.object(cli.RuntimeConfig, "from_env", return_value=RuntimeConfig()), patch("local_harness.deepseek_launch.launch", return_value=0) as launch:
                 self.assertEqual(cli.main(args), 0)
                 for key, value in expected.items(): self.assertEqual(launch.call_args.kwargs[key], value)
 
     def test_unsupported_features_are_explicit_and_do_not_launch(self):
-        for args in (["--image", "x.png"], ["resume", "old-codex-id"], ["resume", "--last"], ["resume", "--prompt", "hello"]):
+        for args in (["--image", "x.png"], ["resume", "old-codex-id"], ["resume", "--last"], ["resume", "--prompt", "hello"], ["chat"], ["chat", " "], ["--json"]):
             with self.subTest(args=args), patch.object(cli.RuntimeConfig, "from_env", return_value=RuntimeConfig()), patch("local_harness.deepseek_launch.launch") as launch:
                 self.assertEqual(cli.main(args), 1)
                 launch.assert_not_called()

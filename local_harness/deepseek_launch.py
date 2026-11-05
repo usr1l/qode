@@ -14,6 +14,7 @@ from .harnesses import executable_version
 from .model_relay import ModelRelay
 from .model_selection import selected_config
 from .executables import linux_node
+from .process_output import ProcessOutput
 from .terminal_text import terminal_text
 from .state import atomic_write, browser_server_lease, prepare_state_directory
 
@@ -36,9 +37,12 @@ def launch_patch(config, endpoint, *, web, catalog):
     return entries
 
 
-def run_child(arguments, environment):
+def run_child(arguments, environment, *, output=None):
     """Own a child process group, forward interruption, and wait before relay cleanup."""
-    child = subprocess.Popen(arguments, env=environment, start_new_session=True)
+    pipes = {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
+             "stderr": subprocess.PIPE} if output is not None else {}
+    child = subprocess.Popen(arguments, env=environment, start_new_session=True, **pipes)
+    reader = None
     handlers = {}
     stopped = []
     def forward(sig, _frame):
@@ -50,14 +54,20 @@ def run_child(arguments, environment):
             except ProcessLookupError:
                 pass
     try:
+        if output is not None:
+            reader = ProcessOutput(child, output)
         for sig in (signal.SIGINT, signal.SIGTERM):
             handlers[sig] = signal.signal(sig, forward)
         while child.poll() is None:
+            if reader is not None:
+                reader.poll()
             try:
                 child.wait(timeout=.2)
             except subprocess.TimeoutExpired:
                 if stopped and time.monotonic() - stopped[0][1] > 10:
                     os.killpg(child.pid, signal.SIGKILL)
+        if reader is not None:
+            reader.finish()
         return 128 + stopped[0][0] if stopped else child.returncode
     finally:
         try:
@@ -74,19 +84,31 @@ def run_child(arguments, environment):
             except ProcessLookupError:
                 pass
         finally:
+            if reader is not None:
+                reader.close()
             for sig, handler in handlers.items():
                 signal.signal(sig, handler)
 
 
-def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False, json_events=False):
+def validate_session_id(session_id):
+    if not isinstance(session_id, str) or not session_id or len(session_id) > 256 or any(
+            c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in session_id):
+        raise ValueError("Invalid DeepSeek session ID")
+    return session_id
+
+
+def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False,
+           json_events=False, output=None):
     if web and json_events:
         raise ValueError("--json requires a headless task prompt")
+    if output is not None and (web or not json_events):
+        raise ValueError("Terminal event output requires a headless JSON task")
     if not web and (not isinstance(prompt, str) or not prompt.strip()):
         raise ValueError('A terminal task needs a prompt: qode chat "your task"')
     if prompt is not None and len(prompt) > 100000:
         raise ValueError("Prompt exceeds 100000 characters")
-    if session_id and (len(session_id) > 256 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in session_id)):
-        raise ValueError("Invalid DeepSeek session ID")
+    if session_id is not None:
+        validate_session_id(session_id)
     if not isinstance(port, int) or not 1 <= port <= 65535:
         raise ValueError("Port must be between 1 and 65535")
     executable, _ = executable_version(config.executable)
@@ -125,6 +147,6 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
                     if session_id:
                         args += ["--session-id", session_id]
                     args += ["--", prompt]
-                return run_child(args, env)
+                return run_child(args, env, output=output) if output is not None else run_child(args, env)
         finally:
             relay.close()

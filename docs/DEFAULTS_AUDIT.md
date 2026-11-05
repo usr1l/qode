@@ -215,6 +215,10 @@ compatible with the relay cap. No replacement values are applied by this audit.
 
 ## Terminal and web differences
 
+This table records the pre-terminal-UI audit snapshot. The later initial terminal
+adds bare `qode` as a prompt loop over headless tasks; `qode web` remains the browser
+entry point. See [current interface behavior](DEEPSEEK_RUNTIME.md#interfaces-and-limitations).
+
 | Concern | Terminal (`headless`) | Web |
 | --- | --- | --- |
 | Entry point | `qode chat "task"`; one task, final output or JSON events | `qode` / `qode web`; browser interface |
