@@ -2,6 +2,47 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Context allocation boundaries at 8% offload, 2026-11-05
+
+Completed twelve live attempts with current Windows memory availability, as the
+user requested. The common reduced-memory profile uses GPU ratio 0.08, unified
+Q8_0 K/V cache, flash attention, GPU KV offload, batch 512/128 and zero checkpoints.
+The monitor cancels below 3 GiB free RAM or 384 MiB free VRAM. These are reactive
+samples, not reserved memory. Largest completed configurations are:
+
+| Model | Shared context | Requests | Batch seconds | Minimum free RAM / VRAM GiB | Boundary evidence |
+|---|---:|---:|---:|---:|---|
+| Qwen3.5 9B Q6_K | 256K | 4 | 96.39 | 6.342 / 1.779 | Earlier same-day pass reused; reported model maximum |
+| Qwen3.5 9B Q8_K_XL | 208K | 8 | 249.03 | 3.663 / 0.429 | 224K and 256K cancelled during loading for VRAM |
+| Qwen3.5 9B BF16 | None established | 4 | n/a | n/a | 10K/12K inference and 16K loading cancelled for RAM |
+| Qwen3.8 27B Q4 native preset | 48K | 4 | 243.32 | 3.348 / 3.683 | 64K inference cancelled for RAM before any request completed |
+| Qwen3.8 27B Q5_K_M | None established | 4 | n/a | n/a | 12K loading cancelled for RAM |
+
+Q8 also passed 192K/eight in 247.60 seconds. Q4 passed 16K/four in 244.32 seconds.
+BF16 at 4K loaded, but the benchmark rejected its undersized shared pool before
+submitting a request; it is load-only evidence. The historical BF16 16K/four
+success used 22% offload and a 2 GiB RAM floor, so it does not validate this profile.
+Q4 uses the saved qwen38-27b-ud-q4-medium native preset. Q4/Q8 boundaries were
+narrowed in 16K steps; exact hardware maxima and sustained daily defaults are not
+established. Q8 at 208K had only 55 MiB above the VRAM cancellation floor.
+
+Each completed batch passed all exact JSON checks and showed overlapping client
+streams. Prompts were about 2K tokens with output capped at 128, temperature zero,
+thinking disabled and stopAtLimit, through SDK 2.0.0. These are shared allocation
+tests, not full-window or native DeepSeek terminal/browser tests. Host conditions
+vary; the timings do not establish a controlled model-speed or quality ranking.
+
+All submitted requests settled and every trial instance was unloaded. Restored
+Q6 at 64K/four slots/0.08 with every SDK load setting matching the initial snapshot,
+including its original FP16 cache, batch 2048/512 and 32 checkpoints. Saved config
+bytes are unchanged, readiness passed, the model journal succeeded and unresolved
+inference is empty. No restoration prediction ran. Existing clients need restarting
+to use the new instance. No per-model defaults or production source changed.
+
+Evidence: ~/outputs/qode-context-limits-2026-11-05/REPORT.md, attempts.csv/json,
+limits.json, per-trial settings/results/telemetry and postflight.json. The sweep
+used a private source snapshot at 83685bc and the installed pinned SDK.
+
 ## Q8 128K eight-slot trial at 8% GPU offload, 2026-11-05
 
 Qwen3.5 9B Q8_K_XL completed eight short SDK tasks at unified 128K context,
