@@ -2,6 +2,21 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Q8 eight-slot GPU 0.33 trial, 2026-11-05
+
+Retried the same unified 64K/eight-slot Q8 profile with GPU ratio 0.33. The
+monitored load was cancelled when free VRAM reached 13 MiB, below the retained
+384 MiB floor. Sampled minimum free RAM was 7.63 GiB. No inference ran, so this
+attempt provides no speed comparison. The reactive threshold was crossed between
+probes; this is a monitored cancellation, not an observed OOM.
+
+Windows logs confirmed cancellation/aborted startup, SDK snapshots were empty
+and memory recovered. Qode recorded cancelled without a recovery override.
+Restored and verified the prior GPU 0.22, unified 64K/eight-slot profile. No
+unresolved inference remains; saved configuration bytes are unchanged. No new
+generation test was run during restoration. Private evidence and restoration
+logs: ~/outputs/qode-q8-eight-2026-11-05/gpu-033/REPORT.md and summary.csv.
+
 ## Q8 eight-slot live test, 2026-11-05
 
 Qwen3.5 9B Q8_K_XL loaded through the shared coordinator using a temporary
