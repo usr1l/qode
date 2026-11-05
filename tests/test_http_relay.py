@@ -11,9 +11,11 @@ import threading
 import time
 import unittest
 from urllib.parse import urlsplit
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from local_harness.config import RuntimeConfig
+from local_harness.models import ModelManager
+from test_models import Backend, FakeAdapter, instance, model
 from local_harness.coordination import ModelAccessBusy, model_access
 from local_harness.model_relay import ModelRelay as ExternalModelRelay
 from local_harness.inference_state import InferenceUnresolved, reconcile_inference
@@ -76,8 +78,11 @@ class ExternalRelayTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.config = RuntimeConfig(state_dir=self.temporary.name, model="instance",
                                     endpoint=f"http://127.0.0.1:{self.provider.server_port}/v1")
-        self.models = Mock()
-        self.models.state.return_value = {"ready": True}
+        self.backend = Backend([model("download", loaded_instances=[instance("instance")]),
+                                model("second", loaded_instances=[instance("second-instance")]),
+                                model("unloaded"), model("embedding", type="embedding")])
+        self.adapter = FakeAdapter(self.backend)
+        self.models = ModelManager(self.config, self.backend, self.adapter)
         self.relay = ExternalModelRelay(self.config, models=self.models)
 
     def tearDown(self):
@@ -123,7 +128,9 @@ class ExternalRelayTests(unittest.TestCase):
                 self.assertEqual(forwarded[2]["Anthropic-Version"], "2023-06-01")
                 self.assertEqual(forwarded[2]["Anthropic-Beta"], "test-beta")
                 self.assertTrue(stream.startswith(b': vendor heartbeat\r\n\r\ndata: {"content":"split"}\n\n'))
-        self.assertEqual(self.request("/v1/models")[1], b'{"data":[{"id":"instance"}]}')
+        catalog = json.loads(self.request("/v1/models")[1])
+        self.assertEqual([m["id"] for m in catalog["data"]], ["instance", "second-instance", "unloaded"])
+        self.assertTrue(all(m["name"] for m in catalog["data"]))
         self.mode = "error"
         status, body, headers = self.request("/v1/messages", b'{"model":"instance"}')
         self.assertEqual(status, 429)
@@ -178,6 +185,36 @@ class ExternalRelayTests(unittest.TestCase):
             records = reconcile_inference(self.config.state_dir)
             self.assertEqual(records[0]["phase"], "unknown")
             reconcile_inference(self.config.state_dir, confirm_stopped=True)
+
+    def test_second_loaded_model_routes_exactly_and_reserves_its_own_identity(self):
+        self.mode = "hang"
+        results = []
+        client = threading.Thread(target=lambda: results.append(self.request(
+            "/v1/chat/completions", b'{"model":"second-instance","stream":true}')))
+        client.start()
+        try:
+            self.assertTrue(self.entered.wait(2))
+            from local_harness.inference_state import _records
+            self.assertEqual(_records(self.config.state_dir)[0]["model"], "second-instance")
+            self.assertEqual(json.loads(self.received[0][1])["model"], "second-instance")
+        finally:
+            self.release.set()
+            client.join(5)
+
+    def test_unloaded_stale_and_reassigned_instances_never_reach_provider(self):
+        status, body, _ = self.request("/v1/messages", b'{"model":"unloaded"}')
+        self.assertEqual(status, 400)
+        self.assertIn(b'qode load unloaded', body)
+        # Loading later does not redirect this launch's downloaded key.
+        self.backend.models[2]["loaded_instances"] = [instance("new-instance")]
+        self.assertEqual(self.request("/v1/messages", b'{"model":"unloaded"}')[0], 400)
+        # Replacing the old alias or reassigning it to different weights fails closed.
+        self.backend.models[0]["loaded_instances"] = [instance("replacement")]
+        self.assertEqual(self.request("/v1/messages", b'{"model":"instance"}')[0], 400)
+        self.backend.models[2]["loaded_instances"] = [instance("instance")]
+        self.assertEqual(self.request("/v1/messages", b'{"model":"instance"}')[0], 400)
+        self.assertEqual(self.received, [])
+        self.assertTrue(all(action == 'snapshot' for action, _ in self.adapter.calls))
 
     def test_wrong_model_and_browser_origin_never_reach_provider(self):
         self.assertEqual(self.request("/v1/messages", b'{"model":"other"}')[0], 400)

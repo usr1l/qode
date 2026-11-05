@@ -15,7 +15,7 @@ behavior; document discrepancies rather than assuming historical plans still app
   installation, native web/headless lifecycle, and narrowly scoped runtime patches.
 - `scripts/deepseek_runtime/`: locked npm dependency manifests and Node preload.
 - `model_relay.py`, `http_relay.py`: coordinated fixed-upstream HTTP forwarding.
-- `models.py`, `model_operations.py`, `model_transport.py`, `model_profile.py`,
+- `models.py`, `model_catalog.py`, `model_operations.py`, `model_transport.py`, `model_profile.py`,
   `scripts/model_service/`: inventory, loading, memory checks, SDK adapter, presets.
 - `model_selection.py`, `coordination.py`, `inference_state.py`: client selection,
   cross-process locks and durable uncertain operations.

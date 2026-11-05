@@ -60,7 +60,7 @@ class LocalHTTPRelay:
     """
     def __init__(self, endpoint, *, routes, transform=None, before_request=None,
                  request_context=None, reservation_factory=None, upstream_headers=None,
-                 keepalive=None, keepalive_seconds=10):
+                 keepalive=None, keepalive_seconds=10, models_response=None):
         self.upstream = urlsplit(endpoint)
         if (self.upstream.scheme not in {"http", "https"} or not self.upstream.hostname
                 or self.upstream.username or self.upstream.password or self.upstream.query
@@ -71,6 +71,7 @@ class LocalHTTPRelay:
         self.before_request = before_request
         self.request_context = request_context
         self.reservation_factory = reservation_factory
+        self.models_response = models_response
         self.observer = current_observer()
         self.upstream_headers = dict(upstream_headers or {})
         if any(key.lower() not in {"authorization", "x-api-key"} for key in self.upstream_headers):
@@ -180,6 +181,14 @@ class LocalHTTPRelay:
                 handler.send_error(getattr(exc, "status_code", 400), str(exc))
                 return
             if self._closed.is_set() or handler.client_disconnected():
+                return
+            if handler.command == "GET" and target.path == "/v1/models" and self.models_response:
+                body = json.dumps(self.models_response()).encode()
+                handler.send_response(200)
+                handler.send_header("Content-Type", "application/json")
+                handler.send_header("Content-Length", str(len(body)))
+                handler.end_headers()
+                handler.wfile.write(body)
                 return
             self._forward(handler, payload, body)
 

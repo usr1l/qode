@@ -2,6 +2,29 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Installed-model discovery in both harness profiles, 2026-11-05
+
+Web and headless launches now populate qode-local from the shared LM Studio
+inventory, replacing the single opaque instance entry with readable model names,
+quantizations and loaded status. Configured preset aliases are grouped and
+embeddings excluded. Catalog metadata respects advertised input modalities and
+context capacity. The relay exposes the same catalog at /v1/models and accepts
+any cataloged loaded instance only after checking its current identity and settings.
+Reservations follow the requested instance, not the startup default. Unloaded,
+unknown, stale or reassigned choices never reach inference or trigger JIT loading.
+Loading remains explicit; restart the interface to refresh this per-launch snapshot.
+
+Verification: 119 Python tests discovered, 114 passed and five optional native
+checks skipped; all eight installed DeepSeek checks then passed on 0.2.1-rc.5
+with controlled providers. Model-service JavaScript, Python compilation, Bash
+syntax and whitespace checks passed. Chrome inspection of an isolated native web
+session using a read-only real inventory snapshot showed all five Qwen variants
+with quantization/status, grouped the extra preset, and omitted the embedding.
+Changing the picker to Q8 updated the composer label correctly. The existing user
+browser/session was not restarted; no model loads, generation or saved-setting
+changes were performed. Live LM Studio inference with a non-default picker choice
+remains unverified. Snapshot screenshot: /tmp/qode-installed-model-picker.png.
+
 ## Q6 256K four-slot trials, 2026-11-05
 
 Attempted Q6_K with unified 262,144-token context, four slots, Q8 KV cache,

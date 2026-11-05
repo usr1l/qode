@@ -18,17 +18,17 @@ from .terminal_text import terminal_text
 from .state import atomic_write, browser_server_lease, prepare_state_directory
 
 
-def launch_patch(config, endpoint, *, web):
+def launch_patch(config, endpoint, *, web, catalog):
     # JSON is a YAML subset. Values are data, never interpolated JS or shell code.
     entries = [
-        {"id": "agent-default-model", "config": {"provider": "qode-local", "model": config.model}},
+        {"id": "agent-default-model", "config": {"provider": "qode-local", "model": catalog.selected}},
         {"id": "llm-pi-ai", "config": {"providers": {"qode-local": {
             "api": "openai-completions", "baseURL": endpoint, "apiKeyEnv": "QODE_RELAY_TOKEN",
+            "displayName": "LM Studio",
             "timeoutMs": 0, "streamIdleTimeoutMs": 0,
             "retryPolicy": {"mode": "normal", "maxRetries": 0},
             "compat": {"supportsDeveloperRole": False, "maxTokensField": "max_tokens"},
-            "models": [{"id": config.model, "contextWindow": config.context_tokens,
-                        "maxTokens": config.max_output_tokens, "input": ["text", "image"]}],
+            "models": catalog.entries,
         }}}},
         # Background title generation has a hard deadline upstream. Use local fallback titles.
         {"id": "session-title-llm", "disabled": True},
@@ -107,7 +107,7 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
         try:
             with tempfile.TemporaryDirectory(prefix="launch-", dir=home) as temporary:
                 patch = Path(temporary) / "qode.json"
-                atomic_write(patch, json.dumps(launch_patch(config, relay.endpoint, web=web)))
+                atomic_write(patch, json.dumps(launch_patch(config, relay.endpoint, web=web, catalog=relay.catalog)))
                 env = {**os.environ, "DSH_HOME": str(home), "DSH_TELEMETRY_DISABLED": "1",
                        "QODE_RELAY_TOKEN": "local-only",
                        "QODE_DSH_PACKAGE": str(runtime / "@deepseek-ai/dsh/package.json"), "PATH": str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")}

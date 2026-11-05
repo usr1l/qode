@@ -13,13 +13,31 @@ changes: https://github.com/deepseek-ai/deepseek-harness.
 ## Process and configuration ownership
 
 `deepseek_launch.py` creates a private per-launch JSON/YAML overlay. It selects
-`qode-local`, sets the loaded instance's context/output metadata, configures Chat
+`qode-local`, sets the installed models' context/output metadata, configures Chat
 Completions through an ephemeral loopback relay, and disables provider retries.
 The overlay is deleted after the child exits. Ordinary native profile files stay
 under `state_dir/deepseek/profiles/`; Qode does not overwrite user plugin patches.
 Explicit launch overlays take precedence for Qode's provider/default selection.
-DeepSeek retains each existing conversation's model selection. A different model
-in an old session produces an explicit readiness/model error, not silent routing.
+DeepSeek retains each existing conversation's model selection.
+
+`model_catalog.py` builds one per-launch catalog from `ModelManager.inventory`
+for both web and headless profiles. It groups configured native preset aliases,
+excludes embeddings, and provides readable names, quantization, loaded status,
+and declared vision support. Context metadata is capped by Qode's configured
+window and the advertised loaded/model capacity; readiness still verifies SDK
+settings before inference. All downloaded language models remain discoverable,
+including ones that cannot serve the configured context yet. A failed inventory
+read fails launch explicitly, rather than silently supplying a one-model list.
+
+Loaded entries retain their exact instance identifiers and expected weight keys.
+Unloaded entries use download keys and cannot reach inference or trigger backend
+JIT loading. An unavailable configured selection remains visibly unavailable;
+discovery never chooses a fallback. The relay's `/v1/models` returns this same
+catalog. Native picker changes may select any cataloged loaded instance, with a
+fresh readiness check and an inference reservation for that exact instance.
+Unloaded, removed or reassigned instances fail before forwarding. Load explicitly
+with `qode load MODEL`, restart to refresh the catalog, and select the loaded model
+for an old session. Catalogs are snapshots, not live inventory subscriptions.
 
 The web `standard` preset and headless base mount separate tool/compaction trees.
 Shared edits must cover both. The [2026-11-05 defaults audit](DEFAULTS_AUDIT.md)

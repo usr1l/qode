@@ -1,0 +1,67 @@
+"""Per-launch harness catalog from the shared, read-only LM Studio inventory."""
+
+import shlex
+
+from .models import ModelError, validate_model_key
+
+
+class HarnessModelCatalog:
+    """Keep friendly picker metadata separate from exact inference instance IDs.
+
+    Capture bindings once per launch. Reloading a download must never silently
+    redirect an existing session to a different instance or settings.
+    """
+
+    def __init__(self, config, inventory):
+        self.entries = []
+        self.bindings = {}
+        self.selected = config.model
+        self.config = config
+        for row in inventory["models"]:
+            name = row["name"]
+            if row["quantization"]:
+                name += " (" + row["quantization"] + ")"
+            instances = row["instances"]
+            if instances:
+                for instance in instances:
+                    label = name + " [loaded]"
+                    if len(instances) > 1:
+                        label += " " + instance["identifier"]
+                    self._add(instance["identifier"], label, instance["model_key"],
+                              instance["context_tokens"], instance["input_modalities"], loaded=True)
+                if row["selected"] and config.model not in self.bindings:
+                    self.selected = instances[0]["identifier"]
+            else:
+                self._add(row["key"], name + " [not loaded]", row["key"],
+                          row["max_context_tokens"], row["input_modalities"], loaded=False)
+        # Preserve an unavailable/stale explicit selection, never pick a fallback.
+        if self.selected not in self.bindings:
+            self._add(self.selected, self.selected + " [unavailable]", None,
+                      config.context_tokens, ["text"], loaded=False)
+
+    def _add(self, identifier, name, key, context, modalities, *, loaded):
+        validate_model_key(identifier)
+        if identifier in self.bindings:
+            raise ModelError("Ambiguous model identifier in LM Studio inventory: " + identifier)
+        if type(context) is not int or context <= 0:
+            context = self.config.context_tokens
+        context = min(context, self.config.context_tokens)
+        self.entries.append({"id": identifier, "name": name, "contextWindow": context,
+                             "maxTokens": min(self.config.max_output_tokens, context),
+                             "input": modalities})
+        self.bindings[identifier] = {"key": key, "loaded": loaded}
+
+    def require_loaded(self, identifier):
+        if not isinstance(identifier, str) or identifier not in self.bindings:
+            raise ValueError("Choose a model from this client's installed-model catalog; restart Qode to refresh it.")
+        binding = self.bindings[identifier]
+        if not binding["loaded"]:
+            command = "qode load " + shlex.quote(binding["key"]) if binding["key"] else "qode load"
+            raise ValueError("Model is not loaded or no longer available. Run " + command +
+                             ", then restart this interface and select the loaded model. Nothing was loaded automatically.")
+        return binding["key"]
+
+    def openai_models(self):
+        return {"object": "list", "data": [
+            {"id": row["id"], "object": "model", "owned_by": "lmstudio", "name": row["name"]}
+            for row in self.entries]}

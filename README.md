@@ -209,6 +209,21 @@ model lease. Explicit loading updates the selection for newly launched clients;
 already-open clients retain their chosen model. Restart an interface after
 changing models, and choose the appropriate model explicitly for an old session.
 There is no Qode generation deadline, automatic retry, or idle-unload timer.
+
+Both web and headless launches discover all downloaded language models from
+LM Studio. The web model picker shows readable names, quantizations and loaded
+status, rather than only a generated `qode-load-...` identifier. Explicit native
+preset aliases share a model entry; embedding models are not chat models and do
+not appear in this picker. `qode models` lists the same language-model inventory.
+
+Discovery and picker selection do not load weights. Run `qode load MODEL` for an
+unloaded choice, then restart the interface to refresh its catalog. Loaded choices
+are checked against Qode's context and load settings before inference. For a
+headless task with a specific already-loaded instance, use
+`LOCAL_LLM_MODEL=INSTANCE qode chat "your task"` (Linux/WSL Bash). This override
+does not change the saved default. Existing sessions retain their exact model
+instance; an unloaded or stale selection produces an error, never a silent reload
+or fallback. New downloads and load/unload changes appear on the next launch.
 Native compaction and image-recovery workflows are separate from provider retries.
 
 ## Troubleshooting and verification limits

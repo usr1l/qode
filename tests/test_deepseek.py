@@ -16,14 +16,24 @@ from local_harness.config import RuntimeConfig
 from local_harness.deepseek_launch import launch, launch_patch
 from local_harness.executables import default_deepseek_executable
 from local_harness.inference_state import _records
+from local_harness.model_catalog import HarnessModelCatalog
+from local_harness.models import ModelManager
+from test_models import Backend, FakeAdapter, instance, model
 from local_harness.state import browser_server_lease, FrontendBusyError
+
+def fixture_manager(config):
+    backend = Backend([model('fixture', display_name='Fixture Model', loaded_instances=[instance('fixture')]),
+                       model('other', display_name='Other Model'), model('embedding', type='embedding')])
+    return ModelManager(config, backend, FakeAdapter(backend))
+
 
 class DeepSeekTests(unittest.TestCase):
     def test_profile_has_fixed_local_model_no_retry_or_deadline(self):
         config=RuntimeConfig(model='model"\\name')
-        rows={r['id']:r for r in launch_patch(config,'http://127.0.0.1:123/v1',web=True)}
+        catalog=HarnessModelCatalog(config, fixture_manager(config).inventory(config.model))
+        rows={r['id']:r for r in launch_patch(config,'http://127.0.0.1:123/v1',web=True,catalog=catalog)}
         provider=rows['llm-pi-ai']['config']['providers']['qode-local']
-        self.assertEqual(provider['models'][0]['id'],config.model)
+        self.assertIn(config.model, [m['id'] for m in provider['models']])
         self.assertEqual(provider['timeoutMs'],0)
         self.assertEqual(provider['streamIdleTimeoutMs'],0)
         self.assertEqual(provider['retryPolicy']['maxRetries'],0)
@@ -48,6 +58,7 @@ class DeepSeekTests(unittest.TestCase):
                 raise OSError('child failed')
             with patch('local_harness.deepseek_launch.executable_version',return_value=(sys.executable,'fixture')), patch('local_harness.deepseek_launch.patch_runtime',return_value=Path(d)), patch('local_harness.deepseek_launch.ModelRelay') as relay, patch('local_harness.deepseek_launch.run_child',side_effect=child):
                 relay.return_value.endpoint='http://127.0.0.1:123/v1'
+                relay.return_value.catalog=HarnessModelCatalog(c, fixture_manager(c).inventory(c.model))
                 with self.assertRaises(OSError): launch(c,web=False,prompt='hi; $(touch should-not-exist)')
                 relay.return_value.close.assert_called_once()
             self.assertEqual(list((Path(d)/'deepseek').glob('launch-*')),[])
@@ -72,8 +83,7 @@ class NativeDeepSeekTests(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as d:
                 c=RuntimeConfig(state_dir=d,executable=default_deepseek_executable(),model='fixture',endpoint=f'http://127.0.0.1:{server.server_port}/v1')
-                with patch('local_harness.model_relay.ModelManager') as manager:
-                    manager.return_value.state.return_value={'ready':True}
+                with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(c)):
                     self.assertEqual(launch(c,web=False,prompt='Remember marker ALPHA. Reply FIXTURE_OK without tools.'),0)
                     logs=list((Path(d)/'deepseek/sessions').rglob('session.v*.jsonl*'))
                     self.assertTrue(logs)
@@ -107,8 +117,7 @@ class NativeDeepSeekTests(unittest.TestCase):
             threading.Thread(target=server.serve_forever,daemon=True).start()
             try:
                 c=RuntimeConfig(state_dir=str(Path(d)/'state'),executable=default_deepseek_executable(),model='fixture',endpoint=f'http://127.0.0.1:{server.server_port}/v1')
-                with patch('local_harness.model_relay.ModelManager') as manager:
-                    manager.return_value.state.return_value={'ready':True}
+                with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(c)):
                     self.assertEqual(launch(c,web=False,prompt=f'Read {fixture}. Return the contents.'),0)
                 self.assertEqual(len(requests),2)
                 outputs=[m for m in requests[1]['messages'] if m['role']=='tool']
@@ -131,8 +140,7 @@ class NativeDeepSeekTests(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as d:
                 c=RuntimeConfig(state_dir=d,executable=default_deepseek_executable(),model='fixture',endpoint=f'http://127.0.0.1:{server.server_port}/v1')
-                with patch('local_harness.model_relay.ModelManager') as manager:
-                    manager.return_value.state.return_value={'ready':True}
+                with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(c)):
                     launch(c,web=False,prompt='Reply with a long answer.')
                 self.assertTrue(accepted.is_set())
                 records=_records(d)
@@ -151,7 +159,18 @@ class NativeDeepSeekTests(unittest.TestCase):
             root=Path(d)
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-            config=RuntimeConfig(state_dir=str(root/'state'),executable=default_deepseek_executable())
+            class InventoryHandler(http.server.BaseHTTPRequestHandler):
+                def log_message(self,*a): pass
+                def do_GET(self):
+                    body=json.dumps({'models': [model('fixture', display_name='Fixture Model', loaded_instances=[instance('fixture')]),
+                                                model('other', display_name='Other Model')]}).encode()
+                    self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(body)
+            inventory=http.server.ThreadingHTTPServer(('127.0.0.1',0),InventoryHandler)
+            threading.Thread(target=inventory.serve_forever,daemon=True).start()
+            self.addCleanup(inventory.server_close)
+            self.addCleanup(inventory.shutdown)
+            config=RuntimeConfig(state_dir=str(root/'state'),executable=default_deepseek_executable(),model='fixture',
+                                 endpoint=f'http://127.0.0.1:{inventory.server_port}/v1')
             save_settings(config,root/'config.json')
             opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
             with (root/'web.log').open('w') as log:
@@ -189,8 +208,7 @@ class NativeDeepSeekTests(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as d:
                 c=RuntimeConfig(state_dir=d,executable=default_deepseek_executable(),model='fixture',endpoint=f'http://127.0.0.1:{server.server_port}/v1')
-                with patch('local_harness.model_relay.ModelManager') as manager:
-                    manager.return_value.state.return_value={'ready':True}
+                with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(c)):
                     self.assertNotEqual(launch(c,web=False,prompt='Say hello.'),0)
                 self.assertEqual(len(requests),1)
                 self.assertEqual(_records(d),[])

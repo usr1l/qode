@@ -121,6 +121,11 @@ class ModelManager:
                            "quantization": (model.get("quantization") or {}).get("name", ""),
                            "size_bytes": model.get("size_bytes", 0),
                            "loaded": bool(instances), "selected": active is not None,
+                           "input_modalities": ["text", "image"] if (preferred.get("capabilities") or {}).get("vision") is True else ["text"],
+                           "instances": [{"identifier": i["id"], "model_key": m["key"],
+                                          "context_tokens": i.get("config", {}).get("context_length"),
+                                          "input_modalities": ["text", "image"] if (m.get("capabilities") or {}).get("vision") is True else ["text"]}
+                                         for m in members for i in self._instances(m)],
                            "reasoning": reasoning_options(preferred),
                            "available": isinstance(maximum, int) and maximum >= self.config.context_tokens,
                            "max_context_tokens": maximum})
