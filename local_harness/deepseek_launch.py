@@ -139,7 +139,8 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
                     args += ["--host", "127.0.0.1", "--port", str(port)]
                     if no_open:
                         args.append("--no-open")
-                    print(terminal_text(f"DeepSeek Harness | {config.model} | http://127.0.0.1:{port}"), flush=True)
+                    name = next(row['name'] for row in relay.catalog.entries if row['id'] == relay.catalog.selected)
+                    print(terminal_text(f"DeepSeek Harness | {name} | http://127.0.0.1:{port}"), flush=True)
                     print("Select your workspace in DeepSeek. Its interface manages permissions and sessions.", flush=True)
                 else:
                     if json_events:

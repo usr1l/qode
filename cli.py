@@ -17,7 +17,7 @@ def _command_arguments(arguments):
         value = arguments[index]
         if value in ("--config", "--image", "-i"):
             index += 2
-        elif value in ("--no-open", "--json", "--plain") or value.startswith(("--config=", "--image=")):
+        elif value in ("--no-open", "--json", "--plain", "--details") or value.startswith(("--config=", "--image=")):
             index += 1
         else:
             if value in ("chat", "web", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model"):
@@ -48,7 +48,9 @@ def _parser(command):
             parser.add_argument("--accept-warnings", action="store_true", help="Accept the displayed memory assessment warnings")
     elif command == "setup":
         parser.add_argument("--no-path", action="store_true", help="Skip launcher and PATH registration")
-    elif command in {"doctor", "models"}:
+    elif command == "models":
+        parser.add_argument("--details", action="store_true", help="Show exact model keys, instance IDs and reported load settings")
+    elif command == "doctor":
         pass
     elif command == "web":
         parser.add_argument("--port", type=int, help="Web interface port (default: 8765)")
@@ -113,7 +115,8 @@ def main(argv=None):
             from local_harness.model_commands import run_model_command
             return run_model_command(config, "recover" if command == "model" else command,
                                      getattr(args, "target", None), getattr(args, "accept_warnings", False),
-                                     confirm_stopped=getattr(args, "confirm_stopped", False))
+                                     confirm_stopped=getattr(args, "confirm_stopped", False),
+                                     details=getattr(args, "details", False))
         from local_harness.deepseek_launch import launch
         if command == "web":
             return launch(config, port=8765 if args.port is None else args.port, no_open=args.no_open)

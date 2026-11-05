@@ -56,6 +56,13 @@ Browsing and completion do not call a model or change any runtime permissions.
 The plain fallback accepts the same commands and validates their arguments, with
 `/help` for discovery. Its interface does not render a picker.
 
+`/models` groups variants by readable model name and orders each group by file
+size. Precision and reported variant tags stay visible. A separate loaded summary
+reports context, parallel slots and available acceleration flags; it does not
+confuse model capacity with the current context allocation. F2 reveals exact keys,
+instance IDs and all reported load settings. The plain CLI exposes those details
+with `qode models --details`. Shared labels also feed the native web model picker.
+
 ## Implementation boundary
 
 `terminal_screen.py` owns layout, editing and rendering through pinned

@@ -24,7 +24,7 @@ class TerminalMetadataTests(unittest.TestCase):
             save_active_selection(config, 'qode-load-fixture', 'publisher/Qwen-9B-Q6_K.gguf')
             with patch.dict(os.environ, {}, clear=True):
                 values = startup_details(config)
-                self.assertEqual(values['model'], 'Qwen-9B-Q6_K')
+                self.assertEqual(values['model'], 'Qwen 9B (Q6_K)')
                 self.assertEqual(values['instance'], 'qode-load-fixture')
             with patch.dict(os.environ, {'LOCAL_LLM_MODEL': 'explicit'}):
                 self.assertEqual(startup_details(config)['model'], config.model)

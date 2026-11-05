@@ -8,6 +8,7 @@ from .coordination import model_access
 from .errors import HarnessError
 from .inference_state import reconcile_inference
 from .model_operations import ACTIVE, ModelOperations
+from .model_display import inventory_lines
 from .model_selection import ModelSelection, read_active_selection
 from .models import ModelManager, ModelError
 from .state import prepare_state_directory
@@ -59,7 +60,8 @@ def _wait_for_operation(operations):
         time.sleep(0.1)
 
 
-def run_model_command(config, action, target=None, accept_warnings=False, *, confirm_stopped=False):
+def run_model_command(config, action, target=None, accept_warnings=False, *, confirm_stopped=False,
+                      details=False, inventory_output=None):
     """Run models/status/load/unload/recover and return a shell exit status."""
     manager, operations = None, None
     try:
@@ -71,16 +73,19 @@ def run_model_command(config, action, target=None, accept_warnings=False, *, con
         selection = ModelSelection(config)
         if action == "models":
             inventory = manager.inventory(selection.status()["model"])
-            for row in inventory["models"]:
-                size = row.get("size_bytes", 0) / 1024 ** 3
-                state = "loaded" if row["loaded"] else "downloaded"
-                marker = " (selected)" if row["selected"] else ""
-                print(terminal_text(f"{row['key']} | {size:.2f} GiB | {state}{marker} | maximum context {row['max_context_tokens']:,}"))
-            for model in manager._catalog():
-                for instance in manager._instances(model):
-                    print(terminal_text(f"Instance {instance['id']}: {model.get('key')}; {instance.get('config', {})}"))
-            if not inventory["models"]:
-                print("No downloaded language models found. Download a model in LM Studio first.")
+            lines = list(inventory_lines(inventory))
+            if inventory_output is not None:
+                inventory_output('\n'.join(text for text, detail in lines if not detail), detail=False)
+                technical = '\n'.join(text for text, detail in lines if detail)
+                if technical:
+                    inventory_output('Model identifiers and load settings\n' + technical, detail=True)
+            else:
+                for text, detail in lines:
+                    if not details and detail:
+                        continue
+                    print(terminal_text(text))
+            if inventory_output is None and inventory['models'] and not details:
+                print('\nExact keys and load settings: qode models --details')
             return 0
         if action == "status":
             print(json.dumps({"endpoint": config.endpoint, "default_model_key": getattr(config, "default_model_key", ""),

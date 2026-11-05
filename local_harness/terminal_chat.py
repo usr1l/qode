@@ -7,7 +7,6 @@ import sys
 
 from . import HarnessError
 from .deepseek_launch import launch, validate_session_id
-from .model_selection import selected_config
 from .terminal_commands import command_help, parse_command
 from .terminal_text import terminal_text
 from .terminal_ui import detail, section
@@ -124,7 +123,7 @@ def run_terminal(config, *, ask=None, plain=False):
             pass
         ask = input
     view = PlainTerminal()
-    from .terminal_screen import TerminalScreen, screen_available
+    from .terminal_screen import TerminalScreen, screen_available, startup_details
     if ask is input and not plain and screen_available():
         view = TerminalScreen(config)
         import signal
@@ -141,7 +140,7 @@ def run_terminal(config, *, ask=None, plain=False):
                 say('Resume later: qode, then /resume ' + view.session_id)
     section("Qode | DeepSeek Harness")
     detail("Workspace", Path.cwd())
-    detail("Startup model", selected_config(config).model)
+    detail("Startup model", startup_details(config)['model'])
     say("Type /help for commands. Ctrl+C stops a task; Ctrl+D exits.")
     say("Approval dialogs and attachments currently require qode web.")
     return _chat_loop(config, ask, view)
@@ -200,8 +199,11 @@ def _chat_loop(config, ask, view):
                         import io
                         from contextlib import redirect_stdout, redirect_stderr
                         with redirect_stdout(io.StringIO()) as output, redirect_stderr(output):
-                            run_model_command(config, "models")
-                        say(output.getvalue())
+                            result = run_model_command(config, "models", inventory_output=say)
+                        if output.getvalue():
+                            say(output.getvalue())
+                        if result == 0:
+                            say('F2 shows model keys and all reported load settings.')
                 except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
                     say("Error: " + str(exc))
             else:

@@ -24,7 +24,14 @@ DeepSeek retains each existing conversation's model selection.
 `model_catalog.py` builds one per-launch catalog from `ModelManager.inventory`
 for both web and headless profiles. It groups configured native preset aliases,
 excludes embeddings, and provides readable names, quantization, loaded status,
-and declared vision support. Context metadata is capped by Qode's configured
+and declared vision support. `model_display.py` supplies shared names, retaining
+precision and variant tags, and orders variants by file size within each model.
+These are display labels; the exact download keys and loaded instance IDs still
+route requests. Terminal `/models` and `qode models` separate the model limit from
+the reported loaded context/parallel slots. F2 or `qode models --details` exposes
+identifiers and raw load settings without a default dictionary dump. Loaded
+settings come from the same inventory snapshot, not a second REST catalog read.
+Context metadata is capped by Qode's configured
 window and the advertised loaded/model capacity; readiness still verifies SDK
 settings before inference. All downloaded language models remain discoverable,
 including ones that cannot serve the configured context yet. A failed inventory

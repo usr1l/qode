@@ -22,6 +22,8 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `model_relay.py`, `http_relay.py`: coordinated fixed-upstream HTTP forwarding.
 - `models.py`, `model_catalog.py`, `model_operations.py`, `model_transport.py`, `model_profile.py`,
   `scripts/model_service/`: inventory, loading, memory checks, SDK adapter, presets.
+- `model_display.py`: shared readable model labels and inventory presentation;
+  display formatting never changes download keys, instance IDs or routing.
 - `model_selection.py`, `coordination.py`, `inference_state.py`: client selection,
   cross-process locks and durable uncertain operations.
 - `model_downloads.py`, `terminal_process.py`: explicit foreground host downloads.

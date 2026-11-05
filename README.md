@@ -137,8 +137,18 @@ qode
 ```
 
 Skip `server start` when the configured server already runs. `qode load` uses the
-saved default download; `qode load MODEL` selects a key from `qode models`. Loading
+saved default download; `qode load MODEL` selects a key from `qode models --details`. Loading
 and interface startup remain separate operations.
+
+`qode models` and terminal `/models` group variants under readable model names,
+smallest files first. Precision labels such as `Q6_K`, `Q8_K_XL` and `BF16` stay
+explicit, including reported variant tags such as `UD`. File sizes are download
+sizes, not runtime RAM estimates. Each model's context limit is separate from
+the reported loaded context, parallel slots and acceleration settings. F2 reveals
+keys, instance IDs and all reported load settings in the full-screen terminal;
+`qode models --details` prints them in the shell. Loading still uses exact keys.
+The browser's model picker uses the same names and ordering after restarting
+`qode web`; existing sessions retain their selected model identifiers.
 
 The terminal has a compact model/workspace header, a scrollable conversation,
 status row and persistent message box. Type a message and press Enter; follow-ups
@@ -153,9 +163,9 @@ exits. Unknown names show no matches; `/plan` is not implemented in the terminal
 Ctrl+D exits when the input is empty; Ctrl+C clears idle input or interrupts a
 running task.
 
-Page Up/Down scroll, Ctrl+End returns to the latest entry, and F2 toggles tool
-arguments and routine diagnostics. Errors remain visible. You can draft your next
-message while the model works; press Enter once the task settles to send it.
+Page Up/Down scroll, Ctrl+End returns to the latest entry, and F2 toggles model
+details, tool arguments and routine diagnostics. Errors remain visible. You can
+draft your next message while the model works; press Enter once the task settles to send it.
 Small windows show resize guidance and retain the draft. NO_COLOR disables color.
 The header reports configured context, not measured usage; its friendly model
 label comes from the saved selection, not a live availability probe.
@@ -211,6 +221,7 @@ by DeepSeek; no automatic conversation transfer occurs.
 | `qode server start [--bind IP]` | Start the configured inference-host server |
 | `qode server status` | Check server connectivity |
 | `qode models` | List downloads and loaded instances |
+| `qode models --details` | Include exact keys, instance IDs and reported load settings |
 | `qode load [MODEL] [--accept-warnings]` | Assess memory and explicitly load/reuse a model |
 | `qode unload [INSTANCE]` | Unload through the same model coordinator |
 | `qode model recover` | Inspect and reconcile interrupted model operations |

@@ -32,6 +32,15 @@ class CliTests(unittest.TestCase):
             self.assertEqual(cli.main(['--plain']), 0)
             self.assertTrue(terminal.call_args.kwargs['plain'])
 
+    def test_model_details_do_not_launch_a_harness(self):
+        with patch.object(cli.RuntimeConfig, 'from_env', return_value=RuntimeConfig()), patch(
+                'local_harness.model_commands.run_model_command', return_value=0) as models, patch(
+                'local_harness.deepseek_launch.launch') as launch:
+            self.assertEqual(cli.main(['models', '--details']), 0)
+            self.assertEqual(models.call_args.args[1], 'models')
+            self.assertTrue(models.call_args.kwargs['details'])
+            launch.assert_not_called()
+
     def test_unsupported_features_are_explicit_and_do_not_launch(self):
         for args in (["--image", "x.png"], ["resume", "old-codex-id"], ["resume", "--last"], ["resume", "--prompt", "hello"], ["chat"], ["chat", " "], ["--json"]):
             with self.subTest(args=args), patch.object(cli.RuntimeConfig, "from_env", return_value=RuntimeConfig()), patch("local_harness.deepseek_launch.launch") as launch:

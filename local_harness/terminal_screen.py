@@ -9,6 +9,7 @@ import threading
 import time
 
 from .model_selection import read_active_selection, selected_config
+from .model_display import model_label
 from .terminal_commands import command_matches
 from .terminal_dependencies import enable_terminal_dependencies
 from .terminal_text import terminal_text
@@ -19,9 +20,9 @@ def startup_details(config):
     selected = selected_config(config)
     active = read_active_selection(config)
     key = active['model_key'] if active and active['identifier'] == selected.model else selected.model
-    name = key.rsplit('/', 1)[-1]
-    if name.lower().endswith('.gguf'):
-        name = name[:-5]
+    # Without weight metadata an instance ID is opaque, not a model filename.
+    name = (model_label(key).name if key != selected.model or '@' in key or key.lower().endswith('.gguf')
+            else terminal_text(key))
     workspace = terminal_text(Path.cwd()).replace('\n', '\\n').replace('\t', '\\t')
     return {'model': terminal_text(name), 'instance': selected.model,
             'workspace': workspace, 'context': config.context_tokens}

@@ -38,6 +38,51 @@ class ModelCommandTests(unittest.TestCase):
         self.assertIn("second", output)
         self.assertEqual(self.adapter.calls, [])
 
+    def test_inventory_groups_variants_and_separates_capacity_from_loaded_settings(self):
+        loaded = instance('qode-load-fixture', 65536)
+        loaded['config'].update(parallel=4, flash_attention=True, offload_kv_cache_to_gpu=False,
+                                eval_batch_size=2048, speculative_draft_model='')
+        self.config = replace(self.config, model='qode-load-fixture')
+        self.backend.models = [
+            model('qwen3.5-9b@bf16', 'BF16', display_name='Qwen3.5 9B', size_bytes=18 * 1024**3),
+            model('qwen3.8-27b@q4_k_m', display_name='Qwen3.8 27B UD'),
+            model('qwen3.5-9b@q6_k', 'Q6_K', display_name='Qwen3.5 9B', size_bytes=8 * 1024**3,
+                  loaded_instances=[loaded]),
+        ]
+        code, output, error = self.run_command('models')
+        self.assertEqual(code, 0, error)
+        self.assertEqual(output.count('Qwen 3.5 9B | Model limit:'), 1)
+        self.assertIn('Q6_K | 8.00 GiB file | Loaded (selected)', output)
+        self.assertIn('Q4_K_M, UD', output)
+        self.assertLess(output.index('Q6_K |'), output.index('BF16 |'))
+        self.assertIn('Model limit: 131,072 tokens', output)
+        self.assertIn('Context: 65,536 tokens | Parallel slots: 4', output)
+        self.assertIn('GPU KV cache: Off', output)
+        self.assertNotIn('qode-load-fixture', output)
+        self.assertNotIn('eval_batch_size', output)
+        self.assertEqual(len(self.backend.calls), 1)
+        self.assertEqual(self.adapter.calls, [])
+        code, output, error = self.run_command('models', details=True)
+        self.assertEqual(code, 0, error)
+        self.assertIn('Key: qwen3.5-9b@q6_k', output)
+        self.assertIn('Instance: qode-load-fixture', output)
+        self.assertIn('eval_batch_size: 2048', output)
+        self.assertIn('speculative_draft_model: ""', output)
+
+    def test_unknown_metadata_is_not_displayed_as_zero_and_detail_events_remain_separate(self):
+        self.backend.models = [model('custom', '', size_bytes=None, max_context_length=0,
+                                    loaded_instances=[{'id': 'custom-instance', 'config': {}}])]
+        events = []
+        code, output, error = self.run_command('models', inventory_output=lambda text, **kwargs: events.append((text, kwargs['detail'])))
+        self.assertEqual(code, 0, error)
+        self.assertEqual(output, '')
+        visible = '\n'.join(text for text, detail in events if not detail)
+        hidden = '\n'.join(text for text, detail in events if detail)
+        self.assertIn('File size not reported', visible)
+        self.assertIn('Context: not reported | Parallel slots: not reported', visible)
+        self.assertNotIn('custom-instance', visible)
+        self.assertIn('Instance: custom-instance', hidden)
+
     def test_load_explicit_model_then_scoped_unload(self):
         code, output, error = self.run_command("load", "first")
         self.assertEqual(code, 0, error + output)

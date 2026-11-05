@@ -71,6 +71,33 @@ class ModelCatalogTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 missing.require_loaded(invalid)
 
+    def test_readable_names_preserve_variants_and_exact_routing_in_both_interfaces(self):
+        self.backend.models = [
+            model('qwen3.5-9b@q8_k_xl', 'Q8_K_XL', display_name='Qwen3.5 9B UD', size_bytes=13 * 1024**3),
+            model('qwen3.5-9b@q6_k', 'Q6_K', display_name='Qwen3.5 9B', size_bytes=8 * 1024**3,
+                  loaded_instances=[instance('loaded-q6', 65536)]),
+        ]
+        catalog = self.catalog()
+        self.assertEqual([row['id'] for row in catalog.entries], ['loaded-q6', 'qwen3.5-9b@q8_k_xl'])
+        self.assertEqual(catalog.entries[0]['name'], 'Qwen 3.5 9B (Q6_K) [loaded]')
+        self.assertEqual(catalog.entries[1]['name'], 'Qwen 3.5 9B (Q8_K_XL, UD) [not loaded]')
+        self.assertEqual(catalog.require_loaded('loaded-q6'), 'qwen3.5-9b@q6_k')
+        for web in (False, True):
+            providers = next(row['config']['providers'] for row in launch_patch(
+                self.config, 'http://127.0.0.1:123/v1', web=web, catalog=catalog) if row['id'] == 'llm-pi-ai')
+            self.assertEqual(providers['qode-local']['models'], catalog.entries)
+        self.assertEqual(self.adapter.calls, [])
+
+    def test_filename_fallback_keeps_precision_without_duplicate_suffix_or_terminal_controls(self):
+        self.backend.models = [
+            model('publisher/Qwen3.5-9B-UD-Q8_K_XL.gguf', '', display_name=''),
+            model('custom-key', 'Q6_K', display_name='Custom Model (Q6_K)\x07'),
+        ]
+        config = replace(self.config, model='custom-key')
+        rows = {row['id']: row['name'] for row in self.catalog(config).entries}
+        self.assertEqual(rows['publisher/Qwen3.5-9B-UD-Q8_K_XL.gguf'], 'Qwen 3.5 9B (Q8_K_XL, UD) [not loaded]')
+        self.assertEqual(rows['custom-key'], 'Custom Model (Q6_K) [not loaded]')
+
     def test_ambiguous_ids_and_inventory_failure_are_not_silently_hidden(self):
         self.backend.models[1]['loaded_instances'] = [instance('loaded-q6')]
         with self.assertRaisesRegex(ModelError, 'Ambiguous'):

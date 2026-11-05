@@ -168,16 +168,18 @@ class TerminalChatTests(unittest.TestCase):
                                        stdin=slave, stdout=slave, stderr=slave, cwd=d)
             os.close(slave)
             transcript = bytearray()
-            def until(marker):
+            def until(marker, offset=0):
                 end = time.monotonic() + 10
-                while marker not in transcript and time.monotonic() < end:
+                while marker not in transcript[offset:] and time.monotonic() < end:
                     if select.select([master], [], [], .1)[0]:
                         transcript.extend(os.read(master, 65536))
-                self.assertIn(marker, transcript)
+                self.assertIn(marker, transcript[offset:])
             try:
                 until(b'qode> ')
+                offset = len(transcript)
                 os.write(master, b'/help\n')
-                until(b'/resume ID')
+                until(b'qode> ', offset)  # Interrupt idle input, not the preceding help print.
+                self.assertIn(b'/resume ID', transcript[offset:])
                 process.send_signal(signal.SIGINT)
                 until(b'Input cleared')
                 os.write(master, b'/new\n/session\n/exit\n')

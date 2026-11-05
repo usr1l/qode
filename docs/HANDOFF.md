@@ -2,6 +2,41 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Readable model names and grouped inventory, 2026-11-05
+
+`qode models` and terminal `/models` now group variants under readable names such
+as Qwen 3.5 9B, with the smallest files first. Precision and reported UD tags remain
+explicit. Model context limits appear separately from reported loaded context,
+parallel slots, flash attention and GPU KV cache. The default view no longer dumps
+instance hashes or Python dictionaries. F2 reveals identifiers and individual load
+settings in the full-screen terminal; `qode models --details` prints exact keys,
+instance IDs and all reported settings. File sizes describe weights, not runtime RAM.
+
+`model_display.py` supplies shared labels and ordering to the terminal, CLI and
+web/headless model catalogs. The terminal startup label uses the same formatting
+when a cached weight key is available; unrecognized instance IDs remain opaque.
+The browser launch banner also uses its catalog name. Names are presentation only:
+download keys, preset grouping, instance bindings, selection and loading behavior
+are unchanged. Inventory now carries each instance's reported config from the same
+REST snapshot, removing the separate catalog read previously used for the dump.
+
+Verification: 157 default Python checks discovered, 149 passed and eight native
+checks skipped. All eight optional native checks passed separately on installed
+DeepSeek 0.2.1-rc.5 with controlled providers, including terminal resume/cancellation
+and native web startup. Shared-catalog tests cover both profiles and exact routing;
+display tests cover grouping, settings/limit separation, details, unknown metadata,
+filename fallback, duplicate precision text and control sanitization. A pre-existing
+plain-terminal PTY test now waits for the next prompt before testing idle Ctrl+C,
+avoiding a race with help output. Model-service JavaScript, compilation, Bash syntax
+and whitespace checks passed.
+
+Live read-only LM Studio inventory confirmed both compact and detailed CLI views.
+The full-screen `/models` and F2 views were inspected through a real PTY. An isolated
+native web preview showed all five friendly model labels in the actual picker,
+including loaded state and retained UD tags. Its temporary server/browser were
+closed afterward; the user's browser was not restarted. No live inference, model
+load/unload, model-file rename or personal-settings change ran for this work.
+
 ## Terminal slash-command picker, 2026-11-05
 
 Typing `/` now opens a live command list with descriptions and prefix filtering.

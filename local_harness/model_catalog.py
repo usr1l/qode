@@ -3,6 +3,7 @@
 import shlex
 
 from .models import ModelError, validate_model_key
+from .model_display import inventory_label, ordered_models
 
 
 class HarnessModelCatalog:
@@ -17,10 +18,8 @@ class HarnessModelCatalog:
         self.bindings = {}
         self.selected = config.model
         self.config = config
-        for row in inventory["models"]:
-            name = row["name"]
-            if row["quantization"]:
-                name += " (" + row["quantization"] + ")"
+        for row in ordered_models(inventory["models"]):
+            name = inventory_label(row).name
             instances = row["instances"]
             if instances:
                 for instance in instances:
