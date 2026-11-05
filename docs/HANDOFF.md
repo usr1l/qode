@@ -2,6 +2,28 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Q8 128K eight-slot trial at 8% GPU offload, 2026-11-05
+
+Qwen3.5 9B Q8_K_XL completed eight short SDK tasks at unified 128K context,
+eight slots and GPU ratio 0.08. All eight exact JSON checks passed in 256.35
+seconds, with 424 output tokens and eight overlapping client-observed streams.
+Sampled minimum free RAM/VRAM: 3.530/1.179 GiB; no monitoring floor triggered.
+The previous FP16-cache/2048-512-batch/32-checkpoint profile failed the backend
+memory estimate at 128K and was not loaded. The successful profile used Q8_0
+K/V cache, batch 512/128 and zero checkpoints. Flash attention and GPU KV offload
+remained enabled. Prompts were about 2K tokens each; full-context, sustained-load
+and native agent behavior remain unverified.
+
+Unloaded Q8 afterward and restored the default Q6 at 64K/four slots, now applying
+the already-saved GPU ratio 0.08. Its prior loaded ratio was still 0.3; every
+other SDK load setting matched. Saved configuration bytes stayed unchanged,
+readiness passed and unresolved inference is empty. Existing clients need a
+restart to use the new instance. No Q6 restoration prediction ran. No production
+source changed; the trial used a private source snapshot at 238f326.
+
+Evidence: ~/outputs/qode-q8-128k-eight-2026-11-05/REPORT.md, summary.csv and raw
+per-stage logs, settings, telemetry, request results and final snapshot.
+
 ## Saved GPU offload changed to 8%, 2026-11-05
 
 At the user's request, saved model_load_options.gpu.ratio is now 0.08 globally
@@ -11,8 +33,8 @@ atomic save and verified its exact-byte backup. Generated load configurations
 for all five downloaded model keys and configured native presets use 0.08.
 The existing Q6 instance remains at 64K/four slots/0.30 until explicit reload;
 its full loaded settings were unchanged. No inference or model mutation ran.
-Historical benchmark profiles retain their measured settings. Only Q6 at the
-256K/four-slot profile has completed inference verification at 0.08 so far.
+Historical benchmark profiles retain their measured settings. At that checkpoint,
+only Q6 at the 256K/four-slot profile had completed inference verification at 0.08.
 The prior defaults audit is a snapshot taken before this saved-setting change.
 
 ## Installed-model discovery in both harness profiles, 2026-11-05
