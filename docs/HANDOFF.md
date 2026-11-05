@@ -2,6 +2,27 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Q6 eight-slot GPU 0.33 test, 2026-11-05
+
+After unloading Q8, loaded Qwen3.5 9B Q6_K at GPU ratio 0.33 with unified 64K
+context and eight prediction slots. All eight approximately 2K-input direct SDK
+retrieval/arithmetic requests passed in 59.34 seconds, with eight overlapping
+client-observed decoding streams and 430 total output tokens. SDK 2.0.0 was used;
+these were not DeepSeek agent tasks or a general model-quality benchmark.
+
+Sampled minimum free RAM/VRAM: 11.21/1.935 GiB. Neither the 3 GiB RAM nor 384 MiB
+VRAM monitoring threshold triggered. All requests returned normal final responses
+and cleanup completed. The loaded model/settings were verified afterward; no
+unresolved inference remains and saved configuration bytes are unchanged. Q6
+remains loaded with this temporary profile, superseding the Q8 loaded state below.
+
+The prior Q8 eight-slot run at GPU ratio 0.22 took 91.82 seconds. Context and
+fixtures match, but offload, output counts and host/cache conditions differ;
+the timings compare these profiles rather than isolating quantization effects.
+Long-context, sustained-load and native agent behavior remain unverified by this
+short test. Private evidence, scripts and matching Qode launch command:
+~/outputs/qode-q6-eight-2026-11-05/gpu-033/REPORT.md and summary.csv.
+
 ## Q8 eight-slot GPU 0.33 trial, 2026-11-05
 
 Retried the same unified 64K/eight-slot Q8 profile with GPU ratio 0.33. The
