@@ -134,6 +134,121 @@ class TerminalScreenTests(unittest.TestCase):
         self.pipe.send_text('/sta\t\r')
         self.assertEqual(result.get(timeout=5), '/status')
 
+    def test_slash_opens_menu_filters_and_runs_selected_command(self):
+        result = self.ask()
+        self.pipe.send_text('/')
+        self.until(self.screen.commands_visible)
+        menu = ''.join(text for _, text in self.screen.command_fragments())
+        self.assertIn('/resume ID', menu)
+        self.assertIn('Installed and loaded models', menu)
+        self.assertTrue(result.empty())
+        self.pipe.send_text('s')
+        self.until(lambda: self.screen.composer.text == '/s')
+        menu = ''.join(text for _, text in self.screen.command_fragments())
+        self.assertIn('/session', menu)
+        self.assertIn('/status', menu)
+        self.assertNotIn('/resume', menu)
+        self.pipe.send_text('\x1b[B\r')
+        self.assertEqual(result.get(timeout=5), '/status')
+
+    def test_tab_fills_at_cursor_end_without_running_and_enter_requests_resume_id(self):
+        result = self.ask()
+        self.pipe.send_text('/res\r')
+        self.until(lambda: self.screen.composer.text == '/resume ')
+        self.assertFalse(self.screen.commands_visible())
+        self.assertTrue(result.empty())
+        self.pipe.send_text('session-old\r')
+        self.assertEqual(result.get(timeout=5), '/resume session-old')
+        result = self.ask()
+        self.pipe.send_text('/qui\t')
+        self.until(lambda: self.screen.composer.text == '/exit')
+        self.assertEqual(self.screen.composer.buffer.cursor_position, len('/exit'))
+        self.assertTrue(result.empty())
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), '/exit')
+
+    def test_escape_preserves_text_and_editing_reopens_menu(self):
+        result = self.ask()
+        self.pipe.send_text('/he')
+        self.until(self.screen.commands_visible)
+        self.pipe.send_text('\x1b')
+        self.until(lambda: self.screen.commands_dismissed)
+        self.assertEqual(self.screen.composer.text, '/he')
+        self.assertFalse(self.screen.commands_visible())
+        self.assertTrue(result.empty())
+        self.pipe.send_text('l')
+        self.until(lambda: self.screen.composer.text == '/hel')
+        self.assertTrue(self.screen.commands_visible())
+        self.pipe.send_text('\x1b\r')  # Alt+Enter still inserts a newline with the menu open.
+        self.until(lambda: self.screen.composer.text == '/hel\n')
+        self.assertFalse(self.screen.commands_visible())
+        self.assertTrue(result.empty())
+
+    def test_filter_resets_selection_and_unknown_commands_do_not_complete(self):
+        result = self.ask()
+        self.pipe.send_text('/\x1b[A')
+        self.until(lambda: self.screen.command_index == 6)
+        self.pipe.send_text('mo')
+        self.until(lambda: self.screen.composer.text == '/mo')
+        self.assertEqual(self.screen.command_index, 0)
+        self.pipe.send_text('\t')
+        self.until(lambda: self.screen.composer.text == '/models')
+        self.assertTrue(result.empty())
+        self.pipe.send_text('\x03/pla\t')
+        self.until(lambda: self.screen.composer.text == '/pla')
+        self.assertIn('No matching command', ''.join(text for _, text in self.screen.command_fragments()))
+        self.assertTrue(result.empty())
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), '/pla')
+
+    def test_small_menu_scrolls_selected_choice_and_blocks_hidden_selection(self):
+        from prompt_toolkit.data_structures import Size
+        result = self.ask()
+        self.output.size = Size(rows=28, columns=60)
+        height = self.screen.minimum_height()
+        self.output.size = Size(rows=height, columns=60)
+        self.screen.app.invalidate()
+        self.pipe.send_text('/\x1b[A')
+        self.until(lambda: self.screen.command_index == 6)
+        self.assertEqual(self.screen.command_height(), 2)
+        menu = ''.join(text for _, text in self.screen.command_fragments())
+        self.assertIn('> /exit', menu)
+        self.assertNotIn('/help', menu)
+        self.output.size = Size(rows=height - 1, columns=60)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\t\r')
+        time.sleep(.15)
+        self.assertTrue(result.empty())
+        self.assertEqual(self.screen.composer.text, '/')
+        self.output.size = Size(rows=height, columns=60)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), '/exit')
+
+    def test_command_drafted_during_work_waits_for_next_prompt(self):
+        result = self.ask()
+        self.pipe.send_text('task\r')
+        self.assertEqual(result.get(timeout=5), 'task')
+        self.pipe.send_text('/new\r')
+        self.until(lambda: self.screen.composer.text == '/new')
+        self.assertTrue(self.screen.pending.empty())
+        result = self.ask()
+        self.assertTrue(result.empty())
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), '/new')
+
+    def test_command_menu_does_not_intercept_arguments_or_multiline_editing(self):
+        result = self.ask()
+        self.pipe.send_text('/resume session-old')
+        self.until(lambda: self.screen.composer.text == '/resume session-old')
+        self.assertFalse(self.screen.commands_visible())
+        self.pipe.send_text('\x03first\n/help')
+        self.until(lambda: self.screen.composer.text == 'first\n/help')
+        self.assertFalse(self.screen.commands_visible())
+        self.pipe.send_text('\x1b[A')
+        self.until(lambda: self.screen.composer.buffer.document.cursor_position_row == 0)
+        self.assertTrue(result.empty())
+
     def test_busy_ctrl_c_requests_the_existing_signal_cleanup(self):
         import signal
         result = self.ask()
@@ -211,9 +326,14 @@ raise SystemExit(cli.main(['--config', sys.argv[2]]))
                                        env={**os.environ, 'TERM': 'xterm-256color'})
             os.close(slave)
             transcript = bytearray()
-            def until(marker, offset=0):
+            def until(marker, offset=0, *, redraw=False):
                 end = time.monotonic() + 15
+                next_redraw = time.monotonic() + .5
                 while marker not in transcript[offset:] and time.monotonic() < end:
+                    if redraw and time.monotonic() >= next_redraw:
+                        # A raw PTY capture cannot reconstruct incremental screen updates.
+                        os.write(master, b'\x0c')
+                        next_redraw = time.monotonic() + .5
                     if select.select([master], [], [], .1)[0]:
                         try: transcript.extend(os.read(master, 65536))
                         except OSError: break
@@ -221,6 +341,14 @@ raise SystemExit(cli.main(['--config', sys.argv[2]]))
                 return transcript.index(marker, offset) + len(marker)
             try:
                 until(b'Your workspace')
+                os.write(master, b'/')
+                until(b'Commands  1/7')
+                os.write(master, b's\x1b[B\r')
+                until(b'Configured context:', redraw=True)
+                self.assertEqual(requests, [])
+                os.write(master, b'/pla\r')
+                until(b'Unknown command.', redraw=True)
+                self.assertEqual(requests, [])
                 os.write(master, b'Remember FULLSCREEN_ALPHA.\r')
                 self.assertTrue(accepted.wait(10))
                 os.write(master, b'Repeat the previous marker.')

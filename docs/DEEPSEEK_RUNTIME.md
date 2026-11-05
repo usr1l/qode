@@ -86,6 +86,11 @@ returned session ID on the next turn. `/new` drops only the current UI selection
 `/resume ID` defers native validation until the next message. `/session` reports
 the identity, `/models` uses shared inventory, `/status` reports configuration,
 and `/help`/`/exit` control the UI.
+The full-screen `/` menu filters supported commands, accepts arrow-key selection,
+uses Enter to run or Tab to fill, and closes with Esc. `/resume` waits for an ID;
+`/quit` aliases `/exit`. Help and input validation use the same command registry
+as the picker. Unknown commands, including `/plan`, never become model requests.
+This terminal control does not change native web controls or runtime permissions.
 Startup shows the caller's directory and configured selection without starting
 inference. Redirected stdin requires the explicit one-shot `qode chat` command.
 Pinned prompt_toolkit handles the composer, keyboard decoding and resize on a

@@ -2,12 +2,42 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Terminal slash-command picker, 2026-11-05
+
+Typing `/` now opens a live command list with descriptions and prefix filtering.
+Up/Down selects, Enter runs, Tab fills without running, and Esc dismisses while
+preserving input. `/resume` fills a trailing space for the required session ID.
+The menu lists `/help`, `/new`, `/resume`, `/session`, `/status`, `/models` and
+`/exit`; `/quit` also resolves to exit. Unsupported names show no matches and
+never become model requests. `/plan` remains unimplemented in the terminal.
+
+`terminal_commands.py` is the registry for discovery, help, aliases and argument
+validation in both full-screen and plain terminal input. Existing handlers retain
+their runtime/shared-model owners. Menu navigation does not invoke a model or change
+permissions. Commands cannot run while a task is active. Completion can edit a draft
+during work; the user must press Enter after cleanup to run it. Narrow menus keep the
+selected choice visible; undersized windows block acceptance. Argument entry and
+multiline editing retain their normal arrow keys. Native web retains its own UI;
+this change adds terminal discovery, not a new shared application capability.
+
+Verification: 152 default Python tests discovered, 144 passed and eight native
+checks skipped. The opt-in native full-screen test passed separately against
+installed DeepSeek 0.2.1-rc.5 with a controlled provider, covering menu dispatch,
+unknown-command rejection without inference, two-turn recall, retained drafts
+and cleanup. Its PTY assertion now requests a redraw when checking text because
+raw output bytes do not reconstruct incremental screen updates. Keyboard tests
+cover filtering, selection, Tab/Enter, required IDs, aliases, Escape, resize,
+unknown names and commands drafted during work. Terminal captures were inspected
+at 110x30 and 48x15. Model-service JavaScript, Python compilation, Bash syntax and
+whitespace checks passed. No live LM Studio inference or model changes ran.
+
 ## Terminal visual skeleton, 2026-11-05
 
 `qode` now uses a full-screen layout in supported terminals: compact Qode/DeepSeek
 header, cached model label, workspace/configured context, scrollable conversation,
 activity/session row and persistent multiline composer. Enter sends; Ctrl+J or
-Alt+Enter adds a line; Tab completes commands; Page Up/Down scroll; Ctrl+End follows
+Alt+Enter adds a line; the slash picker above supersedes initial Tab-only completion;
+Page Up/Down scroll; Ctrl+End follows
 new output; F2 reveals detail. Errors remain visible. Drafting during a turn does
 not submit or queue another request. Below 48x14, input remains preserved but cannot
 be submitted unseen. `/status` reports configuration without claiming measured usage.

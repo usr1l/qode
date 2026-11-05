@@ -79,6 +79,24 @@ class TerminalChatTests(unittest.TestCase):
         self.assertIn('Input cleared', output)
         self.assertIn('Invalid DeepSeek session ID', output)
 
+    def test_menu_commands_dispatch_locally_and_validate_arguments(self):
+        with patch('local_harness.model_commands.run_model_command', return_value=0) as models:
+            result, output, launch = self.run_chat(
+                ['/help', '/new', '/resume session-existing', '/session', '/status', '/models',
+                 '/resume', '/new extra', '/plan', '/help\nunwanted task', '/quit'], self.successful_turn)
+        self.assertEqual(result, 0)
+        launch.assert_not_called()
+        models.assert_called_once()
+        self.assertEqual(models.call_args.args[1], 'models')
+        self.assertIn('Commands and keyboard help', output)
+        self.assertIn('History is preserved', output)
+        self.assertIn('Session: session-existing', output)
+        self.assertIn('Configured context:', output)
+        self.assertIn('Usage: /resume ID', output)
+        self.assertIn('Usage: /new', output)
+        self.assertIn('Usage: /help', output)
+        self.assertIn('Unknown command.', output)
+
     def test_noninteractive_input_requires_explicit_task(self):
         with patch('sys.stdin', io.StringIO('dangerous task\n')):
             with self.assertRaisesRegex(ValueError, 'interactive terminal'):

@@ -26,7 +26,7 @@ The full-screen layout has four regions:
 3. A status row showing readiness or activity, elapsed task time and session identity.
    It does not invent token percentages, throughput, connected state or approval mode.
 4. A bordered multiline composer and keyboard help. Enter submits, Ctrl+J or
-   Alt+Enter adds a line, Tab completes known commands, and bracketed paste preserves
+   Alt+Enter adds a line, `/` opens command discovery, and bracketed paste preserves
    newlines. Input drafted during work remains editable and is sent only by pressing
    Enter after the current task settles. There is no automatic message queue.
 
@@ -39,6 +39,23 @@ Page Up/Down scroll the conversation; Ctrl+End follows its latest entry. Below
 of hidden input. Ctrl+C can still stop work; Ctrl+D exits with an empty idle input.
 The render buffer is bounded; native persisted history remains authoritative.
 
+## Slash commands
+
+Typing `/` at the beginning of a single-line input opens the supported commands
+with descriptions. The menu filters by command-name prefix. Up/Down moves and
+wraps the selection; Enter runs it, Tab inserts it without executing, and Esc
+closes the menu without deleting input. Editing the command name reopens it.
+An argument-taking command such as `/resume` fills the name and a trailing space;
+the user supplies its ID and presses Enter. `/quit` resolves to `/exit`.
+Unknown prefixes show an explicit no-match message. `/plan` is not supported.
+
+The selected row remains visible when the list shrinks in short windows. The menu
+does not intercept arrow keys inside arguments or multiline messages. Hidden
+choices cannot be accepted, and Enter cannot run a command during an active task.
+Browsing and completion do not call a model or change any runtime permissions.
+The plain fallback accepts the same commands and validates their arguments, with
+`/help` for discovery. Its interface does not render a picker.
+
 ## Implementation boundary
 
 `terminal_screen.py` owns layout, editing and rendering through pinned
@@ -47,6 +64,11 @@ The screen runs on a rendering thread; `terminal_chat.py` keeps the same synchro
 chat loop on the main thread. DeepSeek launching, signal forwarding, reservations,
 provider cleanup and session persistence retain their existing owners. UI callbacks
 submit input or request the existing SIGINT path; they never execute tools.
+`terminal_commands.py` defines command names, descriptions, aliases and required
+arguments for the picker, help text and dispatch validation. Handlers remain in
+the shared terminal chat loop, so full-screen and plain input perform the same
+operations. Native web retains its own controls; this picker changes terminal
+interaction only and does not introduce a new application or model capability.
 
 Pinned, hash-checked Python wheels install into ignored
 `scripts/terminal_runtime/vendor/` during explicit setup. Startup never installs

@@ -9,6 +9,7 @@ import threading
 import time
 
 from .model_selection import read_active_selection, selected_config
+from .terminal_commands import command_matches
 from .terminal_dependencies import enable_terminal_dependencies
 from .terminal_text import terminal_text
 from .terminal_ui import text_width
@@ -68,6 +69,8 @@ class TerminalScreen:
         self.ready = threading.Event()
         self.closed = False
         self.thread = None
+        self.command_index = 0
+        self.commands_dismissed = False
 
         class TranscriptLexer(Lexer):
             def lex_document(self, document):
@@ -87,12 +90,18 @@ class TerminalScreen:
                                  dont_extend_height=True,
                                  prompt=[('class:accent', '> ')], wrap_lines=True,
                                  history=InMemoryHistory(), name='message')
+        self.composer.buffer.on_text_changed += self._command_text_changed
         keys = KeyBindings()
 
         @keys.add('enter')
         def submit(event):
             if not self.awaiting_input or self.small():
                 return
+            if self.commands_visible() and self.command_options():
+                command = self.command_options()[self.command_index]
+                self.fill_command(command)
+                if command.argument:
+                    return
             value = self.composer.text
             if not value.strip():
                 return
@@ -150,12 +159,24 @@ class TerminalScreen:
 
         @keys.add('tab')
         def complete(event):
-            commands = ['/help', '/new', '/resume', '/session', '/status', '/models', '/exit']
-            matches = [value for value in commands if value.startswith(self.composer.text)]
-            if len(matches) == 1:
-                self.composer.buffer.document = Document(matches[0] + (' ' if matches[0] == '/resume' else ''))
-            elif self.composer.text.startswith('/'):
-                self.state = '  '.join(matches) or 'Unknown command; /help'
+            if self.small():
+                return
+            if self.commands_dismissed:
+                self.commands_dismissed = False
+            elif self.commands_visible() and self.command_options():
+                self.fill_command(self.command_options()[self.command_index])
+
+        @keys.add('up', filter=Condition(self.commands_visible))
+        def previous_command(event):
+            self.move_command(-1)
+
+        @keys.add('down', filter=Condition(self.commands_visible))
+        def next_command(event):
+            self.move_command(1)
+
+        @keys.add('escape', filter=Condition(self.commands_visible))
+        def dismiss_commands(event):
+            self.commands_dismissed = True
 
         def text_row(text, **kwargs):
             return Window(FormattedTextControl(text), **kwargs)
@@ -172,6 +193,8 @@ class TerminalScreen:
             header,
             self.transcript,
             text_row(self.status_fragments, height=1),
+            ConditionalContainer(text_row(self.command_fragments, height=self.command_height,
+                                          dont_extend_height=True), Condition(self.commands_visible)),
             Frame(self.composer, title=' Message ', style='class:composer'),
             text_row(self.footer, height=1),
         ])
@@ -187,7 +210,7 @@ class TerminalScreen:
                                style=Style.from_dict({'brand': 'bold ansicyan', 'accent': 'ansicyan',
                                                       'role': 'bold', 'subtle': 'ansibrightblack',
                                                       'line': 'ansibrightblack', 'frame.border': 'ansicyan',
-                                                      'frame.label': 'bold'}),
+                                                      'frame.label': 'bold', 'command.selected': 'bold ansicyan'}),
                                color_depth=ColorDepth.DEPTH_1_BIT if 'NO_COLOR' in os.environ else ColorDepth.DEPTH_4_BIT,
                                include_default_pygments_style=False, input=input, output=output,
                                refresh_interval=.25, terminal_size_polling_interval=.25)
@@ -195,9 +218,53 @@ class TerminalScreen:
 
     def small(self):
         size = self.app.output.get_size()
+        return size.columns < 48 or size.rows < self.minimum_height()
+
+    def minimum_height(self):
         editor_rows = min(6, max(2, self.composer.buffer.document.line_count + 1))
-        required = max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 9)
-        return size.columns < 48 or size.rows < required
+        return max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 9)
+
+    def _command_text_changed(self, _buffer):
+        self.command_index = 0
+        self.commands_dismissed = False
+
+    def commands_visible(self):
+        document = self.composer.buffer.document
+        return (not self.commands_dismissed and not self.small()
+                and document.is_cursor_at_the_end and document.text.startswith('/')
+                and not any(char.isspace() for char in document.text))
+
+    def command_options(self):
+        return command_matches(self.composer.text)
+
+    def move_command(self, direction):
+        options = self.command_options()
+        if options:
+            self.command_index = (self.command_index + direction) % len(options)
+
+    def fill_command(self, command):
+        text = command.name + (' ' if command.argument else '')
+        self.composer.buffer.document = self.Document(text, len(text))
+        self.commands_dismissed = True
+
+    def command_height(self):
+        # Keep at least one transcript row and one visible choice at the minimum size.
+        capacity = max(2, self.app.output.get_size().rows - self.minimum_height() + 2)
+        return min(capacity, max(2, len(self.command_options()) + 1))
+
+    def command_fragments(self):
+        options = self.command_options()
+        if not options:
+            return [('class:subtle', ' No matching command.\n Type /help for available commands.')]
+        count = self.command_height() - 1
+        first = max(0, self.command_index - count + 1)
+        fragments = [('class:subtle', f' Commands  {self.command_index + 1}/{len(options)}')]
+        for index in range(first, min(len(options), first + count)):
+            command = options[index]
+            selected = index == self.command_index
+            fragments.append(('class:command.selected' if selected else '',
+                              f'\n{">" if selected else " "} {command.usage:<11}  {command.description}'))
+        return fragments
 
     def header_fragments(self):
         context = f"{self.details['context']:,} context configured"
@@ -213,7 +280,17 @@ class TerminalScreen:
         return sum(max(1, (text_width(line) + width - 1) // width) for line in text.split('\n'))
 
     def footer(self):
-        if not self.awaiting_input:
+        if self.commands_visible():
+            options = self.command_options()
+            if not self.awaiting_input:
+                value = 'Ctrl+C stop | Tab fill | Esc close'
+            elif not options:
+                value = 'Edit command | Esc close | Ctrl+C clear'
+            elif options[self.command_index].argument:
+                value = '↑↓ select  Enter/Tab fill  Esc close'
+            else:
+                value = '↑↓ select  Enter run  Tab fill  Esc close'
+        elif not self.awaiting_input:
             value = 'Ctrl+C stop   |   Draft stays here   |   F2 details'
         elif self.app.output.get_size().columns < 85:
             value = 'Enter send | Ctrl+J newline | /help | F2 details'

@@ -8,19 +8,18 @@ import sys
 from . import HarnessError
 from .deepseek_launch import launch, validate_session_id
 from .model_selection import selected_config
+from .terminal_commands import command_help, parse_command
 from .terminal_text import terminal_text
 from .terminal_ui import detail, section
 
 
 HELP = """Type a message and press Enter. Follow-ups continue the same conversation.
-/help         Show this help
-/new          Start a new conversation; keep existing history
-/resume ID    Continue a terminal session on the next message (same directory)
-/session      Show the current session ID
-/status       Show workspace, model selection and configured context
-/models       List installed models and loaded instances
-/exit         Exit Qode (Ctrl+D also exits)
+""" + command_help() + """
+Full-screen: / opens commands; Up/Down selects, Enter runs, Tab fills, Esc closes.
+/resume needs an ID; the next message verifies the session in this directory.
+/new preserves existing history. /quit is an alias for /exit.
 Ctrl+C stops the current task, or clears the input while idle.
+Ctrl+D exits with empty input. Ctrl+J or Alt+Enter adds a line in full-screen mode.
 Use qode web for the browser, attachments and interactive approval controls."""
 
 
@@ -163,19 +162,22 @@ def _chat_loop(config, ask, view):
         if not prompt.strip():
             continue
         if prompt.startswith("/"):
-            command, _, argument = prompt.partition(" ")
-            argument = argument.strip()
-            if command in {"/exit", "/quit"} and not argument:
+            try:
+                command, argument = parse_command(prompt)
+            except ValueError as exc:
+                say(str(exc))
+                continue
+            if command == "/exit":
                 return 0
-            if command == "/help" and not argument:
+            if command == "/help":
                 say(HELP)
-            elif command == "/new" and not argument:
+            elif command == "/new":
                 session_id = None
                 view.session(None)
                 say("New conversation. History is preserved.")
-            elif command == "/session" and not argument:
+            elif command == "/session":
                 say("Session: " + session_id if session_id else "No session yet. Send a message first.")
-            elif command == "/status" and not argument:
+            elif command == "/status":
                 from .terminal_screen import startup_details
                 values = startup_details(config)
                 say(f"Workspace: {values['workspace']}\nStartup selection: {values['model']}\n"
@@ -189,7 +191,7 @@ def _chat_loop(config, ask, view):
                     say("Will resume " + session_id + " on your next message; DeepSeek will verify it then.")
                 except ValueError as exc:
                     say(str(exc))
-            elif command == "/models" and not argument:
+            elif command == "/models":
                 from .model_commands import run_model_command
                 try:
                     if isinstance(view, PlainTerminal):

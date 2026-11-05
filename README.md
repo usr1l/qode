@@ -144,8 +144,14 @@ The terminal has a compact model/workspace header, a scrollable conversation,
 status row and persistent message box. Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
-`/session`, `/status`, `/models`, and `/exit`. Tab completes commands. Ctrl+D exits
-when the input is empty; Ctrl+C clears idle input or interrupts a running task.
+`/session`, `/status`, `/models`, and `/exit`. Type `/` to open the command menu;
+keep typing to filter it. Up/Down selects, Enter runs the selected command,
+Tab fills it without running, and Esc closes the menu while preserving input.
+Selecting `/resume` fills `/resume ` so you can enter the session ID before sending.
+The menu scrolls in short windows and never submits hidden choices. `/quit` also
+exits. Unknown names show no matches; `/plan` is not implemented in the terminal.
+Ctrl+D exits when the input is empty; Ctrl+C clears idle input or interrupts a
+running task.
 
 Page Up/Down scroll, Ctrl+End returns to the latest entry, and F2 toggles tool
 arguments and routine diagnostics. Errors remain visible. You can draft your next
