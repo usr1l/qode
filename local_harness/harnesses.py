@@ -1,101 +1,65 @@
-"""Codex discovery, installation, and launch."""
+"""DeepSeek discovery and explicit private installation."""
 
 from dataclasses import replace
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
-from .executables import codex_install_directory, codex_version
-from .installation import capture, prerequisites
+from .executables import capture, deepseek_install_directory
+from .installation import prerequisites
 from .prompts import confirm
-from .terminal_ui import ask_text, detail, note, styled
-
-CODEX_SOURCE = "https://github.com/openai/codex"
+from .terminal_ui import ask_text, detail, note
 
 
-def executable_version(executable, *, codex=False, version_args=None):
+def executable_version(executable):
     resolved = shutil.which(str(Path(executable).expanduser()))
     if not resolved:
-        raise ValueError("Executable not found: " + executable)
-    arguments = ["--version"] if version_args is None else version_args
-    version = capture([resolved, *arguments]) if arguments else "version not reported"
-    if codex:
-        codex_version(resolved, version)
+        raise ValueError("DeepSeek Harness is missing. Run qode harness configure")
+    version = capture([resolved, "--version"])
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[\w.]+)?", version):
+        raise ValueError("Executable did not report a DeepSeek Harness version")
     return resolved, version
 
 
-def available_harnesses(config):
-    resolved = shutil.which(str(Path(config.executable).expanduser()))
-    version = None
-    try:
-        resolved, version = executable_version(config.executable, codex=True)
-        status = "open source; " + version
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        status = "open source; unavailable: " + str(exc)
-    return [{"name": "codex", "label": "Codex CLI", "availability": "installed" if resolved else "missing",
-             "executable": resolved, "version": version, "status": status}]
-
-
-def describe_harness(config, name):
-    from .harness_evidence import verification_status
-    from .model_selection import selected_config
-    row = next(row for row in available_harnesses(config) if row["name"] == name)
-    print()
-    print(styled(row["label"] + ": " + row["availability"]))
-    if row.get("version"):
-        detail("Detected version", row["version"])
-    if row.get("executable"):
-        detail("Executable", row["executable"])
-    try:
-        evidence = verification_status(selected_config(config), row)
-    except ValueError:
-        evidence = "not tested for the current model selection"
-    detail("Verification", evidence)
-    print()
-    note("Configuration does not send a prompt. Run qode harness verify " + name + " after loading a model.")
-    print()
+def install_deepseek(node="node"):
+    node, npm = prerequisites(node)
+    root = deepseek_install_directory()
+    environment = {**os.environ, "PATH": str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")}
+    manifests = Path(__file__).resolve().parents[1] / "scripts/deepseek_runtime"
+    root.mkdir(parents=True, exist_ok=True)
+    for name in ("package.json", "package-lock.json"):
+        shutil.copyfile(manifests / name, root / name)
+    subprocess.run([npm, "ci", "--prefix", str(root), "--no-audit", "--no-fund"], env=environment, check=True)
+    executable = str(root / "node_modules/.bin/dsh")
+    from .deepseek_runtime import patch_runtime
+    patch_runtime(executable)
+    return executable
 
 
 def choose_harness(config, name=None, *, ask=input):
-    """Configure a preference without starting a model or a conversation."""
-    name = name or "codex"
-    if name != "codex":
-        raise ValueError("Only Codex is supported")
-    describe_harness(config, name)
-    note("Codex is open source.")
-    detail("Source", CODEX_SOURCE)
+    if name not in (None, "deepseek"):
+        raise ValueError("Only DeepSeek Harness is supported")
+    detail("Harness", "DeepSeek Harness (MIT; developer preview)")
+    detail("Source", "https://github.com/deepseek-ai/deepseek-harness")
     executable = config.executable
     try:
-        executable_version(executable, codex=True)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        note(str(exc))
-        private = codex_install_directory()
-        detail("Optional private install", f"npm install --prefix {private} --no-audit --no-fund @openai/codex")
-        if confirm("Install private Codex now?", ask=ask):
-            node, npm = prerequisites(config.model_service_node)
-            environment = {**os.environ, "PATH": str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")}
-            subprocess.run([npm, "install", "--prefix", str(private), "--no-audit", "--no-fund", "@openai/codex"], check=True, env=environment)
-            executable = str(private / "node_modules/.bin/codex")
+        resolved, version = executable_version(executable)
+        from .deepseek_runtime import patch_runtime
+        patch_runtime(resolved, apply=False)
+        detail("Detected", f"{resolved} ({version})")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        detail("Private installation", str(deepseek_install_directory()))
+        if confirm("Install DeepSeek Harness now?", ask=ask):
+            executable = install_deepseek(config.model_service_node)
         else:
-            executable = ask_text("Existing upstream Codex path (blank keeps current preference)", ask=ask).strip()
-            if not executable:
-                note("Codex is unavailable. Rerun qode setup when ready to install or configure it.")
-                return config
-        executable_version(executable, codex=True)
-    return replace(config, terminal_harness=name, executable=executable)
-
-
-def launch(config, *, harness=None, **options):
-    from .model_selection import selected_config
-    config = selected_config(config)
-    return launch_selected(config, harness=harness, **options)
-
-
-def launch_selected(config, *, harness=None, **options):
-    """Launch an already-resolved client selection without redirecting its model."""
-    if harness not in (None, "codex"):
-        raise ValueError("Only Codex is supported")
-    executable_version(config.executable, codex=True)
-    from .terminal import run_terminal
-    return run_terminal(config, **options)
+            supplied = ask_text("Existing dsh executable (blank to configure later)", ask=ask).strip()
+            if supplied:
+                executable_version(supplied)
+                from .deepseek_runtime import patch_runtime
+                patch_runtime(supplied, apply=False)
+                executable = supplied
+            else:
+                note("Run qode harness configure when ready to install DeepSeek Harness.")
+    return replace(config, terminal_harness="deepseek", executable=executable)

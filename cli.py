@@ -2,7 +2,6 @@
 """Qode command-line interface."""
 
 import argparse
-import os
 import sys
 import subprocess
 
@@ -18,7 +17,7 @@ def _command_arguments(arguments):
         value = arguments[index]
         if value in ("--config", "--image", "-i"):
             index += 2
-        elif value == "--no-alt-screen" or value.startswith(("--config=", "--image=")):
+        elif value in ("--no-open", "--json") or value.startswith(("--config=", "--image=")):
             index += 1
         else:
             if value in ("chat", "web", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model"):
@@ -30,14 +29,14 @@ def _command_arguments(arguments):
 def _parser(command):
     parser = argparse.ArgumentParser(
         prog="qode" + (" " + command if command else ""),
-        description="Qode setup, shared model management, and the Codex terminal." if command != "web" else "Start the Codex-backed Qode web interface.",
-        epilog="Commands: setup, doctor, harness configure/verify, server start/status, models, load, unload, model recover, chat, resume, web. qode uses Codex. qode web uses Codex.",
+        description="Qode setup, shared model management, and DeepSeek Harness." if command != "web" else "Start DeepSeek Harness locally.",
+        epilog="Commands: setup, doctor, harness configure/verify, server start/status, models, load, unload, model recover, chat, resume, web. qode opens DeepSeek web. qode chat PROMPT runs a terminal task.",
     )
     parser.add_argument("--config", help="Path to Qode's JSON configuration")
     if command in {"harness", "server", "model"}:
         parser.add_argument("action", choices={"harness": ["configure", "verify"], "server": ["start", "status"], "model": ["recover"]}[command])
         if command == "harness":
-            parser.add_argument("name", nargs="?", choices=["codex"], default="codex")
+            parser.add_argument("name", nargs="?", choices=["deepseek"], default="deepseek")
             parser.add_argument("--tools", action="store_true", help="Include a file-read tool probe in harness verify")
         elif command == "server":
             parser.add_argument("--bind", metavar="ADDRESS", help="Server interface IP for this start only")
@@ -53,14 +52,16 @@ def _parser(command):
         pass
     elif command == "web":
         parser.add_argument("--port", type=int, help="Web interface port (default: 8765)")
-        parser.add_argument("--no-reload", action="store_true", help="Disable development code watching and browser reload")
+        parser.add_argument("--no-open", action="store_true", help="Print the browser address without opening it")
     else:
-        parser.add_argument("-i", "--image", action="append", default=[], metavar="FILE", help="Attach an image; repeat for multiple images")
-        parser.add_argument("--no-alt-screen", action="store_true", help="Keep terminal output in the scrollback history")
+        parser.add_argument("-i", "--image", action="append", default=[], metavar="FILE", help="Unsupported in CLI; use the DeepSeek web composer")
+        parser.add_argument("--no-open", action="store_true", help="Do not open a browser")
+        parser.add_argument("--json", action="store_true", help="Emit native headless events, including the session ID")
         if command == "resume":
             selection = parser.add_mutually_exclusive_group()
             selection.add_argument("session_id", nargs="?", help="Session ID; omit to open the session picker")
-            selection.add_argument("--last", action="store_true", help="Continue the most recent session")
+            selection.add_argument("--last", action="store_true", help="Unsupported; select a session in DeepSeek web")
+            parser.add_argument("--prompt", help="Continue this DeepSeek session with a headless task")
         else:
             parser.add_argument("prompt", nargs="?", help="Optional initial prompt, quoted when it contains spaces")
     return parser
@@ -103,28 +104,29 @@ def main(argv=None):
             if args.action == "configure":
                 from local_harness.harness_profiles import configure_harness
                 from dataclasses import replace
-                configured = replace(configure_harness(config, "codex"), terminal_harness="codex")
+                configured = replace(configure_harness(config, "deepseek"), terminal_harness="deepseek")
                 save_settings(configured, args.config)
-                print("Codex configuration saved.")
+                print("DeepSeek configuration saved.")
                 return 0
         if command in {"models", "load", "unload", "model"}:
             from local_harness.model_commands import run_model_command
             return run_model_command(config, "recover" if command == "model" else command,
                                      getattr(args, "target", None), getattr(args, "accept_warnings", False),
                                      confirm_stopped=getattr(args, "confirm_stopped", False))
+        from local_harness.deepseek_launch import launch
         if command == "web":
-            if os.environ.get("QODE_RELOAD_SUPERVISED") == "1":
-                from server import PORT, run_server
-                return run_server(config, port=PORT if args.port is None else args.port,
-                                  reload_enabled=not args.no_reload)
-
-            from scripts.dev_server import main as supervise
-            return supervise(arguments)
-
-        from local_harness.harnesses import launch
-        return launch(config, harness="codex", prompt=getattr(args, "prompt", None), images=args.image,
-                            resume=command == "resume", session_id=getattr(args, "session_id", None),
-                            last=getattr(args, "last", False), no_alt_screen=args.no_alt_screen)
+            return launch(config, port=8765 if args.port is None else args.port, no_open=args.no_open)
+        if args.image:
+            raise ValueError("Attach images in DeepSeek's web composer; CLI attachments are not supported.")
+        if command == "resume":
+            if args.last:
+                raise ValueError("Select the conversation in DeepSeek web, or use qode resume ID --prompt TEXT")
+            if args.session_id and not args.prompt:
+                raise ValueError("Use qode resume ID --prompt TEXT, or select the session in DeepSeek web. Codex history cannot be resumed by DeepSeek.")
+            if args.prompt and not args.session_id:
+                raise ValueError("Headless resume requires a DeepSeek session ID")
+        return launch(config, prompt=args.prompt, session_id=getattr(args, "session_id", None),
+                      web=args.prompt is None, no_open=args.no_open, json_events=args.json)
     except FrontendBusyError as exc:
         print(terminal_text(f"qode: error: {exc}"), file=sys.stderr)
         return FRONTEND_BUSY_EXIT_CODE

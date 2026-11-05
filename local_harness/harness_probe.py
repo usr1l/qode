@@ -19,6 +19,9 @@ def _content_text(content):
 
 
 def _tool_outputs(payload):
+    for message in _items(payload.get("messages")):
+        if isinstance(message, dict) and message.get("role") == "tool":
+            yield from _content_text(message.get("content"))
     for item in payload.get("input", []) if isinstance(payload.get("input"), list) else []:
         if isinstance(item, dict) and item.get("type") in ("function_call_output", "custom_tool_call_output"):
             yield from _content_text(item.get("output"))
@@ -80,6 +83,13 @@ class _ResponseProbe:
             self.failed = True
         if kind == "response.output_text.delta":
             self.text(value.get("delta"))
+        for choice in _items(value.get("choices")):
+            if isinstance(choice, dict):
+                delta = choice.get("delta", choice.get("message", {}))
+                if isinstance(delta, dict):
+                    self.text(delta.get("content"))
+                if choice.get("finish_reason") in ("length", "content_filter"):
+                    self.failed = True
         response = value.get("response", value)
         if isinstance(response, dict):
             if response.get("status") in ("failed", "incomplete"):

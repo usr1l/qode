@@ -1,6 +1,54 @@
 # Qode: current handoff
 
-Updated 2026-11-03. Verify Git and live service state before relying on observations.
+Updated 2026-11-04. Verify Git and live service state before relying on observations.
+
+## DeepSeek swap, 2026-11-04
+
+DeepSeek Harness replaces Codex in all current interface commands. `qode` and
+`web` launch native web; `chat PROMPT` launches headless; `resume ID --prompt TEXT`
+continues a DeepSeek session. There is no shipped interactive TUI. Native web owns
+workspaces, tools, approvals, attachments and history. Qode retains shared model
+management, server startup, locks, uncertainty records and setup.
+
+Private runtime 0.2.1-rc.5 uses a committed npm lock and scoped timeout patches.
+See [DEEPSEEK_RUNTIME.md](DEEPSEEK_RUNTIME.md). Schema 1/2 settings migrate to 3
+without writing until an explicit save. Old history, installed Codex and weights
+are preserved. The custom Codex web/UI, RPC adapter, terminal launcher, branding
+patches, build tool and feature-only tests are removed. Transport/coordinator and
+setup tests remain, with new native DeepSeek checks.
+
+Verification: 113 Python tests discovered, 108 passed and five opt-in native tests
+skipped. The eight-check DeepSeek suite then passed with the real 0.2.1-rc.5
+runtime (three unit checks plus five native checks). Native checks used simulated
+providers for streamed generation/resume, file-tool execution, interruption with
+an unresolved record, upstream failure without retry, and authenticated web HTTP
+startup/shutdown. The web test also verified idle model mutation access. Existing
+transport tests cover protocol bodies, split events, long prefill, disconnects,
+locks and cleanup. Setup tests exercise repeated setup, exact migration backup,
+PATH refusal and real PTY selectors. Model-service JavaScript, Python compilation,
+Bash syntax, CLI help, prerequisite checks and whitespace checks passed. Targeted
+setup/CLI/launch tests passed after the final discovery and argument adjustments.
+`./setup.sh --no-setup` then reinstalled both locked dependency sets successfully;
+the full Python suite, all eight DeepSeek checks and doctor passed afterward.
+Final unresolved inference list was empty. This was a reinstall on the existing
+WSL machine, not a clean-machine installation test.
+
+Live Windows LM Studio: generation succeeded through native DeepSeek headless
+and Qode's production relay using the already-loaded Qwen3.5 9B BF16 instance,
+16K context and the retained temporary gpu-022 profile. The explicit harness
+verification marker also passed. The first attempt returned one reasoning token
+without a final answer; logs showed a one-token request cap. A subsequent request
+with the configured 2048 cap returned QODE_OK, and the final verification command
+passed. These runs also encountered long CPU-heavy prefill. No model reload,
+load-setting save, or history migration was performed. Native DeepSeek probe
+sessions were added in its separate state home. User settings remain schema 2
+on disk until an explicit save; runtime migration selects DeepSeek immediately.
+
+Live tool use, images, cancellation, resumed recall and model switching remain
+unverified with LM Studio. HTTP web authentication/startup passed; visual browser
+interaction was not exercised. Clean fresh-machine installation, native Linux GPU
+inference and process-isolated offline operation remain unverified. Earlier model
+benchmarks below are historical observations, not a current loaded-state report.
 
 ## BF16 successful four-slot retry, 2026-11-03
 
@@ -130,111 +178,6 @@ performed for this change. A stopped-server startup remains a manual live check.
 Verification: 205 Python tests discovered, 193 passed and 12 optional native
 Codex tests skipped. Six focused server checks, browser/model-service JavaScript,
 Python compilation, Bash syntax, CLI help and whitespace checks passed.
-
-## Codex-only cleanup
-
-Codex is the sole supported terminal harness. `qode`, `chat`, and `resume`
-route to Codex even when legacy settings name another harness. Setup configures
-Codex; `harness configure/verify` accept only Codex. Core model commands remain
-independent of the Codex executable. The browser retains its separate tool policy.
-
-Removed dormant built-in SDK chat, SQLite store code, Claude/custom launchers,
-and their feature-only tests. Shared HTTP transport coverage lives in a test-only
-coordinated relay fixture, including Responses, Chat Completions, Messages, and
-model-listing transport cases. Production Codex uses the Responses adapter.
-Legacy profile validation remains for schema-2 compatibility; old settings and
-histories are not deleted. Normal explicit settings saves retain atomic backups.
-SDK 2.0.0 and YAML dependencies remain required by model services/preset setup.
-
-Historical Codex branding patches and build tooling remain available for future
-adaptation. They are not reactivated. Installed runtimes, caches, user state,
-model files, and uncertain inference reservations were not changed.
-
-The first cleanup pass ran 213 deterministic Python tests: 200 passed, 12 optional
-native tests skipped, and one existing model-recovery timing error. That test
-observes a terminal operation phase before its worker exits, then recovery reports
-BusyError. Model operation code is unchanged. Focused setup, Codex, transport,
-and verification checks passed, as did browser/model-service JavaScript checks.
-No live LM Studio generation or model mutation was performed.
-
-## Second cleanup pass and final verification
-
-Removed the separate Python model loader and its dependency manifest/tests,
-`flight_chat.py`, `start-flight.sh`, and the machine-specific Windows shortcut.
-Use `qode load` and `qode web`. The current browser reload supervisor remains;
-its workers invoke `web` explicitly. The former environment-only redirect from
-bare `qode` to the browser is removed. Unused native-load field construction is
-removed; active native-preset validation and the preset setup utility remain.
-Historical Codex build/branding tooling and its tests are retained.
-
-Final verification: 201 Python tests discovered, 189 passed and 12 optional native
-checks skipped. All 12 native checks then passed with upstream Codex 0.166.0
-against controlled local providers (10 lifecycle/terminal plus two browser-policy
-checks). The final 13 CLI checks, both browser/model-service JavaScript suites,
-Python compilation, Bash syntax and whitespace checks passed. Native checks
-covered tool execution, browser action refusals, image forwarding, cancellation,
-resume, context behavior and shared history. They used temporary state, not user
-conversations. The earlier recovery timing failure did not recur in the final
-suite; recovery code remains unchanged. No live LM Studio or native Linux GPU
-verification occurred. No remote operations were performed.
-
-## Current architecture
-
-Setup verifies the configured inference endpoint and distinguishes native Linux
-from WSL with Windows inference. Downloads, server startup, model loading, and
-interface startup remain explicit operations. PATH changes require a displayed
-change and an explicit choice. Defaults are 32K context and 4K output where supported.
-Settings, loaded instance pointers, and running client selections stay distinct.
-
-Shared model operations refresh journals under locks, preserve owner-scoped
-cancellation, and require exclusive access. Requests hold shared access through
-cleanup; idle terminals hold none. Uncertain provider outcomes retain durable
-reservations for explicit recovery. CLI commands do not take the browser lease.
-
-Setup uses neutral headings, default-foreground instructions, and one selection
-accent, with plain/NO_COLOR fallback. Menus preserve literal paths and reject
-hidden selections in undersized terminals. Native terminal settings and histories
-stay separate from browser restrictions and retired built-in conversations.
-
-## Direct Codex terminal checkpoint
-
-The user superseded the former terminal tool restrictions: selecting a harness
-must retain that harness's own tools, permissions, and interface. Terminal Codex
-now starts directly through `codex_launch.py`, without the clarification-only
-request guard, disabled-feature overrides, restricted model catalog, or private
-WebSocket control bridge. The bridge modules/tests and direct `ws` dependency
-were removed; the SDK's own transitive dependency remains locked.
-
-Qode supplies its fixed local provider/model, context/compaction, reasoning, and
-telemetry settings through process arguments. `--no-daemon` scopes the provider
-connection to the launched process. The normal HOME/environment and caller's
-current directory are retained. Codex owns tools, MCP/plugins, project instructions,
-approvals, sandbox, and any request for trust or a resume-directory choice. No
-Qode override grants blanket approval or claims process-wide network isolation.
-The relay continues model readiness/selection checks, request-scoped shared
-access, fixed upstream routing, output adaptation, and unresolved-state recovery.
-It forwards advertised tools and tool results without a tool allowlist.
-
-Existing native sessions remain in `state_dir/codex`. Its `config.toml` is native
-user configuration, separate from the general Codex profile. First direct launch
-locks configuration migration and atomically renames the recognizable former
-Qode-generated restrictive config to a unique `config.toml.before-native-terminal-*`
-backup. User configuration without that generated signature is preserved. Failed
-backup creation preserves the old file. Browser startup no longer writes native
-configuration; browser-only restrictions stay in its per-process arguments and
-app-server requests. History reads retain provider/home ownership while allowing
-terminal sessions from other project directories. Native resume includes all
-working directories and browser-created conversations.
-
-## Remaining verification
-
-Repeat live LM Studio generation, interruption, resumed recall, explicit model
-switching and recovery separately from controlled-provider tests. Clean native
-Linux and WSL installation checks and native Linux GPU inference remain unverified
-by this cleanup. No dynamic context expansion is implemented. See
-[CONFIGURATION.md](CONFIGURATION.md), [TERMINAL.md](TERMINAL.md), and
-[CODEX_RUNTIME.md](CODEX_RUNTIME.md). Superseded implementation checkpoints remain
-in Git history; benchmark evidence remains below and in [MODEL_TESTS.md](MODEL_TESTS.md).
 
 ## Q6 direct-SDK benchmark checkpoint
 

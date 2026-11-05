@@ -1,8 +1,8 @@
-"""Legacy profile validation and current Codex executable configuration."""
+"""Retained legacy profile validation and DeepSeek configuration entry point."""
 
 import re
 
-BUILTINS = {"qode", "codex", "claude"}
+BUILTINS = {"qode", "codex", "claude", "deepseek"}
 def validate_profiles(selected, profiles):
     if not isinstance(profiles, dict) or len(profiles) > 32:
         raise ValueError("harnesses must contain at most 32 launch profiles")
@@ -27,17 +27,9 @@ def validate_profiles(selected, profiles):
             if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) or not isinstance(value, str) or "\x00" in value:
                 raise ValueError("Invalid harness environment mapping")
     if not isinstance(selected, str) or selected not in BUILTINS | set(profiles):
-        raise ValueError("Select qode, codex, claude, or a configured harness")
+        raise ValueError("Unrecognized legacy harness preference")
 
 
 def configure_harness(config, name=None, *, ask=input):
-    """Configure Codex without starting it."""
-    from dataclasses import replace
-    from .harnesses import executable_version
-    from .terminal_ui import ask_text, section
-    if name not in (None, "codex"):
-        raise ValueError("Only Codex is supported")
-    section("Configure Codex")
-    executable = ask_text("Codex executable", config.executable, ask=ask).strip() or config.executable
-    executable_version(executable, codex=True)
-    return replace(config, executable=executable)
+    from .harnesses import choose_harness
+    return choose_harness(config, name, ask=ask)

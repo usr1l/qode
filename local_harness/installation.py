@@ -22,7 +22,7 @@ def prerequisites(node="node"):
     node = linux_node(node)
     npm = shutil.which("npm", path=str(Path(node).parent) + os.pathsep + os.environ.get("PATH", ""))
     if not npm or npm.endswith((".cmd", ".exe")):
-        raise ValueError("Linux npm is missing. Install Linux Node 22+ with npm")
+        raise ValueError("Linux npm is missing. Install Linux Node 22.19+ with npm")
     capture([npm, "--version"])
     return node, npm
 
@@ -42,7 +42,7 @@ def prerequisite_help():
         command = "sudo zypper install python3 bash"
     else:
         command = "Install Bash and Python 3.10+ using your distribution's package manager."
-    return command + "\nInstall Linux Node 22+ and npm: https://nodejs.org/en/download\nOn WSL, install these inside Linux. Install LM Studio on the chosen inference host: https://lmstudio.ai/download"
+    return command + "\nInstall Linux Node 22.19+ and npm: https://nodejs.org/en/download\nOn WSL, install these inside Linux. Install LM Studio on the chosen inference host: https://lmstudio.ai/download"
 
 
 def is_wsl():
@@ -139,7 +139,12 @@ def doctor(config):
     check("LM Studio SDK", sdk)
     check("Server", lambda: server_command(config, "status"))
     from .harnesses import executable_version
-    check("Codex", lambda: executable_version(config.executable, codex=True))
+    def harness_status():
+        from .deepseek_runtime import patch_runtime
+        resolved, version = executable_version(config.executable)
+        patch_runtime(resolved, apply=False)
+        return resolved, version
+    check("DeepSeek Harness", harness_status)
     from .model_operations import ModelOperations
     from .inference_state import _records
     manager = ModelManager(config)

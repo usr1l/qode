@@ -18,13 +18,13 @@ import termios
 import time
 
 from local_harness.config import RuntimeConfig, save_settings, saved_settings
-from local_harness.harnesses import choose_harness, launch
+from local_harness.harnesses import choose_harness
 from local_harness.setup_workflow import _choose_context, _choose_output, guided_setup, register_launcher
 from local_harness.installation import endpoint_candidates, linux_node
 
 
 class SetupTests(unittest.TestCase):
-    def test_fresh_setup_configures_codex_without_harness_menu_or_implicit_install(self):
+    def test_fresh_setup_configures_deepseek_without_harness_menu_or_implicit_install(self):
         for available in (True, False):
             with self.subTest(available=available), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "config.json"
@@ -39,18 +39,19 @@ class SetupTests(unittest.TestCase):
                      patch("local_harness.setup_workflow.linux_node", return_value="/linux/node"), \
                      patch("local_harness.setup_workflow.discover_executable", return_value=""), \
                      patch("local_harness.setup_workflow.shutil.which", return_value=None), \
-                     patch("local_harness.harnesses.describe_harness"), \
-                     patch("local_harness.harnesses.executable_version", side_effect=None if available else ValueError("missing")), \
+                     patch("local_harness.harnesses.detail"), \
+                     patch("local_harness.deepseek_runtime.patch_runtime"), \
+                     patch("local_harness.harnesses.executable_version", return_value=("/fixture/dsh", "0.2.1-rc.5"), side_effect=None if available else ValueError("missing")), \
                      patch("local_harness.harnesses.subprocess.run") as install, \
                      redirect_stdout(io.StringIO()) as output:
                     manager.return_value._catalog.return_value = []
                     self.assertEqual(guided_setup(path, ask=answer, register_path=False), 0)
                     install.assert_not_called()
-                self.assertEqual(saved_settings(path).terminal_harness, "codex")
+                self.assertEqual(saved_settings(path).terminal_harness, "deepseek")
                 self.assertNotIn("Terminal harness", output.getvalue())
-                self.assertEqual("Install private Codex" in output.getvalue(), not available)
+                self.assertEqual("Install DeepSeek Harness" in output.getvalue(), not available)
                 if not available:
-                    self.assertIn("Codex is unavailable", output.getvalue())
+                    self.assertIn("qode harness configure", output.getvalue())
 
     def test_migration_is_read_only_until_atomic_save_with_exact_backup(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -59,7 +60,7 @@ class SetupTests(unittest.TestCase):
             path.write_bytes(original)
             config = saved_settings(path)
             self.assertEqual(path.read_bytes(), original)
-            self.assertEqual(config.terminal_harness, "codex")
+            self.assertEqual(config.terminal_harness, "deepseek")
             self.assertEqual(config.model, "old-alias")
             self.assertIn("qode.1", config.legacy_codex_executable)
             with patch("local_harness.state.os.replace", side_effect=OSError("fixture full disk")):
@@ -111,7 +112,7 @@ class SetupTests(unittest.TestCase):
                 self.assertNotIn("Terminal harness", output.getvalue())
                 self.assertNotIn("Next: qode load, then qode.", output.getvalue())
                 result = saved_settings(path)
-                self.assertEqual(result.terminal_harness, "codex")
+                self.assertEqual(result.terminal_harness, "deepseek")
                 self.assertEqual(result.harnesses, config.harnesses)
                 self.assertEqual(result.model_load_options, config.model_load_options)
                 self.assertEqual(history.read_bytes(), b'private history sentinel')
@@ -157,7 +158,7 @@ class SetupTests(unittest.TestCase):
             try:
                 read_until(b"Enter: confirm")
                 os.write(master, b"\x1b[B\r")
-                read_until(b"Linux Node 22+ executable")
+                read_until(b"Linux Node 22.19+ executable")
                 self.assertIn(b"Inference host: WSL with Windows", output)
                 process.send_signal(signal.SIGINT)
                 self.assertEqual(process.wait(timeout=5), 130)

@@ -13,7 +13,7 @@ from local_harness.config import RuntimeConfig
 from local_harness.models import LMStudioModels, ModelError, ModelManager
 from local_harness.model_operations import ACTIVE, ModelOperations
 from local_harness.model_transport import AdapterError
-from local_harness.runtime import BusyError
+from local_harness.errors import BusyError
 from local_harness.coordination import ModelAccessBusy, model_access
 
 GIB = 1024 ** 3

@@ -55,8 +55,8 @@ class _Completion:
 class LocalHTTPRelay:
     """Own a loopback listener and all request workers until cleanup finishes.
 
-    Generic callers preserve payload/event bytes. Codex supplies its own payload
-    transformation and tested keepalive. No cloud credentials are passed through.
+    Generic callers preserve payload/event bytes. Callers may supply a payload
+    transform and complete-event keepalive. No cloud credentials pass through.
     """
     def __init__(self, endpoint, *, routes, transform=None, before_request=None,
                  request_context=None, reservation_factory=None, upstream_headers=None,
@@ -279,7 +279,7 @@ class LocalHTTPRelay:
                             put(pending)
                         break
                     if is_sse and self.keepalive is not None:
-                        # Codex's keepalive can only be inserted between complete events.
+                        # Keepalives can only be inserted between complete events.
                         pending += chunk
                         while match := re.search(br"\r?\n\r?\n", pending):
                             put(pending[:match.end()])

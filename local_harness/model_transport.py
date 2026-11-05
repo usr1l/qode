@@ -28,7 +28,7 @@ def validate_sdk(config):
             raise ValueError("SDK version")
         return linux_node(config.model_service_node)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        raise AdapterSetupError("The model service requires Linux Node 22+ and @lmstudio/sdk 2.0.0. Run ./setup.sh.") from exc
+        raise AdapterSetupError("The model service requires Linux Node 22.19+ and @lmstudio/sdk 2.0.0. Run ./setup.sh.") from exc
 
 
 class ModelAdapter:

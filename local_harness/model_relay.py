@@ -1,25 +1,28 @@
-"""Test-only coordinated transport fixture."""
+"""Coordinated fixed-upstream model forwarding for DeepSeek Harness."""
 
 import os
+import threading
 
-from local_harness.coordination import model_access
-from local_harness.http_relay import LocalHTTPRelay
-from local_harness.inference_state import InferenceReservation
-from local_harness.models import ModelManager
-from local_harness.state import prepare_state_directory
+from .coordination import model_access
+from .http_relay import LocalHTTPRelay
+from .inference_state import InferenceReservation
+from .models import ModelManager
+from .state import prepare_state_directory
 
 
-class ExternalModelRelay(LocalHTTPRelay):
+class ModelRelay(LocalHTTPRelay):
     def __init__(self, config, *, models=None, transform=None):
         prepare_state_directory(config.state_dir)
         self.config = config
+        self._readiness_lock = threading.Lock()
         self.models = models if models is not None else ModelManager(config)
         self._owns_models = models is None
 
         def ready(payload):
             if payload.get("model") != config.model:
-                raise ValueError("This terminal is configured for a different model. Restart it with the selected model.")
-            state = self.models.state(config.model, refresh=True)
+                raise ValueError("This client is configured for a different model. Restart it with the selected model.")
+            with self._readiness_lock:
+                state = self.models.state(config.model, refresh=True)
             if not state.get("ready"):
                 raise ValueError("Model is not ready. " + state.get("message", "Run qode load or select a loaded model."))
 

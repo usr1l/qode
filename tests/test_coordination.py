@@ -14,7 +14,7 @@ import unittest
 from urllib.request import Request, urlopen
 
 from local_harness.coordination import ModelAccessBusy, model_access
-from local_harness.relay import LocalResponsesAdapter
+from local_harness.http_relay import LocalHTTPRelay
 from local_harness.state import browser_server_lease
 
 
@@ -114,8 +114,8 @@ class CoordinationTests(unittest.TestCase):
             provider = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider)
             server_thread = threading.Thread(target=provider.serve_forever, daemon=True)
             server_thread.start()
-            adapter = LocalResponsesAdapter(f"http://127.0.0.1:{provider.server_port}/v1",
-                                            request_context=lambda payload: model_access(directory))
+            adapter = LocalHTTPRelay(f"http://127.0.0.1:{provider.server_port}/v1",
+                                            routes={("POST", "/v1/responses")}, request_context=lambda payload: model_access(directory))
             results = []
 
             def request():

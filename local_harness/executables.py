@@ -2,7 +2,6 @@
 
 import json
 from pathlib import Path
-import re
 import shutil
 import subprocess
 
@@ -14,39 +13,26 @@ def capture(arguments, timeout=5):
     return result.stdout.strip()
 
 
-def codex_version(executable, output):
-    """Recognize upstream Codex without requiring a particular release."""
-    if "-qode." in str(executable) or "-qode." in output:
-        raise ValueError("Choose upstream Codex. The old branded cache is retained separately")
-    match = re.fullmatch(r"codex-cli (\S+)", output.strip())
-    if not match:
-        raise ValueError("Selected executable did not report a Codex CLI version")
-    return match.group(1)
+DEEPSEEK_VERSION = "0.2.1-rc.5"
 
 
-def codex_install_directory():
-    return Path.home() / ".local/share/qode/codex"
+def deepseek_install_directory():
+    return Path.home() / ".local/share/qode/deepseek"
 
 
-def default_codex_executable():
-    found = shutil.which("codex")
-    if found:
-        return found
-    root = codex_install_directory()
-    for candidate in (root / "node_modules/.bin/codex", root / "0.163.0/node_modules/.bin/codex"):
-        found = shutil.which(str(candidate))
-        if found:
-            return found
-    return "codex"
+def default_deepseek_executable():
+    # Use Qode's private, tested runtime before general-purpose installations.
+    private = deepseek_install_directory() / "node_modules/.bin/dsh"
+    return str(private) if private.is_file() else shutil.which("dsh") or "dsh"
 
 
 def linux_node(executable="node"):
     found = shutil.which(str(Path(executable).expanduser()))
     if not found:
-        raise ValueError("Linux Node 22+ is missing. Install it from https://nodejs.org/en/download")
-    value = json.loads(capture([found, "-p", "JSON.stringify({platform:process.platform,major:Number(process.versions.node.split('.')[0])})"]))
-    if not isinstance(value, dict) or value.get("platform") != "linux" or type(value.get("major")) is not int or value["major"] < 22:
-        raise ValueError("Select Linux Node 22+, not an inherited Windows Node executable")
+        raise ValueError("Linux Node 22.19+ is missing. Install it from https://nodejs.org/en/download")
+    value = json.loads(capture([found, "-p", "JSON.stringify({platform:process.platform,major:Number(process.versions.node.split('.')[0]),minor:Number(process.versions.node.split('.')[1])})"]))
+    if not isinstance(value, dict) or value.get("platform") != "linux" or type(value.get("major")) is not int or value["major"] < 22 or (value["major"] == 22 and value.get("minor", 0) < 19):
+        raise ValueError("Select Linux Node 22.19+, not an inherited Windows Node executable")
     return found
 
 

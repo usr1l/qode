@@ -29,7 +29,7 @@ class TransportTests(unittest.TestCase):
             (root/'service.mjs').write_text(FAKE_SERVICE)
             config=RuntimeConfig(state_dir=str(root/'state'),model_service_node=sys.executable)
             with patch('local_harness.model_transport.SERVICE_DIR', root), \
-                 patch('local_harness.model_transport.subprocess.run', return_value=subprocess.CompletedProcess([],0,'{"platform":"linux","major":22}','')), \
+                 patch('local_harness.model_transport.subprocess.run', return_value=subprocess.CompletedProcess([],0,'{"platform":"linux","major":22,"minor":20}','')), \
                  patch.dict('os.environ', {'LM_API_TOKEN':'must-not-inherit'}):
                 adapter=ModelAdapter(config)
                 try:

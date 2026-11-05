@@ -27,6 +27,8 @@ def main(argv=None):
             return 0
         environment = {**os.environ, "PATH": str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")}
         subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=SERVICE_DIR, env=environment, check=True)
+        from local_harness.harnesses import install_deepseek
+        install_deepseek(node)
         if args.no_setup:
             return 0
         from local_harness.setup_workflow import guided_setup

@@ -1,4 +1,4 @@
-"""Validated application settings, independent of the user's Codex configuration."""
+"""Validated model settings and harness configuration with legacy migration."""
 
 from dataclasses import asdict, dataclass, field, fields
 import ipaddress
@@ -11,7 +11,7 @@ import uuid
 from urllib.parse import urlsplit
 
 from .permissions import validate_mode
-from .executables import default_codex_executable
+from .executables import default_deepseek_executable
 
 
 MIN_CONTEXT_TOKENS = 1024
@@ -22,12 +22,12 @@ MAX_OUTPUT_TOKENS = 16384
 
 @dataclass(frozen=True)
 class RuntimeConfig:
-    schema_version: int = 2
-    executable: str = "codex"
+    schema_version: int = 3
+    executable: str = "dsh"
     endpoint: str = "http://127.0.0.1:1234/v1"
     model: str = "qwen"
     default_model_key: str = ""
-    terminal_harness: str = "codex"
+    terminal_harness: str = "deepseek"
     harnesses: dict = field(default_factory=dict)
     legacy_codex_executable: str = ""
     deployment: str = "linux"
@@ -54,7 +54,7 @@ class RuntimeConfig:
 
     def __post_init__(self):
         validate_mode(self.permission_mode)
-        if type(self.schema_version) is not int or self.schema_version != 2:
+        if type(self.schema_version) is not int or self.schema_version != 3:
             raise ValueError("Unsupported configuration schema_version")
         if self.deployment not in ("linux", "wsl-windows"):
             raise ValueError("deployment must be linux or wsl-windows")
@@ -168,7 +168,7 @@ class RuntimeConfig:
                 raise ValueError(f"Cannot read runtime configuration: {path}") from exc
             values = migrate_values(values)
         env_names = {
-            "executable": "CODEX_EXECUTABLE", "endpoint": "LOCAL_LLM_ENDPOINT",
+            "executable": "DSH_EXECUTABLE", "endpoint": "LOCAL_LLM_ENDPOINT",
             "model": "LOCAL_LLM_MODEL", "state_dir": "LOCAL_HARNESS_STATE_DIR",
             "context_tokens": "LOCAL_LLM_CONTEXT_TOKENS",
             "reasoning_effort": "LOCAL_LLM_REASONING_EFFORT", "network_mode": "LOCAL_HARNESS_NETWORK_MODE",
@@ -185,7 +185,7 @@ class RuntimeConfig:
                 except ValueError as exc:
                     raise ValueError(f"Invalid {env_name}") from exc
         if "executable" not in values:
-            values["executable"] = default_codex_executable()
+            values["executable"] = default_deepseek_executable()
         return cls(**values)
 
 
@@ -214,7 +214,7 @@ def read_values(path):
 def migrate_values(values):
     values = dict(values)
     version = values.get("schema_version", 1)
-    if type(version) is not int or version not in (1, 2):
+    if type(version) is not int or version not in (1, 2, 3):
         raise ValueError("Unsupported configuration schema_version")
     if version == 1:
         values.pop("timeout_seconds", None)
@@ -226,6 +226,11 @@ def migrate_values(values):
         if isinstance(executable, str) and "-qode." in executable:
             values["legacy_codex_executable"] = values.pop("executable")
         values["schema_version"] = 2
+    if version in (1, 2):
+        values["legacy_codex_executable"] = values.get("executable", values.get("legacy_codex_executable", ""))
+        values["executable"] = default_deepseek_executable()
+        values["terminal_harness"] = "deepseek"
+        values["schema_version"] = 3
     unknown = set(values) - {item.name for item in fields(RuntimeConfig)}
     if unknown:
         raise ValueError("Unknown runtime settings: " + ", ".join(sorted(unknown)))
@@ -270,5 +275,5 @@ def saved_settings(path=None):
     target = configuration_path(path)
     values = migrate_values(read_values(target)) if target.exists() or target.is_symlink() else {}
     if "executable" not in values:
-        values["executable"] = default_codex_executable()
+        values["executable"] = default_deepseek_executable()
     return RuntimeConfig(**values)

@@ -151,7 +151,7 @@ def register_launcher(*, ask=input, home=None, shell=None):
 
 def guided_setup(path=None, *, ask=input, register_path=True):
     config = saved_settings(path)
-    config = replace(config, terminal_harness="codex")
+    config = replace(config, terminal_harness="deepseek")
     section("Qode setup")
     note("Existing conversations and model files are preserved.")
     note("Enter keeps the shown selection or default. Esc cancels a menu; Ctrl+C exits setup.")
@@ -162,7 +162,7 @@ def guided_setup(path=None, *, ask=input, register_path=True):
         ("wsl-windows", "WSL with Windows: LM Studio runs on Windows"),
     ], default_deployment, ask=ask)
     config = replace(config, deployment=deployment)
-    node = ask_text("Linux Node 22+ executable", shutil.which(config.model_service_node) or config.model_service_node,
+    node = ask_text("Linux Node 22.19+ executable", shutil.which(config.model_service_node) or config.model_service_node,
                     ask=ask).strip() or config.model_service_node
     config = replace(config, model_service_node=linux_node(node))
     note("Detected connection candidates:")
@@ -217,9 +217,9 @@ def guided_setup(path=None, *, ask=input, register_path=True):
         config = replace(config, default_model_key=selected["key"], context_tokens=context, max_output_tokens=output)
     else:
         note("Download a model in LM Studio on the inference host when ready, then rerun qode setup and qode load.")
-    section("Terminal interface")
-    note("Codex provides the agent interface and tools. Qode manages the local model connection.")
-    config = choose_harness(config, "codex", ask=ask)
+    section("Agent interface")
+    note("DeepSeek provides the web interface and agent tools. Qode manages the local model connection.")
+    config = choose_harness(config, "deepseek", ask=ask)
     backup = save_settings(config, path)
     section("Settings saved")
     detail("Saved settings", configuration_path(path))

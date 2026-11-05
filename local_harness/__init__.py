@@ -1,13 +1,5 @@
-"""Shared Qode configuration; Codex is an optional integration."""
-
+"""Shared Qode configuration and model management."""
 from .config import RuntimeConfig
 from .errors import HarnessError
 
-__all__ = ["HarnessError", "Runtime", "RuntimeConfig"]
-
-
-def __getattr__(name):
-    if name == "Runtime":
-        from .runtime import Runtime
-        return Runtime
-    raise AttributeError(name)
+__all__ = ["HarnessError", "RuntimeConfig"]

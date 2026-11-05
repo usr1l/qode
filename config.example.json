@@ -1,6 +1,6 @@
 {
-  "schema_version": 2,
-  "terminal_harness": "codex",
+  "schema_version": 3,
+  "terminal_harness": "deepseek",
   "deployment": "linux",
   "endpoint": "http://127.0.0.1:1234/v1",
   "default_model_key": "",
