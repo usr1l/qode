@@ -369,7 +369,8 @@ class NativeDeepSeekTests(unittest.TestCase):
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'web-browser', 'type': 'function',
                             'function': {'name': 'browser', 'arguments': '{"action":"open","headless":true}'}}]}, 'tool_calls'
                     else:
-                        marker = next((name for name in ['DISCOVERY_MODE_lazy', 'DISCOVERY_MODE_compact', 'DISCOVERY_MODE_eager']
+                        marker = next((name for name in ['DISCOVERY_CATALOG_general', 'DISCOVERY_CATALOG_coding',
+                                                       'DISCOVERY_MODE_lazy', 'DISCOVERY_MODE_compact', 'DISCOVERY_MODE_eager']
                                        if name in json.dumps(payload['messages'])), None)
                         delta, finish = {'role': 'assistant', 'content': 'DONE_' + marker if marker else 'BROWSER_WEB_DONE'}, 'stop'
                     self.send_response(200); self.send_header('Content-Type','text/event-stream'); self.end_headers()
@@ -545,6 +546,12 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         compact = mode_request('DISCOVERY_MODE_compact')
                         self.assertIn('files, shell', compact['messages'][0]['content'])
                         self.assertNotIn('group names: coding', compact['messages'][0]['content'])
+                        coding_catalog = mode_request('DISCOVERY_CATALOG_coding')
+                        general_catalog = mode_request('DISCOVERY_CATALOG_general')
+                        self.assertIn('bash', [tool['function']['name'] for tool in coding_catalog['tools']])
+                        self.assertIn('edit', [tool['function']['name'] for tool in coding_catalog['tools']])
+                        self.assertNotIn('todo_write', [tool['function']['name'] for tool in coding_catalog['tools']])
+                        self.assertNotIn('bash', [tool['function']['name'] for tool in general_catalog['tools']])
                         self.assertEqual(len(harness_requests), 2)
                         first_system = browser_model_requests[0]['messages'][0]['content']
                         self.assertNotIn('pnpm run dev:web', first_system)

@@ -183,6 +183,14 @@ the grouping does not erase previously admitted capabilities. Shared prompt
 sections follow the union of active groups, so loading files retains edit usage
 while shell/job guidance stays deferred until its group loads. Mixed workflows
 can add a discovery request; smaller individual payloads alone do not prove a gain.
+`tool_catalog: coding` explicitly seeds the coding bundle at assembly on every
+on-demand request, before native header persistence. It does not add planning or
+browser tools. General is represented by the absence of this optional setting;
+its default payload stays compatible. Task catalogs do not append tool-selection
+records. Changing back to General removes this seed but preserves separately
+discovered native selections and the conversation. Required permissions remain
+unchanged. A separate text-research preset would duplicate General's existing
+core search/fetch tools, so the editor does not add a redundant Research choice.
 Coding and jobs, planning, images, structured questions and presentation now join
 the existing browsing/goals/delegation/scheduling bundles. Job instructions travel
 with the coding tools. Active plan restrictions and general web file-link rules

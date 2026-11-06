@@ -47,6 +47,14 @@ export async function exerciseThreadSettings(page) {
     await open();
     const first = sessionId;
     const loading = dialog + ' select[aria-label="Tool loading"]';
+    const catalog = dialog + ' select[aria-label="Task tools"]';
+    assert.equal(await page.$eval(catalog, element => element.value), 'general');
+    await page.select(catalog, 'coding');
+    await save();
+    assert.equal((await post({action: 'read', session_id: first})).settings.tool_catalog, 'coding');
+    await page.select(catalog, 'general');
+    await save();
+    assert.equal((await post({action: 'read', session_id: first})).settings.tool_catalog, undefined);
     assert.equal(await page.$eval(loading, element => element.value), 'lazy');
     await page.select(loading, 'eager');
     await save();

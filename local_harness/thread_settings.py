@@ -25,6 +25,12 @@ THREAD_FIELDS.append({'path': ['tool_loading'], 'label': 'Tool loading', 'type':
                      'description': 'On demand loads optional tools when needed in the terminal and Standard mode. '
                                     'Small groups separate file editing from commands and jobs. '
                                     'Other modes retain their full catalogs. Applies to the next turn.'})
+THREAD_FIELDS.append({'path': ['tool_catalog'], 'label': 'Task tools', 'type': 'enum',
+                     'choices': ['general', 'coding'], 'default': 'general',
+                     'choice_labels': {'general': 'General', 'coding': 'Coding'},
+                     'description': 'Coding includes file editing, commands and jobs from the first request. '
+                                    'Other tools remain discoverable. General already includes text web research. '
+                                    'Applies to on-demand loading in the terminal and Standard mode.'})
 _MAX_RECORD_BYTES = 4096
 _NO_MODEL_CHECK = object()
 _REASONING_EFFORTS = ('default', 'none', 'low', 'medium', 'high', 'xhigh')
@@ -32,13 +38,15 @@ _REASONING_EFFORTS = ('default', 'none', 'low', 'medium', 'high', 'xhigh')
 
 def validate_thread_settings(settings):
     if (not isinstance(settings, dict) or not set(THREAD_KEYS) <= set(settings)
-            or set(settings) - {*THREAD_KEYS, 'tool_loading', 'reasoning_effort'}):
+            or set(settings) - {*THREAD_KEYS, 'tool_loading', 'tool_catalog', 'reasoning_effort'}):
         raise ValueError('Thread settings must contain context_tokens, max_output_tokens and temperature, '
-                         'with optional tool_loading and reasoning_effort')
+                         'with optional tool_loading, tool_catalog and reasoning_effort')
     if 'tool_loading' in settings and settings['tool_loading'] not in ('lazy', 'compact', 'eager'):
         raise ValueError('Invalid tool loading mode')
     if 'reasoning_effort' in settings and settings['reasoning_effort'] not in _REASONING_EFFORTS:
         raise ValueError('Invalid thinking effort')
+    if 'tool_catalog' in settings and settings['tool_catalog'] not in ('general', 'coding'):
+        raise ValueError('Invalid task tool catalog')
     validate_editable_fields(settings)
     if not math.isfinite(settings['temperature']):
         raise ValueError('Temperature must be finite')
@@ -47,6 +55,8 @@ def validate_thread_settings(settings):
     settings = deepcopy(settings)
     if settings.get('reasoning_effort') == 'default':
         settings.pop('reasoning_effort')
+    if settings.get('tool_catalog') == 'general':
+        settings.pop('tool_catalog')
     return settings
 
 

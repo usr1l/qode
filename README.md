@@ -206,6 +206,10 @@ Discovery can add a model request; fewer schemas do not guarantee lower latency.
 **On demand (small groups)** separates file editing/search from shell commands
 and jobs. This can reduce an edit-only request, but edit-and-test work may need
 another discovery round. The ordinary **On demand** choice keeps the coding bundle.
+**Task tools: Coding** includes file editing, commands and jobs from the first
+request, avoiding discovery for those tools. **General** keeps the smaller
+initial catalog and already supports ordinary text web research. This explicit
+per-chat choice preserves other chats; it never changes native permissions.
 In Standard web mode, detailed instructions for developing the harness itself
 also load on demand through `harness_development`. Ordinary chats retain the GUI
 identity, workspace distinction and restriction on starting a replacement server.

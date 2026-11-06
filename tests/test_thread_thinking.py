@@ -78,13 +78,14 @@ class ThreadThinkingTests(unittest.TestCase):
     def test_terminal_editor_uses_the_same_capability_choices_and_reset(self):
         view = PlainTerminal(ask=lambda _: self.fail('Thinking uses enum choices'))
         view.shared_state = {'model': self.model}
-        with patch.object(view, 'choose', side_effect=[4, 'none', 'save']) as choose, patch.object(view, 'say'):
+        thinking = len(self.record['fields'])
+        with patch.object(view, 'choose', side_effect=[thinking, 'none', 'save']) as choose, patch.object(view, 'say'):
             saved = edit_thread(self.config, 'chat-a', self.record['settings'], view)
-        self.assertIn((4, 'Thinking: Default (model behavior)'), choose.call_args_list[0].args[1])
+        self.assertIn((thinking, 'Thinking: Default (model behavior)'), choose.call_args_list[0].args[1])
         self.assertEqual(choose.call_args_list[1].args[1],
                          [('default', 'Default (model behavior)'), ('none', 'Off'), ('medium', 'On')])
         self.assertEqual(saved['reasoning_effort'], 'none')
-        with patch.object(view, 'choose', side_effect=[4, 'default', 'save']), patch.object(view, 'say'):
+        with patch.object(view, 'choose', side_effect=[thinking, 'default', 'save']), patch.object(view, 'say'):
             reset = edit_thread(self.config, 'chat-a', saved, view)
         self.assertNotIn('reasoning_effort', reset)
 
