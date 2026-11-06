@@ -199,12 +199,91 @@ class ModelProfileTests(unittest.TestCase):
         self.assertEqual(saved['context_tokens'], 131072)
         self.assertEqual(saved['temperature'], .7)
 
+    def test_gpu_percentage_custom_entry_saves_ratio_and_preserves_other_settings(self):
+        from local_harness.profile_editor import edit_model_profile
+        from local_harness.terminal_chat import PlainTerminal
+        replies = iter(['-1', '101', 'NaN', '12.5'])
+        view = PlainTerminal(ask=lambda _: next(replies))
+        before = saved_settings(self.path)
+        expected = read_profile(self.config, 'a')['settings']
+        with patch('local_harness.profile_editor.ModelManager', return_value=self.manager), \
+                patch.object(view, 'choose', side_effect=[3, 'custom', 'save']) as choose, \
+                patch.object(view, 'say') as say:
+            self.assertTrue(edit_model_profile(self.config, 'a', view))
+        self.assertIn('GPU offload (%): 8%', choose.call_args_list[0].args[1][3][1])
+        preset_options = choose.call_args_list[1].args[1]
+        self.assertIn((0, '0%'), preset_options)
+        self.assertIn((.08, '8%'), preset_options)
+        self.assertIn((1, '100%'), preset_options)
+        saved = saved_settings(self.path)
+        expected['model_load_options']['gpu']['ratio'] = .125
+        self.assertEqual(saved.model_profiles['a'], expected)
+        self.assertEqual(saved.model_profiles['b'], before.model_profiles['b'])
+        self.assertEqual(saved.model_load_options, before.model_load_options)
+        errors = [call.args[0] for call in say.call_args_list if call.args[0].startswith('Enter ')]
+        self.assertEqual(errors, ['Enter a number from 0 to 100%.'] * 3)
+        self.assertFalse(any(action == 'load' for action, _ in self.adapter.calls))
+
+    def test_gpu_percentage_presets_and_cancel_use_existing_transaction(self):
+        from local_harness.profile_editor import edit_model_profile
+        from local_harness.terminal_chat import PlainTerminal
+        view = PlainTerminal(ask=lambda _: self.fail('Preset must not prompt for custom input'))
+        with patch('local_harness.profile_editor.ModelManager', return_value=self.manager), patch.object(view, 'say'):
+            for ratio in (0, .08, 1):
+                with self.subTest(ratio=ratio), patch.object(view, 'choose', side_effect=[3, ratio, 'save']):
+                    edit_model_profile(self.config, 'a', view)
+                self.assertEqual(saved_settings(self.path).model_profiles['a']['model_load_options']['gpu']['ratio'], ratio)
+            before = self.path.read_bytes()
+            with patch.object(view, 'choose', side_effect=[3, .25, 'cancel']):
+                self.assertFalse(edit_model_profile(self.config, 'a', view))
+            self.assertEqual(self.path.read_bytes(), before)
+        self.assertFalse(any(action == 'load' for action, _ in self.adapter.calls))
+
+    def test_gpu_sdk_aliases_display_without_rewriting_until_explicit_save(self):
+        from local_harness.profile_editor import edit_model_profile
+        from local_harness.terminal_chat import PlainTerminal
+        view = PlainTerminal(ask=lambda _: self.fail('Opening settings must not request input'))
+        for alias, ratio in [('off', 0), ('max', 1)]:
+            for inherited in (False, True):
+                with self.subTest(alias=alias, inherited=inherited):
+                    options = {'gpu': {'ratio': alias, 'disabledGpus': []}}
+                    config = replace(self.config, model_profiles={} if inherited else {
+                        'a': {'model_load_options': options}},
+                        model_load_options=options if inherited else {})
+                    save_settings(config, self.path)
+                    original = self.path.read_bytes()
+                    record = read_profile(self.config, 'a')
+                    self.assertEqual(record['settings']['model_load_options']['gpu'],
+                                     {'ratio': ratio, 'disabledGpus': []})
+                    with patch('local_harness.profile_editor.ModelManager', return_value=self.manager), \
+                            patch.object(view, 'choose', return_value='cancel') as choose:
+                        self.assertFalse(edit_model_profile(self.config, 'a', view))
+                    self.assertIn(f'GPU offload (%): {ratio * 100}%', choose.call_args.args[1][3][1])
+                    self.assertEqual(self.path.read_bytes(), original)
+                    save_profile(self.config, 'a', record['settings'], record['revision'])
+                    saved = saved_settings(self.path)
+                    self.assertEqual(saved.model_profiles['a']['model_load_options']['gpu'],
+                                     {'ratio': ratio, 'disabledGpus': []})
+                    self.assertEqual(saved.model_load_options, config.model_load_options)
+        self.assertFalse(any(action == 'load' for action, _ in self.adapter.calls))
+
     def test_bad_profiles_fail_before_model_operations(self):
         for profiles in ([], {'a': {'endpoint': 'http://remote/'}}, {'a': {'context_tokens': True}},
                          {'a': {'temperature': float('nan')}}, {'a': {'context_tokens': 1024, 'max_output_tokens': 2048}}):
             with self.subTest(profiles=profiles), self.assertRaises(ValueError):
                 replace(self.config, model_profiles=profiles)
         self.assertEqual(RuntimeConfig().model_profiles, {})
+
+    def test_invalid_saved_gpu_ratio_reports_field_before_rendering(self):
+        for ratio in ('invalid', True, [], None, -1, 2):
+            with self.subTest(ratio=ratio):
+                config = replace(self.config, model_profiles={
+                    'a': {'model_load_options': {'gpu': {'ratio': ratio}}}})
+                save_settings(config, self.path)
+                original = self.path.read_bytes()
+                with self.assertRaisesRegex(ValueError, r'Invalid GPU offload \(%\)'):
+                    read_profile(self.config, 'a')
+                self.assertEqual(self.path.read_bytes(), original)
 
 
 if __name__ == '__main__':

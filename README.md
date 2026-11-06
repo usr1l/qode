@@ -190,6 +190,12 @@ cache options configure the shared model. These defaults live in your existing
 configuration file, with separate profiles for each quantization variant. Saving
 never reloads the model. Use `/models` or `qode load MODEL` to apply load changes.
 
+For GPU offload, choose **GPU offload (%)** in those model settings. Select a
+preset or enter a custom percentage from 0 to 100 (for example, `12.5`). This is
+the share of eligible model layers placed on the GPU, not VRAM usage. GPU KV-cache
+offload is separate. Save, then explicitly reload through `/models` to apply it to
+the model shared by all chats.
+
 With unified cache, context is shared across prediction slots; eight slots do not
 mean eight independent full-size context windows. A larger existing allocation may
 be reused; explicitly unload before loading to force a smaller allocation.

@@ -122,7 +122,26 @@ an existing request's catalog. Terminal `/models` refreshes saved profiles and c
 explicitly reload through the coordinator. For web, use `qode load MODEL` for changed
 load settings. Provider metadata refreshes automatically. Existing conversations retain saved settings. Numeric
 fields in both interfaces use common presets plus custom entry, with explicit save.
+GPU offload uses shared percentage display metadata; both editors convert custom
+percentages to the existing SDK ratio without changing storage or loading policy.
 See [configuration](CONFIGURATION.md#editable-model-defaults) for precedence and fields.
+
+### Local request context
+
+Controlled captures with the pinned 0.2.1-rc.5 runtime found 26 tool definitions
+in the headless profile (21,565 bytes of compact JSON) and 32 in Standard web
+(29,761 bytes). Each captured initial turn, follow-up and tool continuation sent
+the same complete schema set in `tools`, alongside system instructions and active
+history in `messages`. These are JSON sizes, not tokenizer measurements. The model
+receives names, descriptions and parameter schemas, not tool implementation code.
+
+Native compaction can shorten active history but does not remove these definitions.
+The local OpenAI-compatible completions route does not advertise native tool-update
+support; the pinned dispatcher strips deferred-loading flags on that route. Merely
+adding `deferLoading` therefore does not reduce its catalog. Request repetition
+does not prove repeated prefill computation; LM Studio cache reuse was not measured.
+Reducing optional tool context requires a smaller native preset or a verified
+discovery integration, with separate checks for retained tool capabilities.
 
 ## Narrow private runtime patches
 

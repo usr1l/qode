@@ -2,6 +2,45 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## GPU offload percentage controls and request-context audit, 2026-11-05
+
+Terminal `/model-settings` and native web Settings > Local model defaults now
+display GPU offload as a percentage. Both offer 0%, 8%, 25%, 50%, 75%, 100% and
+custom decimal entry from 0 through 100. Shared field metadata keeps canonical
+SDK/configuration ratios from 0 through 1. Existing SDK aliases `off` and `max`
+display as the equivalent endpoints without rewriting files on read. Invalid
+saved GPU ratios produce a field error before rendering.
+
+The control describes model-layer offload, not VRAM usage; GPU KV-cache offload
+remains separate. The setting belongs to the shared model, so all chats use its
+allocation. Saving preserves other profiles/settings and never loads a model.
+Explicitly reload through `/models` or `qode load MODEL` to apply allocation changes.
+
+Private-state tests cover presets, fractional custom values, invalid bounds,
+existing SDK aliases, cancellation, persistence, untouched settings and no implicit
+reload. Native browser controls were exercised through the authenticated settings
+dialog using a controlled provider. No user model allocation or live inference
+performance was changed or measured. Existing browser servers/drafts and the
+paused untracked `scripts/dev_runtime/` work remain untouched.
+
+Final verification: 299 of 300 Python tests passed with both native and browser
+opt-ins enabled. The sole failure was the existing full-screen native test waiting
+for its startup banner before input was ready. The unchanged test passes alone;
+a controlled one-second startup delay reproduces the failure, and waiting for
+the input-ready footer resolves it in a temporary test. The affected terminal
+files are unchanged from dev; this test race remains outside the GPU change.
+All 14 model-profile tests, native web GPU controls, model-service JavaScript
+checks, Python compilation, JavaScript/Bash syntax and staged whitespace checks
+passed. Native tests used DeepSeek 0.2.1-rc.5 and controlled providers.
+
+The request-context audit captured the pinned headless profile sending 26 full
+tool definitions (21,565 compact JSON bytes), and Standard web sending 32
+(29,761 bytes), on each tested turn and continuation. System instructions and
+active history accompany them. Native compaction does not trim tool definitions;
+the current local route does not support native deferred tool updates. These are
+payload measurements, not token counts or evidence of cache misses. Details are
+recorded in `docs/DEEPSEEK_RUNTIME.md`. No tool-discovery optimization was added.
+
 ## Integrated per-conversation settings, 2026-11-05
 
 The native terminal/browser work and shared-model branch are integrated. The

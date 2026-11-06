@@ -32,9 +32,16 @@ def edit_fields(view, title, settings, fields, save_label):
     """Shared preset/custom editor for model defaults and conversation preferences."""
     draft = deepcopy(settings)
     selected = 0
+
+    def displayed(field, value):
+        if value is None:
+            return field.get('placeholder', 'LM Studio default')
+        if 'display_scale' in field:
+            return f"{value * field['display_scale']:g}{field.get('display_unit', '')}"
+        return str(value)
+
     while True:
-        choices = [(index, field['label'] + ': ' + str(field_value(draft, field['path'])
-                    if field_value(draft, field['path']) is not None else 'LM Studio default'))
+        choices = [(index, field['label'] + ': ' + displayed(field, field_value(draft, field['path'])))
                    for index, field in enumerate(fields)]
         choices.extend([('save', save_label), ('cancel', 'Cancel')])
         chosen = view.choose(title, choices, selected)
@@ -46,6 +53,8 @@ def edit_fields(view, title, settings, fields, save_label):
             raise ValueError('Choose a displayed setting.')
         field = fields[chosen]
         selected = chosen
+        if field.get('description'):
+            view.say(field['description'])
         if field['type'] == 'enum':
             value = view.choose(field['label'], [(item, item) for item in field['choices']],
                                 field_value(draft, field['path']))
@@ -60,7 +69,7 @@ def edit_fields(view, title, settings, fields, save_label):
             current_value = field_value(draft, field['path'])
             options = [(item['value'], item['label']) for item in field['presets']]
             if current_value is not None and current_value not in [value for value, _ in options]:
-                options.insert(0, (current_value, str(current_value) + ' (current)'))
+                options.insert(0, (current_value, displayed(field, current_value) + ' (current)'))
             options.append(('custom', 'Custom value...'))
             value = view.choose(field['label'], options, current_value)
             if value is None:
@@ -69,18 +78,20 @@ def edit_fields(view, title, settings, fields, save_label):
                 set_field(draft, field['path'], value)
                 continue
             kind = 'a whole number' if field['type'] == 'int' else 'a number'
-            hint = f"Enter {kind} from {field['min']} to {field['max']}."
+            scale = field.get('display_scale', 1)
+            unit = field.get('display_unit', '')
+            hint = f"Enter {kind} from {field['min'] * scale:g} to {field['max'] * scale:g}{unit}."
 
             def parse(text):
                 try:
                     value = int(text) if field['type'] == 'int' else float(text)
-                    if field['min'] <= value <= field['max']:
-                        return value
+                    if field['min'] * scale <= value <= field['max'] * scale:
+                        return value / scale if scale != 1 else value
                 except ValueError:
                     pass
                 raise ValueError(hint)
 
-            value = view.edit_value(field['label'], field_value(draft, field['path']), hint, parse)
+            value = view.edit_value(field['label'], current_value * scale if current_value is not None else None, hint, parse)
             if value is None:
                 continue
         set_field(draft, field['path'], value)

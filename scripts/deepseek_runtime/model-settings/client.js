@@ -48,6 +48,8 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
   }
   function NumberField({field, value, busy, style, edit}) {
     const presets = field.presets || [];
+    const scale = field.display_scale || 1;
+    const displayed = value === undefined || value === null ? '' : scale === 1 ? value : Number((value * scale).toPrecision(12));
     const [custom, setCustom] = React.useState(!presets.some(item => item.value === value));
     return h(React.Fragment, null,
       h('select', {value: custom ? 'custom' : String(value), disabled: busy, style,
@@ -56,10 +58,10 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
           if (!isCustom) edit(field, Number(event.target.value));
         }}, presets.map(item => h('option', {key: item.value, value: String(item.value)}, item.label)),
         h('option', {value: 'custom'}, 'Custom value...')),
-      custom && h('input', {type: 'number', value: value ?? '', required: field.path.length === 1,
-        disabled: busy, min: field.min, max: field.max, step: field.type === 'int' ? 1 : 'any',
-        'aria-label': 'Custom ' + field.label, placeholder: 'LM Studio default', style,
-        onChange: event => edit(field, event.target.value === '' ? null : Number(event.target.value))}));
+      custom && h('input', {type: 'number', value: displayed, required: field.path.length === 1,
+        disabled: busy, min: field.min * scale, max: field.max * scale, step: field.type === 'int' ? 1 : 'any',
+        'aria-label': 'Custom ' + field.label, placeholder: field.placeholder || 'LM Studio default', style,
+        onChange: event => edit(field, event.target.value === '' ? null : Number(event.target.value) / scale)}));
   }
   async function request(input, path = '/api/qode/model-settings') {
     const response = await fetch(path, {
@@ -205,7 +207,7 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
         }}, models.map(model => h('option', {key: model.key, value: model.key}, model.name)))),
       record && h('form', {onSubmit: save},
         h('p', null, record.configured ? 'Using a saved model profile.' : 'No saved profile. These are global defaults; their memory fit is unverified.'),
-        h('div', {style: {display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '16px'}},
+        h('div', {style: {display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', alignItems: 'start', gap: '16px'}},
           record.fields.map(original => {
             const field = original.path.length === 1 ? {...original, label: {
               context_tokens: 'Loaded context tokens / new-chat default',
@@ -221,7 +223,8 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
                 onChange: event => edit(field, event.target.value === 'true')},
                 value === undefined && h('option', {value: '', disabled: true}, 'LM Studio default'),
                 h('option', {value: 'true'}, 'On'), h('option', {value: 'false'}, 'Off')) :
-              h(NumberField, {key: key + field.path.join('.'), field, value, busy, style: controlStyle, edit}));
+              h(NumberField, {key: key + field.path.join('.'), field, value, busy, style: controlStyle, edit}),
+              field.description && h('small', null, field.description));
           })),
         h('p', null, 'Presets are common values, not memory-fit guarantees. Context is shared across slots when unified cache is enabled.'),
         h('button', {type: 'submit', disabled: busy || !dirty, style: controlStyle}, busy ? 'Saving…' : 'Save model defaults')),

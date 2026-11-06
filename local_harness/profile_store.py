@@ -13,7 +13,11 @@ PROFILE_FIELDS = [
     {'path': ['context_tokens'], 'label': 'Context tokens', 'type': 'int', 'min': 1024, 'max': 262144},
     {'path': ['max_output_tokens'], 'label': 'Maximum output tokens', 'type': 'int', 'min': 1, 'max': 16384},
     {'path': ['temperature'], 'label': 'Temperature', 'type': 'float', 'min': 0, 'max': 2},
-    {'path': ['model_load_options', 'gpu', 'ratio'], 'label': 'GPU offload ratio', 'type': 'float', 'min': 0, 'max': 1},
+    {'path': ['model_load_options', 'gpu', 'ratio'], 'label': 'GPU offload (%)', 'type': 'float', 'min': 0, 'max': 1,
+     'display_scale': 100, 'display_unit': '%', 'placeholder': 'Inherited default',
+     'description': 'Share of offloadable model layers placed on the GPU, not VRAM usage. '
+                    '0% offloads no model layers; 100% offloads all eligible layers. '
+                    'Shared by all chats; reload the model to apply. GPU KV cache is a separate setting.'},
     {'path': ['model_load_options', 'maxParallelPredictions'], 'label': 'Prediction slots', 'type': 'int', 'min': 1, 'max': 32},
     {'path': ['model_load_options', 'evalBatchSize'], 'label': 'Evaluation batch size', 'type': 'int', 'min': 1, 'max': 65536},
     {'path': ['model_load_options', 'physicalBatchSize'], 'label': 'Physical batch size', 'type': 'int', 'min': 1, 'max': 65536},
@@ -43,7 +47,7 @@ for _field in PROFILE_FIELDS:
     if _key in _PRESETS:
         _field['presets'] = [{'value': value, 'label': (
             f'{value // 1024}K ({value:,} tokens)' if _key.endswith('_tokens') and value % 1024 == 0 else
-            f'{value:g} ({value:.0%})' if _key == 'ratio' else str(value))} for value in _PRESETS[_key]]
+            f'{value * 100:g}%' if _key == 'ratio' else str(value))} for value in _PRESETS[_key]]
 
 
 def field_value(settings, path, default=None):
@@ -87,6 +91,14 @@ def profile_view(config, key):
     validate_model_key(key)
     key = config.model_aliases.get(key, key)
     settings = settings_for_model(config, key, session=False)
+    # The SDK accepts these aliases. Normalize only the editor's copied view;
+    # reading settings must not rewrite the saved profile or loading defaults.
+    ratio_path = ['model_load_options', 'gpu', 'ratio']
+    ratio = field_value(settings, ratio_path)
+    if isinstance(ratio, str) and ratio in ('off', 'max'):
+        set_field(settings, ratio_path, 0 if ratio == 'off' else 1)
+    validate_editable_fields({'model_load_options': {
+        'gpu': settings['model_load_options'].get('gpu', {})}})
     revision = hashlib.sha256(json.dumps({'key': key, 'settings': settings,
         'profile': config.model_profiles.get(key)}, sort_keys=True, allow_nan=False).encode()).hexdigest()
     return {'key': key, 'settings': settings, 'revision': revision, 'configured': key in config.model_profiles,

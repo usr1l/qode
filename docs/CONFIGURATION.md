@@ -126,6 +126,17 @@ and atomic write. Edits to another model survive. A revision check rejects a sta
 same-model form rather than overwriting a newer save. Invalid edits and failed writes
 preserve the previous file. `--config PATH` applies to both editors.
 
+GPU offload is displayed as a percentage in both interfaces. Presets include
+0%, 8%, 25%, 50%, 75% and 100%; custom percentages can include decimals. Storage
+and the pinned SDK still use `model_load_options.gpu.ratio` from 0 through 1,
+so entering 12.5% saves `0.125`. Existing saved ratios require no migration.
+SDK aliases `off` and `max` display as 0% and 100%; opening the editor does
+not rewrite them. Explicitly saving stores the equivalent numeric ratio.
+This controls offloadable model layers, not a VRAM quota. Zero does not disable
+the separate GPU KV-cache setting. Clearing the optional web field inherits the
+global or backend default; it does not necessarily disable offloading. Saving
+preserves other load options and requires explicit reload to change allocation.
+
 Numeric controls offer shared presets and a custom-value editor. Presets are
 common values, not verified memory-fit recommendations. Saving does not load a model or interrupt inference.
 Use terminal `/models` to confirm reloading changed load settings, or run
