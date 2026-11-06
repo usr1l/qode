@@ -64,13 +64,3 @@ def settings_for_model(config, model_key, *, session=True):
             # from_env already parsed and validated these temporary values.
             settings[name] = getattr(config, name)
     return validate_settings(config, settings)
-
-
-def apply_request_settings(payload, settings):
-    """Enforce the selected model's reply ceiling and sampling temperature."""
-    maximum = payload.get("max_tokens", settings["max_output_tokens"])
-    if type(maximum) is not int or maximum < 1:
-        raise ValueError("max_tokens must be a positive integer")
-    payload["max_tokens"] = min(maximum, settings["max_output_tokens"])
-    payload["temperature"] = settings["temperature"]
-    return payload

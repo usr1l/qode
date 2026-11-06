@@ -8,7 +8,9 @@ not a settings change. The live model was Qwen3.5 9B Q6_K, loaded by ordinary
 This snapshot predates editable per-model profiles and later GPU/default changes.
 Its machine values are historical. See [editable defaults](CONFIGURATION.md#editable-model-defaults)
 for current precedence and [the latest handoff](HANDOFF.md) for saved model profiles.
-The native compaction-headroom finding below remains unresolved.
+The headroom finding below is historical. The current per-conversation policy
+uses scoped native compaction with headroom sized to the effective chat budget;
+see [runtime integration](DEEPSEEK_RUNTIME.md).
 
 ## Where four prediction slots came from
 

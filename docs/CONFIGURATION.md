@@ -9,7 +9,8 @@ without modification.
 
 See [the defaults audit](DEFAULTS_AUDIT.md) for fresh defaults versus observed
 machine settings, LM Studio's inherited four slots, native DeepSeek defaults,
-terminal/web differences and the unresolved compaction-headroom mismatch.
+terminal/web differences and the original compaction-headroom mismatch. The current
+conversation policy sizes headroom to each effective chat budget.
 
 Schema 3 migrates schema 1/2 in memory. The old executable is retained in
 `legacy_codex_executable`; the active executable and harness become DeepSeek.
@@ -30,7 +31,7 @@ it with a backup. Old `harnesses` profiles remain inert compatibility data.
   the sole loaded language-model instance shared by all local conversations.
 - `context_tokens` / `LOCAL_LLM_CONTEXT_TOKENS`: default 32768; 1024 through 262144.
 - `max_output_tokens` / `LOCAL_LLM_MAX_OUTPUT_TOKENS`: default 4096; 1 through 16384,
-  strictly less than context. Relay caps requests to this output limit.
+  strictly less than context. This initializes new conversations.
 - `temperature` / `LOCAL_LLM_TEMPERATURE`: default 0.1; 0 through 2.
 - `model_load_options`: global SDK load options such as GPU ratio, slot count,
   and cache format. Default empty; used as fallback for per-model profiles.
@@ -59,9 +60,33 @@ native permissions, network policy, or thinking controls. Configure those throug
 DeepSeek's own interface/profile. Qode does not promise process-wide offline
 isolation. `CODEX_EXECUTABLE` no longer selects a Qode runtime.
 
+## Conversation settings
+
+Terminal `/settings` and the web composer **Chat settings** edit only the selected
+conversation's `context_tokens`, `max_output_tokens` and `temperature`. New chats
+snapshot model defaults. Saved conversation settings survive resume, model switches
+and subsequent edits to model defaults. Explicit environment overrides apply during
+execution without replacing the saved choices. Changing a setting applies on the
+next turn; an active turn retains its snapshot.
+
+Private `state_dir/thread-settings/<native-session-id>.json` files hold only these
+preferences and a revision, never messages or a second history store. Atomic saves
+reject stale edits. Native DeepSeek remains the owner of conversation history.
+Missing records initialize once. Native forks receive new settings defaults; these
+sidecars do not automatically inherit a parent chat's preferences.
+
+The effective context is the smaller of the saved preference and the actual loaded
+capacity. Output must fit below that effective context. The native token meter
+estimates the assembled input, including instructions and tools. Qode uses native
+compaction to summarize eligible older history and rebuild the request, with bounded
+rebuilds and per-chat headroom. The newest oversized message fails visibly when it
+cannot fit. This is a heuristic budget, not an exact tokenizer or memory guarantee.
+Physical allocation, GPU offload, cache format and prediction slots remain shared.
+Saving a smaller chat budget does not shrink allocated KV memory.
+
 ## Editable model defaults
 
-Terminal `/settings` edits the current model. Native web **Settings > Local model
+Terminal `/model-settings` edits the current model. Native web **Settings > Local model
 defaults** edits any cataloged model. Both save into this same configuration file;
 native DeepSeek's separate Models/provider editor does not own these Qode settings.
 The editors offer context, output, temperature, GPU ratio, prediction slots, batch
@@ -105,10 +130,11 @@ Numeric controls offer shared presets and a custom-value editor. Presets are
 common values, not verified memory-fit recommendations. Saving does not load a model or interrupt inference.
 Use terminal `/models` to confirm reloading changed load settings, or run
 `qode load MODEL`. Terminal and browser metadata refresh from actual loaded state
-and current saved profiles. Output/temperature changes apply to subsequent requests.
+and current saved profiles. Generation defaults initialize new conversations.
 Restart alone does not reload the model. Web model
-loading still uses the explicit CLI workflow. Readiness checks reject loaded
-instances that do not satisfy the effective profile.
+loading still uses the explicit CLI workflow. Load/reuse checks verify the effective
+profile; inference validates the actual loaded instance and capacity independently
+of prospective load defaults.
 An existing larger context can satisfy a smaller requested window and be reused.
 To reduce its allocated memory, explicitly unload it before loading again.
 

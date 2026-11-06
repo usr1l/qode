@@ -48,7 +48,10 @@ def selected_config(config):
     changes = {"model": value["identifier"]}
     if value.get("reasoning_effort") is not None:
         changes["reasoning_effort"] = value["reasoning_effort"]
-    return replace(config, **changes)
+    selected = replace(config, **changes)
+    if hasattr(config, '_source_path'):
+        object.__setattr__(selected, '_source_path', config._source_path)
+    return selected
 
 
 def save_active_selection(config, identifier, model_key, reasoning_effort=None, *, settings=None):

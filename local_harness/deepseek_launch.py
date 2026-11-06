@@ -22,7 +22,7 @@ from .terminal_text import terminal_text
 from .state import atomic_write, browser_server_lease, prepare_state_directory
 
 
-def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_package=None):
+def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_package=None, thread_settings=None):
     # JSON is a YAML subset. Values are data, never interpolated JS or shell code.
     root = Path(__file__).resolve().parents[1]
     entries = [
@@ -41,14 +41,31 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
                      'config': {'endpoint': endpoint}}]},
     ]
     from .executables import deepseek_install_directory
-    root = Path(__file__).resolve().parents[1]
+    from .profile_store import source_path
+    from .model_profiles import SESSION_ENV
+    from .thread_settings import thread_defaults, validate_thread_settings
+    binding = catalog.bindings.get(catalog.selected, {})
+    preferences = {
+        'python': sys.executable, 'helper': str(root / 'scripts/thread_settings.py'),
+        'path': str(settings_path or source_path(config)) if hasattr(config, '_source_path') else '',
+        'stateDir': config.state_dir, 'web': web,
+        'runtimePackage': str(runtime_package or deepseek_install_directory() / 'node_modules/@deepseek-ai/dsh/package.json'),
+        'defaults': thread_defaults(config, binding.get('key')),
+        'overrides': {key: getattr(config, key) for key, variable in SESSION_ENV.items() if variable in os.environ},
+    }
+    if thread_settings is not None:
+        preferences['initialSettings'] = validate_thread_settings(thread_settings)
+    entries.extend([
+        {'insert': [{'id': 'qode-thread-settings',
+                     'name': str(root / 'scripts/deepseek_runtime/thread-settings/index.mjs'),
+                     'config': preferences}]},
+    ])
     entries.append({'insert': [{'id': 'qode-browser', 'name': str(root / 'scripts/deepseek_runtime/browser/index.mjs'),
         'inject': ['tools', 'systemPrompt', 'approval', 'sandboxPolicy'] + (['connection'] if web else []),
         'config': {'python': sys.executable, 'helper': str(root / 'scripts/browser_bridge.py'),
                    'stateDir': config.state_dir, 'node': config.model_service_node, 'web': web,
                    'runtimePackage': str(runtime_package or deepseek_install_directory() / 'node_modules/@deepseek-ai/dsh/package.json')}}]})
     if web:
-        from .profile_store import source_path
         entries.append({'id': 'ui-model-selection', 'disabled': True})
         models = {}
         for binding in catalog.bindings.values():
@@ -63,6 +80,7 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
 
 def runtime_environment(home, runtime, node):
     return {**os.environ, 'DSH_HOME': str(home), 'DSH_TELEMETRY_DISABLED': '1',
+            'QODE_THREAD_CONTEXT': '1',
             'QODE_RELAY_TOKEN': 'local-only',
             'QODE_DSH_PACKAGE': str(runtime / '@deepseek-ai/dsh/package.json'),
             'PATH': str(Path(node).parent) + os.pathsep + os.environ.get('PATH', '')}
@@ -156,7 +174,7 @@ def validate_session_id(session_id):
 
 def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False,
            json_events=False, output=None, model_override=None, workspace=None, web_output=None,
-           terminal_control=None, permission_preset=None):
+           terminal_control=None, permission_preset=None, thread_settings=None):
     from .profile_store import source_path
     settings_path = source_path(config)
     if web and json_events:
@@ -185,7 +203,10 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
     node = linux_node(config.model_service_node)
     if model_override is not None:
         validate_model_key(model_override)
-        config = replace(config, model=model_override)
+        selected = replace(config, model=model_override)
+        if hasattr(config, '_source_path'):
+            object.__setattr__(selected, '_source_path', config._source_path)
+        config = selected
     else:
         config = selected_config(config)
     state = prepare_state_directory(config.state_dir)
@@ -198,7 +219,7 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
             with tempfile.TemporaryDirectory(prefix="launch-", dir=home) as temporary:
                 patch = Path(temporary) / "qode.json"
                 rows = launch_patch(config, relay.endpoint, web=web, catalog=relay.catalog, settings_path=settings_path,
-                                    runtime_package=runtime / '@deepseek-ai/dsh/package.json')
+                                    runtime_package=runtime / '@deepseek-ai/dsh/package.json', thread_settings=thread_settings)
                 if terminal_control is not None:
                     from .terminal_control import control_overlay
                     settings = {'initialPreset': permission_preset} if permission_preset is not None else {}

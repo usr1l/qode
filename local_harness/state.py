@@ -15,7 +15,8 @@ class FrontendBusyError(ValueError):
 def prepare_state_directory(path):
     path = Path(path)
     marker = path / ".local-harness-state"
-    if path.exists() and not marker.is_file() and any(path.iterdir()):
+    if path.exists() and not marker.is_file() and any(path.iterdir()) and not marker.is_file():
+        # Another initializer may create the owner marker during enumeration.
         raise ValueError("state_dir must be empty or belong to this application")
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     marker.touch(mode=0o600, exist_ok=True)

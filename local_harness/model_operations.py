@@ -143,10 +143,11 @@ class ModelOperations:
                   for instance in self.models._instances(model)]
         if len(loaded) > 1:
             raise ModelError('Multiple models are loaded. Unload the extra models in LM Studio before loading or reusing one.')
-        selected = self.runtime.status()["model"]
+        selected = loaded[0]['id'] if loaded else self.runtime.status()['model']
         previous = next((m for m in resolved["models"] if any(i["id"] == selected for i in self.models._instances(m))), None)
         result = {"id": str(uuid.uuid4()), "key": key, "target": target["key"],
                   "selected": selected, "created": time.time(), "estimate": None, "host": None,
+                  "client_selected": self.runtime.status()['model'],
                   "settings": self.models.settings(target["key"]),
                   "warnings": [], "warning_codes": [], "previous_key": previous.get("key") if previous else None}
         def warn(code, text):
@@ -211,7 +212,7 @@ class ModelOperations:
                 raise BusyError(self._busy_message())
             reviewed = self._assessments.get(assessment_id)
             if accept_warnings and (not reviewed or reviewed["key"] != key or
-                                    reviewed["selected"] != self.runtime.status()["model"] or time.time() - reviewed["created"] > 120):
+                                    reviewed["client_selected"] != self.runtime.status()["model"] or time.time() - reviewed["created"] > 120):
                 raise ValueError("Refresh the memory assessment before accepting its warnings.")
             cleanup = self._cleanup_identifier()
             previous_key = self._job.get("previous_key") if self._job else None
@@ -364,6 +365,7 @@ class ModelOperations:
     def _assessment(self, key, acknowledged):
         assessment = self._preflight(key)
         self._update(assessment=assessment, target=assessment["target"],
+                     previous_model=assessment['selected'] if assessment['previous_key'] else self._job['previous_model'],
                      previous_key=assessment["previous_key"] or self._job.get("previous_key"))
         if set(assessment["warning_codes"]) - acknowledged:
             raise ConfirmationRequired(assessment)

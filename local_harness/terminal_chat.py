@@ -58,6 +58,9 @@ class PlainTerminal:
     def model(self, name, identifier, settings):
         pass
 
+    def thread_settings(self, settings):
+        pass
+
     def shared_model(self, state):
         # Plain readline owns the terminal while input is pending. The loop
         # observes this snapshot without printing from the polling thread.
@@ -231,6 +234,21 @@ def _chat_loop(config, ask, view, initial_command=None):
     from .terminal_screen import startup_details
     current_details = startup_details(config)
     current_name = current_details['model']
+    from .thread_settings import thread_defaults, view_thread
+
+    def new_preferences():
+        shared = getattr(view, 'shared_state', None)
+        return thread_defaults(config, shared['model']['key'] if shared and shared.get('model') else None)
+
+    preferences = new_preferences()
+    preferences_custom = False
+
+    def show_preferences():
+        current_details.update(context=preferences['context_tokens'],
+                               max_output_tokens=preferences['max_output_tokens'], temperature=preferences['temperature'])
+        view.thread_settings(preferences)
+
+    show_preferences()
     pending_preset = None
     permission_snapshot = None
     while True:
@@ -251,8 +269,12 @@ def _chat_loop(config, ask, view, initial_command=None):
         if shared and shared.get('model'):
             loaded = shared['model']
             current_model, current_name = loaded['id'], loaded['name']
-            current_details.update(context=loaded['contextWindow'],
-                                   max_output_tokens=loaded['maxTokens'], temperature=loaded['settings']['temperature'])
+            if session_id is None and not preferences_custom:
+                preferences = thread_defaults(config, loaded['key'])
+                show_preferences()
+        if session_id:
+            preferences = view_thread(config, session_id, preferences)['settings']
+            show_preferences()
         if prompt.startswith("/"):
             try:
                 command, argument = parse_command(prompt)
@@ -265,6 +287,9 @@ def _chat_loop(config, ask, view, initial_command=None):
                 say(HELP)
             elif command == "/new":
                 session_id = None
+                preferences_custom = False
+                preferences = new_preferences()
+                show_preferences()
                 pending_preset, permission_snapshot = None, None
                 view.conversation({'id': None, 'cwd': workspace, 'messages': [], 'truncated': False})
                 say("New conversation. History is preserved.")
@@ -273,7 +298,10 @@ def _chat_loop(config, ask, view, initial_command=None):
                 try:
                     chat = choose_chat(config, session_id, workspace, view)
                     if chat is not None:
+                        preferences = view_thread(config, chat['id'], new_preferences())['settings']
                         session_id, workspace = chat['id'], chat['cwd']
+                        preferences_custom = False
+                        show_preferences()
                         pending_preset, permission_snapshot = None, None
                         view.conversation(chat)
                         say('Opened: ' + chat['title'] + '. Your next message continues here.')
@@ -285,15 +313,19 @@ def _chat_loop(config, ask, view, initial_command=None):
                 say("Session: " + session_id if session_id else "No session yet. Send a message first.")
             elif command == "/status":
                 say(f"Workspace: {workspace}\nModel: {current_name}\n"
-                    f"Instance: {current_model}\nConfigured context: {current_details['context']:,} tokens\n"
+                    f"Instance: {current_model}\nChat context budget: {current_details['context']:,} tokens\n"
                     f"Maximum output: {current_details['max_output_tokens']:,} tokens | Temperature: {current_details['temperature']}\n"
-                    "This is configuration, not measured context usage.\n"
+                    "Context is a native estimate, capped by the shared loaded capacity.\n"
                     "Runtime: DeepSeek Harness. Attachments: qode web.\n"
                     "Permissions: " + (permission_snapshot['current'] if permission_snapshot else
                                        'native saved session/default; /permissions shows the effective mode'))
             elif command == "/resume":
                 try:
-                    session_id = validate_session_id(argument)
+                    identifier = validate_session_id(argument)
+                    preferences = view_thread(config, identifier, new_preferences())['settings']
+                    session_id = identifier
+                    preferences_custom = False
+                    show_preferences()
                     pending_preset, permission_snapshot = None, None
                     view.session(session_id)
                     say("Will resume " + session_id + " on your next message; DeepSeek will verify it then.")
@@ -307,27 +339,31 @@ def _chat_loop(config, ask, view, initial_command=None):
                     chosen = choose_model(config, current_model, view)
                     if chosen is not None:
                         current_model, current_name, settings = chosen
-                        current_details.update(context=settings['context_tokens'],
-                                               max_output_tokens=settings['max_output_tokens'], temperature=settings['temperature'])
-                        view.model(current_name, current_model, settings)
+                        view.model(current_name, current_model, preferences)
                         say('Model: ' + current_name)
                 except KeyboardInterrupt:
                     say('Model change interrupted. Check qode model recover if cleanup is unresolved.')
                 except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
                     say("Error: " + str(exc))
             elif command == "/settings":
+                from .thread_editor import edit_thread
+                try:
+                    edited = edit_thread(config, session_id, preferences, view)
+                    if edited is not None:
+                        preferences = edited
+                        preferences_custom = True
+                        show_preferences()
+                except KeyboardInterrupt:
+                    say('Chat settings edit cancelled.')
+                except (HarnessError, OSError, ValueError) as exc:
+                    say('Error: ' + str(exc))
+            elif command == "/model-settings":
                 from .profile_editor import edit_model_profile
                 from .profile_store import refresh_profiles
                 try:
                     config = refresh_profiles(config)
-                    saved = edit_model_profile(config, current_model, view)
+                    edit_model_profile(config, current_model, view)
                     config = refresh_profiles(config)
-                    if saved:
-                        from .model_profiles import settings_for_model
-                        settings = settings_for_model(config, saved['key'])
-                        current_details.update(context=settings['context_tokens'], max_output_tokens=settings['max_output_tokens'],
-                                               temperature=settings['temperature'])
-                        view.model(current_name, current_model, settings)
                 except KeyboardInterrupt:
                     say('Model settings edit cancelled.')
                 except (HarnessError, OSError, ValueError) as exc:
@@ -388,7 +424,8 @@ def _chat_loop(config, ask, view, initial_command=None):
         try:
             result = launch(config, web=False, prompt=prompt, session_id=session_id,
                             json_events=True, output=turn.output, model_override=current_model, workspace=workspace,
-                            terminal_control=control_event, permission_preset=pending_preset)
+                            terminal_control=control_event, permission_preset=pending_preset,
+                            thread_settings=preferences if session_id is None and preferences_custom else None)
             if result == 130:
                 say("Task interrupted. Provider cleanup may still require qode model recover.")
             elif result == 143:

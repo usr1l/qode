@@ -14,7 +14,7 @@ from local_harness.config import RuntimeConfig, save_settings, saved_settings
 from local_harness.model_catalog import HarnessModelCatalog
 from local_harness.model_operations import ModelOperations
 from local_harness.model_picker import choose_model
-from local_harness.model_profiles import settings_for_model, apply_request_settings
+from local_harness.model_profiles import settings_for_model
 from local_harness.model_selection import read_active_selection
 from local_harness.models import ModelManager
 from local_harness.profile_store import read_profile, save_profile
@@ -103,15 +103,13 @@ class ModelProfileTests(unittest.TestCase):
         self.assertEqual(chosen[2]['context_tokens'], 65536)
         self.assertNotEqual(chosen[0], 'loaded-a')
 
-    def test_catalog_profiles_and_reply_limits_follow_requested_model(self):
+    def test_catalog_profiles_follow_requested_model(self):
         self.backend.models[0]['loaded_instances'] = [instance('loaded-a', 65536)]
         self.backend.models[1]['loaded_instances'] = [instance('loaded-b')]
         catalog = HarnessModelCatalog(self.config, self.manager.inventory('loaded-a'))
         rows = {row['id']: row for row in catalog.entries}
         self.assertEqual((rows['loaded-a']['contextWindow'], rows['loaded-b']['contextWindow']), (65536, 32768))
-        request = apply_request_settings({'model': 'loaded-b', 'max_tokens': 8192}, catalog.bindings['loaded-b']['settings'])
-        self.assertEqual((request['max_tokens'], request['temperature']), (1024, .3))
-        self.assertEqual(apply_request_settings({'max_tokens': 10}, catalog.bindings['loaded-a']['settings'])['max_tokens'], 10)
+        self.assertEqual(catalog.bindings['loaded-b']['settings']['temperature'], .3)
         self.assertEqual(settings_for_model(self.config, 'unknown')['context_tokens'], 32768)
 
     def test_aliases_share_only_their_canonical_profile_and_env_wins(self):

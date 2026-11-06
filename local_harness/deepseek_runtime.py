@@ -1,8 +1,10 @@
-"""Version-scoped private runtime patches for explicit no-deadline requests.
+"""Version-scoped private runtime patches for request timing and thread budgets.
 
 Upstream 0.2.1-rc.5's pi-ai adapter has a mandatory idle watchdog and OpenAI's
 SDK interprets timeout=0 as immediate cancellation. These narrow patches make
-zero opt out. Nonzero timeout behavior and tools/permissions stay upstream.
+zero opt out. A trusted launch flag delegates local-model context pressure to
+the per-thread guard. Other providers, nonzero timeouts and tools/permissions
+stay upstream.
 """
 
 import json
@@ -27,6 +29,21 @@ def patch_runtime(executable, *, apply=True):
     if version != DEEPSEEK_VERSION:
         raise ValueError(f"DeepSeek {version} needs adapter verification; tested release is {DEEPSEEK_VERSION}")
     replacements = {
+        "@deepseek-ai/dsh-compaction-basic/lib/index.js": [
+            ('ctx.on("agent/pre-step", async ({ agent, signal }, next) => {',
+             '''ctx.on("agent/pre-step", async ({ agent, signal }, next) => {
+            if (process.env.QODE_THREAD_CONTEXT === '1' && routedTarget(agent.session)?.provider === 'qode-local') return next();'''),
+            ('ctx.on("agent/request-error", async ({ agent, failure, signal }, next) => {',
+             '''ctx.on("agent/request-error", async ({ agent, failure, signal }, next) => {
+            if (process.env.QODE_THREAD_CONTEXT === '1' && routedTarget(agent.session)?.provider === 'qode-local') return next();'''),
+            ('compactNow(agent, signal, sourceCommandId) {', '''compactNow(agent, signal, sourceCommandId) {
+        if (process.env.QODE_THREAD_CONTEXT === '1' && !this.qodeThreadScoped && conversationTarget(agent)?.provider === 'qode-local') {
+            signal.throwIfAborted();
+            const settings = this.ctx.get('qodeThreadSettings');
+            if (!settings) throw new Error('Qode chat settings service is unavailable.');
+            return settings.compactNow(this, agent, signal, sourceCommandId);
+        }'''),
+        ],
         "@deepseek-ai/dsh-llm-pi-ai/lib/index.js": [
             ('streamIdleTimeoutMs: z.number().min(Number.MIN_VALUE)', 'streamIdleTimeoutMs: z.number().min(0)'),
             ('streamIdleTimeoutMs <= 0', 'streamIdleTimeoutMs < 0'),
@@ -57,7 +74,7 @@ def patch_runtime(executable, *, apply=True):
         if text != original:
             changes.append((path, text))
     if changes and not apply:
-        raise ValueError("DeepSeek runtime needs Qode timeout patches. Run qode harness configure to install the private runtime")
+        raise ValueError("DeepSeek runtime needs Qode integration patches. Run qode harness configure to install the private runtime")
     # Never alter a general-purpose installation.
     if changes and root != (deepseek_install_directory() / "node_modules").resolve():
         raise ValueError("Use qode harness configure to install the private runtime with Qode's timeout patches")

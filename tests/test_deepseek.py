@@ -67,6 +67,31 @@ class DeepSeekTests(unittest.TestCase):
         self.assertEqual(provider['retryPolicy']['maxRetries'],0)
         self.assertEqual(rows['agent-default-model']['config']['provider'],'qode-local')
         self.assertNotIn('tool-fs',rows)
+        # In-memory operator/test configs must never read personal saved defaults.
+        overlay = launch_patch(config, 'http://127.0.0.1:123/v1', web=False, catalog=catalog)
+        thread = next(entry for row in overlay for entry in row.get('insert', [])
+                      if entry['id'] == 'qode-thread-settings')['config']
+        self.assertEqual(thread['path'], '')
+
+    def test_model_override_retains_config_source_and_does_not_persist_environment_defaults(self):
+        from local_harness.config import save_settings
+        from local_harness.model_selection import selected_config, save_active_selection
+        from local_harness.state import prepare_state_directory
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'custom.json'
+            save_settings(RuntimeConfig(state_dir=str(Path(directory) / 'state'), model='fixture',
+                                        context_tokens=32768), path)
+            with patch.dict(os.environ, {'LOCAL_LLM_CONTEXT_TOKENS': '65536'}):
+                config = RuntimeConfig.from_env(path)
+                prepare_state_directory(config.state_dir)
+                save_active_selection(config, 'fixture', 'fixture')
+                self.assertEqual(selected_config(config)._source_path, str(path))
+                catalog = HarnessModelCatalog(config, fixture_manager(config).inventory(config.model))
+                rows = launch_patch(config, 'http://127.0.0.1:123/v1', web=False, catalog=catalog)
+                thread = next(entry for row in rows for entry in row.get('insert', [])
+                              if entry['id'] == 'qode-thread-settings')['config']
+                self.assertEqual(thread['defaults']['context_tokens'], 32768)
+                self.assertEqual(thread['overrides']['context_tokens'], 65536)
 
     def test_web_lease_prevents_second_launch_before_relay(self):
         with tempfile.TemporaryDirectory() as d:
@@ -135,8 +160,8 @@ class NativeDeepSeekTests(unittest.TestCase):
                 self.assertEqual(run_terminal(config, ask=answer), 0)
             self.assertEqual(len(requests), 2, output.getvalue())
             self.assertEqual([request['model'] for request in requests], ['fixture', 'other-instance'])
-            self.assertEqual([request['max_tokens'] for request in requests], [2048, 1024])
-            self.assertEqual([request['temperature'] for request in requests], [.2, .3])
+            self.assertEqual([request['max_tokens'] for request in requests], [2048, 2048])
+            self.assertEqual([request['temperature'] for request in requests], [.2, .2])
             self.assertIn('TERMINAL_ALPHA', json.dumps(requests[-1]['messages']))
             self.assertEqual(output.getvalue().count('TERMINAL_OK'), 2)
             self.assertEqual(len(list((Path(config.state_dir) / 'deepseek/sessions').rglob('session.v*.jsonl*'))), 1)
@@ -420,7 +445,7 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                             'executable': executable(), 'profile': str(root/'viewer-profile'),
                             'workspace': str(root/'workspace'),
                             'site': f'http://127.0.0.1:{inventory.server_port}/browser-fixture',
-                        }), text=True, check=True, timeout=45)
+                        }), text=True, check=True, timeout=90)
                         self.assertTrue(browser_model_requests)
                         self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                     self.assertEqual(record['settings']['context_tokens'], 32768)

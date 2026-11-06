@@ -2,6 +2,7 @@
 
 from .model_display import inventory_label, ordered_models
 from .model_profiles import settings_for_model
+from .config import MAX_OUTPUT_TOKENS
 
 
 def shared_model_state(config, inventory):
@@ -15,11 +16,14 @@ def shared_model_state(config, inventory):
                             'Multiple models are loaded. Unload the extra models in LM Studio.')}
     row, instance = loaded[0]
     settings = settings_for_model(config, instance['model_key'])
-    context = instance['context_tokens'] or settings['context_tokens']
+    context = instance['context_tokens']
+    if type(context) is not int or context < 2:
+        return {'status': 'unavailable', 'model': None, 'models': choices,
+                'message': 'Cannot verify the loaded model context capacity. Refresh LM Studio state.'}
     return {'status': 'loaded', 'message': 'Shared by all chats', 'models': choices, 'model': {
         'id': instance['identifier'], 'key': row['key'], 'name': inventory_label(row).name,
-        'contextWindow': min(context, settings['context_tokens']),
-        'maxTokens': min(settings['max_output_tokens'], context), 'input': instance['input_modalities'],
+        'contextWindow': context,
+        'maxTokens': min(MAX_OUTPUT_TOKENS, context - 1), 'input': instance['input_modalities'],
         'settings': settings}}
 
 

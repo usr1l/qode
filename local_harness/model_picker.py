@@ -10,6 +10,7 @@ from .model_operations import ModelOperations
 from .model_selection import ModelSelection
 from .models import ModelError, ModelManager
 from .state import prepare_state_directory
+from .shared_model import shared_model_state
 
 
 def choose_model(config, current, view):
@@ -17,6 +18,15 @@ def choose_model(config, current, view):
     prepare_state_directory(config.state_dir)
     manager = ModelManager(config)
     operations = None
+
+    def selected(identifier, binding):
+        with model_access(config.state_dir):
+            current = shared_model_state(config, manager.inventory(identifier))
+        if not current['model'] or current['model']['id'] != identifier:
+            raise ModelError('The shared model changed. Open /models to refresh.')
+        view.shared_model(current)
+        return identifier, binding['name'], binding['settings']
+
     try:
         with model_access(config.state_dir):
             inventory = manager.inventory(current)
@@ -54,7 +64,7 @@ def choose_model(config, current, view):
                 if not state.get('verified') or state.get('identifier') != identifier or state.get('key') != binding['key']:
                     raise ModelError('Model is no longer ready. ' + state.get('message', 'Open /models to refresh.'))
             if state.get('ready'):
-                return identifier, binding['name'], binding['settings']
+                return selected(identifier, binding)
             reload_needed = True
         canonical = config.model_aliases.get(binding['key'], binding['key'])
         label = 'Model profile' if canonical in config.model_profiles else 'Global defaults (no model profile)'
@@ -80,7 +90,7 @@ def choose_model(config, current, view):
                 operations.cancel(job['id'])
                 raise ModelError('Memory conditions changed. Open /models to review the load again.')
             raise ModelError(job.get('message', 'Model change did not complete.'))
-        return selection.status()['model'], binding['name'], binding['settings']
+        return selected(selection.status()['model'], binding)
     except KeyboardInterrupt:
         if operations is not None:
             job = operations.snapshot()

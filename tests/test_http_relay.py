@@ -4,6 +4,7 @@ from contextlib import closing
 import http.client
 import http.server
 import json
+from dataclasses import replace
 from pathlib import Path
 import socket
 import tempfile
@@ -292,16 +293,40 @@ class ExternalRelayTests(unittest.TestCase):
         self.assertEqual(self.received, [])
 
     def test_reassigned_alias_between_inventory_and_readiness_is_rejected(self):
-        original = self.models.state
-        def reassigned(identifier, **kwargs):
+        original = self.adapter.call
+        def reassigned(action, **kwargs):
             self.backend.models[0]['loaded_instances'] = []
-            self.backend.models[1]['loaded_instances'] = [instance(identifier)]
-            return original(identifier, **kwargs)
-        with patch.object(self.models, 'state', side_effect=reassigned):
+            self.backend.models[1]['loaded_instances'] = [instance('instance')]
+            return original(action, **kwargs)
+        with patch.object(self.adapter, 'call', side_effect=reassigned):
             status, body, _ = self.request('/v1/messages', b'{"model":"instance"}')
         self.assertEqual(status, 400)
         self.assertIn(b'shared model changed', body)
         self.assertEqual(self.received, [])
+
+    def test_explicit_thread_sampling_and_output_are_preserved_across_default_changes(self):
+        self.relay.config = replace(self.config, context_tokens=131072, max_output_tokens=512,
+                                    temperature=.2, model_load_options={'gpu': {'ratio': .9}})
+        for temperature, maximum in ((.8, 8192), (.1, 1024)):
+            body = {'model': 'instance', 'temperature': temperature, 'max_tokens': maximum}
+            self.assertEqual(self.request('/v1/chat/completions', json.dumps(body).encode())[0], 200)
+            self.assertEqual(json.loads(self.received[-1][1]), body)
+        self.assertEqual(json.loads(self.request('/v1/models')[1])['data'][0]['contextWindow'], 32768)
+        for field in ('max_output_tokens', 'max_completion_tokens'):
+            body = {'model': 'instance', field: 256, 'temperature': .4}
+            self.assertEqual(self.request('/v1/responses', json.dumps(body).encode())[0], 200)
+            self.assertEqual(json.loads(self.received[-1][1]), body)
+
+    def test_invalid_thread_sampling_output_and_capacity_fail_before_inference(self):
+        for settings in ({'temperature': float('nan')}, {'temperature': float('inf')}, {'temperature': True},
+                         {'temperature': 3}, {'max_tokens': True}, {'max_tokens': 0}, {'max_tokens': 16385},
+                         {'max_output_tokens': -1}, {'max_tokens': 1, 'max_output_tokens': 2}):
+            with self.subTest(settings=settings):
+                self.assertEqual(self.request('/v1/chat/completions', json.dumps({'model': 'instance', **settings}).encode())[0], 400)
+        self.backend.models[0]['loaded_instances'][0]['config']['context_length'] = 4096
+        self.assertEqual(self.request('/v1/chat/completions', b'{"model":"instance","max_tokens":4096}')[0], 400)
+        self.assertEqual(self.received, [])
+        self.assertEqual(list((Path(self.config.state_dir) / 'inference-requests').glob('*.json')), [])
 
 
 if __name__ == "__main__":

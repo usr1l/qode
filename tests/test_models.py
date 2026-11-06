@@ -157,6 +157,21 @@ class ModelTests(unittest.TestCase):
         self.assertTrue(manager.state(operations.runtime.selected)['ready'])
         self.assertEqual(backend.models[0]['loaded_instances'],[])
 
+    def test_switch_uses_actual_shared_model_when_saved_selection_is_stale(self):
+        manager, backend = self.manager([model('old', loaded_instances=[instance('external-current')]), model('new')])
+        manager.adapter.estimate['passesGuardrails'] = False
+        operations = self.operations(manager, selected='stale-instance')
+        assessment = operations.preflight('new')
+        self.assertEqual(assessment['selected'], 'external-current')
+        self.assertEqual(assessment['previous_key'], 'old')
+        operations.start('new', assessment_id=assessment['id'], accept_warnings=True)
+        result = self.wait(operations)
+        self.assertEqual(result['phase'], 'succeeded', result)
+        self.assertEqual(result['previous_key'], 'old')
+        self.assertEqual([args['identifier'] for action, args in manager.adapter.calls if action == 'unload'],
+                         ['external-current'])
+        self.assertEqual(backend.models[0]['loaded_instances'], [])
+
     def test_memory_warnings_require_review_and_recheck_after_unload(self):
         manager, backend = self.manager([model('old',loaded_instances=[instance('qode')]), model('new')])
         manager.probe=lambda:{'available_ram':3*GIB,'gpus':[{'available':6*GIB}]}
@@ -302,14 +317,14 @@ class ModelTests(unittest.TestCase):
         operations._update(cancel_requested=True)
         self.assertEqual(restarted.reconcile(job['id'])['phase'],'cancelled')
 
-    def test_unrelated_models_and_invalid_configuration_have_no_effects(self):
-        manager,backend=self.manager([model('new'),model('external',loaded_instances=[instance('other')])])
+    def test_multiple_external_models_and_invalid_configuration_have_no_effects(self):
+        manager,backend=self.manager([model('new'),model('external',loaded_instances=[instance('other'), instance('extra')])])
         operations=self.operations(manager); operations.start('new'); self.assertEqual(self.wait(operations)['phase'],'failed')
         self.assertFalse(any(a in ('load','unload') for a,_ in manager.adapter.calls))
         for aliases in ([], {'one':'one'}, {'one':'two','two':'three'}, {'one':[]}):
             with self.assertRaises(ValueError):RuntimeConfig(model_aliases=aliases)
         with self.assertRaises(ValueError):RuntimeConfig(model_host_probe={'node':'node.exe'})
-        self.assertEqual(len(backend.models[1]['loaded_instances']),1)
+        self.assertEqual(len(backend.models[1]['loaded_instances']),2)
 
     def test_late_completion_is_verified_before_recovery_and_old_cancel_cannot_hit_new_job(self):
         manager,_=self.manager([model('new')])

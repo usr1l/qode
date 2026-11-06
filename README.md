@@ -172,38 +172,35 @@ reported loaded context. `qode models --details` includes exact keys, instance I
 and all reported settings. The browser picker uses the same readable labels and
 variant ordering; loading from the browser still uses the separate CLI command.
 
-Model defaults are editable. In the terminal, use `/settings` for the current model.
-In the web app, open **Settings > Local model defaults** and choose a model. Edit
-the values and select **Save model defaults** (terminal: **Save defaults for this
-model**). Both interfaces save into `~/.config/local-llm-harness/config.json`, or
-your explicit `--config` file. Each quantization variant keeps its own profile.
-Your saved edits remain in effect; starting recommendations are not reapplied.
+Each conversation keeps its own context budget, maximum output and temperature.
+Use terminal `/settings`, or **Chat settings** beside the web message input. Both
+offer presets and custom values, with an explicit save. Resuming a chat restores
+its settings; switching the shared model preserves them. New chats start from the
+model defaults. Existing chats keep their saved values when defaults change.
 
-In either interface, numeric fields offer common presets and **Custom value...**.
-Context presets include 32K, 64K, 96K and 128K. These are choices, not memory-fit
-guarantees. In the full-screen terminal, select a setting and press Enter, then a
-preset or **Custom value...**. The custom editor shows the current value and allowed range. Type the full
-number, such as `65536` rather than `64k`, and press Enter to update the draft.
-Ctrl+U clears the entry; blank Enter or Esc keeps the current value. Invalid input
-stays open for correction. Select **Save defaults for this model** to persist edits.
-The plain terminal also retries invalid numbers and keeps values on blank Enter.
+The context budget includes input and reserved output. DeepSeek estimates usage
+and compacts older history when needed; an oversized newest message fails visibly.
+The effective budget cannot exceed the loaded model's physical context capacity.
+A smaller chat budget does not reduce the model's allocated memory, and a larger
+budget does not allocate more. Native token estimates are not exact tokenizer counts.
 
-You can change context, output, temperature, GPU offload, prediction slots, batch
-sizes and cache options. Saving does not load or interrupt a model. After changing
-load settings, use terminal `/models` to confirm a reload, or `qode load MODEL`.
-Both interfaces refresh model state automatically. Output/temperature edits apply
-on the next request; context and other load settings require a matching
-loaded instance. With unified cache, context is shared across prediction slots;
-eight slots do not mean eight independent full-size context windows. Memory checks
-still run when loading. A larger existing context may be reused; to force a smaller
-allocation, run `qode unload` before `qode load`. See [configuration](docs/CONFIGURATION.md#editable-model-defaults)
-for precedence, backups and concurrent-edit handling.
+Use terminal `/model-settings`, or web **Settings > Local model defaults**, for
+model loading and new-chat defaults. GPU offload, prediction slots, batch sizes and
+cache options configure the shared model. These defaults live in your existing
+configuration file, with separate profiles for each quantization variant. Saving
+never reloads the model. Use `/models` or `qode load MODEL` to apply load changes.
+
+With unified cache, context is shared across prediction slots; eight slots do not
+mean eight independent full-size context windows. A larger existing allocation may
+be reused; explicitly unload before loading to force a smaller allocation.
+See [configuration](docs/CONFIGURATION.md#conversation-settings) for precedence,
+capacity limits and concurrent-edit handling.
 
 The terminal has a compact model/workspace header, a scrollable conversation,
 status row and persistent message box. Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
-`/session`, `/status`, `/models`, `/settings`, `/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;
+`/session`, `/status`, `/models`, `/settings`, `/model-settings`, `/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;
 keep typing to filter it. Up/Down selects, Enter runs the selected command,
 Tab fills it without running, and Esc closes the menu while preserving input.
 Selecting `/resume` fills `/resume ` so you can enter the session ID before sending.
@@ -216,7 +213,7 @@ Page Up/Down scroll, Ctrl+End returns to the latest entry, and F2 toggles sessio
 details, tool arguments and routine diagnostics. Errors remain visible. You can
 draft your next message while the model works; press Enter once the task settles to send it.
 Small windows show resize guidance and retain the draft. NO_COLOR disables color.
-The header reports configured context, not measured usage; its friendly model
+The header reports the chat context budget and a lower loaded capacity when applicable; its friendly model
 label updates from LM Studio's actual loaded instance, including changes made in another terminal.
 Drawing the header does not probe availability.
 

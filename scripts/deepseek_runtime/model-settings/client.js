@@ -1,7 +1,10 @@
 window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
   const React = require('react');
+  const {createPortal} = require('react-dom');
   const h = React.createElement;
   const models = globalThis.__QODE_MODEL_SETTINGS__?.models || [];
+  const controlStyle = {font: 'inherit', color: 'inherit', background: 'transparent', border: '1px solid currentColor',
+    borderRadius: '5px', padding: '6px 8px', maxWidth: '100%'};
   const valueAt = (settings, path) => path.reduce((value, key) => value?.[key], settings);
   function useSharedModel() {
     const [state, setState] = React.useState({status: 'checking', model: null, models: [], message: 'Checking loaded model'});
@@ -31,7 +34,9 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
     React.useEffect(() => {
       if (state.model && sessionId) void selector.current(state.model.id).catch(() => {});
     }, [sessionId, state.model?.id]);
-    return h('details', {style: {position: 'relative', fontSize: '14px'}},
+    return h('div', {style: {display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px', fontSize: '14px'}},
+      h(ChatSettings, {key: sessionId, sessionId, model: state.model}),
+      h('details', {style: {position: 'relative'}},
       h('summary', {style: {cursor: 'pointer'}, title: 'One model shared by all conversations'},
         state.model ? state.model.name + ' (loaded)' : state.message),
       h('div', {style: {position: 'absolute', right: 0, bottom: '30px', zIndex: 30, width: '300px',
@@ -39,7 +44,7 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
         border: '1px solid #777', boxShadow: '0 8px 24px #0004'}},
         h('p', {role: 'status'}, state.model ? 'This model serves every terminal and browser chat.' : state.message),
         state.models.map(model => h('p', {key: model.key}, model.name + (model.loaded ? ' (loaded)' : ' (not loaded)'))),
-        h('p', null, 'To switch the shared model, use /models in the Qode terminal.')));
+        h('p', null, 'To switch the shared model, use /models in the Qode terminal.'))));
   }
   function NumberField({field, value, busy, style, edit}) {
     const presets = field.presets || [];
@@ -56,14 +61,104 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
         'aria-label': 'Custom ' + field.label, placeholder: 'LM Studio default', style,
         onChange: event => edit(field, event.target.value === '' ? null : Number(event.target.value))}));
   }
-  async function request(input) {
-    const response = await fetch('/api/qode/model-settings', {
+  async function request(input, path = '/api/qode/model-settings') {
+    const response = await fetch(path, {
       method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(input),
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Unable to save model settings');
+    if (!response.ok) throw new Error(data.error || 'Unable to update settings');
     return data;
+  }
+  function ChatSettings({sessionId, model}) {
+    const [open, setOpen] = React.useState(false), [record, setRecord] = React.useState(null);
+    const [draft, setDraft] = React.useState({}), [message, setMessage] = React.useState('');
+    const [busy, setBusy] = React.useState(false), [dirty, setDirty] = React.useState(false);
+    const [reload, setReload] = React.useState(0);
+    const [placement, setPlacement] = React.useState(null);
+    const lifetime = React.useRef(0), button = React.useRef(null);
+    React.useLayoutEffect(() => {
+      if (!open) return;
+      const composer = button.current?.closest('[data-composer-card]');
+      function position() {
+        const anchor = button.current.getBoundingClientRect(), area = composer?.getBoundingClientRect();
+        const width = Math.min(372, window.innerWidth - 32, area ? area.width - 16 : Infinity);
+        const left = Math.max(16, area ? area.left + 8 : 16, Math.min(anchor.right - width, window.innerWidth - width - 16));
+        setPlacement({left, width, bottom: Math.max(16, window.innerHeight - anchor.top + 8),
+          maxHeight: Math.max(120, Math.min(window.innerHeight * .65, anchor.top - 24))});
+      }
+      position();
+      const observer = new ResizeObserver(position);
+      observer.observe(composer || button.current);
+      window.addEventListener('resize', position);
+      window.addEventListener('scroll', position, true);
+      return () => { observer.disconnect(); window.removeEventListener('resize', position);
+        window.removeEventListener('scroll', position, true); };
+    }, [open]);
+    React.useEffect(() => {
+      const generation = ++lifetime.current;
+      if (!open || !sessionId) return;
+      setRecord(null); setMessage(''); setDirty(false); setBusy(true);
+      request({action: 'read', session_id: sessionId}, '/api/qode/thread-settings').then(data => {
+        if (generation === lifetime.current) { setRecord(data); setDraft(data.settings); }
+      }).catch(error => { if (generation === lifetime.current) setMessage(error.message); })
+        .finally(() => { if (generation === lifetime.current) setBusy(false); });
+      return () => { lifetime.current++; };
+    }, [open, sessionId, reload]);
+    function edit(field, value) {
+      setDraft(previous => ({...previous, [field.path[0]]: value}));
+      setDirty(true); setMessage('');
+    }
+    function close() { setOpen(false); button.current?.focus(); }
+    async function save(event) {
+      event.preventDefault();
+      const generation = lifetime.current;
+      setBusy(true); setMessage('');
+      try {
+        const data = await request({action: 'save', session_id: sessionId, settings: draft,
+          revision: record.revision}, '/api/qode/thread-settings');
+        if (generation !== lifetime.current) return;
+        setRecord(data); setDraft(data.settings); setDirty(false);
+        setMessage(Object.keys(data.execution_overrides || {}).length ?
+          'Saved for this chat. Temporary launch overrides still apply.' : 'Saved for this chat. Applies to its next request.');
+      } catch (error) { if (generation === lifetime.current) setMessage(error.message); }
+      finally { if (generation === lifetime.current) setBusy(false); }
+    }
+    const capacity = model?.loadedContextTokens ?? model?.contextWindow;
+    const overrides = record?.execution_overrides || {};
+    const executionContext = overrides.context_tokens ?? draft.context_tokens;
+    const effective = Number.isFinite(capacity) && Number.isFinite(executionContext)
+      ? Math.min(capacity, executionContext) : null;
+    const overrideLabels = [
+      ['context_tokens', 'context', ' tokens'], ['max_output_tokens', 'maximum output', ' tokens'],
+      ['temperature', 'temperature', ''],
+    ].filter(([key]) => overrides[key] !== undefined)
+      .map(([key, label, unit]) => label + ' ' + overrides[key].toLocaleString() + unit);
+    return h('div', {style: {position: 'relative'}},
+      h('button', {ref: button, type: 'button', style: controlStyle, disabled: !sessionId,
+        'aria-expanded': open, 'aria-haspopup': 'dialog', 'data-session-id': sessionId,
+        onClick: () => setOpen(value => !value)}, 'Chat settings'),
+      open && placement && createPortal(h('form', {onSubmit: save, role: 'dialog', 'aria-label': 'Chat settings',
+        onKeyDown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } },
+        style: {position: 'fixed', zIndex: 1000, boxSizing: 'border-box', ...placement,
+          overflow: 'auto', padding: '16px', borderRadius: '12px',
+          background: 'var(--dsw-alias-bg-base, #252525)', border: '1px solid #777', boxShadow: '0 8px 24px #0004'}},
+        h('h3', {style: {marginTop: 0}}, 'Chat settings'),
+        h('p', null, 'These values stay with this chat when the shared model changes.'),
+        record && h('div', {style: {display: 'grid', gap: '14px'}}, record.fields.map(field =>
+          h('label', {key: field.path[0], style: {display: 'grid', gap: '6px'}}, field.label,
+            h(NumberField, {key: sessionId + ':' + record.revision + ':' + field.path[0], field,
+              value: valueAt(draft, field.path), busy, style: controlStyle, edit})))),
+        record && h('p', null, effective === null ? 'Load a model to see this chat’s effective context limit.' :
+          'Loaded context limit: ' + capacity.toLocaleString() + ' tokens. Effective chat limit: ' + effective.toLocaleString() + ' tokens.'),
+        overrideLabels.length > 0 && h('p', null, 'Temporary launch overrides: ' + overrideLabels.join('; ') +
+          '. Saved chat values stay unchanged.'),
+        h('p', null, 'Model loading, GPU settings and prediction slots are shared across chats. A larger chat limit requires enough loaded context.'),
+        h('p', {role: 'status', 'aria-live': 'polite'}, message || (busy && !record ? 'Loading chat settings…' : '')),
+        h('div', {style: {display: 'flex', flexWrap: 'wrap', gap: '8px'}},
+          h('button', {type: 'submit', disabled: busy || !dirty || !record, style: controlStyle}, busy && record ? 'Saving…' : 'Save chat settings'),
+          h('button', {type: 'button', disabled: busy, style: controlStyle, onClick: () => setReload(value => value + 1)}, 'Reload saved values'),
+          h('button', {type: 'button', style: controlStyle, onClick: close}, 'Close'))), document.body));
   }
   function ModelSettings() {
     const [key, setKey] = React.useState(models[0]?.key || '');
@@ -100,11 +195,10 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
       } catch (error) { setMessage(error.message); }
       finally { setBusy(false); }
     }
-    const controlStyle = {font: 'inherit', color: 'inherit', background: 'transparent', border: '1px solid currentColor',
-      borderRadius: '5px', padding: '6px 8px', maxWidth: '100%'};
     return h('section', {style: {padding: '20px', maxWidth: '720px'}},
       h('h2', null, 'Local model defaults'),
-      h('p', null, 'Saved per model and shared by Qode terminal and web. Saving does not load a model or interrupt a request.'),
+      h('p', null, 'Saved per model and shared by Qode terminal and web. Context, output and temperature seed new chats; existing chats keep their own settings.'),
+      h('p', null, 'Loading and hardware settings apply to the model shared by every chat. Saving does not load a model or interrupt a request.'),
       h('label', {style: {display: 'grid', gap: '8px', margin: '20px 0'}}, 'Model',
         h('select', {value: key, disabled: busy, style: controlStyle, onChange: event => {
           if (!dirty || confirm('Discard unsaved model settings?')) setKey(event.target.value);
@@ -112,7 +206,11 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
       record && h('form', {onSubmit: save},
         h('p', null, record.configured ? 'Using a saved model profile.' : 'No saved profile. These are global defaults; their memory fit is unverified.'),
         h('div', {style: {display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '16px'}},
-          record.fields.map(field => {
+          record.fields.map(original => {
+            const field = original.path.length === 1 ? {...original, label: {
+              context_tokens: 'Loaded context tokens / new-chat default',
+              max_output_tokens: 'New-chat maximum output tokens', temperature: 'New-chat temperature',
+            }[original.path[0]] || original.label} : original;
             const value = valueAt(draft, field.path);
             return h('label', {key: field.path.join('.'), style: {display: 'grid', gap: '6px'}}, field.label,
               field.type === 'enum' ? h('select', {value: value || '', disabled: busy, style: controlStyle,

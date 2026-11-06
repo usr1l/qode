@@ -1,6 +1,7 @@
 """Coordinated fixed-upstream model forwarding for DeepSeek Harness."""
 
 import os
+import math
 import threading
 from dataclasses import replace
 
@@ -9,10 +10,29 @@ from .http_relay import LocalHTTPRelay
 from .inference_state import InferenceReservation
 from .model_catalog import HarnessModelCatalog
 from .models import ModelManager
-from .model_profiles import apply_request_settings
+from .config import MAX_OUTPUT_TOKENS
 from .profile_store import refresh_profiles
 from .shared_model import shared_model_state, provider_models
 from .state import prepare_state_directory
+
+
+def _request_settings(payload, defaults, context):
+    """Respect explicit per-thread values; defaults serve callers that omit them."""
+    caps = ('max_tokens', 'max_completion_tokens', 'max_output_tokens')
+    present = [key for key in caps if key in payload]
+    if len(present) > 1:
+        raise ValueError('Use only one output-token limit')
+    if not present:
+        payload['max_tokens'] = min(defaults['max_output_tokens'], context - 1)
+        present = ['max_tokens']
+    for key in present:
+        maximum = payload[key]
+        if type(maximum) is not int or not 1 <= maximum <= MAX_OUTPUT_TOKENS or maximum >= context:
+            raise ValueError('Output tokens must be a positive integer below loaded context capacity and at most 16384')
+    temperature = payload.setdefault('temperature', defaults['temperature'])
+    if type(temperature) not in (int, float) or not math.isfinite(temperature) or not 0 <= temperature <= 2:
+        raise ValueError('temperature must be a finite number from 0 through 2')
+    return payload
 
 
 class ModelRelay(LocalHTTPRelay):
@@ -42,13 +62,18 @@ class ModelRelay(LocalHTTPRelay):
                     raise ValueError(shared['message'])
                 if identifier != current['id']:
                     raise ValueError('The shared model changed before this request. Send the message again.')
-                state = self.models.state(identifier, refresh=True)
-            if not state.get("ready"):
-                raise ValueError("Model is not ready. " + state.get("message", "Run qode load or select a loaded model."))
-            verified_key = self.models.config.model_aliases.get(state.get('key'), state.get('key'))
-            if state.get("identifier") != identifier or verified_key != current['key']:
-                raise ValueError('The shared model changed before this request. Send the message again.')
-            return apply_request_settings(payload, current['settings'])
+                snapshots = self.models.adapter.call('snapshot')
+                if len(snapshots) != 1:
+                    raise ValueError('The shared model changed before this request. Send the message again.')
+                info, actual = snapshots[0]['info'], snapshots[0]['config']
+                actual_key = info.get('modelKey') or info.get('path')
+                verified_key = self.models.config.model_aliases.get(actual_key, actual_key)
+                if info.get('identifier') != identifier or verified_key != current['key']:
+                    raise ValueError('The shared model changed before this request. Send the message again.')
+                context = actual.get('contextLength')
+                if type(context) is not int or context != current['contextWindow']:
+                    raise ValueError('Loaded model context capacity changed. Refresh before sending again.')
+            return _request_settings(payload, current['settings'], context)
 
         key = os.environ.get("QODE_MODEL_API_KEY")
         headers = {"Authorization": "Bearer " + key} if key else None

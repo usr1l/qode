@@ -350,7 +350,10 @@ class TerminalScreen:
         return fragments
 
     def header_fragments(self):
-        context = f"{self.details['context']:,} context configured"
+        context = f"{self.details['context']:,} chat context"
+        capacity = self.details.get('capacity')
+        if capacity and capacity < self.details['context']:
+            context += f" ({capacity:,} available)"
         separator = '\nContext    ' if self.app.output.get_size().columns < 85 else '   |   '
         return [('class:subtle', 'Model      '), ('', self.details['model']),
                 ('class:subtle', separator + context)]
@@ -474,9 +477,14 @@ class TerminalScreen:
             self.details['model'] = terminal_text(model['name'] if model else state['message'])
             self.details['instance'] = model['id'] if model else ''
             if model:
-                self.details['context'] = model['contextWindow']
-                self.details['max_output_tokens'] = model['maxTokens']
-                self.details['temperature'] = model['settings']['temperature']
+                self.details['capacity'] = model['contextWindow']
+            self.app.invalidate()
+        self._on_ui(update)
+
+    def thread_settings(self, settings):
+        def update():
+            self.details.update(context=settings['context_tokens'], max_output_tokens=settings['max_output_tokens'],
+                                temperature=settings['temperature'])
             self.app.invalidate()
         self._on_ui(update)
 

@@ -92,7 +92,7 @@ class TerminalChatTests(unittest.TestCase):
         self.assertIn('Commands and keyboard help', output)
         self.assertIn('History is preserved', output)
         self.assertIn('Session: session-existing', output)
-        self.assertIn('Configured context:', output)
+        self.assertIn('Chat context budget:', output)
         self.assertIn('Usage: /resume ID', output)
         self.assertIn('Usage: /new', output)
         self.assertIn('Usage: /help', output)
@@ -130,9 +130,31 @@ class TerminalChatTests(unittest.TestCase):
         self.assertEqual(launch.call_args.kwargs['model_override'], 'second-instance')
         self.assertEqual(launch.call_args.kwargs['session_id'], 'session-fixture')
         self.assertIn('Model: Second model', output)
-        self.assertIn('Configured context: 65,536 tokens', output)
-        self.assertIn('Maximum output: 2,048 tokens | Temperature: 0.2', output)
+        self.assertIn('Chat context budget: 32,768 tokens', output)
+        self.assertIn('Maximum output: 4,096 tokens | Temperature: 0.1', output)
         self.assertNotIn('GiB', output)
+
+    def test_thread_preferences_survive_new_resume_and_model_switch(self):
+        from local_harness.thread_settings import ensure_thread
+        from copy import deepcopy
+        calls = []
+        def task(config, **kwargs):
+            identifier = kwargs['session_id'] or ('session-a' if not calls else 'session-b')
+            saved = ensure_thread(config, identifier, kwargs['thread_settings'])
+            calls.append((identifier, deepcopy(saved['settings'])))
+            kwargs['output']('stdout', json.dumps({'type': 'session', 'sessionId': identifier}))
+            kwargs['output']('stdout', '{"type":"final","text":"ok"}')
+            return 0
+        chosen = {'context_tokens': 8192, 'max_output_tokens': 512, 'temperature': .7}
+        with patch('local_harness.thread_editor.edit_thread', return_value=chosen), patch(
+                'local_harness.model_picker.choose_model', return_value=('other', 'Other',
+                    {'context_tokens': 65536, 'max_output_tokens': 8192, 'temperature': 1})):
+            result, _, _ = self.run_chat(['/settings', 'a', '/new', 'b', '/resume session-a',
+                                          '/models', 'a again', '/exit'], task)
+        self.assertEqual(result, 0)
+        self.assertEqual(calls[0], ('session-a', chosen))
+        self.assertEqual(calls[2], ('session-a', chosen))
+        self.assertEqual(calls[1][1], {'context_tokens': 32768, 'max_output_tokens': 4096, 'temperature': .1})
 
     def test_sigterm_exits_loop_and_incomplete_success_is_not_claimed(self):
         result, _, launch = self.run_chat(['task'], lambda *args, **kwargs: 143)

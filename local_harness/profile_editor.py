@@ -19,21 +19,29 @@ def edit_model_profile(config, current, view):
     finally:
         manager.adapter.close()
     saved = read_profile(config, row['key'])
-    draft = deepcopy(saved['settings'])
-    fields = saved['fields']
+    draft = edit_fields(view, 'Model defaults: ' + row['name'], saved['settings'], saved['fields'],
+                        'Save defaults for this model')
+    if draft is False:
+        return False
+    result = save_profile(config, row['key'], draft, saved['revision'])
+    view.say('Model defaults saved. Load settings apply on reload; generation defaults apply to new chats.')
+    return result
+
+
+def edit_fields(view, title, settings, fields, save_label):
+    """Shared preset/custom editor for model defaults and conversation preferences."""
+    draft = deepcopy(settings)
     selected = 0
     while True:
         choices = [(index, field['label'] + ': ' + str(field_value(draft, field['path'])
                     if field_value(draft, field['path']) is not None else 'LM Studio default'))
                    for index, field in enumerate(fields)]
-        choices.extend([('save', 'Save defaults for this model'), ('cancel', 'Cancel')])
-        chosen = view.choose('Model defaults: ' + row['name'], choices, selected)
+        choices.extend([('save', save_label), ('cancel', 'Cancel')])
+        chosen = view.choose(title, choices, selected)
         if chosen in (None, 'cancel'):
             return False
         if chosen == 'save':
-            result = save_profile(config, row['key'], draft, saved['revision'])
-            view.say('Model defaults saved. Use /models to reload changed load settings. Other models are unchanged.')
-            return result
+            return draft
         if type(chosen) is not int or not 0 <= chosen < len(fields):
             raise ValueError('Choose a displayed setting.')
         field = fields[chosen]

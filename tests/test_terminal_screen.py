@@ -76,6 +76,7 @@ class TerminalScreenTests(unittest.TestCase):
 
     def test_shared_model_updates_label_and_keeps_draft_and_session(self):
         self.screen.session('session-shared')
+        self.screen.thread_settings({'context_tokens': 131072, 'max_output_tokens': 512, 'temperature': .3})
         result = self.ask()
         self.pipe.send_text('keep this draft')
         self.until(lambda: self.screen.composer.text == 'keep this draft')
@@ -84,6 +85,10 @@ class TerminalScreenTests(unittest.TestCase):
             'maxTokens': 2048, 'settings': {'temperature': .7}}})
         self.until(lambda: self.screen.details['instance'] == 'new-instance')
         self.assertEqual(self.screen.session_id, 'session-shared')
+        self.assertEqual(self.screen.details['context'], 131072)
+        self.assertEqual(self.screen.details['temperature'], .3)
+        self.assertEqual(self.screen.details['max_output_tokens'], 512)
+        self.assertIn('65,536 available', ''.join(text for _, text in self.screen.header_fragments()))
         self.assertEqual(self.screen.composer.text, 'keep this draft')
         self.screen.shared_model({'status': 'unloaded', 'model': None, 'message': 'No model loaded'})
         self.until(lambda: self.screen.details['model'] == 'No model loaded')
@@ -222,6 +227,74 @@ class TerminalScreenTests(unittest.TestCase):
         self.assertEqual(profile['temperature'], .35)
         self.assertNotIn('You\n', self.screen.transcript.text)
         manager.adapter.close.assert_called_once()
+
+    def test_chat_settings_keyboard_preserves_pending_values_and_separate_saved_chats(self):
+        from local_harness.thread_editor import edit_thread
+        from local_harness.thread_settings import ensure_thread, thread_defaults, view_thread
+        config = RuntimeConfig(state_dir=self.directory.name)
+        defaults = thread_defaults(config)
+        records = Path(self.directory.name) / 'thread-settings'
+        self.pipe.send_text('unsent chat draft')
+        self.until(lambda: self.screen.composer.text == 'unsent chat draft')
+
+        def edit(session_id):
+            result = queue.Queue()
+            def run():
+                try: result.put(edit_thread(config, session_id, defaults, self.screen))
+                except BaseException as exc: result.put(exc)
+            threading.Thread(target=run, daemon=True).start()
+            return result
+
+        def choose(title, value):
+            self.until(lambda: self.screen.picker.active and self.screen.picker.title == title)
+            index = next(index for index, (key, _) in enumerate(self.screen.picker.options) if key == value)
+            distance = index - self.screen.picker.index
+            self.pipe.send_text(('\x1b[B' if distance >= 0 else '\x1b[A') * abs(distance) + '\r')
+
+        result = edit(None)
+        choose('Chat settings', 0)
+        choose('Context tokens', 65536)
+        choose('Chat settings', 1)
+        choose('Maximum output tokens', 512)
+        choose('Chat settings', 2)
+        choose('Temperature', 'custom')
+        self.until(lambda: self.screen.field.active)
+        self.pipe.send_text('0.35\r')
+        self.until(lambda: self.screen.picker.active and self.screen.picker.title == 'Chat settings')
+        self.assertFalse(records.exists())
+        self.assertEqual(defaults, thread_defaults(config))
+        choose('Chat settings', 'save')
+        pending = result.get(timeout=5)
+        self.assertEqual(pending, {'context_tokens': 65536, 'max_output_tokens': 512, 'temperature': .35})
+        self.assertFalse(records.exists(), 'A pending chat must not create a synthetic session record')
+
+        ensure_thread(config, 'session-a', pending)
+        other = ensure_thread(config, 'session-b', defaults)
+        original = (records / 'session-a.json').read_bytes()
+        result = edit('session-a')
+        self.until(lambda: self.screen.picker.active and self.screen.picker.title == 'Chat settings')
+        self.assertIn('65536', self.screen.picker.options[0][1])
+        choose('Chat settings', 0)
+        choose('Context tokens', 'custom')
+        self.until(lambda: self.screen.field.active)
+        self.pipe.send_text('49152\r')
+        self.until(lambda: self.screen.picker.active and self.screen.picker.title == 'Chat settings')
+        self.assertEqual((records / 'session-a.json').read_bytes(), original)
+        choose('Chat settings', 'save')
+        saved = result.get(timeout=5)
+        self.assertEqual(saved, {**pending, 'context_tokens': 49152})
+        self.assertEqual(view_thread(config, 'session-a')['settings'], saved)
+        self.assertEqual(view_thread(config, 'session-b'), other)
+        self.assertEqual(self.screen.composer.text, 'unsent chat draft')
+        self.assertTrue(self.screen.pending.empty())
+
+        original = (records / 'session-a.json').read_bytes()
+        result = edit('session-a')
+        choose('Chat settings', 0)
+        choose('Context tokens', 8192)
+        choose('Chat settings', 'cancel')
+        self.assertIsNone(result.get(timeout=5))
+        self.assertEqual((records / 'session-a.json').read_bytes(), original)
 
 
     def test_resize_blocks_hidden_submission_and_keeps_draft(self):
@@ -687,7 +760,7 @@ raise SystemExit(cli.main(['--no-web', '--config', sys.argv[2]]))
                 os.write(master, b's\x1b[B')
                 until(b'Commands  2/3')
                 os.write(master, b'\r')
-                until(b'Configured context:', redraw=True)
+                until(b'Chat context budget:', redraw=True)
                 self.assertEqual(requests, [])
                 os.write(master, b'/pla\r')
                 until(b'Unknown command.', redraw=True)

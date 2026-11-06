@@ -28,6 +28,7 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `model_profiles.py`, `profile_store.py`: canonical per-model defaults, validation,
   atomic user edits and stale-write detection. `profile_editor.py` owns terminal editing;
   `scripts/deepseek_runtime/model-settings/` owns the authenticated native web editor.
+- `thread_settings.py`, `thread_editor.py`, `scripts/deepseek_runtime/thread-settings/`: private per-chat preferences and native context-budget enforcement. Native history remains authoritative.
 - `model_progress.py`, `terminal_progress.py`: shared progress formatting and terminal activity panel.
 - `terminal_dependencies.py`, `scripts/terminal_runtime/`: pinned private UI dependencies.
 - `web_service.py`, `web_commands.py`, `scripts/web_service.py`: managed native browser
@@ -155,7 +156,13 @@ same transactional store, preserve other models and reject stale same-model edit
 Saving never loads or interrupts a model. Loading snapshots effective settings into
 the operation journal so later edits cannot change recovery criteria. Native web
 settings routes must use its authenticated owner connection, never a separate open
-HTTP endpoint. Catalog snapshots need a new launch to adopt saved changes.
+HTTP endpoint. Existing chats retain their own context/output/temperature snapshots.
+Model profiles seed new chats and future loads. Physical context and load options
+remain shared; logical chat budgets never trigger loading. Enforce budgets with
+native token estimates and durable compaction, preserving native history. Surface
+uncompactable oversized input visibly. Never mutate shared compaction configuration
+for one chat. Environment overrides apply during execution without changing stored
+preferences. Thread settings use atomic revision-checked private sidecars only.
 
 ## Platforms and setup
 

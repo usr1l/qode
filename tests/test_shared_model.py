@@ -24,7 +24,8 @@ class SharedModelTests(unittest.TestCase):
         self.assertEqual(state['status'], 'loaded')
         self.assertEqual(state['model']['id'], 'current')
         self.assertEqual(state['model']['contextWindow'], 32768)
-        self.assertEqual(state['model']['maxTokens'], 1024)
+        self.assertEqual(state['model']['maxTokens'], 16384)
+        self.assertEqual(state['model']['settings']['max_output_tokens'], 1024)
         self.assertEqual(state['model']['settings']['temperature'], .7)
         self.assertEqual(len(state['models']), 2)
         self.assertNotIn('settings', provider_models(state)[0])
@@ -34,6 +35,18 @@ class SharedModelTests(unittest.TestCase):
             self.assertEqual(state['status'], status)
             self.assertIsNone(state['model'])
             self.assertEqual(provider_models(state), [])
+
+    def test_physical_capacity_is_independent_of_defaults_and_unknown_is_not_guessed(self):
+        config = RuntimeConfig(context_tokens=32768)
+        backend = Backend([model('one', loaded_instances=[instance('current', 131072)])])
+        manager = ModelManager(config, backend, FakeAdapter(backend))
+        state = shared_model_state(config, manager.inventory(config.model))
+        self.assertEqual(state['model']['contextWindow'], 131072)
+        self.assertEqual(state['model']['settings']['context_tokens'], 32768)
+        backend.models[0]['loaded_instances'][0]['config']['context_length'] = None
+        state = shared_model_state(config, manager.inventory(config.model))
+        self.assertEqual(state['status'], 'unavailable')
+        self.assertIsNone(state['model'])
 
     def test_monitor_initializes_owned_state_before_publishing_and_releases_adapter(self):
         with tempfile.TemporaryDirectory() as directory:

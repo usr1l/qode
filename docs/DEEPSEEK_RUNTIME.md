@@ -34,9 +34,9 @@ route requests. Terminal `/models` presents names and selection controls without
 statistics. `qode models` separates model capacity from reported loaded context;
 `qode models --details` exposes identifiers and raw load settings. Loaded
 settings come from the same inventory snapshot, not a second REST catalog read.
-Context metadata is capped by the selected model's effective saved profile
-and the advertised loaded/model capacity; readiness still verifies SDK
-settings before inference. All downloaded language models remain discoverable,
+Context metadata advertises physical loaded capacity. Inference verifies the
+actual SDK instance, canonical key and capacity independently of prospective
+load defaults. All downloaded language models remain discoverable,
 including ones that cannot serve the configured context yet. A failed inventory
 read fails launch explicitly, rather than silently supplying a one-model list.
 
@@ -52,8 +52,8 @@ The browser shows live shared status; loading still uses terminal `/models` or
 seconds and before local requests, using the pinned Loader's validated volatile
 provider-update mechanism. The pi-ai adapter freezes in-flight calls. The plugin
 updates assembled model metadata and the outgoing local route; the relay rechecks
-identity/readiness under shared model access and applies current profile output and
-temperature. A change racing request assembly fails visibly without retry. This
+identity/readiness under shared model access and validates explicit per-thread
+output and temperature. A change racing request assembly fails visibly without retry. This
 integration depends on DeepSeek 0.2.1-rc.5's internal volatile-config API and requires
 native tests when upgrading it. No user runtime configuration is rewritten.
 
@@ -71,19 +71,25 @@ The plain terminal and `qode load` share the formatting; native web loading stil
 uses that CLI path, without an in-page progress panel. Presentation polling does
 not alter model ownership, cancellation deadlines or uncertain-outcome recovery.
 
-The web `standard` preset and headless base mount separate tool/compaction trees.
-Shared edits must cover both. The [2026-11-05 defaults audit](DEFAULTS_AUDIT.md)
-found that native compaction headroom defaults to 65,536 tokens, incompatible
-with profiles at 64K or below, including fresh 32K/4K settings. The pressure handler warns
-and continues without compaction; no correction is implemented yet. LM Studio's
-base prediction settings also report thinking enabled and `truncateMiddle`,
-neither explicitly overridden by Qode's HTTP path. Long-context behavior remains
-unverified. Provider retry count zero does not disable native compaction/image
-recovery workflows that can rebuild and repeat a request.
+The web presets and headless base mount separate compaction trees. Qode's
+`thread-settings/` plugin reads each conversation's validated preferences through
+`scripts/thread_settings.py`, snapshots them per turn, and sets native output and
+temperature. Its authenticated `/api/qode/thread-settings` route verifies native
+session identity before editing a settings-only sidecar.
+
+After native request assembly, an `llm/stream` guard measures the complete admitted
+surface. A scoped view of the installed BasicCompactionEngine supplies the chat's
+context ceiling and appropriately sized headroom without mutating shared services.
+Native compaction owns durable summaries; successful reduction permits bounded
+request rebuilding. The guard rejects an uncompactable oversized request before
+provider dispatch. Summaries use the currently loaded model after a global switch.
+Token counts remain native estimates. This replaces the unsuitable 65,536-token
+headroom identified in [the defaults audit](DEFAULTS_AUDIT.md). Provider retry zero
+still does not disable native compaction/image recovery workflows.
 
 `model_relay.py` reuses `http_relay.py`. It holds shared access before readiness
-checks until request cleanup, caps output and applies temperature from the requested
-model's profile rather than the startup model, and keeps
+checks until request cleanup, preserves valid explicit per-thread output and
+temperature (defaulting omitted fields for other callers), and keeps
 the upstream fixed. Incoming cloud credentials are discarded. Optional
 `QODE_MODEL_API_KEY` authenticates only to the local server. The relay forwards
 tool schemas/results without an allowlist. A lost final response retains an
@@ -97,7 +103,7 @@ signals, waits for exit, and closes all relay workers. Startup does not load mod
 
 `model_profiles.py` resolves canonical per-model defaults for inventory, loading,
 readiness and provider metadata. `profile_store.py` validates and transactionally
-saves user edits with backups and per-model revision checks. Terminal `/settings`
+saves user edits with backups and per-model revision checks. Terminal `/model-settings`
 uses `profile_editor.py`; native web Settings has a **Local model defaults** page
 provided by `scripts/deepseek_runtime/model-settings/`. This local extension is
 inserted through the native launch overlay and uses the installed React/slot API.
@@ -114,7 +120,7 @@ bounds file access, not generation. Native Models/provider editing remains separ
 Saving preserves user changes for future loads. It never reloads a model or changes
 an existing request's catalog. Terminal `/models` refreshes saved profiles and can
 explicitly reload through the coordinator. For web, use `qode load MODEL` for changed
-load settings. Provider metadata and request settings refresh automatically. Numeric
+load settings. Provider metadata refreshes automatically. Existing conversations retain saved settings. Numeric
 fields in both interfaces use common presets plus custom entry, with explicit save.
 See [configuration](CONFIGURATION.md#editable-model-defaults) for precedence and fields.
 
@@ -129,6 +135,15 @@ the profile also sets agent retry count to zero. Background model-generated
 session titles are disabled because that plugin has a separate fixed deadline;
 DeepSeek's fallback titles remain available.
 
+A further scoped patch makes native automatic compaction callbacks defer only
+for `qode-local` requests when Qode sets `QODE_THREAD_CONTEXT=1`. This covers both
+headless and separately constructed web preset engines, preserving automatic
+compaction for other native providers. Qode's per-thread guard then owns automatic
+triggering while retaining the native compaction implementation and history format.
+Native manual compaction delegates through the same scoped conversation policy,
+using the current loaded model and preserving native maintenance, cancellation
+and history ownership. A scoped marker prevents recursive delegation.
+
 Patches validate expected source text and package identity before writing, are
 idempotent, and apply only to Qode's private installation. They never modify a
 user's global runtime. Reinstalling applies them again. They do not change tool
@@ -141,7 +156,7 @@ permissions. Telemetry is disabled with DeepSeek's supported environment switch.
 uses the shared launch/provider path with native JSON events and continues the
 returned session ID on the next turn. `/new` drops only the current session selection;
 `/resume ID` defers native validation until the next message. `/session` reports
-the identity, `/models` selects from shared inventory, `/settings` saves per-model
+the identity, `/models` selects from shared inventory, `/settings` edits chat preferences; `/model-settings` saves per-model
 defaults, `/permissions` selects native sandbox/approval presets, `/status` reports configuration,
 and `/help`/`/exit` control the UI.
 The full-screen `/` menu filters supported commands, accepts arrow-key selection,

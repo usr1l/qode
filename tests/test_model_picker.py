@@ -31,6 +31,9 @@ class View:
     def model_operation(self, job, name=''):
         self.progress.append(job)
 
+    def shared_model(self, state):
+        self.shared_state = state
+
 
 class ModelPickerTests(unittest.TestCase):
     def setUp(self):
@@ -82,7 +85,10 @@ class ModelPickerTests(unittest.TestCase):
         self.assertEqual(self.backend.models[0]['loaded_instances'][0]['id'], 'first-instance')
 
     def test_explicit_load_uses_existing_operation_and_returns_verified_instance(self):
-        identifier, name, settings = self.pick(View(['second', True]))
+        view = View(['second', True])
+        identifier, name, settings = self.pick(view)
+        self.assertEqual(view.shared_state['model']['id'], identifier)
+        self.assertEqual(view.shared_state['model']['key'], 'second')
         self.assertEqual(settings, self.manager.settings('second'))
         self.assertEqual(name, 'Qwen 3.5 9B (Q8_0)')
         self.assertEqual(read_active_selection(self.config)['identifier'], identifier)

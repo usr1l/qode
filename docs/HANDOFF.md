@@ -2,6 +2,62 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Integrated per-conversation settings, 2026-11-05
+
+The native terminal/browser work and shared-model branch are integrated. The
+single loaded model serves every local chat, while context budget, output limit
+and temperature persist independently for each native conversation. Terminal
+`/settings` and web composer Chat settings use the same validated atomic store.
+`/model-settings` and web Local model defaults edit future loads/new-chat defaults.
+GPU offload, physical context, cache and prediction slots remain shared. Existing
+chats retain preferences across switches and default edits. Temporary environment
+overrides affect execution without replacing saved values; the web editor identifies
+them. New chats resolve defaults against the current loaded canonical model.
+
+The native runtime guard measures admitted system/tools/messages, applies the
+smaller of chat budget and loaded capacity, and uses scoped native compaction.
+Oversized newest input fails before provider dispatch. Automatic and native manual
+compaction preserve durable native history and use the current model. Rebuilds are
+bounded per model request and require durable progress; cancellation prevents retry.
+The pinned private source patches delegate only qode-local compaction, retaining
+native behavior for other providers. Token counts are native estimates, not exact
+tokenizer guarantees. Settings-only sidecars do not replace native history; forks
+start with new-chat defaults.
+
+Audit fixes include queued browser actions after shutdown, failed-launch shutdown
+cleanup, stale cached model selection during CLI loading, concurrent state-directory
+initialization, and config-source preservation when selecting a model. Inference
+readiness verifies actual SDK identity/key/capacity rather than prospective saved
+load defaults. The relay no longer overwrites explicit per-thread generation values.
+The model picker publishes verified state immediately after selection.
+
+The reported model-switch block was one unknown inference reservation. Host logs
+confirmed its prediction slot was cancelled and released after the client closed.
+Explicit exclusive recovery cleared that record; the same loaded Q8 instance
+remained present. No model reload or real inference was used for that recovery.
+Future disconnected requests remain unresolved until completion is confirmed.
+
+Verification uses private state, the installed DeepSeek 0.2.1-rc.5, simulated
+providers, real PTYs, and temporary Chrome pages. It covers three simultaneous
+native chats with separate settings and later resume; context reduction and native
+compaction; manual compaction after a model switch; oversized input with zero
+provider requests; authenticated web edits, stale saves, temporary overrides,
+new-chat isolation and preserved drafts; native approvals and cancellation.
+Final integrated run: all 296 Python tests passed with QODE_TEST_DEEPSEEK=1 and
+QODE_TEST_BROWSER=1. Model-service JavaScript behavior, changed JavaScript syntax,
+Python compilation, Bash syntax and staged whitespace checks passed. Native UI
+checks used Puppeteer Core 25.16.0 and Linux Chrome 146.0.7680.164. No live model
+generation or hardware performance claim follows from these controlled tests.
+Unpublished-history and staged-source scans found no credential signatures or
+tracked personal configuration/history/model weights. Historical benchmark evidence
+paths remain in the existing history. Integration is authorized for dev and origin/dev.
+
+Existing user browser servers and drafts are preserved. Reopen the terminal to
+adopt code changes. Save browser drafts, stop the managed server explicitly, then
+start it again to adopt new runtime/UI code. Paused, untracked scripts/dev_runtime
+work remains untouched. Historical checkpoints below describe their original
+branches and verification, superseded by this integration checkpoint.
+
 ## Shared models, settings choices and interrupted streams, 2026-11-05
 
 Numeric model settings now offer common presets and a custom editor in both
