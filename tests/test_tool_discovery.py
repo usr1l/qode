@@ -13,7 +13,7 @@ from unittest.mock import patch
 from local_harness.config import RuntimeConfig, save_settings
 from local_harness.deepseek_launch import launch, launch_patch
 from local_harness.executables import default_deepseek_executable
-from local_harness.thread_settings import save_thread, view_thread
+from local_harness.thread_settings import save_thread, thread_defaults, view_thread
 from test_deepseek import fixture_manager
 from test_models import instance
 
@@ -135,6 +135,27 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.assertNotIn('skill', self.names(self.requests[0]))
         self.assertIn('TOOL_NOT_LOADED', json.dumps(self.requests[1]['messages']))
         self.assertIn('edit', self.names(self.requests[2]))
+
+    def test_compact_groups_separate_files_and_commands_and_keep_coding_compatibility(self):
+        settings = {**thread_defaults(self.config), 'tool_loading': 'compact'}
+        self.responses = [[('search_tools', {'query': 'edit files'})],
+                          [('search_tools', {'query': 'run tests'})],
+                          [('bash', {'command': 'printf COMPACT_COMMAND', 'description': 'Controlled test'})]]
+        session = self.run_turn(settings=settings)
+        self.assertNotIn('edit', self.names(self.requests[0]))
+        self.assertIn('edit', self.names(self.requests[1]))
+        self.assertNotIn('bash', self.names(self.requests[1]))
+        self.assertNotIn('Track every background job', self.requests[1]['messages'][0]['content'])
+        self.assertIn('bash', self.names(self.requests[2]))
+        self.assertIn('Track every background job', self.requests[2]['messages'][0]['content'])
+        self.assertIn('COMPACT_COMMAND', json.dumps(self.requests[3]['messages']))
+        self.run_turn(session)
+        self.assertIn('edit', self.names(self.requests[-1]))
+        self.assertIn('bash', self.names(self.requests[-1]))
+        self.responses = [[('load_tools', {'groups': ['coding']})]]
+        self.run_turn(settings=settings)
+        self.assertIn('edit', self.names(self.requests[-1]))
+        self.assertIn('bash', self.names(self.requests[-1]))
 
     def test_skill_catalog_loads_exact_names_and_updates_on_resume(self):
         self.skills = [{'name': 'fixture-review', 'description': 'Review fixture code.',

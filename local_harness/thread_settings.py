@@ -20,9 +20,10 @@ THREAD_KEYS = ('context_tokens', 'max_output_tokens', 'temperature')
 THREAD_FIELDS = [deepcopy(field) for field in PROFILE_FIELDS if field['path'] in
                  [[key] for key in THREAD_KEYS]]
 THREAD_FIELDS.append({'path': ['tool_loading'], 'label': 'Tool loading', 'type': 'enum',
-                     'choices': ['lazy', 'eager'], 'default': 'lazy',
-                     'choice_labels': {'lazy': 'On demand', 'eager': 'All tools'},
+                     'choices': ['lazy', 'compact', 'eager'], 'default': 'lazy',
+                     'choice_labels': {'lazy': 'On demand', 'compact': 'On demand (small groups)', 'eager': 'All tools'},
                      'description': 'On demand loads optional tools when needed in the terminal and Standard mode. '
+                                    'Small groups separate file editing from commands and jobs. '
                                     'Other modes retain their full catalogs. Applies to the next turn.'})
 _MAX_RECORD_BYTES = 4096
 _NO_MODEL_CHECK = object()
@@ -34,7 +35,7 @@ def validate_thread_settings(settings):
             or set(settings) - {*THREAD_KEYS, 'tool_loading', 'reasoning_effort'}):
         raise ValueError('Thread settings must contain context_tokens, max_output_tokens and temperature, '
                          'with optional tool_loading and reasoning_effort')
-    if 'tool_loading' in settings and settings['tool_loading'] not in ('lazy', 'eager'):
+    if 'tool_loading' in settings and settings['tool_loading'] not in ('lazy', 'compact', 'eager'):
         raise ValueError('Invalid tool loading mode')
     if 'reasoning_effort' in settings and settings['reasoning_effort'] not in _REASONING_EFFORTS:
         raise ValueError('Invalid thinking effort')

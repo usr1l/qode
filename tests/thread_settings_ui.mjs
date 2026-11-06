@@ -51,6 +51,9 @@ export async function exerciseThreadSettings(page) {
     await page.select(loading, 'eager');
     await save();
     assert.equal((await post({action: 'read', session_id: first})).settings.tool_loading, 'eager');
+    await page.select(loading, 'compact');
+    await save();
+    assert.equal((await post({action: 'read', session_id: first})).settings.tool_loading, 'compact');
     await page.select(loading, 'lazy');
     await select('Context tokens', 65536);
     await select('Maximum output tokens', 1024);

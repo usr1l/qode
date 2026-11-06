@@ -203,6 +203,9 @@ loaded groups across resume and compaction. Choose **All tools** in chat setting
 to expose the full catalog on the next turn. PTC, Minimal, Creator, custom presets
 and subagents retain their existing catalogs. Unknown custom tools remain visible.
 Discovery can add a model request; fewer schemas do not guarantee lower latency.
+**On demand (small groups)** separates file editing/search from shell commands
+and jobs. This can reduce an edit-only request, but edit-and-test work may need
+another discovery round. The ordinary **On demand** choice keeps the coding bundle.
 In Standard web mode, detailed instructions for developing the harness itself
 also load on demand through `harness_development`. Ordinary chats retain the GUI
 identity, workspace distinction and restriction on starting a replacement server.

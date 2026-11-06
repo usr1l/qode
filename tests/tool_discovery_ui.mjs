@@ -14,7 +14,7 @@ export async function exerciseToolDiscovery(page) {
     await post({action: 'save', session_id: session, revision: record.revision,
       settings: {...record.settings, context_tokens: 32768, tool_loading: value}});
   }, {session, value});
-  for (const value of ['eager', 'lazy']) {
+  for (const value of ['eager', 'compact', 'lazy']) {
     await mode(value);
     const marker = 'DISCOVERY_MODE_' + value;
     await page.type('[contenteditable="true"]', marker);

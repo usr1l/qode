@@ -36,6 +36,19 @@ assert.throws(() => searchCatalog(assembly.tools, ''), /non-empty/);
 assert.throws(() => searchCatalog(assembly.tools, 'x'.repeat(257)), /256/);
 assert.deepEqual(selectCatalog(assembly, ['coding']).tools.map(t => t.name),
   ['bash', 'read', 'job_kill', 'skill', 'web_search', 'web_fetch', 'custom_tool']);
+const compactAssembly = {tools: ['read', 'bash', 'edit', 'write', 'glob', 'grep', 'working_directory', 'job_list', 'job_output', 'job_kill']
+  .map(name => ({name})), sections: ['tool:bash', 'tool:edit', 'tool:write', 'tool:glob', 'tool:grep', 'tool:jobs', 'policy']
+  .map(name => ({name, text: name}))};
+const compactGroups = availableGroups(compactAssembly.tools, [], 'compact');
+assert.deepEqual(compactGroups, ['files', 'shell']);
+assert.deepEqual(searchCatalog(compactAssembly.tools, 'edit files', compactGroups).groups, ['files']);
+assert.deepEqual(searchCatalog(compactAssembly.tools, 'run tests', compactGroups).groups, ['shell']);
+assert.deepEqual(selectCatalog(compactAssembly, ['files']).tools.map(tool => tool.name), ['read', 'edit', 'write', 'glob', 'grep']);
+assert.deepEqual(selectCatalog(compactAssembly, ['files']).sections.map(section => section.name),
+  ['tool:edit', 'tool:write', 'tool:glob', 'tool:grep', 'policy']);
+assert.deepEqual(selectCatalog(compactAssembly, ['shell']).sections.map(section => section.name), ['tool:bash', 'tool:jobs', 'policy']);
+assert.deepEqual(selectCatalog(compactAssembly, ['files', 'shell']), selectCatalog(compactAssembly, ['coding']));
+assert.match(discoveryText(compactAssembly.tools, ['coding'], [], 'compact'), /files \(loaded\), shell \(loaded\)/);
 console.log('Tool discovery catalog and search checks passed');
 
 const {selectSkillCatalog, NATIVE_SKILL_DESCRIPTION} = await import('../scripts/deepseek_runtime/tool-discovery/skills.mjs');

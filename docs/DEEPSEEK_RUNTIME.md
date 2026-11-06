@@ -176,6 +176,13 @@ advertised when native scoped discovery reports model-invocable skills. Its
 description distinguishes exact skill names from executable-tool searches.
 Incomplete discovery and unfamiliar/custom skill loaders remain unchanged;
 native catalog updates, explicit user invocation and loaded skill history stay native.
+The explicit per-chat `tool_loading: compact` choice advertises separate `files`
+and `shell` groups. Ordinary `lazy` keeps the combined `coding` bundle. Native
+selections and direct `load_tools({groups:["coding"]})` remain compatible; changing
+the grouping does not erase previously admitted capabilities. Shared prompt
+sections follow the union of active groups, so loading files retains edit usage
+while shell/job guidance stays deferred until its group loads. Mixed workflows
+can add a discovery request; smaller individual payloads alone do not prove a gain.
 Coding and jobs, planning, images, structured questions and presentation now join
 the existing browsing/goals/delegation/scheduling bundles. Job instructions travel
 with the coding tools. Active plan restrictions and general web file-link rules

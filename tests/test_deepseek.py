@@ -369,7 +369,7 @@ class NativeDeepSeekTests(unittest.TestCase):
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'web-browser', 'type': 'function',
                             'function': {'name': 'browser', 'arguments': '{"action":"open","headless":true}'}}]}, 'tool_calls'
                     else:
-                        marker = next((name for name in ['DISCOVERY_MODE_lazy', 'DISCOVERY_MODE_eager']
+                        marker = next((name for name in ['DISCOVERY_MODE_lazy', 'DISCOVERY_MODE_compact', 'DISCOVERY_MODE_eager']
                                        if name in json.dumps(payload['messages'])), None)
                         delta, finish = {'role': 'assistant', 'content': 'DONE_' + marker if marker else 'BROWSER_WEB_DONE'}, 'stop'
                     self.send_response(200); self.send_header('Content-Type','text/event-stream'); self.end_headers()
@@ -542,6 +542,9 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertNotIn('load_tools', [tool['function']['name'] for tool in eager['tools']])
                         self.assertNotIn('workflow', [tool['function']['name'] for tool in lazy['tools']])
                         self.assertIn('load_tools', [tool['function']['name'] for tool in lazy['tools']])
+                        compact = mode_request('DISCOVERY_MODE_compact')
+                        self.assertIn('files, shell', compact['messages'][0]['content'])
+                        self.assertNotIn('group names: coding', compact['messages'][0]['content'])
                         self.assertEqual(len(harness_requests), 2)
                         first_system = browser_model_requests[0]['messages'][0]['content']
                         self.assertNotIn('pnpm run dev:web', first_system)

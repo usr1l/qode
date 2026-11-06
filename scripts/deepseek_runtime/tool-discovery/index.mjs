@@ -59,8 +59,10 @@ export async function apply(ctx, config = {}) {
     output, isConcurrencySafe: () => false,
     async execute(args, exec) {
       const catalog = catalogFor(exec);
+      const accepts = name => catalog.available.includes(name)
+        || name === 'coding' && catalog.available.some(group => ['files', 'shell'].includes(group));
       if (!Array.isArray(args?.groups) || args.groups.length < 1 || args.groups.length > GROUP_NAMES.length
-          || args.groups.some(name => !catalog.available.includes(name)))
+          || args.groups.some(name => !accepts(name)))
         throw new Error('Choose one or more available groups: ' + catalog.available.join(', '));
       return activate(exec, args.groups, catalog);
     }});
@@ -105,12 +107,12 @@ export async function apply(ctx, config = {}) {
     }
     const schemas = ctx.tools.schemas(agent).filter(tool => ownedNames.has(tool.name));
     if (schemas.length !== ownedNames.size) throw new Error('Native tool discovery registration is unavailable.');
-    const available = availableGroups(tools, assembly.sections);
+    const available = availableGroups(tools, assembly.sections, preferences.tool_loading);
     catalogs.set(agent, {tools, available});
     const groups = selections(agent);
     const selected = selectCatalog({...assembly, tools: [...tools, ...schemas]}, groups);
     return {...selected, sections: [...selected.sections,
-      {name: 'qode-tool-discovery', text: discoveryText(tools, groups, assembly.sections)}]};
+      {name: 'qode-tool-discovery', text: discoveryText(tools, groups, assembly.sections, preferences.tool_loading)}]};
   }, {prepend: true});
   ctx.tools.guard(exec => {
     // Nested workflow dispatch retains native capability restrictions. The
