@@ -56,7 +56,15 @@ class ExternalRelayTests(unittest.TestCase):
                     return
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
+                if owner.mode == 'chunked-hang':
+                    self.send_header('Transfer-Encoding', 'chunked')
                 self.end_headers()
+                if owner.mode == 'chunked-hang':
+                    data = b'data: {"delta":"partial"}\n\n'
+                    self.wfile.write(f'{len(data):x}\r\n'.encode() + data + b'\r\n')
+                    self.wfile.flush()
+                    owner.release.wait(5)
+                    return  # Deliberately omit the final chunk.
                 if owner.mode == "hang":
                     self.wfile.write(b'data: {"delta":"partial"}\n\n')
                     self.wfile.flush()
@@ -79,7 +87,7 @@ class ExternalRelayTests(unittest.TestCase):
         self.config = RuntimeConfig(state_dir=self.temporary.name, model="instance",
                                     endpoint=f"http://127.0.0.1:{self.provider.server_port}/v1")
         self.backend = Backend([model("download", loaded_instances=[instance("instance")]),
-                                model("second", loaded_instances=[instance("second-instance")]),
+                                model("second"),
                                 model("unloaded"), model("embedding", type="embedding")])
         self.adapter = FakeAdapter(self.backend)
         self.models = ModelManager(self.config, self.backend, self.adapter)
@@ -108,7 +116,9 @@ class ExternalRelayTests(unittest.TestCase):
         status, data, _ = self.request("/v1/messages?beta=true", body)
         self.assertEqual(status, 200)
         self.assertIn(b'message_stop', data)
-        self.assertEqual(self.received[0][:2], ("/v1/messages?beta=true", body))
+        self.assertEqual(self.received[0][0], '/v1/messages?beta=true')
+        self.assertEqual(json.loads(self.received[0][1]), {**json.loads(body),
+            'max_tokens': self.config.max_output_tokens, 'temperature': self.config.temperature})
         for path in ("http://example.invalid/v1/messages?beta=true", "/other?route=/v1/messages",
                      "/v1/messages#fragment"):
             self.assertEqual(self.request(path, body)[0], 404)
@@ -122,14 +132,17 @@ class ExternalRelayTests(unittest.TestCase):
                     "Anthropic-Version": "2023-06-01", "Anthropic-Beta": "test-beta"})
                 self.assertEqual(status, 200)
                 forwarded = self.received[-1]
-                self.assertEqual(forwarded[:2], (path, body))
+                self.assertEqual(forwarded[0], path)
+                self.assertEqual(json.loads(forwarded[1]), {**json.loads(body),
+                    'max_tokens': self.config.max_output_tokens, 'temperature': self.config.temperature})
                 self.assertNotIn("Authorization", forwarded[2])
                 self.assertNotIn("X-Api-Key", forwarded[2])
                 self.assertEqual(forwarded[2]["Anthropic-Version"], "2023-06-01")
                 self.assertEqual(forwarded[2]["Anthropic-Beta"], "test-beta")
                 self.assertTrue(stream.startswith(b': vendor heartbeat\r\n\r\ndata: {"content":"split"}\n\n'))
         catalog = json.loads(self.request("/v1/models")[1])
-        self.assertEqual([m["id"] for m in catalog["data"]], ["instance", "second-instance", "unloaded"])
+        self.assertEqual([m["id"] for m in catalog["data"]], ["instance"])
+        self.assertEqual(len(catalog['qode']['models']), 3)
         self.assertTrue(all(m["name"] for m in catalog["data"]))
         self.mode = "error"
         status, body, headers = self.request("/v1/messages", b'{"model":"instance"}')
@@ -186,7 +199,63 @@ class ExternalRelayTests(unittest.TestCase):
             self.assertEqual(records[0]["phase"], "unknown")
             reconcile_inference(self.config.state_dir, confirm_stopped=True)
 
-    def test_second_loaded_model_routes_exactly_and_reserves_its_own_identity(self):
+    def test_chunked_cancel_closes_response_only_after_its_reader_stops(self):
+        self.mode = 'chunked-hang'
+        reading, hold_reader = threading.Event(), threading.Event()
+        errors, wrong_closes = [], []
+        read1, close = http.client.HTTPResponse.read1, http.client.HTTPResponse.close
+        reader_threads = {}
+
+        def tracked_read(response, size):
+            if not response.chunked:
+                return read1(response, size)
+            reader_threads[response] = threading.get_ident()
+            try:
+                value = read1(response, size)
+                if not value:
+                    reading.set()
+                    hold_reader.wait(2)
+                return value
+            except (OSError, http.client.HTTPException):
+                reading.set()
+                hold_reader.wait(2)
+                raise
+            finally:
+                reader_threads.pop(response, None)
+
+        def tracked_close(response):
+            if response in reader_threads and reader_threads[response] != threading.get_ident():
+                wrong_closes.append(threading.current_thread().name)
+            return close(response)
+
+        port = urlsplit(self.relay.endpoint).port
+        connection = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+        with patch.object(http.client.HTTPResponse, 'read1', tracked_read), patch.object(
+                http.client.HTTPResponse, 'close', tracked_close), patch.object(threading, 'excepthook', errors.append):
+            connection.request('POST', '/v1/chat/completions', body=b'{"model":"instance","stream":true}',
+                               headers={'Content-Type': 'application/json'})
+            response = connection.getresponse()
+            self.assertIn(b'partial', response.read1(65536))
+            # Relay shutdown interrupts a read of the missing final HTTP chunk.
+            cleanup = threading.Thread(target=self.relay.close)
+            cleanup.start()
+            try:
+                self.assertTrue(reading.wait(3))
+            finally:
+                hold_reader.set()
+                cleanup.join(5)
+                response.close()
+                connection.close()
+            self.assertFalse(cleanup.is_alive())
+            self.assertEqual(errors, [])
+            self.assertEqual(wrong_closes, [])
+            self.assertEqual(self.relay._handlers, set())
+        with model_access(self.config.state_dir, exclusive=True, inference_recovery=True):
+            self.assertEqual(reconcile_inference(self.config.state_dir)[0]['phase'], 'unknown')
+
+    def test_changed_shared_model_routes_exactly_and_reserves_its_own_identity(self):
+        self.backend.models[0]['loaded_instances'] = []
+        self.backend.models[1]['loaded_instances'] = [instance('second-instance')]
         self.mode = "hang"
         results = []
         client = threading.Thread(target=lambda: results.append(self.request(
@@ -204,8 +273,8 @@ class ExternalRelayTests(unittest.TestCase):
     def test_unloaded_stale_and_reassigned_instances_never_reach_provider(self):
         status, body, _ = self.request("/v1/messages", b'{"model":"unloaded"}')
         self.assertEqual(status, 400)
-        self.assertIn(b'qode load unloaded', body)
-        # Loading later does not redirect this launch's downloaded key.
+        self.assertIn(b'shared model changed', body)
+        # Multiple externally loaded instances never choose an arbitrary target.
         self.backend.models[2]["loaded_instances"] = [instance("new-instance")]
         self.assertEqual(self.request("/v1/messages", b'{"model":"unloaded"}')[0], 400)
         # Replacing the old alias or reassigning it to different weights fails closed.
@@ -220,6 +289,18 @@ class ExternalRelayTests(unittest.TestCase):
         self.assertEqual(self.request("/v1/messages", b'{"model":"other"}')[0], 400)
         self.assertEqual(self.request("/v1/messages", b'{"model":"instance"}', {"Origin": "https://foreign.example"})[0], 403)
         self.assertEqual(self.request("/v1/unknown", b'{"model":"instance"}')[0], 404)
+        self.assertEqual(self.received, [])
+
+    def test_reassigned_alias_between_inventory_and_readiness_is_rejected(self):
+        original = self.models.state
+        def reassigned(identifier, **kwargs):
+            self.backend.models[0]['loaded_instances'] = []
+            self.backend.models[1]['loaded_instances'] = [instance(identifier)]
+            return original(identifier, **kwargs)
+        with patch.object(self.models, 'state', side_effect=reassigned):
+            status, body, _ = self.request('/v1/messages', b'{"model":"instance"}')
+        self.assertEqual(status, 400)
+        self.assertIn(b'shared model changed', body)
         self.assertEqual(self.received, [])
 
 

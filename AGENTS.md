@@ -22,7 +22,9 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `terminal_screen.py`: full-screen layout, input and rendering, with plain fallback.
 - `terminal_picker.py`: transient keyboard choices over shared menu layout helpers.
 - `terminal_field.py`: temporary value entry, validation feedback and focus separate from chat input.
-- `model_picker.py`: explicit client selection and confirmed loading through shared model services.
+- `model_picker.py`: confirmed shared-model switching through shared model services.
+- `shared_model.py`, `model_monitor.py`: authoritative loaded-model presentation and passive terminal updates.
+  `scripts/deepseek_runtime/shared-model/` refreshes native provider metadata and routes local turns.
 - `model_profiles.py`, `profile_store.py`: canonical per-model defaults, validation,
   atomic user edits and stale-write detection. `profile_editor.py` owns terminal editing;
   `scripts/deepseek_runtime/model-settings/` owns the authenticated native web editor.
@@ -115,11 +117,13 @@ policy. Do not claim offline isolation without process-scoped network verificati
 Inference-server startup, model loading and downloads remain explicit operations.
 Interactive terminal startup also ensures the browser interface is available. Ordinary startup never downloads packages/models or loads
 a fallback. Fresh model settings are portable; GPU ratios, paths and native presets
-are optional machine-specific data. Keep the saved default download key, loaded
-instance and each running client's selection distinct. Loading must not redirect
-already-open clients.
-Forward an interactive client's explicit model choice on each turn, preserving its
-native conversation ID. Model menus never generate prompts. Unloaded choices need
+are optional machine-specific data. Keep the saved default download key separate
+from the actual loaded instance. All local conversations use the sole loaded
+language-model instance; a confirmed switch applies to their next turns while
+preserving native conversation IDs. Refuse inference when none or multiple are
+loaded. Refresh both interfaces without erasing drafts. Recheck identity under
+shared access before forwarding; a race must fail visibly, never silently retry.
+Model menus never generate prompts. Unloaded choices need
 an explicit load confirmation and the shared warning/coordination checks; selection
 alone must not trigger backend JIT loading. Keep diagnostic inventory out of pickers.
 Progress percentages require backend evidence. Keep loading separate from verification

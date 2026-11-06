@@ -20,6 +20,12 @@ def choose_model(config, current, view):
     try:
         with model_access(config.state_dir):
             inventory = manager.inventory(current)
+            loaded = [instance for row in inventory['models'] for instance in row['instances']]
+            if len(loaded) > 1:
+                raise ModelError('Qode shares one model across all chats. Unload extra instances in LM Studio first.')
+            if loaded:
+                current = loaded[0]['identifier']
+                inventory = manager.inventory(current)
             catalog = HarnessModelCatalog(replace(config, model=current), inventory)
         choices = []
         for entry in catalog.entries:
@@ -54,7 +60,7 @@ def choose_model(config, current, view):
         label = 'Model profile' if canonical in config.model_profiles else 'Global defaults (no model profile)'
         title = ('Reload ' if reload_needed else 'Load ') + binding['name'] + '?\n' + label + ': ' + profile_summary(binding['settings'])
         if not view.choose(title, [
-                (False, 'Cancel'), (True, 'Load and select (replaces the current loaded model)')], False):
+                (False, 'Cancel'), (True, 'Switch model for all terminal and browser chats')], False):
             return None
         selection = ModelSelection(config)
         selection.set_model(current)

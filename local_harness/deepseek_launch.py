@@ -15,7 +15,6 @@ from .deepseek_runtime import patch_runtime
 from .harnesses import executable_version
 from .model_relay import ModelRelay
 from .model_selection import selected_config
-from .model_profiles import apply_request_settings
 from .models import validate_model_key
 from .executables import linux_node
 from .process_output import BufferedProcessOutput, ProcessOutput
@@ -25,6 +24,7 @@ from .state import atomic_write, browser_server_lease, prepare_state_directory
 
 def launch_patch(config, endpoint, *, web, catalog, settings_path=None):
     # JSON is a YAML subset. Values are data, never interpolated JS or shell code.
+    root = Path(__file__).resolve().parents[1]
     entries = [
         {"id": "agent-default-model", "config": {"provider": "qode-local", "model": catalog.selected}},
         {"id": "llm-pi-ai", "config": {"providers": {"qode-local": {
@@ -37,10 +37,12 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None):
         }}}},
         # Background title generation has a hard deadline upstream. Use local fallback titles.
         {"id": "session-title-llm", "disabled": True},
+        {'insert': [{'id': 'qode-shared-model', 'name': str(root / 'scripts/deepseek_runtime/shared-model/index.mjs'),
+                     'config': {'endpoint': endpoint}}]},
     ]
     if web:
         from .profile_store import source_path
-        root = Path(__file__).resolve().parents[1]
+        entries.append({'id': 'ui-model-selection', 'disabled': True})
         models = {}
         for binding in catalog.bindings.values():
             if binding['key'] is not None:
@@ -184,12 +186,7 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
     home.mkdir(mode=0o700, exist_ok=True)
     # The web lease protects only the interface; CLI tasks never hold it.
     with browser_server_lease(config.state_dir) if web else nullcontext():
-        def transform(payload):
-            # A provider's catalog maxTokens is metadata, not an enforced request cap.
-            identifier = payload.get("model")
-            relay.catalog.require_loaded(identifier)
-            return apply_request_settings(payload, relay.catalog.bindings[identifier]["settings"])
-        relay = ModelRelay(config, transform=transform)
+        relay = ModelRelay(config)
         try:
             with tempfile.TemporaryDirectory(prefix="launch-", dir=home) as temporary:
                 patch = Path(temporary) / "qode.json"

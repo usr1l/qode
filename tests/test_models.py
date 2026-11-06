@@ -104,6 +104,14 @@ class Runtime:
 
 
 class ModelTests(unittest.TestCase):
+    def test_reuse_refuses_multiple_loaded_instances_without_mutating_them(self):
+        manager, _ = self.manager([model('one', loaded_instances=[instance('qode')]),
+                                   model('two', loaded_instances=[instance('other')])])
+        operations = self.operations(manager)
+        with self.assertRaisesRegex(ModelError, 'Multiple models'):
+            operations.preflight('one')
+        self.assertFalse(any(action in ('load', 'unload') for action, _ in manager.adapter.calls))
+
     def manager(self, models, **settings):
         temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
         backend = Backend(models); adapter = FakeAdapter(backend)

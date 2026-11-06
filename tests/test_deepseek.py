@@ -30,7 +30,7 @@ def fixture_manager(config):
 
 
 class DeepSeekTests(unittest.TestCase):
-    def test_client_model_choice_overrides_later_global_selection(self):
+    def test_loaded_catalog_overrides_cached_client_choice_without_saving_it(self):
         from local_harness.model_selection import save_active_selection, read_active_selection
         from local_harness.state import prepare_state_directory
         with tempfile.TemporaryDirectory() as directory:
@@ -39,13 +39,15 @@ class DeepSeekTests(unittest.TestCase):
             save_active_selection(config, 'global-instance', 'global-key')
             def relay_for(selected, **kwargs):
                 self.assertEqual(selected.model, 'client-instance')
+                from dataclasses import replace
+                selected = replace(selected, model='fixture')
                 catalog = HarnessModelCatalog(selected, fixture_manager(selected).inventory(selected.model))
                 from unittest.mock import Mock
                 return Mock(endpoint='http://127.0.0.1:123/v1', catalog=catalog)
             def child(args, env):
                 rows = json.loads(Path(args[args.index('--patch') + 1]).read_text())
                 selected = next(row for row in rows if row['id'] == 'agent-default-model')
-                self.assertEqual(selected['config']['model'], 'client-instance')
+                self.assertEqual(selected['config']['model'], 'fixture')
                 return 0
             with patch('local_harness.deepseek_launch.executable_version', return_value=(sys.executable, 'fixture')), patch(
                     'local_harness.deepseek_launch.patch_runtime', return_value=Path(directory)), patch(
@@ -91,7 +93,7 @@ class DeepSeekTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK')=='1','set QODE_TEST_DEEPSEEK=1 for installed-runtime checks')
 class NativeDeepSeekTests(unittest.TestCase):
-    def test_interactive_terminal_model_switch_preserves_native_history(self):
+    def test_shared_switch_reaches_idle_terminal_and_preserves_native_history(self):
         from local_harness.terminal_chat import run_terminal
         requests = []
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -121,11 +123,16 @@ class NativeDeepSeekTests(unittest.TestCase):
             save_settings(config, Path(d) / 'config.json')
             config = RuntimeConfig.from_env(Path(d) / 'config.json')
             manager = fixture_manager(config)
-            manager.backend.models[1]['loaded_instances'] = [instance('other-instance')]
-            commands = iter(['Remember TERMINAL_ALPHA. Reply TERMINAL_OK.', '/models', '2', 'Repeat the marker.', '/exit'])
+            commands = iter(['Remember TERMINAL_ALPHA. Reply TERMINAL_OK.', 'Repeat the marker.', '/exit'])
+            def answer(_):
+                command = next(commands)
+                if command == 'Repeat the marker.':
+                    manager.backend.models[0]['loaded_instances'] = []
+                    manager.backend.models[1]['loaded_instances'] = [instance('other-instance')]
+                return command
             with patch('local_harness.model_relay.ModelManager', return_value=manager), patch(
                     'local_harness.model_picker.ModelManager', return_value=manager), redirect_stdout(io.StringIO()) as output:
-                self.assertEqual(run_terminal(config, ask=lambda _: next(commands)), 0)
+                self.assertEqual(run_terminal(config, ask=answer), 0)
             self.assertEqual(len(requests), 2, output.getvalue())
             self.assertEqual([request['model'] for request in requests], ['fixture', 'other-instance'])
             self.assertEqual([request['max_tokens'] for request in requests], [2048, 1024])
@@ -278,9 +285,10 @@ class NativeDeepSeekTests(unittest.TestCase):
             class InventoryHandler(http.server.BaseHTTPRequestHandler):
                 def log_message(self,*a): pass
                 def do_GET(self):
-                    body=json.dumps({'models': [model('fixture', display_name='Fixture Model', loaded_instances=[instance('fixture')]),
-                                                model('other', display_name='Other Model')]}).encode()
+                    body=json.dumps({'models': inventory_models}).encode()
                     self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(body)
+            inventory_models = [model('fixture', display_name='Fixture Model', loaded_instances=[instance('fixture')]),
+                                model('other', display_name='Other Model')]
             inventory=http.server.ThreadingHTTPServer(('127.0.0.1',0),InventoryHandler)
             threading.Thread(target=inventory.serve_forever,daemon=True).start()
             self.addCleanup(inventory.server_close)
@@ -316,6 +324,22 @@ class NativeDeepSeekTests(unittest.TestCase):
                                 self.fail('Settings route missing: ' + (root/'web.log').read_text()[-5000:])
                             raise
                     from urllib.error import HTTPError
+                    status_url = f'http://127.0.0.1:{port}/api/qode/model-state'
+                    with self.assertRaises(HTTPError):
+                        urllib.request.urlopen(status_url, timeout=5)
+                    with opener.open(status_url, timeout=5) as response:
+                        self.assertEqual(json.load(response)['model']['id'], 'fixture')
+                    inventory_models[0]['loaded_instances'] = []
+                    inventory_models[1]['loaded_instances'] = [instance('other-instance')]
+                    time.sleep(.25)
+                    with opener.open(status_url, timeout=5) as response:
+                        current = json.load(response)
+                        self.assertEqual(current['model']['id'], 'other-instance')
+                        self.assertEqual(current['model']['name'], 'Other Model (Q4_K_M)')
+                    inventory_models[1]['loaded_instances'] = []
+                    time.sleep(.25)
+                    with opener.open(status_url, timeout=5) as response:
+                        self.assertIsNone(json.load(response)['model'])
                     with self.assertRaises(HTTPError) as unauthenticated:
                         settings_request({'action': 'read', 'key': 'fixture'}, urllib.request.build_opener())
                     self.assertIn(unauthenticated.exception.code, (401, 403))

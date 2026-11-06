@@ -29,7 +29,7 @@ class CliTests(unittest.TestCase):
     def test_browser_controls_and_web_opt_out_dispatch(self):
         for args, expected in [(['web', '--no-open', '--port', '9123'], {'port': 9123, 'no_open': True}),
                                (['web', '--stop'], {'stop': True}), (['web', '--status'], {'status': True}),
-                               (['web', '--foreground'], {'foreground': True}), (['resume'], {'no_open': False})]:
+                               (['web', '--foreground'], {'foreground': True})]:
             with self.subTest(args=args), patch.object(cli.RuntimeConfig, 'from_env', return_value=RuntimeConfig()), patch(
                     'local_harness.web_commands.run_web', return_value=0) as run:
                 self.assertEqual(cli.main(args), 0)
@@ -44,6 +44,18 @@ class CliTests(unittest.TestCase):
             self.assertEqual(cli.main(['--plain']), 0)
             self.assertTrue(terminal.call_args.kwargs['plain'])
 
+    def test_resume_and_slash_alias_open_terminal_without_sending_a_prompt(self):
+        for args, initial in [(['resume'], '/chats'), (['/resume'], '/chats'),
+                              (['resume', 'session-123'], '/resume session-123'),
+                              (['--no-web', '/resume', 'session-123', '--plain'], '/resume session-123')]:
+            with self.subTest(args=args), patch.object(cli.RuntimeConfig, 'from_env', return_value=RuntimeConfig()), patch(
+                    'local_harness.terminal_chat.run_terminal', return_value=0) as terminal, patch(
+                    'local_harness.deepseek_launch.launch') as launch:
+                self.assertEqual(cli.main(args), 0)
+                self.assertEqual(terminal.call_args.kwargs['initial_command'], initial)
+                self.assertEqual(terminal.call_args.kwargs['start_browser'], '--no-web' not in args)
+                launch.assert_not_called()
+
     def test_model_details_do_not_launch_a_harness(self):
         with patch.object(cli.RuntimeConfig, 'from_env', return_value=RuntimeConfig()), patch(
                 'local_harness.model_commands.run_model_command', return_value=0) as models, patch(
@@ -54,7 +66,7 @@ class CliTests(unittest.TestCase):
             launch.assert_not_called()
 
     def test_unsupported_features_are_explicit_and_do_not_launch(self):
-        for args in (["--image", "x.png"], ["resume", "old-codex-id"], ["resume", "--last"], ["resume", "--prompt", "hello"], ["chat"], ["chat", " "], ["--json"]):
+        for args in (["--image", "x.png"], ["resume", "../invalid"], ["resume", "--last"], ["resume", "--json"], ["resume", "--prompt", "hello"], ["chat"], ["chat", " "], ["--json"]):
             with self.subTest(args=args), patch.object(cli.RuntimeConfig, "from_env", return_value=RuntimeConfig()), patch("local_harness.deepseek_launch.launch") as launch:
                 self.assertEqual(cli.main(args), 1)
                 launch.assert_not_called()

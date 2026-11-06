@@ -27,6 +27,24 @@ PROFILE_FIELDS = [
                          ('llamaVCacheQuantizationType', 'V cache precision'))],
 ]
 
+# Common choices, not hardware-fit recommendations. Both editors consume these.
+_PRESETS = {
+    'context_tokens': [4096, 8192, 16384, 32768, 65536, 98304, 131072, 262144],
+    'max_output_tokens': [512, 1024, 2048, 4096, 8192, 16384],
+    'temperature': [0, .1, .3, .5, .7, 1],
+    'ratio': [0, .08, .25, .5, .75, 1],
+    'maxParallelPredictions': [1, 2, 4, 8, 16],
+    'evalBatchSize': [128, 256, 512, 1024, 2048],
+    'physicalBatchSize': [64, 128, 256, 512],
+    'contextCheckpoints': [0, 4, 8, 16, 32],
+}
+for _field in PROFILE_FIELDS:
+    _key = _field['path'][-1]
+    if _key in _PRESETS:
+        _field['presets'] = [{'value': value, 'label': (
+            f'{value // 1024}K ({value:,} tokens)' if _key.endswith('_tokens') and value % 1024 == 0 else
+            f'{value:g} ({value:.0%})' if _key == 'ratio' else str(value))} for value in _PRESETS[_key]]
+
 
 def field_value(settings, path, default=None):
     value = settings

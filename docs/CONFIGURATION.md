@@ -26,8 +26,8 @@ it with a backup. Old `harnesses` profiles remain inert compatibility data.
 - `deployment`: `linux` or `wsl-windows`; `lms_executable` names that host's CLI.
 - `lms_server_bind`: optional explicit interface IP; otherwise use endpoint IP.
 - `default_model_key`: downloaded model selected by bare `qode load`.
-- `model` / `LOCAL_LLM_MODEL`: instance identifier. An explicit environment
-  override wins over `active-model.json` when a new client starts.
+- `model` / `LOCAL_LLM_MODEL`: cached startup identifier. Actual inference uses
+  the sole loaded language-model instance shared by all local conversations.
 - `context_tokens` / `LOCAL_LLM_CONTEXT_TOKENS`: default 32768; 1024 through 262144.
 - `max_output_tokens` / `LOCAL_LLM_MAX_OUTPUT_TOKENS`: default 4096; 1 through 16384,
   strictly less than context. Relay caps requests to this output limit.
@@ -101,11 +101,12 @@ and atomic write. Edits to another model survive. A revision check rejects a sta
 same-model form rather than overwriting a newer save. Invalid edits and failed writes
 preserve the previous file. `--config PATH` applies to both editors.
 
-Saving does not load a model, interrupt inference or redirect another client.
+Numeric controls offer shared presets and a custom-value editor. Presets are
+common values, not verified memory-fit recommendations. Saving does not load a model or interrupt inference.
 Use terminal `/models` to confirm reloading changed load settings, or run
-`qode load MODEL`. Terminal controls refresh profiles explicitly; the next task
-uses a fresh catalog. Restart `qode web` after saving to refresh its provider
-metadata and request settings. Restart alone does not reload the model. Web model
+`qode load MODEL`. Terminal and browser metadata refresh from actual loaded state
+and current saved profiles. Output/temperature changes apply to subsequent requests.
+Restart alone does not reload the model. Web model
 loading still uses the explicit CLI workflow. Readiness checks reject loaded
 instances that do not satisfy the effective profile.
 An existing larger context can satisfy a smaller requested window and be reused.
@@ -133,10 +134,13 @@ Managed startup supports HTTP; HTTPS/proxy deployments need host-side startup.
 ## Model state, coordination, and recovery
 
 `active-model.json` records a verified loaded identifier, its download key,
-endpoint, effort and effective settings after an explicit load/reuse. New clients read it once;
-already-open clients keep their own selection. Unload clears only a matching
-verified pointer. Neither operation changes `default_model_key` or redirects
-another client's active conversation.
+endpoint, effort and effective settings after an explicit load/reuse. It is a
+startup hint; current LM Studio inventory determines the single shared instance.
+Unload clears only a matching verified pointer. Neither operation changes
+`default_model_key`. A confirmed switch applies to all chats' next turns without
+changing their conversation identities. Multiple loaded language-model instances
+block inference; Qode does not choose one arbitrarily or unload external instances
+merely because a client started.
 
 `model-operation.json` is a private atomic journal. The owner holds exclusive
 `.model-access.lock` while mutating. Every start/recovery refreshes the journal
@@ -179,7 +183,9 @@ left alone. Startup has a 25-second readiness wait; timeout requests owned clean
 and reports failure without disabling terminal input. There is no automatic retry.
 Stop uses process identity and a Linux pidfd, and refuses active/uncertain inference
 through the shared coordinator. This does not reload user browser drafts or load a
-model. Changed backend code or model catalogs require an explicit stop/start.
+model. Changed backend code requires an explicit stop/start. Loaded-model state
+refreshes automatically; the web settings editor's downloadable model list still
+requires a restart after new downloads.
 
 ## Native state and verification
 
