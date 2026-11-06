@@ -298,7 +298,7 @@ class NativeDeepSeekTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(len(requests), 4, output.getvalue())
             self.assertIn('Tool: write', output.getvalue())
-            self.assertIn('Tool result: error', output.getvalue())
+            self.assertIn('write: error', output.getvalue())
             self.assertIn('approval', output.getvalue().lower())
 
     def test_authenticated_web_page_and_graceful_shutdown(self):
