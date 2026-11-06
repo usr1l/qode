@@ -40,11 +40,15 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.collision = False
         self.skills = []
         self.dynamic = False
+        self.retrieval_handler = None
+        self.extra_patch = []
         owner = self
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
             def do_GET(self):
                 owner.fetches.append(self.path)
+                if owner.retrieval_handler is not None and owner.retrieval_handler(self):
+                    return
                 self.send_response(200); self.end_headers()
                 self.wfile.write(b'<html><title>Access Denied</title></html>' if self.path.startswith('/fail')
                                  else b'HEAD_MARKER\n' + b'large result line\n' * 2000 + b'\nTAIL_MARKER'
@@ -79,7 +83,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
             return launch_patch(*args, **kwargs) + [{'insert': [{'id': 'fixture-discovery',
                 'name': str(ROOT / 'tests/fixtures/tool_discovery.mjs'),
                 'config': {'path': str(self.metadata), 'ptc': self.ptc, 'collision': self.collision,
-                           'skills': self.skills, 'dynamic': self.dynamic}}]}]
+                           'skills': self.skills, 'dynamic': self.dynamic}}]}] + self.extra_patch
         def output(channel, line):
             (events if channel == 'stdout' else errors).append(json.loads(line) if channel == 'stdout' else line)
         with patch('local_harness.model_relay.ModelManager', return_value=self.manager), \

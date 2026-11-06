@@ -227,6 +227,17 @@ the union without granting execution rights. A monotonic native guard rejects
 direct calls absent from the admitted header, including calls issued in the same
 batch as discovery. Workflow nested dispatch and native permissions stay upstream.
 
+DeepSeek 0.2.1-rc.5 already schedules parallel-safe calls through a bounded rolling
+pool, defaulting to ten per agent step. Its native read and web tools advertise
+parallel safety; writes and shell commands form exclusive barriers. Results are
+committed in model order even when I/O completes out of order. Qode adds no second
+scheduler. `tests/test_native_parallel_io.py` verifies overlap, the ten-call bound,
+write/shell barriers and cancellation using a controlled fetch provider restricted
+to one owned local test server. The stock HTTP provider's private-address policy
+remains intact. After CLI interruption, native resume can conservatively repair
+started calls with unknown outcomes and distinguish unstarted calls; balanced
+history does not establish that an interrupted external operation completed.
+
 Selections use `appendPluginRecord` and a validated host-only session projection;
 arbitrary custom required event types would break native resume. Missing records
 permit rediscovery, including after native format migration. No second history
