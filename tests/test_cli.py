@@ -11,21 +11,33 @@ from local_harness.config import RuntimeConfig, saved_settings, save_settings
 ROOT = Path(__file__).resolve().parents[1]
 
 class CliTests(unittest.TestCase):
-    def test_default_terminal_dispatch_does_not_launch_browser(self):
+    def test_default_terminal_enables_background_browser_without_opening_tab(self):
         with patch.object(cli.RuntimeConfig, "from_env", return_value=RuntimeConfig()), patch("local_harness.terminal_chat.run_terminal", return_value=0) as terminal, patch("local_harness.deepseek_launch.launch") as launch:
             self.assertEqual(cli.main([]), 0)
             terminal.assert_called_once()
+            self.assertTrue(terminal.call_args.kwargs['start_browser'])
             launch.assert_not_called()
 
     def test_web_chat_and_resume_dispatch(self):
-        for args, expected in [(["web", "--no-open", "--port", "9123"], {"port": 9123, "no_open": True}),
-                               (["chat", "hello"], {"web": False, "prompt": "hello"}),
+        for args, expected in [(["chat", "hello"], {"web": False, "prompt": "hello"}),
                                (["hello"], {"web": False, "prompt": "hello"}),
-                               (["resume"], {"web": True}),
                                (["resume", "session-123", "--prompt", "continue"], {"web": False, "session_id": "session-123"})]:
             with self.subTest(args=args), patch.object(cli.RuntimeConfig, "from_env", return_value=RuntimeConfig()), patch("local_harness.deepseek_launch.launch", return_value=0) as launch:
                 self.assertEqual(cli.main(args), 0)
                 for key, value in expected.items(): self.assertEqual(launch.call_args.kwargs[key], value)
+
+    def test_browser_controls_and_web_opt_out_dispatch(self):
+        for args, expected in [(['web', '--no-open', '--port', '9123'], {'port': 9123, 'no_open': True}),
+                               (['web', '--stop'], {'stop': True}), (['web', '--status'], {'status': True}),
+                               (['web', '--foreground'], {'foreground': True}), (['resume'], {'no_open': False})]:
+            with self.subTest(args=args), patch.object(cli.RuntimeConfig, 'from_env', return_value=RuntimeConfig()), patch(
+                    'local_harness.web_commands.run_web', return_value=0) as run:
+                self.assertEqual(cli.main(args), 0)
+                for key, value in expected.items(): self.assertEqual(run.call_args.kwargs[key], value)
+        with patch.object(cli.RuntimeConfig, 'from_env', return_value=RuntimeConfig()), patch(
+                'local_harness.terminal_chat.run_terminal', return_value=0) as terminal:
+            self.assertEqual(cli.main(['--no-web']), 0)
+            self.assertFalse(terminal.call_args.kwargs['start_browser'])
 
     def test_plain_terminal_is_explicit(self):
         with patch.object(cli.RuntimeConfig, 'from_env', return_value=RuntimeConfig()), patch('local_harness.terminal_chat.run_terminal', return_value=0) as terminal:

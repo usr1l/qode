@@ -290,7 +290,7 @@ class NativeDeepSeekTests(unittest.TestCase):
             save_settings(config,root/'config.json')
             opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
             with (root/'web.log').open('w') as log:
-                process=subprocess.Popen([str(Path(__file__).resolve().parents[1]/'qode'),'web','--config',str(root/'config.json'),'--port',str(port),'--no-open'],stdout=log,stderr=log)
+                process=subprocess.Popen([str(Path(__file__).resolve().parents[1]/'qode'),'web','--foreground','--config',str(root/'config.json'),'--port',str(port),'--no-open'],stdout=log,stderr=log)
                 try:
                     end=time.monotonic()+25
                     while time.monotonic()<end and process.poll() is None:

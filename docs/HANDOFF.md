@@ -2,6 +2,44 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Automatic native browser startup, 2026-11-05
+
+Interactive `qode` now starts or reuses one native browser server asynchronously,
+without opening a tab or blocking terminal input. `qode web` opens that same server
+and exits. Closing the terminal leaves it available. `--no-web` skips automatic
+startup; one-shot tasks, setup and history browsing do not start it. `qode web
+--status` reports the managed owner/address, `--stop` stops it when inference is
+idle, and `--foreground` retains the former dedicated-process launch. `web_port`
+and LOCAL_HARNESS_WEB_PORT configure automatic startup, defaulting to 8765.
+
+The new service owner uses the existing native launch/relay path and browser lease.
+Startup/stop is serialized separately. Readiness checks process identity and the
+native launch-token/cookie exchange. PID creation time, command identity and Linux
+pidfds guard managed shutdown; reused/unrelated processes are not signalled.
+Foreground/older servers and occupied ports are preserved. The transient effective
+config snapshot, status record (including the URL token) and bounded diagnostic
+log are private. URL announcements are omitted from that log. Settings source
+identity survives the snapshot so the existing web model-settings extension still
+uses the actual user config. Browser opening reuses the pinned native platform
+handoff. Startup failure keeps terminal input available; timeout requests cleanup.
+
+This starts the installed native HTTP server, not a source watcher. Source edits
+and stale catalogs still require explicit `qode web --stop` then `qode web`.
+No source reload, existing-browser restart, model load or automatic prompt is added.
+The separate untracked nodemon dependency files remain untouched.
+
+Verification: all 198 tests passed in the isolated feature checkout and all 207
+passed in the combined checkout after the per-model settings commit, with installed
+DeepSeek 0.2.1-rc.5 checks enabled. Real plain/full-screen PTYs started the browser
+against a controlled inventory endpoint. Tests checked authenticated HTML, repeated
+and simultaneous launch reuse, survival after terminal exit, private files, busy
+inference refusal, foreground ownership, port conflicts and cleanup. No provider
+POST occurred during startup. Model-service JavaScript, Python compilation, Bash
+syntax and whitespace checks passed. Browser-tab handoff was reused from native
+code but not opened in a user's browser for this change. Live LM Studio inference,
+source reloading and process-isolated offline behavior were not tested. Existing
+user processes, settings and histories were not restarted or rewritten.
+
 ## Editable per-model defaults in terminal and native web, 2026-11-05
 
 `model_profiles` now stores user-owned defaults by canonical downloaded model key.

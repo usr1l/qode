@@ -113,13 +113,15 @@ def validate_session_id(session_id):
 
 
 def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False,
-           json_events=False, output=None, model_override=None, workspace=None):
+           json_events=False, output=None, model_override=None, workspace=None, web_output=None):
     from .profile_store import source_path
     settings_path = source_path(config)
     if web and json_events:
         raise ValueError("--json requires a headless task prompt")
     if output is not None and (web or not json_events):
         raise ValueError("Terminal event output requires a headless JSON task")
+    if web_output is not None and not web:
+        raise ValueError('Browser diagnostics require a web launch')
     if not web and (not isinstance(prompt, str) or not prompt.strip()):
         raise ValueError('A terminal task needs a prompt: qode chat "your task"')
     if prompt is not None and len(prompt) > 100000:
@@ -173,6 +175,8 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
                         args += ["--session-id", session_id]
                     args += ["--", prompt]
                 options = {'output': output} if output is not None else {}
+                if web_output is not None:
+                    options['output'] = web_output
                 if workspace is not None:
                     options['workspace'] = workspace
                 return run_child(args, env, **options)
