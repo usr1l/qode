@@ -99,6 +99,17 @@ class ModelCommandTests(unittest.TestCase):
         self.assertIn("No default downloaded model", error)
         self.assertEqual(self.adapter.calls, [])
 
+    def test_failed_load_does_not_display_stale_loading_percentage(self):
+        self.adapter.server_failure = True
+        begin = self.adapter.begin
+        def completed_progress(*args, progress=None, **kwargs):
+            return begin(*args, progress=lambda _: progress(1), **kwargs)
+        self.adapter.begin = completed_progress
+        code, output, _ = self.run_command('load', 'first')
+        self.assertEqual(code, 1)
+        self.assertIn('failed', output)
+        self.assertNotIn('failed (100%)', output)
+
     def test_saved_default_key_is_used_without_changing_legacy_alias(self):
         self.config = replace(self.config, default_model_key="first")
         self.manager.config = self.config

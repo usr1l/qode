@@ -149,6 +149,16 @@ model through Qode's normal loading workflow. Cancel is the default; memory warn
 require a separate explicit choice. Browsing never loads a model or sends a prompt.
 The plain terminal offers the same choices through its shared selection menu.
 
+While switching, a panel shows the target model, current stage and elapsed time.
+Loading uses LM Studio's reported percentage. Unloading, verification and cancellation
+cleanup use an animated indicator because those stages do not report percentages.
+The message draft stays editable; Ctrl+C requests cancellation and the panel remains
+until cleanup returns. Loading reaching 100% still requires settings verification
+before the selected model changes. An already-loaded choice needs no loading bar.
+Plain mode and `qode load` show the same stages, updating one line in supported
+terminals and printing sparse progress lines when redirected. The native web app
+still loads through `qode load`; it has no in-page Qode loading panel.
+
 Use `qode models` for the diagnostic inventory, grouped by model and file size.
 Download size is separate from runtime memory, and model capacity is separate from
 reported loaded context. `qode models --details` includes exact keys, instance IDs

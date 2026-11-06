@@ -54,6 +54,13 @@ gets a fresh launch catalog without replacing the session ID. The native web sti
 uses `qode load MODEL` followed by a restart to refresh its catalog and a selection
 for the session. Catalogs are snapshots, not live inventory subscriptions.
 
+Model operations retain their shared phase and SDK progress snapshots. Terminal
+loading now renders those in a temporary progress panel, with real percentages
+only during loading and indeterminate animation during unload/verification/cleanup.
+The plain terminal and `qode load` share the formatting; native web loading still
+uses that CLI path, without an in-page progress panel. Presentation polling does
+not alter model ownership, cancellation deadlines or uncertain-outcome recovery.
+
 The web `standard` preset and headless base mount separate tool/compaction trees.
 Shared edits must cover both. The [2026-11-05 defaults audit](DEFAULTS_AUDIT.md)
 found that native compaction headroom defaults to 65,536 tokens, incompatible

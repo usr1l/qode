@@ -9,6 +9,7 @@ from .errors import HarnessError
 from .inference_state import reconcile_inference
 from .model_operations import ACTIVE, ModelOperations
 from .model_display import inventory_lines
+from .model_progress import ModelProgressPrinter, loading_fraction
 from .model_selection import ModelSelection, read_active_selection
 from .models import ModelManager, ModelError
 from .state import prepare_state_directory
@@ -33,8 +34,8 @@ def _load_target(config, manager, target):
 def _report(job):
     if not job:
         return
-    progress = job.get("progress")
-    suffix = f" ({progress:.0%})" if isinstance(progress, (float, int)) else ""
+    progress = loading_fraction(job)
+    suffix = f" ({int(progress * 100)}%)" if progress is not None else ""
     print(terminal_text(f"{job['phase']}{suffix}: {job.get('message', '')}"), flush=True)
 
 
@@ -46,7 +47,7 @@ def operation_updates(operations):
         if not job:
             raise ModelError("The model operation disappeared before its result could be verified.")
         now = time.monotonic()
-        if job["phase"] != previous or now - reported >= 10:
+        if job["phase"] != previous or now - reported >= .25:
             yield job
             previous, reported = job["phase"], now
         if job["phase"] not in ACTIVE - {"unknown"}:
@@ -57,8 +58,13 @@ def operation_updates(operations):
 
 
 def _wait_for_operation(operations):
-    for job in operation_updates(operations):
-        _report(job)
+    display = ModelProgressPrinter()
+    try:
+        for job in operation_updates(operations):
+            display.update(job)
+    finally:
+        display.close()
+    _report(job)
     if job['phase'] == 'needs_confirmation':
         for warning in (job.get('assessment') or {}).get('warnings', []):
             print(warning)

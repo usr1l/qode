@@ -16,7 +16,7 @@ from test_models import Backend, FakeAdapter, healthy_host, instance, model
 class View:
     def __init__(self, answers):
         self.answers = iter(answers)
-        self.choices, self.messages = [], []
+        self.choices, self.messages, self.progress = [], [], []
 
     def choose(self, title, options, default=None):
         self.choices.append((title, options, default))
@@ -27,6 +27,9 @@ class View:
 
     def status(self, message):
         pass
+
+    def model_operation(self, job, name=''):
+        self.progress.append(job)
 
 
 class ModelPickerTests(unittest.TestCase):
@@ -86,6 +89,31 @@ class ModelPickerTests(unittest.TestCase):
         self.assertEqual(self.backend.models[1]['loaded_instances'][0]['id'], identifier)
         self.assertEqual([action for action, _ in self.adapter.calls].count('load'), 1)
 
+    def test_loading_progress_updates_before_completion_then_clears(self):
+        self.adapter.release.clear()
+        begin = self.adapter.begin
+        callback = None
+        def tracked_begin(*args, progress=None, **kwargs):
+            nonlocal callback
+            callback = progress
+            return begin(*args, progress=progress, **kwargs)
+        self.adapter.begin = tracked_begin
+        view = View(['second', True])
+        def update(job, name=''):
+            view.progress.append(job)
+            if job and job.get('phase') == 'loading':
+                if job.get('progress') == .25:
+                    callback(.65)
+                elif job.get('progress') == .65:
+                    self.adapter.release.set()
+        view.model_operation = update
+        self.pick(view)
+        reported = [job.get('progress') for job in view.progress if job and job['phase'] == 'loading']
+        self.assertIn(.25, reported)
+        self.assertIn(.65, reported)
+        self.assertEqual(view.progress[-2]['phase'], 'succeeded')
+        self.assertIsNone(view.progress[-1])
+
     def test_declined_memory_warnings_preserve_loaded_model(self):
         self.manager.probe = lambda: {'error': 'fixture memory unavailable'}
         view = View(['second', True, False])
@@ -115,11 +143,17 @@ class ModelPickerTests(unittest.TestCase):
     def test_interrupt_cancels_the_owned_load(self):
         self.adapter.release.clear()
         view = View(['second', True])
-        def status(message):
-            if self.adapter.entered.is_set():
+        interrupted = False
+        def update(job, name=''):
+            nonlocal interrupted
+            view.progress.append(job)
+            if self.adapter.entered.is_set() and not interrupted:
+                interrupted = True
                 raise KeyboardInterrupt
-        view.status = status
+        view.model_operation = update
         with self.assertRaises(KeyboardInterrupt):
             self.pick(view)
         self.assertIn('cancel', [action for action, _ in self.adapter.calls])
         self.assertEqual(self.backend.models[1]['loaded_instances'], [])
+        self.assertTrue(view.progress[-2]['cancel_requested'])
+        self.assertIsNone(view.progress[-1])

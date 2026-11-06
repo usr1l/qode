@@ -61,7 +61,7 @@ def choose_model(config, current, view):
         operations.start(binding['key'], assessment_id=assessment['id'],
                          accept_warnings=bool(assessment['warnings']))
         for job in operation_updates(operations):
-            view.status(job.get('message', 'Changing model'))
+            view.model_operation(job, binding['name'])
         if job['phase'] != 'succeeded':
             if job['phase'] == 'needs_confirmation':
                 operations.cancel(job['id'])
@@ -73,9 +73,13 @@ def choose_model(config, current, view):
             job = operations.snapshot()
             if job is not None:
                 operations.cancel(job['id'])
+                view.model_operation(operations.snapshot(), binding['name'])
         raise
     finally:
         if operations is not None:
-            operations.close()
+            try:
+                operations.close()
+            finally:
+                view.model_operation(None)
         else:
             manager.adapter.close()

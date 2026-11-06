@@ -18,6 +18,7 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `terminal_screen.py`: full-screen layout, input and rendering, with plain fallback.
 - `terminal_picker.py`: transient keyboard choices over shared menu layout helpers.
 - `model_picker.py`: explicit client selection and confirmed loading through shared model services.
+- `model_progress.py`, `terminal_progress.py`: shared progress formatting and terminal activity panel.
 - `terminal_dependencies.py`, `scripts/terminal_runtime/`: pinned private UI dependencies.
 - `process_output.py`: bounded child pipe reads for the terminal event transport.
 - `scripts/deepseek_runtime/`: locked npm dependency manifests and Node preload.
@@ -98,6 +99,8 @@ Forward an interactive client's explicit model choice on each turn, preserving i
 native conversation ID. Model menus never generate prompts. Unloaded choices need
 an explicit load confirmation and the shared warning/coordination checks; selection
 alone must not trigger backend JIT loading. Keep diagnostic inventory out of pickers.
+Progress percentages require backend evidence. Keep loading separate from verification
+and cancellation cleanup; a full loading bar does not establish successful adoption.
 
 Refresh operation journals under the appropriate lock. Only the owner writes
 progress/results or accepts cancellation. Recovery is explicit and exclusive.

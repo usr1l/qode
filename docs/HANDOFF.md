@@ -2,6 +2,39 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Model-switch progress display, 2026-11-05
+
+Terminal model switching now shows the target name, current operation stage,
+elapsed time and a temporary loading bar above the composer. Only a finite SDK
+loading fraction from 0 through 1 becomes a percentage. Unloading, verification
+and cancellation cleanup animate without fabricated percentages; verification
+replaces the bar even if loading reached 100%. Drafts remain editable and unsent
+until the operation settles. Ctrl+C retains the existing bounded cleanup path.
+
+`model_progress.py` supplies common labels, validation and a plain/TTY renderer;
+`terminal_progress.py` owns the full-screen panel. Shared operation polling now
+refreshes roughly three times per second instead of hiding progress changes for
+ten seconds. CLI `qode load` and plain mode update one line on supported terminals
+or emit sparse plain progress when redirected. The browser's loading workflow
+still uses `qode load`; no in-page browser panel is implemented.
+
+Validation used an isolated checkout to separate this change from paused per-model
+profile drafts. The isolated suite passed 177 of 178 checks, including all eight
+installed-runtime checks with simulated providers. An unchanged setup PTY test
+timed out waiting five seconds for cancellation, also on a targeted rerun; this
+remains unresolved. The earlier 177-test run passed before the final CLI stale-percent
+regression was added, and that regression passed in its targeted CLI suite.
+At application time, the combined checkout passed 167 checks, skipped eight native
+checks and retained the same three profile-related failures observed beforehand:
+two picker tests expected the former two-value return and one terminal fixture
+supplied it. All new progress checks passed there. Subsequent profile edits remain
+outside this checkpoint; the measured combined result is not a claim about that
+moving draft. Those changes remain unstaged. Model-service
+JavaScript, Python compilation, Bash syntax and whitespace checks passed. A real
+60x20 PTY preview in both checkouts exercised unloading, loading, verification and
+successful header updates with a controlled adapter. No real model operation,
+personal-settings change or user-browser restart ran for this feature.
+
 ## Q4 64K/four-slot live check, 2026-11-05
 
 Qwen3.8 27B Q4, using its configured native preset, passed four concurrent
