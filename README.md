@@ -192,7 +192,8 @@ Fresh chats start with `read`, `web_search`, `web_fetch`, `search_tools` and
 model-invocable skills; it loads an exact listed skill name. The agent calls, for example,
 `search_tools({"query":"edit files"})` to find and load the coding bundle, including
 background-job controls. Search runs locally against registered capability
-metadata, without another model or an Internet request. Tools and their usage
+metadata, without another model or an Internet request. Search recognizes common task
+phrases and unambiguous tool-name typos. Tools and their usage
 instructions become available in the next model request; native permissions
 still govern execution. You can ask normally without typing tool calls yourself.
 

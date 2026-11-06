@@ -210,10 +210,17 @@ because it does not register those sections. Selection uses the existing native
 projection and request admission, with no runtime source patch or history store.
 
 `search.mjs` ranks registered names/descriptions and curated group keywords locally.
+Curated tool aliases cover common phrases such as replacing text and retrieving
+page contents. Literal names receive priority within mixed queries. Only when
+lexical search finds nothing, one unambiguous single-name typo can resolve to a
+registered tool; exact custom names win and task prose is never rewritten.
 A 1-256 character query selects at most two matches; exact tool names resolve to
 their bundle (or report an already-visible tool). It loads matching bundles during
 the same call, without remote search, another model, or implementation/schema text
 in its index. Empty, invalid and unmatched queries do not expand the catalog.
+`scripts/tool_search_probe.mjs` compares a captured native catalog against the
+checked-in query fixtures without model/provider calls. Its curated recall
+counts do not establish improved model behavior or end-to-end task latency.
 `load_tools` offers explicit group selection. Both share one activation path and
 native session projection, so concurrent selections and repeated loading preserve
 the union without granting execution rights. A monotonic native guard rejects

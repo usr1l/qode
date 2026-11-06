@@ -1,6 +1,7 @@
 // Local, deterministic capability search. The index contains registered metadata,
 // never tool implementations, remote content or model-generated definitions.
 import {availableGroups, GROUPS, LOADER, SEARCHER} from './catalog.mjs';
+import {nearbyTool, TOOL_ALIASES} from './aliases.mjs';
 
 const ignored = new Set(['a', 'an', 'and', 'the', 'to', 'for', 'of', 'in', 'on', 'with', 'my', 'me',
   'i', 'need', 'want', 'use', 'using', 'tool', 'tools', 'please', 'can', 'how']);
@@ -23,18 +24,26 @@ export function searchCatalog(tools, query, available = availableGroups(tools)) 
   const scoreOf = (labels, descriptions) => tokens.reduce((sum, token) =>
     sum + (labels.has(token) ? 4 : descriptions.has(token) ? 1 : 0), 0);
   const grouped = new Set(available.flatMap(name => GROUPS[name].tools));
+  const named = new Set(words(normalized));
+  const nameBonus = members => members.some(tool => named.has(tool.name.toLowerCase())) ? 8 : 0;
   const visible = tools.filter(tool => !grouped.has(tool.name) && ![LOADER, SEARCHER].includes(tool.name)).map(tool => ({
-    members: [tool], score: scoreOf(terms(tool.name.replaceAll('_', ' ')), terms(tool.description ?? '')),
+    members: [tool], score: scoreOf(terms(tool.name.replaceAll('_', ' ') + ' ' + (TOOL_ALIASES[tool.name] ?? '')),
+      terms(tool.description ?? '')) + nameBonus([tool]),
   }));
   const ranked = [...visible, ...available.map(name => {
     const group = GROUPS[name];
     const members = tools.filter(tool => group.tools.includes(tool.name));
-    const labels = terms([name, group.description, group.keywords, ...members.map(tool => tool.name.replaceAll('_', ' '))].join(' '));
+    const labels = terms([name, group.description, group.keywords,
+      ...members.map(tool => tool.name.replaceAll('_', ' ') + ' ' + (TOOL_ALIASES[tool.name] ?? ''))].join(' '));
     const descriptions = terms(members.map(tool => tool.description ?? '').join(' '));
     const required = group.requiredKeywords && terms(group.requiredKeywords);
-    const score = required && !tokens.some(token => required.has(token)) ? 0 : scoreOf(labels, descriptions);
+    const score = required && !tokens.some(token => required.has(token)) ? 0 : scoreOf(labels, descriptions) + nameBonus(members);
     return {name, members: members.length ? members : [{name, description: group.description, kind: 'instructions'}], score};
   })].filter(match => match.score >= 4).sort((a, b) => b.score - a.score);
+  if (!ranked.length) {
+    const nearby = nearbyTool(tools.filter(tool => ![LOADER, SEARCHER].includes(tool.name)), normalized);
+    if (nearby) return searchCatalog(tools, nearby.name, available);
+  }
   // A broad query must not eagerly load the entire catalog. The caller can
   // refine it or explicitly load named groups through the compatibility loader.
   const groups = ranked.filter(match => match.score >= ranked[0].score * .6).slice(0, 2);

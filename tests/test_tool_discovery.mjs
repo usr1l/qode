@@ -107,6 +107,22 @@ assert.deepEqual(searchCatalog(harnessAssembly.tools, 'harness GUI').matches, []
 for (const query of ['inspect code', 'build web application', 'read instructions']) {
   assert.deepEqual(searchCatalog(harnessAssembly.tools, query, ['harness_development']).groups, []);
 }
+const {nearbyTool} = await import('../scripts/deepseek_runtime/tool-discovery/aliases.mjs');
+const searchTools = ['edit', 'write', 'grep', 'glob', 'bash', 'browser', 'web_search', 'web_fetch', 'exit_plan_mode', 'todo_write']
+  .map(name => ({name, description: ''}));
+for (const [query, name] of [['replace text', 'edit'], ['find a symbol', 'grep'], ['look up current news', 'web_search'],
+  ['get page contents', 'web_fetch'], ['edti', 'edit'], ['grepp', 'grep'], ['brwoser', 'browser']]) {
+  assert(searchCatalog(searchTools, query).matches.some(tool => tool.name === name), query);
+}
+assert.deepEqual(searchCatalog(searchTools, 'write code and inspect browser').groups, ['coding', 'browsing']);
+assert.deepEqual(searchCatalog(searchTools, 'exit').groups, ['planning'], 'Lexical matches precede typo correction');
+assert.equal(nearbyTool([{name: 'read'}, {name: 'road'}], 'reed')?.name, 'read');
+assert.equal(nearbyTool([{name: 'read'}, {name: 'reed'}], 'reid'), undefined, 'Ambiguous typos remain unresolved');
+assert.equal(nearbyTool(searchTools, 'ed'), undefined, 'Very short names are not corrected');
+assert.equal(nearbyTool(searchTools, 'please edti this'), undefined, 'Task prose is not rewritten');
+assert.deepEqual(searchCatalog([...searchTools, {name: 'edti', description: 'A custom exact name.'}], 'edti').matches,
+  [{name: 'edti', description: 'A custom exact name.'}], 'Exact custom names take priority');
+assert.deepEqual(searchCatalog(searchTools, 'load_tool').matches, [], 'Discovery tools cannot recurse through typo correction');
 
 const {RetrievalBudget, retrievalKey, retrievalFailed} = await import('../scripts/deepseek_runtime/retrieval-policy/policy.mjs');
 assert.equal(retrievalKey('bash', {command: 'python3 -m unittest'}), null);

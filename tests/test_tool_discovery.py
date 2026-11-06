@@ -136,6 +136,19 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.assertIn('TOOL_NOT_LOADED', json.dumps(self.requests[1]['messages']))
         self.assertIn('edit', self.names(self.requests[2]))
 
+    def test_search_synonym_loads_real_edit_and_typo_returns_existing_core_tool(self):
+        target = self.root / 'source.txt'
+        target.write_text('BEFORE_SEARCH')
+        self.responses = [[('search_tools', {'query': 'replace text'})],
+                          [('read', {'file_path': str(target)})],
+                          [('edit', {'file_path': str(target), 'old_string': 'BEFORE_SEARCH', 'new_string': 'AFTER_SEARCH'})],
+                          [('search_tools', {'query': 'web_fecth'})]]
+        self.run_turn()
+        self.assertEqual(target.read_text(), 'AFTER_SEARCH')
+        self.assertIn('edit', self.names(self.requests[1]))
+        self.assertIn('Already available', json.dumps(self.requests[-1]['messages']))
+        self.assertNotIn('browser', self.names(self.requests[-1]))
+
     def test_compact_groups_separate_files_and_commands_and_keep_coding_compatibility(self):
         settings = {**thread_defaults(self.config), 'tool_loading': 'compact'}
         self.responses = [[('search_tools', {'query': 'edit files'})],
