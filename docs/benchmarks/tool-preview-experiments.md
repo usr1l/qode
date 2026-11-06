@@ -29,3 +29,37 @@ preserve native read pagination and permissions, price its own notice/line
 framing, and demonstrate evidence recovery on complete tasks. Error/citation
 line selection alone cannot guarantee retention of an unlabelled middle fact.
 Live comparison must count extra read calls as well as prompt size and latency.
+
+## Optional additive candidate
+
+The reversible candidate accepts `structuralPreviewTokens` in the trusted
+`qode-retrieval-policy` launch configuration. It defaults to zero. A value of
+512 adds at most 512 native-estimated tokens after the unchanged 2,048-token
+native preview. Preserve the entry's existing `runtimePackage` when editing a
+test overlay; native configuration patches replace that config object.
+
+The candidate keeps every byte of the native preview, its original full-result
+locator, the private saved result, and canonical tool values. It adds complete
+source-numbered lines selected from errors, citations, corrections, and fixed
+middle windows. It does not summarize or remove previously visible evidence.
+The source scan is bounded to 4 MiB and 10,000 lines; unsupported content keeps
+native behavior. Failed spilling, denied operations, reads owned by native
+pagination, and presentation failures keep the native result. Model text cannot
+activate the candidate or spoof a successful spill through a printed notice.
+
+The same ten controlled outputs retained all twelve evidence items with the
+512-token supplement at each baseline budget, including all four middle items.
+At the production-sized 2K baseline, summed estimated preview tokens increased
+from 20,359 to 23,257 across the ten results. This added cost must be justified
+by fewer read calls or lower complete-task cost in live tests. No speedup or
+default change is claimed.
+
+Actual terminal and Standard web fixtures passed with a controlled provider.
+They verified all three evidence positions, the real private spill file and its
+0600 mode, the 600 original source lines, and unchanged tool-call identity. A
+separate native PTC program received the complete canonical string and extracted
+the middle correction itself. Pure guards cover disabled/oversized/image inputs,
+denials, no successful spill, and pricing failure. Initial native fixtures failed
+because their overlay replaced required configuration and their output schema
+used JSON Schema syntax instead of the native DSL; both fixture errors were
+corrected before the successful checks. No real model test has run.

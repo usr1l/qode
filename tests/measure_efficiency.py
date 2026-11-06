@@ -51,14 +51,14 @@ def web_worker(config_path, port, enabled, destination):
             destination.write_text(json.dumps(metrics.snapshot()), encoding='utf-8')
 
 
-def run_web(fixture, enabled):
+def run_web(fixture, enabled, *, worker_script=None, prompt=None):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     result = fixture.root / 'measurements.json'
     env = {**os.environ, 'PYTHONPATH': str(ROOT / 'tests') + os.pathsep + str(ROOT)}
     with (fixture.root / 'web.log').open('w') as log:
-        process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--worker',
+        process = subprocess.Popen([sys.executable, str(worker_script or Path(__file__).resolve()), '--worker',
                                     str(fixture.root / 'config.json'), str(port), str(int(enabled)), str(result)],
                                    env=env, cwd=fixture.root, stdout=log, stderr=log)
         try:
@@ -74,7 +74,7 @@ def run_web(fixture, enabled):
                 raise RuntimeError('Private web fixture did not start')
             options = {'url': url, 'package': str(runtime_directory() / 'package.json'),
                        'executable': executable(), 'profile': str(fixture.root / 'viewer'),
-                       'workspace': str(fixture.root), 'prompt': 'Read evidence.txt, then reply DISCOVERY_DONE.'}
+                       'workspace': str(fixture.root), 'prompt': prompt or 'Read evidence.txt, then reply DISCOVERY_DONE.'}
             completed = subprocess.run([linux_node(), str(ROOT / 'tests/measure_efficiency_ui.mjs')],
                                        input=json.dumps(options), text=True, capture_output=True, timeout=45)
             if completed.returncode:
