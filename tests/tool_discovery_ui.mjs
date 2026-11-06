@@ -22,6 +22,11 @@ export async function exerciseToolDiscovery(page) {
     await page.waitForFunction(marker => document.body.innerText.includes('DONE_' + marker), {timeout: 20000}, marker)
       .catch(async error => { console.log(await page.evaluate(() => document.body.innerText.slice(-5000))); throw error; });
   }
+  for (const marker of ['DISCOVERY_HARNESS_GUIDANCE', 'DISCOVERY_HARNESS_FOLLOWUP']) {
+    await page.type('[contenteditable="true"]', marker);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(marker => document.body.innerText.includes('DONE_' + marker), {timeout: 20000}, marker);
+  }
   assert.equal(await page.$eval('[contenteditable="true"]', element => element.innerText), '');
-  console.log('Tool discovery web: same agent adopts eager/lazy preferences on subsequent turns.');
+  console.log('Tool discovery web: eager/lazy updates and deferred harness guidance persist across subsequent turns.');
 }

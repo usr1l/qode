@@ -70,7 +70,7 @@ export async function apply(ctx, config = {}) {
     output, isConcurrencySafe: () => false,
     async execute(args, exec) {
       const catalog = catalogFor(exec);
-      const found = searchCatalog(catalog.tools, args?.query);
+      const found = searchCatalog(catalog.tools, args?.query, catalog.available);
       if (!found.matches.length) return {loaded: [], matches: [],
         message: 'No matching tools. Try a specific task or exact tool name, or load a listed group.'};
       const result = activate(exec, found.groups, catalog);
@@ -105,12 +105,12 @@ export async function apply(ctx, config = {}) {
     }
     const schemas = ctx.tools.schemas(agent).filter(tool => ownedNames.has(tool.name));
     if (schemas.length !== ownedNames.size) throw new Error('Native tool discovery registration is unavailable.');
-    const available = availableGroups(tools);
+    const available = availableGroups(tools, assembly.sections);
     catalogs.set(agent, {tools, available});
     const groups = selections(agent);
     const selected = selectCatalog({...assembly, tools: [...tools, ...schemas]}, groups);
     return {...selected, sections: [...selected.sections,
-      {name: 'qode-tool-discovery', text: discoveryText(tools, groups)}]};
+      {name: 'qode-tool-discovery', text: discoveryText(tools, groups, assembly.sections)}]};
   }, {prepend: true});
   ctx.tools.guard(exec => {
     // Nested workflow dispatch retains native capability restrictions. The

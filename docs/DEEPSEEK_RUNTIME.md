@@ -167,6 +167,18 @@ with the coding tools. Active plan restrictions and general web file-link rules
 remain in the prompt. Only the exact pinned native `present` usage paragraph is
 deferred; unrecognized text is preserved.
 
+Standard web's exact pinned `harness:source` and `app:web-surface` paragraphs
+are summarized until `harness_development` is loaded. The summaries retain the
+implementation-checkout/workspace distinction, GUI identity, absence of implicit
+DOM context and restriction on starting a replacement server. Explicit loading
+restores both original paragraphs, including HMR, build and URL verification
+procedures. Search recognizes harness-specific terms; general web or code work
+does not activate this instruction-only group. Existing native runtime context
+values, required policies and file-link guidance remain intact. Unrecognized or
+legacy value-bearing paragraphs remain unchanged. Headless has no such group
+because it does not register those sections. Selection uses the existing native
+projection and request admission, with no runtime source patch or history store.
+
 `search.mjs` ranks registered names/descriptions and curated group keywords locally.
 A 1-256 character query selects at most two matches; exact tool names resolve to
 their bundle (or report an already-visible tool). It loads matching bundles during

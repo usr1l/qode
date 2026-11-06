@@ -314,6 +314,7 @@ class NativeDeepSeekTests(unittest.TestCase):
             browser_model_requests = []
             retrieval_requests = []
             retrieval_fetches = []
+            harness_requests = []
             release_progress = threading.Event()
             class InventoryHandler(http.server.BaseHTTPRequestHandler):
                 def log_message(self,*a): pass
@@ -337,7 +338,17 @@ class NativeDeepSeekTests(unittest.TestCase):
                     browser_model_requests.append(payload)
                     latest_user = next((m for m in reversed(payload['messages']) if m['role'] == 'user'), {})
                     live_progress = 'QODE_LIVE_PROGRESS_FIXTURE' in json.dumps(latest_user)
-                    if 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
+                    if 'DISCOVERY_HARNESS_GUIDANCE' in json.dumps(latest_user):
+                        harness_requests.append(payload)
+                        if len(harness_requests) == 1:
+                            delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'harness-guidance',
+                                'type': 'function', 'function': {'name': 'search_tools',
+                                    'arguments': '{"query":"harness GUI"}'}}]}, 'tool_calls'
+                        else:
+                            delta, finish = {'role': 'assistant', 'content': 'DONE_DISCOVERY_HARNESS_GUIDANCE'}, 'stop'
+                    elif 'DISCOVERY_HARNESS_FOLLOWUP' in json.dumps(latest_user):
+                        delta, finish = {'role': 'assistant', 'content': 'DONE_DISCOVERY_HARNESS_FOLLOWUP'}, 'stop'
+                    elif 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
                         retrieval_requests.append(payload)
                         url = f'http://127.0.0.1:{self.server.server_port}/retrieval-failure?attempt={len(retrieval_requests)}'
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0,
@@ -521,10 +532,26 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertIn('SEARCH_SOURCE_FIXTURE', json.dumps(browser_model_requests[1]['messages']))
                         self.assertIn('PAGE SOURCE FIXTURE', json.dumps(browser_model_requests[2]['messages']))
                         self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[3]['tools']])
-                        self.assertIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])
-                        self.assertNotIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])
-                        self.assertNotIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-1]['tools']])
-                        self.assertIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[-1]['tools']])
+                        def mode_request(marker):
+                            return next(request for request in browser_model_requests
+                                        if marker in json.dumps(request['messages']))
+                        eager, lazy = (mode_request('DISCOVERY_MODE_' + value) for value in ['eager', 'lazy'])
+                        self.assertIn('workflow', [tool['function']['name'] for tool in eager['tools']])
+                        self.assertNotIn('load_tools', [tool['function']['name'] for tool in eager['tools']])
+                        self.assertNotIn('workflow', [tool['function']['name'] for tool in lazy['tools']])
+                        self.assertIn('load_tools', [tool['function']['name'] for tool in lazy['tools']])
+                        self.assertEqual(len(harness_requests), 2)
+                        first_system = browser_model_requests[0]['messages'][0]['content']
+                        self.assertNotIn('pnpm run dev:web', first_system)
+                        self.assertIn('Do not start a replacement server unless the user asks', first_system)
+                        self.assertIn('No implicit DOM', first_system)
+                        self.assertIn('Current DeepSeek Harness implementation checkout:', json.dumps(browser_model_requests[0]['messages']))
+                        self.assertIn('Current DeepSeek Harness Web GUI URL:', json.dumps(browser_model_requests[0]['messages']))
+                        self.assertIn('pnpm run dev:web', eager['messages'][0]['content'])
+                        self.assertNotIn('pnpm run dev:web', harness_requests[0]['messages'][0]['content'])
+                        self.assertIn('pnpm run dev:web', harness_requests[1]['messages'][0]['content'])
+                        self.assertIn('window.__DSH_BOOT__', harness_requests[1]['messages'][0]['content'])
+                        self.assertIn('pnpm run dev:web', browser_model_requests[-1]['messages'][0]['content'])
                     self.assertEqual(record['settings']['context_tokens'], 32768)
                     record['settings']['context_tokens'] = 65536
                     record['settings']['model_load_options'] = {'gpu': {'ratio': .08}, 'maxParallelPredictions': 4}
