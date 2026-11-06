@@ -61,6 +61,7 @@ class TerminalScreen:
         from .terminal_picker import TerminalPicker
         from .terminal_field import TerminalField
         from .terminal_progress import TerminalModelProgress
+        from .terminal_scroll import TerminalScroll
 
         self.Document = Document
         self.details = startup_details(config)
@@ -108,6 +109,7 @@ class TerminalScreen:
                                  prompt=[('class:accent', '> ')], wrap_lines=True,
                                  history=InMemoryHistory(), name='message')
         self.composer.buffer.on_text_changed += self._command_text_changed
+        self.scrolling = TerminalScroll(self)
         keys = KeyBindings()
 
         @keys.add('enter')
@@ -287,9 +289,10 @@ class TerminalScreen:
         bindings = merge_key_bindings([
             ConditionalKeyBindings(keys, Condition(lambda: not self.field.active)),
             ConditionalKeyBindings(self.field.keys, Condition(lambda: self.field.active)),
+            self.scrolling.keys,
         ])
         self.app = Application(layout=Layout(root, focused_element=self.composer), key_bindings=bindings,
-                               full_screen=True, mouse_support=False,
+                               full_screen=True, mouse_support=True,
                                style=Style.from_dict({'brand': 'bold ansicyan', 'accent': 'ansicyan',
                                                       'role': 'bold', 'role.user': 'bold ansicyan',
                                                       'role.assistant': 'bold', 'role.notice': 'bold ansibrightblack',

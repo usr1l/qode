@@ -74,6 +74,77 @@ class TerminalScreenTests(unittest.TestCase):
         self.until(lambda: self.screen.awaiting_input)
         return result
 
+    def wheel(self, area, *, down=False):
+        self.until(lambda: area.window.render_info is not None)
+        info = area.window.render_info
+        self.pipe.send_text(f'\x1b[<{65 if down else 64};{info._x_offset + 2};{info._y_offset + 1}M')
+
+    def test_mouse_wheel_scrolls_conversation_without_changing_prompt_history(self):
+        first = self.ask()
+        self.pipe.send_text('previous prompt\r')
+        self.assertEqual(first.get(timeout=5), 'previous prompt')
+        self.screen.message('assistant', '\n'.join(f'Conversation line {i}' for i in range(100)))
+        result = self.ask()
+        self.until(lambda: self.screen.transcript.window.vertical_scroll > 50)
+        initial_scroll = self.screen.transcript.window.vertical_scroll
+        self.assertTrue(self.screen.app.mouse_support())
+        self.wheel(self.screen.transcript)
+        self.until(lambda: self.screen.transcript.window.vertical_scroll < initial_scroll)
+        self.assertFalse(self.screen.follow)
+        self.assertEqual(self.screen.composer.text, '')
+        self.assertIs(self.screen.app.layout.current_control, self.screen.composer.control)
+        self.wheel(self.screen.composer)
+        self.pipe.send_text('draft')
+        self.until(lambda: self.screen.composer.text.endswith('draft'))
+        self.assertEqual(self.screen.composer.text, 'draft')
+        position = self.screen.transcript.window.vertical_scroll
+        self.screen.message('assistant', 'A new message while reading older output')
+        self.until(lambda: 'A new message while' in self.screen.transcript.text)
+        self.assertEqual(self.screen.transcript.window.vertical_scroll, position)
+        self.assertEqual(self.screen.composer.text, 'draft')
+        self.pipe.send_text('\x03')
+        self.until(lambda: self.screen.composer.text == '' and len(self.screen.composer.buffer._working_lines) > 1)
+        self.pipe.send_text('\x1b[A')
+        self.until(lambda: self.screen.composer.text == 'previous prompt')
+        self.pipe.send_text('\x1b[B')
+        self.until(lambda: self.screen.composer.text == '')
+        for _ in range(12): self.wheel(self.screen.transcript, down=True)
+        self.until(lambda: self.screen.follow)
+        self.assertIs(self.screen.app.layout.current_control, self.screen.composer.control)
+        self.pipe.send_text('\x04'); self.assertIsInstance(result.get(timeout=5), EOFError)
+
+    def test_wheel_without_coordinates_and_multiline_composer_keep_focus(self):
+        result = self.ask()
+        self.screen.message('assistant', '\n'.join(f'Line {i}' for i in range(100)))
+        self.pipe.send_text('\x1b[200~first line\nsecond line\x1b[201~')
+        self.until(lambda: self.screen.composer.text == 'first line\nsecond line')
+        self.until(lambda: self.screen.transcript.window.vertical_scroll > 50)
+        position = self.screen.transcript.window.vertical_scroll
+        self.wheel(self.screen.composer)
+        self.wheel(self.screen.composer, down=True)
+        self.pipe.send_text('\x1b[62~!')
+        self.until(lambda: self.screen.composer.text.endswith('!'))
+        self.until(lambda: self.screen.transcript.window.vertical_scroll < position)
+        self.assertEqual(self.screen.composer.text, 'first line\nsecond line!')
+        self.assertIs(self.screen.app.layout.current_control, self.screen.composer.control)
+        self.pipe.send_text('\x1b[63~')
+        self.until(lambda: self.screen.follow)
+        self.pipe.send_text('\r'); self.assertEqual(result.get(timeout=5), 'first line\nsecond line!')
+
+    def test_wheel_cannot_change_picker_selection_or_field_value(self):
+        chosen = queue.Queue()
+        threading.Thread(target=lambda: chosen.put(self.screen.choose('Choose',
+            [('one', 'One'), ('two', 'Two'), ('three', 'Three')], 'two')), daemon=True).start()
+        self.until(lambda: self.screen.picker.active)
+        self.pipe.send_text('\x1b[62~\x1b[B\r')
+        self.assertEqual(chosen.get(timeout=5), 'three')
+        edited = self.edit_value()
+        self.pipe.send_text('2048')
+        self.until(lambda: self.screen.field.editor.text == '2048')
+        self.wheel(self.screen.field.editor)
+        self.pipe.send_text('\x1b[62~\x1b[63~\r')
+        self.assertEqual(edited.get(timeout=5), 2048)
+
     def test_live_response_reconciles_or_discards_without_touching_draft(self):
         self.screen.status('Waiting for model output')
         self.pipe.send_text('unsent draft')
@@ -811,6 +882,8 @@ raise SystemExit(cli.main(['--no-web', '--config', sys.argv[2]]))
                 return transcript.index(marker, offset) + len(marker)
             try:
                 until(b'Enter send')
+                self.assertIn(b'\x1b[?1000h', transcript)
+                self.assertIn(b'\x1b[?1006h', transcript)
                 os.write(master, b'/')
                 from local_harness.terminal_commands import COMMANDS
                 until(f'Commands  1/{len(COMMANDS)}'.encode())

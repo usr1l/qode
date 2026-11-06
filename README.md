@@ -232,6 +232,10 @@ from System, Warning, Error and Tool activity blocks. Model loading has its own 
 the browser startup summary keeps its authenticated URL under F2 details. Native
 web uses the same speaker/activity distinction with smaller activity text.
 Terminal font sizes follow your terminal application's settings.
+Mouse-wheel scrolling over Conversation moves its transcript without changing
+the message draft or prompt history. The message box ignores the wheel; Up/Down
+retain keyboard history and multiline navigation. Page Up/Down also scroll the
+conversation, and Ctrl+End returns to the latest output.
 Assistant text appears live as it arrives, including in `qode --plain`. The terminal
 updates one message and settles it against DeepSeek's committed response. Progress
 in both interfaces reports model waits, reasoning activity, response streaming,

@@ -2,6 +2,30 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Independent terminal wheel scrolling, 2026-11-06
+
+The full-screen UI now enables native mouse reporting. Wheel events over the
+conversation scroll its viewport without moving keyboard focus; the composer and
+value editor swallow wheel events. Coordinate-free wheel keys also target the
+conversation instead of prompt_toolkit's default Up/Down translation. Pickers,
+settings entry and undersized layouts ignore wheel scrolling. Keyboard history,
+multiline movement, Page Up/Down and Ctrl+End keep their existing behavior.
+
+The focused terminal_scroll helper delegates viewport motion to the pinned
+prompt_toolkit 3.0.53 pane implementation. Scrolling up pauses automatic following;
+returning to the bottom resumes it. Drafts and read positions survive new output.
+This is terminal presentation only; shared agent behavior and plain fallback are
+unchanged. Concurrent native-web composer work was kept separate during editing.
+
+Default verification discovered 341 tests: 306 passed and 35 native opt-ins were
+skipped. Three new tests replay SGR and coordinate-free wheel events through the
+running renderer, verify prompt history remains keyboard-controlled, and cover
+drafts, focus, incoming output, follow mode, pickers and value entry. The native
+PTY follow-up test also passed with a controlled provider and checked that real
+terminal output enables mouse reporting. Python compilation, model-service behavior,
+Bash syntax and whitespace checks passed. Physical Windows Terminal mouse gestures
+were not manually exercised. Existing Qode terminals need a restart to adopt this.
+
 ## Terminal model-picker idle recovery follow-up, 2026-11-06
 
 The terminal model chooser and passive status monitor were missing the idle

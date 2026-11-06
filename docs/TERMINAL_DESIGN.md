@@ -42,7 +42,15 @@ frames retain the hierarchy. Font sizes belong to the terminal application.
 Do not assume a dark background or encode
 status only through color. Keep decoration subordinate to text and workspace context.
 
-Page Up/Down scroll the conversation; Ctrl+End follows its latest entry. Below
+The mouse wheel over Conversation scrolls that pane without selecting prompt
+history or moving keyboard focus. The composer ignores wheel events; Up/Down
+retain keyboard history and multiline navigation. Coordinate-free wheel events
+also scroll Conversation. Scrolling upward pauses following incoming output;
+scrolling back to the bottom or Ctrl+End follows the latest entry. Pickers and
+settings fields ignore wheel events. Native prompt_toolkit mouse reporting prevents
+the terminal's alternate-screen wheel-to-arrow translation. Selection of terminal
+text may require the terminal application's selection modifier, usually Shift.
+Page Up/Down also scroll the conversation. Below
 48 columns or the layout's minimum height, show resize guidance, retain the draft and block submission
 of hidden input. Ctrl+C can still stop work; Ctrl+D exits with an empty idle input.
 The render buffer is bounded; native persisted history remains authoritative.

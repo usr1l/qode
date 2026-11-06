@@ -252,6 +252,13 @@ Startup shows the caller's directory and configured selection without starting
 inference. Redirected stdin requires the explicit one-shot `qode chat` command.
 Pinned prompt_toolkit handles the composer, keyboard decoding and resize on a
 rendering thread; the existing chat/launch loop retains main-thread signal ownership.
+Mouse reporting distinguishes conversation wheel events from keyboard history.
+`terminal_scroll.py` routes wheel events to the conversation viewport, ignores
+them over editable fields, and overrides coordinate-free wheel-to-arrow fallback.
+It preserves keyboard focus, drafts and read position during new output. Pickers,
+value entry and undersized layouts ignore wheel scrolling; Up/Down controls remain
+native keyboard operations. This is terminal presentation only; the native web
+composer, shared runtime and plain fallback retain their existing input handling.
 Drafts remain editable during tasks but cannot be submitted until cleanup completes.
 UI input history is memory-only; no separate conversation store or tools
 implementation is introduced. `qode --plain` and missing dependencies/unsupported
