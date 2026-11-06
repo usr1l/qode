@@ -357,7 +357,7 @@ class NativeDeepSeekTests(unittest.TestCase):
                     chunks.append(({}, finish))
                     for data, reason in chunks:
                         if live_progress and data.get('content') == ' DELAYED_BROWSER_SUFFIX':
-                            release_progress.wait(15)
+                            release_progress.wait(45)
                         event = {'id':'fixture', 'object':'chat.completion.chunk', 'created':1, 'model':payload['model'],
                             'choices':[{'index':0, 'delta':data, 'finish_reason':reason}]}
                         self.wfile.write(('data: '+json.dumps(event)+'\n\n').encode())

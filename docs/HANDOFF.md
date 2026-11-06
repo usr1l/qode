@@ -2,6 +2,40 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Native web composer layout, 2026-11-06
+
+Work continues in the launcher's primary checkout on feat/web-composer-layout,
+based on 8fee0e9 so the unmerged terminal picker recovery remains available.
+The dev branch and unrelated scripts/dev_runtime work are unchanged.
+
+The empty/clipped Activity box came from adding a caption, padding and border to
+the native live process wrapper, whose renderer returns no content during a turn.
+Presentation now frames only the native settled-turn disclosure button. Progress
+moves out of the model slot to the native input dock and shares the message card's
+width/clearance. Counters wrap without enlarging the toolbar. Ended tasks show
+observed duration, not an indefinitely increasing last-activity age.
+
+Chat settings and model controls use native theme tokens, focus indicators and
+compact model-label variables. Toolbar status distinguishes no model loaded from
+unavailable status; detailed instructions stay in the model popover. Both popovers
+have opaque backgrounds, bounded placement and Escape/focus handling. Reopening
+settings clears old fields before the next authenticated read. This is a web
+presentation change; shared model selection, terminal behavior, permissions,
+execution and session ownership are preserved.
+
+Verification: all 338 default tests passed (35 expected installed-runtime/browser
+skips). The installed native web/browser test passed separately using DeepSeek
+0.2.1-rc.5, Chrome 146 and controlled HTTP providers/private state. Rendered checks
+cover aligned card/progress edges, absent empty Activity framing, reachable controls,
+no overlaps/overflow, 1000px and 390px viewports in both themes, sidebars open,
+opaque bounded popovers, Escape, retained unsent drafts, loaded/absent/unavailable
+model display and ended-turn timing. Existing settings persistence/conflict,
+browser tools, streaming and retrieval-stop checks passed in the same fixture.
+Screenshots were inspected; no real LM Studio generation was tested. Model-service
+behavior, Python/JavaScript/Bash syntax and whitespace checks passed. Read-only
+inventory showed no loaded model at inspection; no user model or interface was
+started/stopped, and no user settings or histories were edited.
+
 ## Terminal model-picker idle recovery follow-up, 2026-11-06
 
 The terminal model chooser and passive status monitor were missing the idle

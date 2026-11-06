@@ -238,6 +238,11 @@ in both interfaces reports model waits, reasoning activity, response streaming,
 tool execution and approval waits, with request/tool counts and time since the
 last native event. Reasoning text is not added to the terminal display. Initial
 model processing can still show a wait until the provider emits an event.
+In the web app, progress sits above the message box and wraps at smaller widths;
+ended turns show their duration. Chat settings and model details stay in the
+toolbar, with compact controls when space is limited. Open the model details for
+the full status and loading instructions. Escape closes either popover while
+preserving your message draft.
 Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,

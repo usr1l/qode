@@ -265,6 +265,9 @@ The web-only `interface-presentation` plugin styles native chat flow attributes
 with speaker labels, smaller activity text and separate notice borders. It does
 not replace native components, event ownership or controls. See terminal design
 for typography, color and resize behavior.
+Activity framing belongs to the native settled-turn disclosure button. Its empty
+live wrapper has no caption, padding or border, preserving native collapse/layout
+behavior during generation.
 
 `process_output.py` drains both child pipes through selectors, caps individual
 lines at 1 MiB and decodes split UTF-8 only at line boundaries. Invalid/oversized
@@ -289,6 +292,14 @@ aborting polling on selection changes. Counts, phases and last-activity timestam
 come from native events. There is no progress percentage or synthetic event while
 a provider waits silently. The approval observer delegates the original decision
 unchanged; terminal permission controls retain their private transport.
+Web progress uses the native full-width `conversation.input.dock` above the
+composer, with the same side clearance and maximum width as the message card.
+Its counters wrap independently of the native toolbar. Ended turns show the
+observed turn duration instead of an increasing last-activity age. Settings/model
+controls use the native model-text collapse variables; full status and switching
+instructions remain in the model popover. Both popovers use opaque theme backgrounds
+and support Escape without submitting the composer draft. Chat settings resets
+its loading state before reopening and restores focus to its toolbar button.
 
 The final event restores a truncated answer within the line limit.
 Ctrl+C forwards to the native process group and returns

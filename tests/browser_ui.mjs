@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {exerciseThreadSettings} from './thread_settings_ui.mjs';
 import {exerciseGpuOffload} from './gpu_offload_ui.mjs';
 import {exerciseToolDiscovery} from './tool_discovery_ui.mjs';
+import {exerciseComposer} from './composer_ui.mjs';
 const config = JSON.parse(fs.readFileSync(0, 'utf8'));
 const puppeteer = createRequire(config.package)('puppeteer-core');
 const browser = await puppeteer.launch({executablePath: config.executable, headless: true,
@@ -42,11 +43,17 @@ try {
   const hierarchy = await page.evaluate(() => [...document.querySelectorAll('[data-chat-flow-kind]')].map(element => ({
     kind: element.dataset.chatFlowKind, label: getComputedStyle(element, '::before').content,
     size: getComputedStyle(element).fontSize, border: getComputedStyle(element).borderTopWidth,
+    activity: element.querySelector('button[data-turn-process]') && {
+      label: getComputedStyle(element.querySelector('button[data-turn-process]'), '::before').content,
+      border: getComputedStyle(element.querySelector('button[data-turn-process]')).borderTopWidth,
+      height: element.querySelector('button[data-turn-process]').getBoundingClientRect().height,
+    },
   })));
   assert(hierarchy.some(node => node.kind === 'user' && node.label === '"You"' && node.size === '15px'), JSON.stringify(hierarchy));
   assert(hierarchy.some(node => node.kind === 'assistant-step' && node.label === '"Assistant"'), JSON.stringify(hierarchy));
-  assert(hierarchy.some(node => node.kind === 'turn-process' && node.label === '"Activity"' && node.size === '13px'
-    && node.border === '1px'), JSON.stringify(hierarchy));
+  assert(hierarchy.some(node => node.kind === 'turn-process' && node.label === 'none' && node.size === '13px'
+    && node.border === '0px' && node.activity?.label === '"Activity"'
+    && node.activity.border === '1px' && node.activity.height >= 36), JSON.stringify(hierarchy));
   await page.click('button[aria-label="Open right sidebar"]');
   await new Promise(resolve => setTimeout(resolve, 300));
   await page.evaluate(() => {
@@ -93,10 +100,25 @@ try {
     assert(!live.text.includes('DELAYED_BROWSER_SUFFIX'));
     assert.match(live.progress, /Receiving response/);
     assert.match(live.progress, /Model requests 1/);
+    const layout = await page.evaluate(() => {
+      const card = document.querySelector('[data-composer-card]');
+      const progress = document.querySelector('[data-qode-task-progress]');
+      const empty = [...document.querySelectorAll('[data-chat-flow-kind="turn-process"]')]
+        .filter(element => !element.querySelector('button[data-turn-process]'));
+      return {progressOutside: !card.contains(progress), progressBottom: progress.getBoundingClientRect().bottom,
+        cardTop: card.getBoundingClientRect().top, cardHeight: card.getBoundingClientRect().height,
+        emptyHeights: empty.map(element => element.getBoundingClientRect().height)};
+    });
+    assert(layout.progressOutside && layout.progressBottom <= layout.cardTop, JSON.stringify(layout));
+    assert(layout.cardHeight < 160, JSON.stringify(layout));
+    assert(layout.emptyHeights.every(height => height <= 1), JSON.stringify(layout));
     await page.screenshot({path: '/tmp/qode-live-progress-web.png'});
+    await exerciseComposer(page);
   } finally { await fetch(config.progressControl); }
   await page.waitForFunction(() => document.body.innerText.includes('DELAYED_BROWSER_SUFFIX'), {timeout: 10000});
   await page.waitForSelector('[data-qode-task-progress="completed"]');
+  assert.match(await page.$eval('[data-qode-task-progress]', element => element.innerText), /Duration \d+s/);
+  assert.doesNotMatch(await page.$eval('[data-qode-task-progress]', element => element.innerText), /Last activity/);
   console.log('Native web: partial reply and per-chat progress visible before completion.');
   await page.type('[contenteditable="true"]', 'QODE_RETRIEVAL_LOOP_FIXTURE');
   await page.keyboard.press('Enter');
