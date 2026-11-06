@@ -1,5 +1,6 @@
 """Shared loaded-model identity and passive terminal observation."""
 
+import os
 import tempfile
 import threading
 import unittest
@@ -104,3 +105,18 @@ class SharedModelTests(unittest.TestCase):
             self.assertEqual(run_terminal(config, ask=lambda _: '/exit', initial_command='/chats'), 0)
             choose.assert_called_once()
             launch.assert_not_called()
+
+
+class NativeStatusRefreshTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1',
+                         'set QODE_TEST_DEEPSEEK=1 for pinned runtime checks')
+    def test_request_and_ui_refresh_without_duplicate_server_polling(self):
+        import subprocess
+        from pathlib import Path
+        from local_harness.executables import default_deepseek_executable
+        from local_harness.deepseek_runtime import patch_runtime
+        runtime = patch_runtime(default_deepseek_executable(), apply=False)
+        root = Path(__file__).resolve().parents[1]
+        subprocess.run(['node', str(root / 'tests/test_shared_model_runtime.mjs')], check=True,
+                       env={**os.environ, 'QODE_DSH_PACKAGE': str(runtime / '@deepseek-ai/dsh/package.json')},
+                       capture_output=True, timeout=15)

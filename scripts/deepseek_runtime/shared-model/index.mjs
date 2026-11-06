@@ -72,7 +72,7 @@ export async function apply(ctx, config) {
     return current.model ? {...assembled, variables: {...assembled.variables, model: current.model.id}} : assembled;
   }, {prepend: true});
   await refresh();
-  const timer = setInterval(() => { void refresh(); }, 2000);
-  timer.unref();
-  ctx.on('dispose', () => { stopped = true; clearInterval(timer); lifetime.abort(); });
+  // Browser composers and the terminal monitor own their visible status polls.
+  // Headless tasks refresh at assembly and admission, including after long tools.
+  ctx.on('dispose', () => { stopped = true; lifetime.abort(); });
 }
