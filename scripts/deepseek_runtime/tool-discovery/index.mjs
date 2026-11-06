@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {availableGroups, discoveryText, GROUPS, GROUP_NAMES, LOADER, SEARCHER, selectCatalog} from './catalog.mjs';
 import {searchCatalog} from './search.mjs';
+import {selectSkillCatalog} from './skills.mjs';
 
 export const inject = ['tools', 'systemPrompt', 'sessionProjections', 'qodeThreadSettings'];
 const RECORD = 'plugin:qode/tool-selection';
@@ -93,7 +94,8 @@ export async function apply(ctx, config = {}) {
     if ((preferences.tool_loading ?? 'lazy') === 'eager') {
       return fullCatalog(assembly, agent);
     }
-    const tools = assembly.tools.filter(tool => !ownedNames.has(tool.name));
+    const skillsSelected = await selectSkillCatalog(ctx, assembly, context);
+    const tools = skillsSelected.tools.filter(tool => !ownedNames.has(tool.name));
     // Register only in supported agent scopes. PTC/custom compositions never
     // inherit a loader that cannot serve them. The current assembly was
     // collected before registration, so admit its canonical native schema now.

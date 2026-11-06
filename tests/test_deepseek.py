@@ -516,7 +516,7 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertIn('web_search', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('web_fetch', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertEqual({tool['function']['name'] for tool in browser_model_requests[0]['tools']},
-                                         {'read', 'skill', 'web_search', 'web_fetch', 'load_tools', 'search_tools'})
+                                         {'read', 'web_search', 'web_fetch', 'load_tools', 'search_tools'})
                         self.assertNotIn('Use present when', browser_model_requests[0]['messages'][0]['content'])
                         self.assertIn('SEARCH_SOURCE_FIXTURE', json.dumps(browser_model_requests[1]['messages']))
                         self.assertIn('PAGE SOURCE FIXTURE', json.dumps(browser_model_requests[2]['messages']))

@@ -2,8 +2,9 @@
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {appendFileSync} from 'node:fs';
-export const inject = ['tools', 'agents', 'tokenMeter'];
+export const inject = ['tools', 'agents', 'tokenMeter', 'skills'];
 export async function apply(ctx, config) {
+  for (const skill of config.skills ?? []) ctx.skills.register(skill);
   const require = createRequire(process.env.QODE_DSH_PACKAGE);
   const {defineTool} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-tools')));
   if (config.ptc) ctx.on('agent/created', ({agent}) => { agent.ctx.tools.presentAs('ptc'); });

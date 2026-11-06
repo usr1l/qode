@@ -38,6 +38,35 @@ assert.deepEqual(selectCatalog(assembly, ['coding']).tools.map(t => t.name),
   ['bash', 'read', 'job_kill', 'skill', 'web_search', 'web_fetch', 'custom_tool']);
 console.log('Tool discovery catalog and search checks passed');
 
+const {selectSkillCatalog, NATIVE_SKILL_DESCRIPTION} = await import('../scripts/deepseek_runtime/tool-discovery/skills.mjs');
+const nativeSkill = {name: 'skill', description: NATIVE_SKILL_DESCRIPTION};
+const skillAssembly = {tools: [{name: 'read'}, nativeSkill], sections: [{name: 'required', text: 'Preserve approvals.'}]};
+const skillContext = {agent: {}, signal: new AbortController().signal};
+let snapshot = {complete: true, skills: []};
+const skillServices = {skills: {snapshot: async options => {
+  assert.equal(options.scope, skillContext.agent);
+  assert.equal(options.cwd, '/fixture');
+  assert.equal(options.signal, skillContext.signal);
+  return snapshot;
+}}, workingDirectory: {ensure: async () => '/fixture'}};
+const skillCtx = {get: name => skillServices[name]};
+assert.deepEqual((await selectSkillCatalog(skillCtx, skillAssembly, skillContext)).tools, [{name: 'read'}]);
+snapshot = {complete: false, skills: []};
+assert.equal(await selectSkillCatalog(skillCtx, skillAssembly, skillContext), skillAssembly);
+snapshot = {complete: true, skills: [{invocation: {modelInvocable: true}}]};
+const withSkill = await selectSkillCatalog(skillCtx, skillAssembly, skillContext);
+assert.match(withSkill.tools[1].description, /exact name.*search_tools/);
+assert.equal(withSkill.sections, skillAssembly.sections);
+assert.equal(nativeSkill.description, NATIVE_SKILL_DESCRIPTION);
+snapshot = {complete: true, skills: [{invocation: {modelInvocable: false}}]};
+assert.equal((await selectSkillCatalog(skillCtx, skillAssembly, skillContext)).tools.length, 1);
+const customSkill = {...skillAssembly, tools: [{name: 'skill', description: 'Custom skill dispatcher.'}]};
+assert.equal(await selectSkillCatalog(skillCtx, customSkill, skillContext), customSkill);
+assert.equal(await selectSkillCatalog({get: () => undefined}, skillAssembly, skillContext), skillAssembly);
+const cancelled = new AbortController(); cancelled.abort();
+await assert.rejects(selectSkillCatalog({get: name => name === 'skills' ? {snapshot: async () => snapshot}
+  : {ensure: async () => '/fixture'}}, skillAssembly, {...skillContext, signal: cancelled.signal}), /abort/i);
+
 const {RetrievalBudget, retrievalKey, retrievalFailed} = await import('../scripts/deepseek_runtime/retrieval-policy/policy.mjs');
 assert.equal(retrievalKey('bash', {command: 'python3 -m unittest'}), null);
 assert.equal(retrievalKey('bash', null), null);
