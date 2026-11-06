@@ -6,7 +6,7 @@ import time
 
 from .coordination import model_access
 from .errors import HarnessError
-from .inference_state import reconcile_inference
+from .inference_state import reconcile_inference, reconcile_idle_inference
 from .model_operations import ACTIVE, ModelOperations
 from .model_display import inventory_lines
 from .model_progress import ModelProgressPrinter, loading_fraction
@@ -82,6 +82,7 @@ def run_model_command(config, action, target=None, accept_warnings=False, *, con
         if not isinstance(accept_warnings, bool) or not isinstance(confirm_stopped, bool):
             raise ValueError("Confirmation options must be booleans")
         manager = ModelManager(config)
+        reconcile_idle_inference(config, manager)
         selection = ModelSelection(config)
         if action == "models":
             inventory = manager.inventory(selection.status()["model"])

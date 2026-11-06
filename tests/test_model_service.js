@@ -14,6 +14,12 @@ const fakeSdk = `export class LMStudioClient {
   constructor(options) {
     if (options.baseUrl !== 'ws://127.0.0.1:1234') throw Error('Unexpected endpoint');
     this.llm = {
+      listLoaded: async () => [
+        {getModelInfo: async () => ({identifier: 'local', deviceIdentifier: null}),
+         getInstanceProcessingState: async () => ({status: 'idle', queued: 0})},
+        {getModelInfo: async () => ({identifier: 'remote', deviceIdentifier: 'elsewhere'}),
+         getInstanceProcessingState: async () => {throw Error('Remote state must not be queried');}},
+      ],
       load: async (key, options) => {
         if (options.deviceIdentifier !== null || 'config' in options || 'ttl' in options) throw Error('Unexpected load overrides');
         if (key === 'reject') throw Error('Insufficient memory');
@@ -59,6 +65,8 @@ async function testAdapter() {
     } finally { clearTimeout(timeout); }
   }
   try {
+    send({id: 'processing', action: 'processing'});
+    assert.deepEqual((await receive('processing')).result, [{identifier: 'local', status: 'idle', queued: 0}]);
     send({id: 'loaded', action: 'load', key: 'success', identifier: 'owned'});
     assert.equal((await receive('loaded')).result.outcome, 'loaded');
     send({id: 'rejected', action: 'load', key: 'reject', identifier: 'owned'});

@@ -61,6 +61,11 @@ class FakeAdapter:
     def call(self, action, **args):
         self.calls.append((action, args))
         if action == 'estimate': return copy.deepcopy(self.estimate)
+        if action == 'processing':
+            from local_harness.model_transport import AdapterError
+            if not hasattr(self, 'processing'):
+                raise AdapterError('Processing-state API unavailable in this fixture')
+            return copy.deepcopy(self.processing)
         if action == 'snapshot':
             return [{"info": {"identifier": i['id'], "modelKey": m['key']},
                      "config": {**SDK_CONFIG, "contextLength": i['config']['context_length'], **i.get('sdk_config', {})}}
@@ -104,6 +109,18 @@ class Runtime:
 
 
 class ModelTests(unittest.TestCase):
+    def test_unload_automatically_reconciles_server_confirmed_idle_inference(self):
+        from local_harness.inference_state import InferenceReservation, _records
+        manager, backend = self.manager([model('one', loaded_instances=[instance('qode')])])
+        pending = InferenceReservation(manager.config.state_dir, manager.config.endpoint, 'qode').begin()
+        pending.unknown('Fixture client disconnected after generation')
+        manager.adapter.processing = [{'identifier':'qode', 'status':'idle', 'queued':0}]
+        operations = self.operations(manager)
+        operations.unload()
+        self.assertEqual(self.wait(operations)['phase'], 'succeeded')
+        self.assertEqual(_records(manager.config.state_dir), [])
+        self.assertEqual(backend.models[0]['loaded_instances'], [])
+
     def test_reuse_refuses_multiple_loaded_instances_without_mutating_them(self):
         manager, _ = self.manager([model('one', loaded_instances=[instance('qode')]),
                                    model('two', loaded_instances=[instance('other')])])

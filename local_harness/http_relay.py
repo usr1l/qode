@@ -25,10 +25,13 @@ TERMINAL_EVENTS = {"response.completed", "response.failed", "response.incomplete
 
 class _Completion:
     """Observe SSE completion without changing any forwarded bytes."""
-    def __init__(self, observe=None):
+    def __init__(self, observe=None, *, chat_choices=None):
         self.pending = b""
         self.complete = False
         self.observe = observe
+        self.chat_choices = chat_choices
+        self.finished_choices = set()
+        self.cleanup_complete = False
 
     def feed(self, chunk):
         self.pending += chunk
@@ -46,6 +49,14 @@ class _Completion:
                         self.observe(value)
                     if isinstance(value, dict) and isinstance(value.get("type"), str) and value["type"] in TERMINAL_EVENTS:
                         self.complete = True
+                    if self.chat_choices is not None and isinstance(value, dict):
+                        for choice in value.get('choices', []) if isinstance(value.get('choices'), list) else []:
+                            if (isinstance(choice, dict) and type(choice.get('index')) is int
+                                    and 0 <= choice['index'] < self.chat_choices
+                                    and isinstance(choice.get('finish_reason'), str) and choice['finish_reason']):
+                                self.finished_choices.add(choice['index'])
+                        if len(self.finished_choices) == self.chat_choices:
+                            self.complete = True
                 except (ValueError, UnicodeError):
                     pass
         if len(self.pending) > MAX_EVENT_BYTES:
@@ -219,9 +230,13 @@ class LocalHTTPRelay:
         status = None
         confirmed, headers_sent, submitted = False, False, False
         reader_owns_connection = False
+        choices = payload.get('n', 1) if payload and urlsplit(handler.path).path == '/v1/chat/completions' else None
+        completion = _Completion(observation.event if observation is not None else None,
+                                 chat_choices=choices if type(choices) is int and 0 < choices <= 128 else None)
         try:
             if self.observer is not None and payload is not None:
                 observation = self.observer.start(payload)
+                completion.observe = observation.event
             connection.connect()
             connection._local_harness_socket = connection.sock
             if self._closed.is_set() or aborted.is_set():
@@ -250,7 +265,7 @@ class LocalHTTPRelay:
             headers_sent = True
             is_sse = response.getheader("Content-Type", "").split(";", 1)[0] == "text/event-stream"
             reader_owns_connection = True
-            completed = self._stream(handler, response, connection, done, is_sse, observation)
+            completed = self._stream(handler, response, connection, done, is_sse, observation, completion)
             confirmed = completed or (not is_sse and response.status >= 400)
         except (OSError, http.client.HTTPException, ValueError) as exc:
             if not headers_sent and not aborted.is_set() and not self._closed.is_set():
@@ -267,16 +282,17 @@ class LocalHTTPRelay:
             with self._lock:
                 self._connections.discard(connection)
             if reservation:
-                if confirmed:
+                # A downstream disconnect cannot undo an upstream terminal event.
+                if confirmed or completion.complete and completion.cleanup_complete:
                     reservation.complete()
                 else:
                     reservation.unknown("The model request ended without a confirmed final response. Check LM Studio before recovery.")
             if observation is not None:
-                observation.finish(status, confirmed or not submitted)
+                observation.finish(status, confirmed or completion.complete and completion.cleanup_complete or not submitted)
 
-    def _stream(self, handler, response, connection, done, is_sse, observation=None):
+    def _stream(self, handler, response, connection, done, is_sse, observation=None, completion=None):
         events = queue.Queue(maxsize=1)
-        completion = _Completion(observation.event if observation is not None else None)
+        completion = completion or _Completion(observation.event if observation is not None else None)
         total = 0
         json_parts = []
 
@@ -363,6 +379,7 @@ class LocalHTTPRelay:
             reader.join(timeout=5)
             if reader.is_alive():
                 raise OSError("Provider reader did not finish cleanup")
+            completion.cleanup_complete = True
 
     @staticmethod
     def _disconnect(connection):

@@ -140,7 +140,12 @@ Shared inference access starts before readiness checking and lasts through worke
 cleanup; mutations require exclusive access. Idle clients hold no model lease.
 Only the native web process holds the browser lease; CLI operations never do.
 Retain unresolved reservations after a disconnect or uncertain upstream outcome.
-A socket close is not proof of server cancellation. No automatic retry, generation
+A socket close is not proof of server cancellation. Normal protocol completion
+clears its reservation after cleanup, including Chat Completions finish reasons.
+Stale inference reservations may also clear under exclusive access when the SDK
+confirms their exact configured-server instance is idle with no queued predictions,
+or absent. Preserve active owners, other endpoints and unavailable/ambiguous state.
+This does not resolve uncertain model loads or unloads. No automatic retry, generation
 deadline, or idle-unload timer. Bound connection and cleanup waits separately.
 
 Keep configuration at its existing path. Session overrides precede saved settings

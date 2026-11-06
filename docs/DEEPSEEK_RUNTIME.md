@@ -192,6 +192,12 @@ permissions. Telemetry is disabled with DeepSeek's supported environment switch.
 
 ## Interfaces and limitations
 
+Model request completion uses native terminal events and Chat Completions finish
+reasons. A downstream disconnect after a known end does not create an unresolved
+inference record. Startup/admission and model commands can reconcile stale records
+using same-server SDK idle/queue state under exclusive access. See
+[inference ownership and recovery](CONFIGURATION.md) for the retained failure cases.
+
 `qode` opens the terminal frontend in `terminal_chat.py`, using the full-screen
 `terminal_screen.py` layout where supported. Each message
 uses the shared launch/provider path with native JSON events and continues the

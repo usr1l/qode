@@ -140,13 +140,14 @@ class ModelCommandTests(unittest.TestCase):
         self.assertTrue(any(action == "cancel" for action, _ in self.adapter.calls))
         self.assertEqual(self.backend.models[0]["loaded_instances"], [])
 
-    def test_unverified_inference_blocks_load_until_explicit_recovery(self):
+    def test_unavailable_idle_verification_blocks_load_until_explicit_recovery(self):
         with model_access(self.config.state_dir):
             reservation = InferenceReservation(self.config.state_dir, self.config.endpoint, self.config.model).begin()
             reservation.unknown("fixture disconnected")
         code, _, _ = self.run_command("load", "first")
         self.assertEqual(code, 1)
-        self.assertEqual(self.adapter.calls, [])
+        self.assertTrue(self.adapter.calls)
+        self.assertTrue(all(action == 'processing' for action, _ in self.adapter.calls))
         code, output, error = self.run_command("recover")
         self.assertEqual(code, 2, error)
         self.assertTrue(reservation.path.exists())

@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from .coordination import model_access
 from .http_relay import LocalHTTPRelay
-from .inference_state import InferenceReservation
+from .inference_state import InferenceReservation, reconcile_idle_inference
 from .model_catalog import HarnessModelCatalog
 from .models import ModelManager
 from .config import MAX_OUTPUT_TOKENS
@@ -43,6 +43,7 @@ class ModelRelay(LocalHTTPRelay):
         self.models = models if models is not None else ModelManager(config)
         self._owns_models = models is None
         try:
+            reconcile_idle_inference(config, self.models)
             with model_access(config.state_dir):
                 inventory = self.models.inventory(config.model)
                 current = shared_model_state(config, inventory)['model']
@@ -80,9 +81,13 @@ class ModelRelay(LocalHTTPRelay):
         super().__init__(config.endpoint, routes={
             ("POST", "/v1/responses"), ("POST", "/v1/chat/completions"),
             ("POST", "/v1/messages"), ("GET", "/v1/models")},
-            transform=transform, prepare_request=prepare, request_context=lambda payload: model_access(config.state_dir),
+            transform=transform, prepare_request=prepare, request_context=self.request_access,
             reservation_factory=lambda payload: InferenceReservation(config.state_dir, config.endpoint, payload["model"]),
             upstream_headers=headers, models_response=self.live_models)
+
+    def request_access(self, payload):
+        reconcile_idle_inference(self.config, self.models)
+        return model_access(self.config.state_dir)
 
     def _shared_state(self):
         # Directly constructed test/operator configs have no saved-settings source.

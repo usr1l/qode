@@ -60,6 +60,11 @@ class ExternalRelayTests(unittest.TestCase):
                 if owner.mode == 'chunked-hang':
                     self.send_header('Transfer-Encoding', 'chunked')
                 self.end_headers()
+                if owner.mode == 'finish-reason':
+                    data = b'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
+                    self.wfile.write(data); self.wfile.flush()
+                    owner.release.wait(5)
+                    return
                 if owner.mode == 'chunked-hang':
                     data = b'data: {"delta":"partial"}\n\n'
                     self.wfile.write(f'{len(data):x}\r\n'.encode() + data + b'\r\n')
@@ -199,6 +204,35 @@ class ExternalRelayTests(unittest.TestCase):
             records = reconcile_inference(self.config.state_dir)
             self.assertEqual(records[0]["phase"], "unknown")
             reconcile_inference(self.config.state_dir, confirm_stopped=True)
+
+    def test_client_exit_after_finish_reason_does_not_leave_unresolved_record(self):
+        self.mode = 'finish-reason'
+        port = int(self.relay.endpoint.split(':')[2].split('/')[0])
+        connection = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+        connection.request('POST', '/v1/chat/completions', b'{"model":"instance","stream":true}',
+                           {'Content-Type':'application/json'})
+        response = connection.getresponse()
+        self.assertIn(b'finish_reason', response.fp.readline())
+        response.close(); connection.close()
+        self.relay.close()
+        self.assertEqual(list((Path(self.config.state_dir)/'inference-requests').glob('*.json')), [])
+
+    def test_completion_survives_downstream_write_failure(self):
+        import socketserver
+        from local_harness.http_relay import _Completion
+        original, feed = socketserver._SocketWriter.write, _Completion.feed
+        terminal = threading.Event()
+        def observed(observer, chunk):
+            feed(observer, chunk)
+            if observer.complete: terminal.set()
+        def write(writer, value):
+            if terminal.is_set():
+                raise BrokenPipeError('Fixture client already closed')
+            return original(writer, value)
+        with patch('socketserver._SocketWriter.write', write), patch.object(_Completion, 'feed', observed):
+            self.request('/v1/responses', b'{"model":"instance"}')
+            self.relay.close()
+        self.assertEqual(list((Path(self.config.state_dir)/'inference-requests').glob('*.json')), [])
 
     def test_chunked_cancel_closes_response_only_after_its_reader_stops(self):
         self.mode = 'chunked-hang'

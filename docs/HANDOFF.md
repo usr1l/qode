@@ -2,6 +2,44 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Automatic inference completion and idle reconciliation, 2026-11-06
+
+Chat Completions now treats each choice's nonempty finish_reason as terminal
+generation evidence; all requested choices must finish. This handles clients that
+close after stop/tool_calls/length/content_filter rather than waiting for DONE.
+Responses/Anthropic terminal events remain supported. Terminal evidence survives
+downstream write failure, while request-reader cleanup still has to finish before
+releasing its reservation. Forwarded protocol bytes remain unchanged.
+
+The SDK adapter exposes local-instance processing status and queue counts from
+the exact configured server. Before relay startup/admission and model operations,
+stale inference records can reconcile under exclusive model access when the exact
+instance is idle with queued=0, or absent. Active owners, busy/queued instances,
+other endpoints, unreadable records and unavailable/ambiguous status retain their
+records. This clears bookkeeping without stopping a process, loading/unloading
+weights or changing a conversation. Uncertain model-operation journals still need
+their existing recovery path. The SDK method is experimental; unsupported servers
+fail closed. No process killing or confirmed force-stop unload flow was added here.
+That earlier request remains the next separate change after this prerequisite fix.
+
+All 330 tests passed with native DeepSeek/browser opt-ins enabled, including real
+HTTP disconnect/write-failure fixtures, multi-choice completion, idle/busy/queued/
+absent/invalid/unavailable status, ownership/endpoint/lock boundaries and automatic
+stale-record reconciliation before standalone unload. The first full run exposed
+one old assertion expecting zero adapter calls; it now permits only the new read-only
+processing query while still verifying load is blocked without idle proof.
+Model-service behavior, Python compilation, Bash syntax and whitespace checks passed.
+
+Live verification against the saved WSL2/Windows LM Studio endpoint confirmed the
+existing Q6 instance was idle with zero queued requests. One stale inference record
+was automatically cleared after that proof; the loaded instance was preserved.
+A separate stateless request capped at 16 output tokens returned HTTP 200 and
+finish_reason=length, then left zero unresolved records after cleanup. No model
+load/unload, live interruption/forced stop, user history/configuration edit or
+existing interface restart occurred. Existing interfaces need a fresh launch to
+adopt relay changes; preserve browser drafts before restarting the web server.
+The unrelated scripts/dev_runtime files remain untouched.
+
 ## Live replies and native task progress, 2026-11-06
 
 The shared launch overlay mounts `task-progress` in both native compositions.

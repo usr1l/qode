@@ -411,8 +411,18 @@ the task and returns to the prompt after cleanup. It stops a one-shot headless
 command or shuts down a `qode web --foreground` process. Managed browser servers
 use `qode web --stop`; closing a terminal does not stop them.
 Qode waits for child/relay cleanup.
-An interrupted request can leave an uncertain server outcome; transport closure
-alone does not establish that LM Studio stopped generating.
+Normal completed generations clear their request records automatically, including
+responses stopped by the output-token limit and turns that return tool calls.
+If a connection ends without that final signal, Qode checks the exact instance on
+the configured LM Studio server before another request or model operation. Idle
+with no queued predictions, or a confirmed unloaded instance, clears the stale
+record automatically. This only removes request bookkeeping; it does not delete
+chat history or unload/restart the model. `qode unload` needs no recovery warning
+when completion or idle state is verified.
+
+An interrupted request can still leave an uncertain server outcome when the model
+is busy or its status cannot be verified. Transport closure alone does not prove
+that LM Studio stopped generating. Inspect remaining uncertainty with:
 
 ```bash
 qode model recover

@@ -208,8 +208,20 @@ recovery verify that snapshot even if the user edits defaults during loading.
 Predictions hold shared access before readiness checking through worker cleanup.
 Idle terminals hold no lease. Per-request records in `inference-requests/` reserve
 an uncertain outcome after disconnect, child exit, or lost final result. A closed
-socket is not proof that the server stopped. `qode model recover` inspects state;
-`--confirm-stopped` requires checking/stopping the request in LM Studio first.
+socket is not proof that the server stopped. Completed streams clear their records,
+including terminal Chat Completions finish reasons even if the caller closes before
+the trailing DONE event. Upstream terminal evidence survives downstream write failure;
+request readers must still finish cleanup.
+
+Before model commands and relay admission, Qode inspects stale reservations under
+exclusive model access. The pinned SDK queries processing state on the configured
+server. An exact instance reporting `idle` with `queued: 0`, or a confirmed absent
+instance, clears its stale inference records without user confirmation. This is
+bookkeeping only; it generates no prompt and changes no loaded model. Busy/queued,
+unavailable, malformed or other-endpoint state stays unresolved. The SDK processing
+API is experimental; unsupported versions retain explicit recovery rather than
+assuming idle. `qode model recover` inspects remaining state; `--confirm-stopped`
+requires checking/stopping the request in LM Studio first.
 Live active owners cannot be cleared by another client. Old `.frontend.lock`
 owners require exit/restart; never remove a live lock file. The browser alone
 holds `.browser.lock`; management commands do not take that lifetime lease.

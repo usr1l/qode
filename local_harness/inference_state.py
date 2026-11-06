@@ -88,6 +88,45 @@ def reconcile_inference(state_dir, *, confirm_stopped=False):
     return records
 
 
+def reconcile_idle_inference(config, models):
+    """Clear stale reservations only after same-server idle proof, under exclusion.
+
+    No inference, cancellation or model mutation is performed. Unsupported status
+    APIs and ambiguous results retain the existing explicit recovery requirement.
+    """
+    from .coordination import model_access, ModelAccessBusy
+    if not _records(config.state_dir):
+        return 0
+    try:
+        with model_access(config.state_dir, exclusive=True, recovery=True, inference_recovery=True):
+            records = _records(config.state_dir)
+            eligible = [row for row in records if not row.get('corrupt')
+                        and row.get('endpoint') == config.endpoint
+                        and isinstance(row.get('model'), str) and row['model']
+                        and not (row['phase'] == 'active' and row['owner_alive'])]
+            if not eligible:
+                return 0
+            states = models.adapter.call('processing', timeout=5)
+            if not isinstance(states, list) or any(not isinstance(row, dict) or
+                    not isinstance(row.get('identifier'), str) or not row['identifier'] or
+                    row.get('status') not in {'idle', 'processingPrompt', 'generating', 'computingEmbedding'} or
+                    type(row.get('queued')) is not int or row['queued'] < 0 for row in states):
+                return 0
+            by_id = {row['identifier']: row for row in states}
+            if len(by_id) != len(states):
+                return 0
+            cleared = 0
+            for row in eligible:
+                state = by_id.get(row['model'])
+                # An absent instance is also proof it cannot still generate.
+                if state is None or state['status'] == 'idle' and state['queued'] == 0:
+                    (Path(config.state_dir) / 'inference-requests' / (row['id'] + '.json')).unlink(missing_ok=True)
+                    cleared += 1
+            return cleared
+    except (ModelAccessBusy, OSError, ValueError, RuntimeError):
+        return 0
+
+
 class InferenceReservation:
     def __init__(self, state_dir, endpoint, model):
         self.path = Path(state_dir) / "inference-requests" / (uuid.uuid4().hex + ".json")

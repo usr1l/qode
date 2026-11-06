@@ -15,6 +15,7 @@ from .errors import BusyError
 from .coordination import ACTIVE_MODEL_PHASES, TERMINAL_MODEL_PHASES, model_access
 from .model_selection import ModelSelection, save_active_selection, clear_active_selection
 from .state import atomic_write
+from .inference_state import reconcile_idle_inference
 
 MIB = 1024 * 1024
 ACTIVE = ACTIVE_MODEL_PHASES
@@ -133,6 +134,7 @@ class ModelOperations:
                         self._job["message"] = self._job.get("message", "") + " The recovery record could not be saved."
 
     def preflight(self, key):
+        reconcile_idle_inference(self.config, self.models)
         with model_access(self.config.state_dir):
             return self._preflight(key)
 
@@ -203,6 +205,7 @@ class ModelOperations:
         return copy.deepcopy(result)
 
     def start(self, key, *, assessment_id=None, accept_warnings=False):
+        reconcile_idle_inference(self.config, self.models)
         validate_model_key(key)
         if not isinstance(accept_warnings, bool):
             raise ValueError("accept_warnings must be a boolean")
@@ -283,6 +286,7 @@ class ModelOperations:
 
     def unload(self, identifier=None):
         """Unload exactly one selected or explicitly named instance."""
+        reconcile_idle_inference(self.config, self.models)
         with self._lock:
             if self.busy:
                 raise BusyError(self._busy_message())

@@ -39,6 +39,15 @@ async function handle(request) {
   try {
     if (action === 'estimate') return await client.llm.estimateResourcesUsage(request.key, request.config || {}, {deviceIdentifier: null});
     if (action === 'snapshot') return await snapshot(client);
+    if (action === 'processing') {
+      const models = await client.llm.listLoaded();
+      const rows = await Promise.all(models.map(async model => {
+        const info = await model.getModelInfo();
+        if (!info || info.deviceIdentifier !== null) return null;
+        return {identifier: info.identifier, ...await model.getInstanceProcessingState()};
+      }));
+      return rows.filter(Boolean);
+    }
     if (action === 'unload') {
       await client.llm.unload(request.identifier, {deviceIdentifier: null});
       return {unloaded: request.identifier};
