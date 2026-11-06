@@ -25,6 +25,7 @@ COMMANDS = (
     TerminalCommand('/models', 'Choose a model'),
     TerminalCommand('/settings', 'Edit and save this model\'s defaults'),
     TerminalCommand('/permissions', 'Choose sandbox and approval permissions'),
+    TerminalCommand('/browser', 'Open the dedicated Qode browser'),
     TerminalCommand('/exit', 'Exit Qode', aliases=('/quit',)),
 )
 

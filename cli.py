@@ -20,7 +20,7 @@ def _command_arguments(arguments):
         elif value in ("--no-open", "--no-web", "--json", "--plain", "--details") or value.startswith(("--config=", "--image=")):
             index += 1
         else:
-            if value in ("chat", "web", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model"):
+            if value in ("chat", "web", "browser", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model"):
                 return value, arguments[:index] + arguments[index + 1:]
             break
     return None, arguments
@@ -30,10 +30,17 @@ def _parser(command):
     parser = argparse.ArgumentParser(
         prog="qode" + (" " + command if command else ""),
         description="Qode setup, shared model management, and DeepSeek Harness." if command != "web" else "Start DeepSeek Harness locally.",
-        epilog="Commands: setup, doctor, harness configure/verify, server start/status, models, load, unload, model recover, chat, resume, web. qode opens terminal chat. qode web opens the browser. qode chat PROMPT runs one task.",
+        epilog="Commands: setup, doctor, harness configure/verify, server start/status, models, load, unload, model recover, chat, resume, web, browser install/open/status/stop. qode opens terminal chat. qode web opens the web app. qode chat PROMPT runs one task.",
     )
     parser.add_argument("--config", help="Path to Qode's JSON configuration")
-    if command in {"harness", "server", "model"}:
+    if command == 'browser':
+        parser.add_argument('action', choices=['install', 'open', 'start', 'status', 'stop'])
+        parser.add_argument('url', nargs='?')
+        mode = parser.add_mutually_exclusive_group()
+        mode.add_argument('--headless', dest='headless', action='store_const', const=True, default=None)
+        mode.add_argument('--headed', dest='headless', action='store_const', const=False,
+                          help='Open a visible Linux browser window; requires a desktop display')
+    elif command in {"harness", "server", "model"}:
         parser.add_argument("action", choices={"harness": ["configure", "verify"], "server": ["start", "status"], "model": ["recover"]}[command])
         if command == "harness":
             parser.add_argument("name", nargs="?", choices=["deepseek"], default="deepseek")
@@ -94,6 +101,13 @@ def main(argv=None):
         if command == "doctor":
             from local_harness.installation import doctor
             return doctor(config)
+        if command == 'browser':
+            from local_harness.browser import command as browser_command
+            if args.url is not None and args.action not in ('open', 'start'):
+                raise ValueError('A URL applies only to qode browser open/start.')
+            if args.headless is not None and args.action not in ('open', 'start'):
+                raise ValueError('Browser mode applies only to qode browser open/start.')
+            return browser_command(config, args.action, args.url, args.headless)
         if command == "server":
             from local_harness.installation import server_command
             if args.bind is not None:

@@ -31,6 +31,8 @@ def main(argv=None):
         subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=SERVICE_DIR, env=environment, check=True)
         from local_harness.harnesses import install_deepseek
         install_deepseek(node)
+        from local_harness.browser import install as install_browser
+        install_browser(node)
         if args.no_setup:
             return 0
         from local_harness.setup_workflow import guided_setup

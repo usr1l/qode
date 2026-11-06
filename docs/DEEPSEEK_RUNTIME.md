@@ -205,6 +205,12 @@ have no interactive approval answerer and retain native fail-closed behavior.
 
 ### Browser and one-shot tasks
 
+The shared launch overlay mounts Qode's `browser` tool in terminal and web, plus a
+web-only authenticated Browser panel. A private worker owns the dedicated Chrome
+profile independently of native per-turn processes. Headless is the default;
+explicit headed launch uses a Linux display. Native approval services handle agent
+interactions. See [browser architecture and limits](BROWSER.md).
+
 Interactive `qode` asynchronously ensures one native browser server is running;
 `--no-web` opts out. `qode web` opens that existing authenticated loopback app or
 starts it, then exits. The managed server survives the terminal. `qode web --status`

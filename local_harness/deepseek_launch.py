@@ -23,7 +23,7 @@ from .terminal_text import terminal_text
 from .state import atomic_write, browser_server_lease, prepare_state_directory
 
 
-def launch_patch(config, endpoint, *, web, catalog, settings_path=None):
+def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_package=None):
     # JSON is a YAML subset. Values are data, never interpolated JS or shell code.
     entries = [
         {"id": "agent-default-model", "config": {"provider": "qode-local", "model": catalog.selected}},
@@ -38,6 +38,13 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None):
         # Background title generation has a hard deadline upstream. Use local fallback titles.
         {"id": "session-title-llm", "disabled": True},
     ]
+    from .executables import deepseek_install_directory
+    root = Path(__file__).resolve().parents[1]
+    entries.append({'insert': [{'id': 'qode-browser', 'name': str(root / 'scripts/deepseek_runtime/browser/index.mjs'),
+        'inject': ['tools', 'systemPrompt', 'approval', 'sandboxPolicy'] + (['connection'] if web else []),
+        'config': {'python': sys.executable, 'helper': str(root / 'scripts/browser_bridge.py'),
+                   'stateDir': config.state_dir, 'node': config.model_service_node, 'web': web,
+                   'runtimePackage': str(runtime_package or deepseek_install_directory() / 'node_modules/@deepseek-ai/dsh/package.json')}}]})
     if web:
         from .profile_store import source_path
         root = Path(__file__).resolve().parents[1]
@@ -193,7 +200,8 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
         try:
             with tempfile.TemporaryDirectory(prefix="launch-", dir=home) as temporary:
                 patch = Path(temporary) / "qode.json"
-                rows = launch_patch(config, relay.endpoint, web=web, catalog=relay.catalog, settings_path=settings_path)
+                rows = launch_patch(config, relay.endpoint, web=web, catalog=relay.catalog, settings_path=settings_path,
+                                    runtime_package=runtime / '@deepseek-ai/dsh/package.json')
                 if terminal_control is not None:
                     from .terminal_control import control_overlay
                     settings = {'initialPreset': permission_preset} if permission_preset is not None else {}

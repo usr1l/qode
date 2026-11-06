@@ -275,12 +275,30 @@ class NativeDeepSeekTests(unittest.TestCase):
             root=Path(d)
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+            browser_model_requests = []
             class InventoryHandler(http.server.BaseHTTPRequestHandler):
                 def log_message(self,*a): pass
                 def do_GET(self):
+                    if self.path == '/browser-fixture':
+                        self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers()
+                        self.wfile.write(b'<title>Panel Fixture</title><h1>EMBEDDED_BROWSER_FIXTURE</h1><input aria-label="Test field"><button onclick="document.querySelector(\'h1\').textContent=\'CLICKED_FIXTURE\'+document.querySelector(\'input\').value">Change heading</button>')
+                        return
                     body=json.dumps({'models': [model('fixture', display_name='Fixture Model', loaded_instances=[instance('fixture')]),
                                                 model('other', display_name='Other Model')]}).encode()
                     self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(body)
+                def do_POST(self):
+                    payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                    browser_model_requests.append(payload)
+                    if len(browser_model_requests) == 1:
+                        delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'web-browser', 'type': 'function',
+                            'function': {'name': 'browser', 'arguments': '{"action":"open","headless":true}'}}]}, 'tool_calls'
+                    else: delta, finish = {'role': 'assistant', 'content': 'BROWSER_WEB_DONE'}, 'stop'
+                    self.send_response(200); self.send_header('Content-Type','text/event-stream'); self.end_headers()
+                    for data, reason in ((delta, None), ({}, finish)):
+                        event = {'id':'fixture', 'object':'chat.completion.chunk', 'created':1, 'model':payload['model'],
+                            'choices':[{'index':0, 'delta':data, 'finish_reason':reason}]}
+                        self.wfile.write(('data: '+json.dumps(event)+'\n\n').encode())
+                    self.wfile.write(b'data: [DONE]\n\n'); self.wfile.flush()
             inventory=http.server.ThreadingHTTPServer(('127.0.0.1',0),InventoryHandler)
             threading.Thread(target=inventory.serve_forever,daemon=True).start()
             self.addCleanup(inventory.server_close)
@@ -290,7 +308,31 @@ class NativeDeepSeekTests(unittest.TestCase):
             save_settings(config,root/'config.json')
             opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
             with (root/'web.log').open('w') as log:
-                process=subprocess.Popen([str(Path(__file__).resolve().parents[1]/'qode'),'web','--foreground','--config',str(root/'config.json'),'--port',str(port),'--no-open'],stdout=log,stderr=log)
+                isolated_env = os.environ.copy()
+                if os.environ.get('QODE_TEST_BROWSER') == '1':
+                    from local_harness.browser import executable
+                    browser_executable = executable()
+                    wrapper = root/'chrome-wrapper'
+                    wrapper.write_text('#!' + sys.executable + '\nimport os,sys\nos.environ["HOME"]=' + repr(str(Path.home())) +
+                        '\nos.execv(' + repr(browser_executable) + ', [' + repr(browser_executable) + ']+sys.argv[1:])\n')
+                    wrapper.chmod(0o700)
+                    (root/'home').mkdir(); (root/'workspace').mkdir()
+                    isolated_env.update(HOME=str(root/'home'), QODE_BROWSER_EXECUTABLE=str(wrapper),
+                        XDG_DATA_HOME=os.environ.get('XDG_DATA_HOME', str(Path.home()/'.local/share')))
+                command = [str(Path(__file__).resolve().parents[1]/'qode'),'web','--foreground','--config',str(root/'config.json'),'--port',str(port),'--no-open']
+                if os.environ.get('QODE_TEST_BROWSER') == '1':
+                    isolated_env['PYTHONPATH'] = str(Path(__file__).parent) + os.pathsep + str(Path(__file__).parents[1])
+                    program = '''import sys
+from unittest.mock import patch
+from local_harness.config import RuntimeConfig
+from local_harness.deepseek_launch import launch
+from test_deepseek import fixture_manager
+config = RuntimeConfig.from_env(sys.argv[1])
+with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(config)):
+    raise SystemExit(launch(config, web=True, port=int(sys.argv[2]), no_open=True))
+'''
+                    command = [sys.executable, '-c', program, str(root/'config.json'), str(port)]
+                process=subprocess.Popen(command,stdout=log,stderr=log,env=isolated_env)
                 try:
                     end=time.monotonic()+25
                     while time.monotonic()<end and process.poll() is None:
@@ -323,6 +365,30 @@ class NativeDeepSeekTests(unittest.TestCase):
                         settings_request({'action': 'read', 'key': 'fixture'}, origin='http://untrusted.example')
                     self.assertEqual(cross_origin.exception.code, 403)
                     record = settings_request({'action': 'read', 'key': 'fixture'})
+                    browser_api = f'http://127.0.0.1:{port}/api/qode/browser'
+                    def browser_request(client=opener, origin=None):
+                        headers = {'Content-Type': 'application/json'}
+                        if origin: headers['Origin'] = origin
+                        request = urllib.request.Request(browser_api, data=b'{"action":"status"}', headers=headers)
+                        with client.open(request, timeout=5) as response: return json.load(response)
+                    self.assertFalse(browser_request()['running'])
+                    with self.assertRaises(HTTPError) as browser_unauth:
+                        browser_request(urllib.request.build_opener())
+                    self.assertIn(browser_unauth.exception.code, (401, 403))
+                    with self.assertRaises(HTTPError) as browser_origin:
+                        browser_request(origin='http://untrusted.example')
+                    self.assertEqual(browser_origin.exception.code, 403)
+                    if os.environ.get('QODE_TEST_BROWSER') == '1':
+                        from local_harness.browser import executable, runtime_directory
+                        from local_harness.executables import linux_node
+                        subprocess.run([linux_node('node'), str(Path(__file__).parent/'browser_ui.mjs')], input=json.dumps({
+                            'url': match.group(0), 'package': str(runtime_directory()/'package.json'),
+                            'executable': executable(), 'profile': str(root/'viewer-profile'),
+                            'workspace': str(root/'workspace'),
+                            'site': f'http://127.0.0.1:{inventory.server_port}/browser-fixture',
+                        }), text=True, check=True, timeout=45)
+                        self.assertTrue(browser_model_requests)
+                        self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                     self.assertEqual(record['settings']['context_tokens'], 32768)
                     record['settings']['context_tokens'] = 65536
                     record['settings']['model_load_options'] = {'gpu': {'ratio': .08}, 'maxParallelPredictions': 4}
@@ -336,6 +402,10 @@ class NativeDeepSeekTests(unittest.TestCase):
                     from local_harness.coordination import model_access
                     with model_access(config.state_dir,exclusive=True): pass
                 finally:
+                    if os.environ.get('QODE_TEST_BROWSER') == '1':
+                        from local_harness.browser import request as browser_control
+                        from local_harness.executables import linux_node
+                        browser_control(config.state_dir, linux_node('node'), {'action': 'stop'})
                     process.send_signal(signal.SIGTERM)
                     try: process.wait(timeout=15)
                     except subprocess.TimeoutExpired:

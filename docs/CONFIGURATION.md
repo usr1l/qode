@@ -158,6 +158,16 @@ holds `.browser.lock`; management commands do not take that lifetime lease.
 
 ## Managed browser service
 
+This section describes the native web application's HTTP service. The dedicated
+Chrome browsing worker has a separate explicit lifecycle and private profile;
+see [browser configuration and limits](BROWSER.md). Its profile and socket live
+under `state_dir/browser/`, and its pinned Node dependency installs under
+`$XDG_DATA_HOME/qode/browser-runtime` (default `~/.local/share/qode/browser-runtime`).
+`QODE_BROWSER_EXECUTABLE`, `QODE_BROWSER_HEADLESS` and `QODE_BROWSER_SEARCH_URL`
+configure a new browsing worker. Explicit CLI/tool mode selections override its
+initial headless default. Stop the browsing worker before changing mode or adopting
+new environment settings. These values do not change LM Studio model settings.
+
 Interactive `qode` starts the native web server asynchronously unless `--no-web`
 is supplied. `qode web` reuses it, opens its authenticated URL and exits; closing
 the terminal leaves the server running. `--status`, `--stop` and `--foreground`

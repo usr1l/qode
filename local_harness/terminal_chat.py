@@ -334,6 +334,14 @@ def _chat_loop(config, ask, view):
                     say('Permission selection cancelled.')
                 except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
                     say('Error: ' + str(exc))
+            elif command == '/browser':
+                from .browser import request
+                from .executables import linux_node
+                try:
+                    result = request(config.state_dir, linux_node(config.model_service_node), {'action': 'open'})
+                    say('Browser opened. Page: ' + result['pageId'] + '. Ask me to browse, or use the web app Browser panel.')
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    say('Error: ' + str(exc))
             else:
                 say("Unknown command or arguments. Type /help.")
             continue

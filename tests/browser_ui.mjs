@@ -1,0 +1,74 @@
+// Actual native web rendering, using an isolated viewer profile and controlled pages.
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+const config = JSON.parse(fs.readFileSync(0, 'utf8'));
+const puppeteer = createRequire(config.package)('puppeteer-core');
+const browser = await puppeteer.launch({executablePath: config.executable, headless: true,
+  userDataDir: config.profile, defaultViewport: {width: 1450, height: 1000}});
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(config.url);
+  await new Promise(resolve => setTimeout(resolve, 2500));
+  const clickText = async text => {
+    const found = await page.evaluate(value => {
+      const element = [...document.querySelectorAll('button')].find(node => node.innerText.trim() === value);
+      element?.click(); return Boolean(element);
+    }, text);
+    return found;
+  };
+  await clickText('Continue');
+  await clickText('Choose workspace');
+  await new Promise(resolve => setTimeout(resolve, 500));
+  await page.click('button[aria-label="Edit path"]');
+  await page.focus('input[aria-label="Edit path"]');
+  await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+  await page.type('input[aria-label="Edit path"]', config.workspace);
+  await page.keyboard.press('Enter');
+  await new Promise(resolve => setTimeout(resolve, 400));
+  await clickText('Open');
+  await new Promise(resolve => setTimeout(resolve, 600));
+  await page.waitForSelector('[contenteditable="true"]');
+  await page.type('[contenteditable="true"]', 'BROWSER_WEB_TOOL_FIXTURE');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.body.innerText.includes('BROWSER_WEB_DONE'), {timeout: 15000})
+    .catch(async error => { console.log(JSON.stringify({text: await page.evaluate(() => document.body.innerText), errors})); throw error; });
+  await page.click('button[aria-label="Open right sidebar"]');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  await page.evaluate(() => {
+    const button = [...document.querySelectorAll('button')].find(node => node.innerText.startsWith('Browser\n'));
+    if (!button) throw new Error('Browser guide entry missing');
+    button.click();
+  });
+  await page.waitForSelector('input[aria-label="Browser address"]');
+  await page.type('input[aria-label="Browser address"]', config.site);
+  await clickText('Go');
+  await page.waitForFunction(url => document.body.innerText.includes(url) && !document.body.innerText.includes('Working…'), {timeout: 15000}, config.site);
+  async function snapshot() {
+    return page.evaluate(async () => {
+      const pageId = document.querySelector('select[aria-label="Browser tabs"]').value;
+      return (await fetch('/api/qode/browser', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'snapshot', pageId})})).json();
+    });
+  }
+  const state = await snapshot();
+  assert.match(state.text, /EMBEDDED_BROWSER_FIXTURE/);
+  async function clickImageAt(bounds) {
+    const image = await page.$('img[alt^="Live browser"]');
+    const box = await image.boundingBox();
+    await page.mouse.click(box.x + (bounds.x+bounds.width/2)*box.width/1100,
+      box.y + (bounds.y+bounds.height/2)*box.height/750);
+    await page.waitForFunction(() => !document.body.innerText.includes('Working…'));
+  }
+  await clickImageAt(state.elements.find(e => e.tag === 'input').bounds);
+  await page.type('input[aria-label="Text for focused browser field"]', 'TYPED');
+  await clickText('Type');
+  await page.waitForFunction(() => !document.body.innerText.includes('Working…'));
+  await clickImageAt(state.elements.find(e => e.tag === 'button').bounds);
+  assert.match((await snapshot()).text, /CLICKED_FIXTURETYPED/);
+  assert.deepEqual(errors, []);
+  console.log('Embedded browser panel: native tool, live frame, pointer, text input and source URL passed.');
+  await page.screenshot({path: '/tmp/qode-browser-web.png'});
+} finally { await browser.close(); }

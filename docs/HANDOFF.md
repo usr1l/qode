@@ -2,6 +2,55 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Shared dedicated browser and native web panel, 2026-11-05
+
+Both native compositions now expose a `browser` tool, and the web right sidebar's
+Start page offers Browser. The panel shows a live page image with address, tabs,
+history, reload, click, text/key entry, scrolling and explicit shutdown controls.
+It controls the same persistent browser as terminal requests. `/browser` and
+`qode browser open [URL]` open it explicitly. `status`, `stop` and explicit dependency
+`install` commands are available. Core setup installs the pinned Node dependency;
+it never downloads a browser or opens browsing tabs.
+
+Headless is the default, including when no display variables exist. Explicit
+`--headed` opens a Linux window, requiring a display such as WSLg. Switching mode
+requires explicit shutdown first. A private Unix-socket worker owns Chrome beyond
+per-turn native runtime lifetime. The dedicated profile preserves site data across
+restarts and tabs across terminal turns; it never adopts the regular browser
+profile. Puppeteer uses a private debugging pipe and the browser's sandbox defaults.
+Agent interactions use native one-time approvals unless the session has Full
+access. The authenticated panel controls are direct user actions. Opening/reading
+pages and browser search do not add action prompts. Browser traffic and site effects
+are not confined by the native filesystem workspace setting.
+
+Browser search uses a normal search-engine page, defaulting to Bing and configurable
+through QODE_BROWSER_SEARCH_URL. Existing native web_fetch and credential-dependent
+DeepSeek web_search remain unchanged. No new hosted model route is introduced.
+Snapshots use bounded external text and fresh element references; the panel uses
+JPEG frames rather than embedding visited HTML. Disconnects withdraw queued work.
+Already dispatched actions can complete, so interruption reports uncertainty and
+never retries a submission. Shutdown bypasses a stalled action queue. Tabs are
+shared across interfaces, without per-conversation browser isolation. Initial
+controls do not provide uploads, clipboard or browser-extension management.
+See [browser architecture and limits](BROWSER.md).
+
+Verification: all 256 Python tests passed with QODE_TEST_DEEPSEEK=1 and
+QODE_TEST_BROWSER=1, installed DeepSeek 0.2.1-rc.5, Puppeteer Core 25.16.0 and Linux
+Chrome 146.0.7680.164. Controlled local pages and simulated model responses verified
+native terminal/web tool availability, persistence across turns, native approvals
+and rejection, headless operation with no display, real panel navigation/click/type,
+images, stale refs, profile persistence, shutdown, cancelled queued navigation and
+native authentication/Origin refusals. The actual panel screenshot was inspected.
+A separate temporary-profile headed launch passed under WSLg. Public HTML retrieval
+and Bing search returned source text/links; DuckDuckGo reset and Google challenged
+this network during provider checks. Those are provider/network observations, not
+model-quality measurements. An earlier full run hit a timing failure in an unchanged
+model-recovery test; it passed alone and in the final full run. Python compilation,
+JavaScript syntax/model-service behavior, Bash syntax and whitespace checks passed.
+No live LM Studio generation, model changes or existing browser restart was used.
+The private browser dependency was installed; all verification profiles were
+temporary. The unrelated untracked dev-runtime files remain untouched.
+
 ## Native terminal permissions and escalation, 2026-11-05
 
 Interactive `/permissions` now uses DeepSeek's native catalog and effective sandbox/

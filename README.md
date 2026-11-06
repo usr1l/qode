@@ -16,6 +16,8 @@ DeepSeek account or hosted model is needed for Qode's configured local provider.
 - LM Studio installed on the selected inference host, with its local server
   enabled and a downloaded model available before loading.
 - Enough RAM/VRAM for the selected model, context and concurrent predictions.
+- For website browsing, an installed Linux Chrome/Chromium. Headless browsing needs
+  no desktop; visible windows require a Linux display, such as WSLg under WSL2.
 
 Windows-hosted inference with Qode in WSL2 has been exercised. Clean native Linux
 installation and native Linux GPU inference remain unverified. The Python
@@ -29,7 +31,7 @@ In a Linux or Ubuntu/WSL terminal, from a fresh clone:
 ./setup.sh
 ```
 
-This checks prerequisites, installs locked LM Studio SDK dependencies and a private
+This checks prerequisites, installs locked LM Studio SDK and browser-control dependencies and a private
 DeepSeek Harness distribution, then begins setup. Missing prerequisites receive
 platform-specific instructions. It does not download models automatically.
 
@@ -198,7 +200,7 @@ The terminal has a compact model/workspace header, a scrollable conversation,
 status row and persistent message box. Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
-`/session`, `/status`, `/models`, `/settings`, `/permissions`, and `/exit`. Type `/` to open the command menu;
+`/session`, `/status`, `/models`, `/settings`, `/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;
 keep typing to filter it. Up/Down selects, Enter runs the selected command,
 Tab fills it without running, and Esc closes the menu while preserving input.
 Selecting `/resume` fills `/resume ` so you can enter the session ID before sending.
@@ -299,6 +301,49 @@ web composer for image attachments. CLI image attachment and `resume --last`
 produce explicit errors. Old Codex sessions remain on disk but cannot be resumed
 by DeepSeek; no automatic conversation transfer occurs.
 
+## Browsing websites
+
+Open the web app's right sidebar, then select **Browser** on its Start page.
+The panel shows Qode's dedicated browser with an address bar, tabs and a live page
+image. Click the page to focus controls; use the text field below it to type, Enter
+to submit, and the scroll/history controls to navigate. The native pane's fullscreen
+control gives the page more space. This browser has its own persistent profile;
+you can sign into sites there without importing your regular browser's cookies.
+
+Both interfaces can use it when you ask, for example: “Open https://pptr.dev and
+find the headless-mode documentation.” Browser search uses ordinary Bing pages
+by default and needs no API key. The native `web_fetch` tool also reads public text
+pages; native `web_search` uses DeepSeek's separate optional cloud search credential.
+Search providers can challenge or block requests; Qode reports that outcome.
+
+Headless mode is the default and works without a desktop display. Terminal `/browser`
+opens a blank tab, while these Linux commands choose a URL and explicit mode:
+
+```bash
+qode browser open --headless https://pptr.dev
+qode browser status
+qode browser stop
+qode browser open --headed https://pptr.dev
+```
+
+The agent can also request a visible window when you ask for one. Stop the browser
+before switching modes. Closing Qode preserves browsing tabs for follow-up turns;
+`qode browser stop` closes them and preserves saved profile data. Both interfaces share
+these tabs, so coordinate work when acting on the same page.
+
+Agent clicks, typing, key presses and closing/stopping request native approval
+unless the conversation has Full access. Direct panel controls are your own actions.
+An interrupted action may already have completed; inspect the page before repeating
+a submission. The first panel supports text, clicks and key controls; file uploads,
+clipboard and extension management are not implemented.
+
+Setup installs the pinned browser-control package without downloading Chrome.
+For an older checkout, run `qode browser install` once. Missing Chrome produces an
+explicit installation message. Set `QODE_BROWSER_EXECUTABLE` to an existing Linux
+Chrome/Chromium executable when discovery needs help. See [browser settings,
+data locations and limits](docs/BROWSER.md). After updating this checkout, preserve
+drafts and restart an existing web server to load the new panel.
+
 ## Commands
 
 | Command | Purpose |
@@ -321,6 +366,9 @@ by DeepSeek; no automatic conversation transfer occurs.
 | `qode --no-web` | Open only the terminal |
 | `qode web --foreground` | Run the browser server in the foreground |
 | `qode web --no-open --port 8766` | Print the authenticated address on another port |
+| `qode browser install` | Install the pinned browser-control dependency |
+| `qode browser open [URL] [--headless\|--headed]` | Open the dedicated browsing profile |
+| `qode browser status` / `qode browser stop` | Inspect or close the browsing worker |
 | `qode chat "TASK" [--json]` | Run one native headless task |
 | `qode resume [ID] [--prompt TEXT]` | Open web history or continue a headless session |
 
