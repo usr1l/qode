@@ -283,6 +283,28 @@ as redundant. Preserve model-selected independent calls and native restrictions.
 Evidence: test/docs candidate `fde849c` and private
 `qode-efficiency-candidates-2026-11-06/E17-native-parallel-io.json`.
 
+### E11: provider transport capability and initial live comparison
+
+With physical32768 and checkpoints0, three counterbalanced Responses follow-up
+pairs returned the correct retained code. Full replay transmitted5550 bytes;
+previous_response_id transmitted346. Both modes reported1542 input tokens and
+zero cached input. Replay times were10.261/10.612/10.229 seconds; linked times
+were10.597/10.712/10.585. Network payload reduction did not reduce prefill or
+completed-answer time in this configuration. A checkpoint-enabled comparison
+remains before deciding whether additional native stateful integration is useful.
+Evidence: `e11/stateful32k-checkpoint0-a/results.json`.
+
+Actual append-only capability probes used the formats emitted by pinned pi-ai.
+Ordinary top-level function definitions produced a valid fixture_echo(value=7)
+call through both Responses and Chat Completions. Responses additional_tools
+items failed HTTP400 with Invalid type for input. Putting tools on a mid-history
+Chat Completions system message returned ordinary JSON text and finish_reason
+stop, not a native function call. The installed Qwen template references the
+global tools array only, with no message.tools or additional_tools rendering.
+Therefore append-only tool transport is unsupported for this loaded backend and
+template. Do not enable provider capability flags or invent a text-call fallback.
+Evidence: `e11/tool-updates32k-zero-a/results.json`; no production protocol change.
+
 ### E12: persistent ACP prototype rejected
 
 A terminal-owned native ACP prototype completed 120/120 controlled turns across
