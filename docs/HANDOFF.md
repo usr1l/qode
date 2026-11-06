@@ -2,6 +2,50 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Tool search and smaller initial context, 2026-11-06
+
+Implemented on feat/tool-search from b8a3cc2. Both headless and Standard web lazy
+agents start with read, skill, web_search, web_fetch, search_tools and load_tools.
+Unknown custom tools remain visible. Coding includes shell, file editing/search
+and job controls; planning, images, questions and presentation are now deferred
+alongside the existing browsing, goals, delegation and scheduling groups.
+
+search_tools accepts a task description or exact name and searches registered
+metadata locally. Bounded keyword matching activates at most two matching bundles
+in the same call; no Internet, auxiliary model or tool implementation enters the
+index. load_tools remains compatible. Both use the existing native projection,
+retain per-chat selections and enforce next-request admission. Matching usage
+instructions follow the tools. Active plan policy, general file-link guidance,
+required workspace instructions and native permissions remain in force. Eager,
+PTC, custom presets and subagent compositions keep their existing behavior.
+
+The repository AGENTS.md entry shrank from 16,560 to 2,505 bytes. Its complete
+prior instructions are retained in docs/AGENT_WORKFLOWS.md, required before Qode
+repository work; ordinary conversation does not preload that reference. The
+migration was checked against the original text. Other workspace rules are not
+changed. Native skills already load their bodies on demand.
+
+A controlled fresh headless fixture (including the same custom echo tool before
+and after) reduced schema JSON from 11,474 to 2,416 characters and system text
+from 2,824 to 1,713. Native estimated total input fell from 3,581 to 1,135 tokens.
+These are fixture measurements, not LM Studio tokenizer counts or latency claims.
+Loaded bundles still accompany later requests and discovery can add a model step.
+
+Final verification passed all 351 tests with QODE_TEST_DEEPSEEK=1 and
+QODE_TEST_BROWSER=1, with no skips, on private DeepSeek 0.2.1-rc.5 and controlled
+providers. Coverage includes actual native web and terminal compositions,
+search/exact matches, invalid and unmatched queries, repeated loading, premature
+calls, custom-name collisions, permission denial, resume/model switches,
+compaction, reference deferral and eager/lazy transitions. The compaction fixture
+now supplies multiple complete turns to exceed its budget with the smaller core;
+the approval and browser fixtures explicitly select their intended loading mode.
+Python/JavaScript/Bash syntax, model-service behavior and whitespace checks passed.
+
+The terminal launches a fresh native process on each turn and reads the updated
+plugin then. An existing native web server needs an explicit restart after drafts
+are saved. No running interface was restarted, and no user model, settings or
+history was edited. Unrelated scripts/dev_runtime remains untouched.
+
 ## Search-first research and integration, 2026-11-06
 
 The user selected Bing RSS to avoid accounts and another service. Both launch

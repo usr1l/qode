@@ -215,7 +215,7 @@ class NativeBrowserTests(FixtureSite, unittest.TestCase):
         f.responses = [({'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'load-browser', 'type': 'function',
             'function': {'name': 'load_tools', 'arguments': '{"groups":["browsing"]}'}}]}, 'tool_calls'),
             self.tool(action='open', url=self.url, headless=True)]
-        session = f.run_turn()
+        session = f.run_turn(tool_loading='lazy')
         self.assertNotIn('browser', [t['function']['name'] for t in f.requests[0]['tools']])
         self.assertIn('web_fetch', [t['function']['name'] for t in f.requests[0]['tools']])
         self.assertIn('browser', [t['function']['name'] for t in f.requests[1]['tools']])
@@ -223,11 +223,11 @@ class NativeBrowserTests(FixtureSite, unittest.TestCase):
         state = browser.request(self.root, self.node, {'action': 'snapshot', 'pageId': page['id']})
         ref = next(row['ref'] for row in state['elements'] if row['tag'] == 'input')
         f.responses = [self.tool(action='type', pageId=page['id'], ref=ref, text='approved-value')]
-        f.run_turn(session_id=session, outcome='allowed-once')
+        f.run_turn(tool_loading='lazy', session_id=session, outcome='allowed-once')
         self.assertEqual(len([e for e in f.controls if e['type'] == 'approval']), 1)
         self.assertEqual(browser.request(self.root, self.node, {'action': 'tabs'})['tabs'][-1]['id'], page['id'])
         f.responses = [self.tool(action='key', pageId=page['id'], key='Enter')]
-        f.run_turn(session_id=session, outcome='rejected')
+        f.run_turn(tool_loading='lazy', session_id=session, outcome='rejected')
         self.assertEqual(len([e for e in f.controls if e['type'] == 'approval']), 1)
         self.assertEqual(browser.request(self.root, self.node, {'action': 'snapshot', 'pageId': page['id']})['url'], self.url)
 

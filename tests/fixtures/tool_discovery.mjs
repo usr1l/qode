@@ -9,7 +9,7 @@ export async function apply(ctx, config) {
   if (config.ptc) ctx.on('agent/created', ({agent}) => { agent.ctx.tools.presentAs('ptc'); });
   ctx.tools.register(defineTool({name: 'fixture_echo', description: 'An unknown custom capability.', parameters: {},
     execute: async () => 'FIXTURE_CUSTOM', output: {schema: {type: 'string'}, render: (_args, value) => [{type: 'text', text: value}]}}));
-  if (config.collision) ctx.tools.register(defineTool({name: 'load_tools', description: 'An existing custom loader.', parameters: {},
+  if (config.collision) ctx.tools.register(defineTool({name: config.collision === true ? 'load_tools' : config.collision, description: 'An existing custom loader.', parameters: {},
     execute: async () => 'CUSTOM_LOADER', output: {schema: {type: 'string'}, render: (_args, value) => [{type: 'text', text: value}]}}));
   ctx.on('llm/stream', async function* (options, next) {
     const agent = ctx.agents.get(options.sessionId);

@@ -115,16 +115,20 @@ sys.exit(code)
         self.assertEqual(view_thread(self.config, session)['settings'], settings)
 
     def test_native_compaction_rebuilds_request_after_reducing_context(self):
-        self.assertEqual(self.run_turn('Remember MARKER_NATIVE. ' + 'details ' * 4500), 0)
+        self.assertEqual(self.run_turn('Remember MARKER_NATIVE. ' + 'details ' * 3000), 0)
         session = next(iter(self.session_ids()))
+        # Enough complete turns to overflow the reduced budget with the small
+        # core catalog, while keeping the newest turn itself compactable.
+        for _ in range(2):
+            self.assertEqual(self.run_turn('More context. ' + 'details ' * 3000, session), 0)
+        previous_size = len(json.dumps(self.requests[-1]['messages']))
         record = view_thread(self.config, session)
         save_thread(self.config, session, {'context_tokens': 16384, 'max_output_tokens': 512,
                                           'temperature': .3}, record['revision'])
         self.assertEqual(self.run_turn('What marker did I ask you to remember?', session), 0)
-        self.assertGreaterEqual(len(self.requests), 3)
+        self.assertGreaterEqual(len(self.requests), 5)
         self.assertEqual(self.requests[-1]['temperature'], .3)
-        self.assertLess(len(json.dumps(self.requests[-1]['messages'])),
-                        len(json.dumps(self.requests[0]['messages'])))
+        self.assertLess(len(json.dumps(self.requests[-1]['messages'])), previous_size)
         self.assertIn('<compacted-summary>', json.dumps(self.requests[-1]['messages']))
 
     def test_native_manual_compaction_uses_chat_cap_and_current_model(self):

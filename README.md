@@ -179,15 +179,25 @@ its settings; switching the shared model preserves them. New chats start from th
 model defaults. Existing chats keep their saved values when defaults change.
 
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
-The model starts with coding, image reading, `web_search`, `web_fetch` and essential
-controls, plus a short capability index. It calls `load_tools` to add optional
-interactive browsing, goals, delegation,
-workflows or scheduling when available. Each chat retains its own loaded groups
-across resume and compaction. Choose **All tools** in chat settings to expose the
-full catalog on the next turn. PTC, Minimal, Creator, custom presets and subagents
-retain their existing catalogs in this release. Custom tools remain visible.
-Discovery preserves native permissions and context limits. It can add a model
-request; reduced schema size does not guarantee lower task latency.
+Fresh chats start with six built-in tools: `read`, `skill`, `web_search`,
+`web_fetch`, `search_tools` and `load_tools`. The agent calls, for example,
+`search_tools({"query":"edit files"})` to find and load the coding bundle, including
+background-job controls. Search runs locally against registered capability
+metadata, without another model or an Internet request. Tools and their usage
+instructions become available in the next model request; native permissions
+still govern execution. You can ask normally without typing tool calls yourself.
+
+Coding, planning, image reading, structured questions, file presentation,
+interactive browsing, goals, delegation and scheduling load when needed and
+available. `load_tools` remains a direct group loader. Each chat retains its
+loaded groups across resume and compaction. Choose **All tools** in chat settings
+to expose the full catalog on the next turn. PTC, Minimal, Creator, custom presets
+and subagents retain their existing catalogs. Unknown custom tools remain visible.
+Discovery can add a model request; fewer schemas do not guarantee lower latency.
+
+This repository's `AGENTS.md` keeps essential rules and directs repository tasks
+to the full [agent workflows](docs/AGENT_WORKFLOWS.md). Ordinary chat does not
+preload those details. Other workspaces retain their own native instruction rules.
 
 Qode uses text search and page fetching for ordinary internet lookups. Search
 defaults to Bing RSS without an account or API key and opens no browser tabs.

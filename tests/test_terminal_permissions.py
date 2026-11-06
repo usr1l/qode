@@ -239,7 +239,7 @@ class NativeTerminalPermissionTests(unittest.TestCase):
         return permissions_request(self.config, workspace=str(self.workspace),
                                    session_id=session_id, preset=preset)
 
-    def run_turn(self, *, outcome='rejected', **kwargs):
+    def run_turn(self, *, outcome='rejected', tool_loading='eager', **kwargs):
         self.events = []
         self.controls = []
         diagnostics = []
@@ -265,9 +265,11 @@ class NativeTerminalPermissionTests(unittest.TestCase):
         watchdog.daemon = True
         watchdog.start()
         try:
+            from local_harness.thread_settings import thread_defaults
+            settings = {**thread_defaults(self.config), 'tool_loading': tool_loading}
             result = launch(self.config, web=False, prompt='Perform the fixture task.',
                             json_events=True, output=output, workspace=str(self.workspace),
-                            terminal_control=control, **kwargs)
+                            terminal_control=control, thread_settings=settings, **kwargs)
         finally:
             watchdog.cancel()
         evidence = json.dumps({'requests': len(self.requests), 'events': self.events,

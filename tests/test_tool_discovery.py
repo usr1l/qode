@@ -95,6 +95,59 @@ class NativeToolDiscoveryTests(unittest.TestCase):
     def names(request):
         return {tool['function']['name'] for tool in request.get('tools', [])}
 
+    def test_required_instructions_remain_and_reference_bodies_load_only_when_read(self):
+        (self.root / 'AGENTS.md').write_text('REQUIRED_RULE: Preserve native approvals. '
+            'Read WORKFLOW.md before repository edits; ordinary chat does not require it.')
+        (self.root / 'WORKFLOW.md').write_text('DEFERRED_WORKFLOW_MARKER')
+        self.responses = [[('read', {'file_path': str(self.root / 'WORKFLOW.md')})]]
+        self.run_turn()
+        initial = json.dumps(self.requests[0]['messages'])
+        self.assertIn('REQUIRED_RULE', initial)
+        self.assertNotIn('DEFERRED_WORKFLOW_MARKER', initial)
+        self.assertIn('DEFERRED_WORKFLOW_MARKER', json.dumps(self.requests[1]['messages']))
+
+    def test_search_loads_coding_with_jobs_and_instructions_only_after_admission(self):
+        self.responses = [[('search_tools', {'query': 'edit files'}),
+                           ('bash', {'command': 'printf PREMATURE', 'description': 'Premature fixture'})],
+                          [('bash', {'command': 'printf SEARCH_EXECUTED', 'description': 'Controlled fixture'})]]
+        session = self.run_turn()
+        core = self.names(self.requests[0])
+        self.assertEqual(core, {'read', 'skill', 'web_search', 'web_fetch', 'search_tools', 'load_tools', 'fixture_echo'})
+        self.assertNotIn('Track every background job', self.requests[0]['messages'][0]['content'])
+        self.assertIn('TOOL_NOT_LOADED', json.dumps(self.requests[1]['messages']))
+        self.assertNotIn('PREMATURE', ''.join(m['content'] for m in self.requests[1]['messages'] if m['role'] == 'tool'))
+        self.assertIn('SEARCH_EXECUTED', json.dumps(self.requests[2]['messages']))
+        for name in ['bash', 'write', 'edit', 'glob', 'grep', 'working_directory', 'job_output', 'job_kill', 'job_list']:
+            self.assertIn(name, self.names(self.requests[1]))
+        self.assertIn('Track every background job', self.requests[1]['messages'][0]['content'])
+        self.assertNotIn('read_image', self.names(self.requests[1]))
+        self.run_turn(session)
+        self.assertIn('bash', self.names(self.requests[-1]))
+        self.run_turn()
+        self.assertNotIn('bash', self.names(self.requests[-1]))
+
+    def test_search_invalid_no_match_repeat_and_exact_visible_tool(self):
+        self.responses = [[('search_tools', {'query': ''})], [('search_tools', {'query': 'x' * 257})],
+                          [('search_tools', {'query': 'no-such-capability-xyz'})],
+                          [('search_tools', {'query': 'fixture_echo'})],
+                          [('search_tools', {'query': 'read_image'})], [('search_tools', {'query': 'read_image'})]]
+        self.run_turn()
+        first = self.names(self.requests[0])
+        for request in self.requests[1:5]:
+            self.assertEqual(self.names(request), first)
+        for request in self.requests[5:]:
+            self.assertEqual(self.names(request), first | {'read_image'})
+        self.assertIn('No matching tools', json.dumps(self.requests[3]['messages']))
+        self.assertNotIn('bash', self.names(self.requests[-1]))
+
+    def test_search_name_collision_keeps_custom_tool(self):
+        self.collision = 'search_tools'
+        self.run_turn()
+        self.assertIn('workflow', self.names(self.requests[0]))
+        self.assertNotIn('load_tools', self.names(self.requests[0]))
+        tool = next(t['function'] for t in self.requests[0]['tools'] if t['function']['name'] == 'search_tools')
+        self.assertEqual(tool['description'], 'An existing custom loader.')
+
     def test_discovery_denies_premature_calls_and_survives_resume_model_switch_and_isolation(self):
         self.responses = [[('load_tools', {'groups': ['invalid']})],
             [('load_tools', {'groups': ['browsing']}), ('browser', {'action': 'status'})],
@@ -135,22 +188,24 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         endpoint = self.config.endpoint.removesuffix('/v1')
         self.responses = [[('bash', {'description': 'Read a controlled failed retrieval',
                                    'command': f'curl -s {endpoint}/fail-{i}'})] for i in range(4)]
+        self.responses.insert(0, [('search_tools', {'query': 'bash'})])
         session = self.run_turn(expected_code=1)
-        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(len(self.requests), 4)
         self.assertEqual(len(self.fetches), 3)
         self.assertIn('QODE_RETRIEVAL_STOP', json.dumps(self.events) + str(self.errors))
         self.responses = [[('bash', {'description': 'Try the controlled source on follow-up',
                                    'command': f'curl -s {endpoint}/fail-0'})]]
         self.run_turn(session, prompt='Continue with a new approach.')
-        self.assertEqual(len(self.requests), 5)
+        self.assertEqual(len(self.requests), 6)
         self.assertEqual(len(self.fetches), 4)
 
     def test_distinct_retrievals_cannot_extend_a_turn_indefinitely(self):
         endpoint = self.config.endpoint.removesuffix('/v1')
         self.responses = [[('bash', {'description': 'Read another controlled source',
                                    'command': f'curl -s {endpoint}/page-{i}'})] for i in range(14)]
+        self.responses.insert(0, [('load_tools', {'groups': ['coding']})])
         self.run_turn(expected_code=1)
-        self.assertEqual(len(self.requests), 13)
+        self.assertEqual(len(self.requests), 14)
         self.assertEqual(len(self.fetches), 12)
         self.assertIn('limit of 12', str(self.errors))
 
@@ -169,10 +224,11 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         endpoint = self.config.endpoint.removesuffix('/v1')
         self.responses = [[('bash', {'description': 'Read a controlled large result',
                                    'command': f'curl -s {endpoint}/large'})]] * 4
+        self.responses.insert(0, [('load_tools', {'groups': ['coding']})])
         self.run_turn(expected_code=1)
-        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(len(self.requests), 4)
         self.assertEqual(len(self.fetches), 2)
-        result = next(m['content'] for m in self.requests[1]['messages'] if m['role'] == 'tool')
+        result = next(m['content'] for m in reversed(self.requests[2]['messages']) if m['role'] == 'tool')
         self.assertLess(len(result), 12000)
         self.assertIn('HEAD_MARKER', result)
         self.assertIn('TAIL_MARKER', result)
@@ -188,6 +244,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         session = self.run_turn(settings=settings)
         self.assertIn('workflow', self.names(self.requests[-1]))
         self.assertNotIn('load_tools', self.names(self.requests[-1]))
+        self.assertNotIn('search_tools', self.names(self.requests[-1]))
         eager_bytes = len(json.dumps(self.requests[-1]['tools']))
         record = view_thread(self.config, session)
         save_thread(self.config, session, {**record['settings'], 'tool_loading': 'lazy'}, record['revision'])

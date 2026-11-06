@@ -144,13 +144,27 @@ Qode now mounts `scripts/deepseek_runtime/tool-discovery/` through the shared
 launch overlay. On demand is the default for headless and Standard web agents;
 All tools restores the baseline catalog. Other presets, PTC and subagents keep
 their native compositions. Unknown custom tools remain visible; an existing
-custom `load_tools` registration keeps the full catalog without being shadowed.
+custom `load_tools` or `search_tools` registration keeps the full catalog without being shadowed.
 
 The plugin filters known optional schemas and their matching prompt sections in
 the native `system-prompt/assemble` waterfall, before header persistence and
 token accounting. Required instructions, runtime contexts and native skill
-loading remain intact. A scoped ordinary `load_tools` function activates bounded
-groups from the calling agent's existing catalog. A monotonic native guard rejects
+loading remain intact. The six built-in core tools are `read`, `skill`,
+`web_search`, `web_fetch`, `search_tools` and the compatible `load_tools` loader.
+Coding and jobs, planning, images, structured questions and presentation now join
+the existing browsing/goals/delegation/scheduling bundles. Job instructions travel
+with the coding tools. Active plan restrictions and general web file-link rules
+remain in the prompt. Only the exact pinned native `present` usage paragraph is
+deferred; unrecognized text is preserved.
+
+`search.mjs` ranks registered names/descriptions and curated group keywords locally.
+A 1-256 character query selects at most two matches; exact tool names resolve to
+their bundle (or report an already-visible tool). It loads matching bundles during
+the same call, without remote search, another model, or implementation/schema text
+in its index. Empty, invalid and unmatched queries do not expand the catalog.
+`load_tools` offers explicit group selection. Both share one activation path and
+native session projection, so concurrent selections and repeated loading preserve
+the union without granting execution rights. A monotonic native guard rejects
 direct calls absent from the admitted header, including calls issued in the same
 batch as discovery. Workflow nested dispatch and native permissions stay upstream.
 

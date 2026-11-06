@@ -261,9 +261,13 @@ class NativeDeepSeekTests(unittest.TestCase):
                 def do_POST(self):
                     data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                     requests.append(data)
-                    if len(requests) <= 2:
+                    if len(requests) == 1:
+                        delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'find-write',
+                            'type': 'function', 'function': {'name': 'search_tools', 'arguments': '{"query":"write"}'}}]}
+                        finish = 'tool_calls'
+                    elif len(requests) <= 3:
                         arguments = {'file_path': str(target), 'content': 'SHOULD_NOT_EXIST'}
-                        if len(requests) == 2:
+                        if len(requests) == 3:
                             arguments.update(sandbox_permissions='workspace-write', justification='Fixture retry of denied write')
                         delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'call_denied',
                                  'type': 'function', 'function': {'name': 'write', 'arguments': json.dumps(
@@ -292,7 +296,7 @@ class NativeDeepSeekTests(unittest.TestCase):
                     'local_harness.model_relay.ModelManager', return_value=fixture_manager(config)), redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(run_terminal(config, ask=lambda _: next(commands)), 0)
             self.assertFalse(target.exists())
-            self.assertEqual(len(requests), 3, output.getvalue())
+            self.assertEqual(len(requests), 4, output.getvalue())
             self.assertIn('Tool: write', output.getvalue())
             self.assertIn('Tool result: error', output.getvalue())
             self.assertIn('approval', output.getvalue().lower())
@@ -349,7 +353,7 @@ class NativeDeepSeekTests(unittest.TestCase):
                             'function': {'name': 'web_fetch', 'arguments': '{"url":"https://example.test/schedule"}'}}]}, 'tool_calls'
                     elif len(browser_model_requests) == 3:
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'load-browser', 'type': 'function',
-                            'function': {'name': 'load_tools', 'arguments': '{"groups":["browsing"]}'}}]}, 'tool_calls'
+                            'function': {'name': 'search_tools', 'arguments': '{"query":"browser"}'}}]}, 'tool_calls'
                     elif len(browser_model_requests) == 4:
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'web-browser', 'type': 'function',
                             'function': {'name': 'browser', 'arguments': '{"action":"open","headless":true}'}}]}, 'tool_calls'
@@ -511,7 +515,9 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertNotIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('web_search', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('web_fetch', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
-                        self.assertIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
+                        self.assertEqual({tool['function']['name'] for tool in browser_model_requests[0]['tools']},
+                                         {'read', 'skill', 'web_search', 'web_fetch', 'load_tools', 'search_tools'})
+                        self.assertNotIn('Use present when', browser_model_requests[0]['messages'][0]['content'])
                         self.assertIn('SEARCH_SOURCE_FIXTURE', json.dumps(browser_model_requests[1]['messages']))
                         self.assertIn('PAGE SOURCE FIXTURE', json.dumps(browser_model_requests[2]['messages']))
                         self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[3]['tools']])

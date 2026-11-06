@@ -73,18 +73,26 @@ next turn; an active turn retains its snapshot.
 default) or `eager` (All tools). Reading an older record without this field does
 not rewrite it. Both editors offer the same choices. The lazy catalog is active
 for local headless tasks and Standard web agents. Other presets, PTC transports
-and subagents retain native full catalogs. An existing custom `load_tools` tool
+and subagents retain native full catalogs. An existing custom `load_tools` or `search_tools` tool
 also retains the full catalog rather than being shadowed by Qode.
 
-On demand keeps ordinary file/shell tools, image reading, job controls, skills
-and planning available. Web questions and presentation remain direct. A bounded
-index describes the optional browsing, goals, delegation/workflows and scheduling
-groups available in the current native scope. `load_tools` activates registered
-tools for the next request. Group selection persists in native plugin records,
-independently for each conversation, and never grants execution permission.
+On demand starts with `read`, `skill`, `web_search`, `web_fetch`, `search_tools`
+and `load_tools`, plus any unknown custom tools. Coding and job controls form one
+bundle so shell users retain job cleanup capabilities. Planning, local image
+reading, structured questions, file presentation, browsing, goals, delegation and
+scheduling are separate bundles, offered only where their tools are registered.
+Native image attachments remain handled by the native interface.
+
+`search_tools` accepts a task description or exact tool name (1-256 characters).
+It performs bounded local keyword matching and activates up to two matching
+bundles in one call. An unmatched query loads nothing. `load_tools` remains an
+explicit group selector. Neither executes the selected tools or grants permission.
+Groups and matching tool instructions appear in the next request, persist in
+native plugin records independently for each chat, and survive resume/compaction.
 Unknown custom tools stay visible. Schema filtering runs before native header
 logging and context measurement; the relay remains a transparent fixed-upstream
 transport. Already loaded groups remain selected when returning from eager mode.
+Existing conversations are not reset to the smaller starting catalog.
 
 Private `state_dir/thread-settings/<native-session-id>.json` files hold only these
 preferences and a revision, never messages or a second history store. Atomic saves
