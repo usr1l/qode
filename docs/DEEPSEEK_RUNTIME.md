@@ -128,6 +128,12 @@ See [configuration](CONFIGURATION.md#editable-model-defaults) for precedence and
 
 ### Local request context
 
+The [November 6 efficiency audit](EFFICIENCY_AUDIT.md) compares measured terminal,
+Standard web and PTC payloads, live cache boundaries and thinking behavior with
+Codex's documented architecture. It contains proposed experiments, not adopted
+runtime changes. Terminal and web share catalog policy but retain different
+native instructions; one PTC schema can still embed a large tool SDK.
+
 Before Qode's on-demand loader, controlled captures with the pinned 0.2.1-rc.5 runtime found 26 tool definitions
 in the headless profile (21,565 bytes of compact JSON) and 32 in Standard web
 (29,761 bytes). Each captured initial turn, follow-up and tool continuation sent

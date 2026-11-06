@@ -2,6 +2,45 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Efficiency audit and experiment plan, 2026-11-06
+
+Audited dev 491fa3c in audit/efficiency-comparison, isolated from concurrent
+terminal-layout work. EFFICIENCY_AUDIT.md compares Qode/Qwen with documented
+Codex architecture and inspected Codex 0.163.0 source; installed Codex is 0.166.0.
+No hosted Codex quality/latency benchmark or production optimization was made.
+The report and reviewed benchmark ledgers distinguish live, controlled and
+proposed work; raw synthetic evidence stays outside Git in the private outputs
+directory identified in docs/benchmarks/README.md.
+
+Live Q6_K probes reproduced full prefill on byte-identical 1,874-token requests at
+zero checkpoints. Native tool continuations also demonstrated partial reuse,
+so caching is not globally broken. The matching engine source is llama.cpp
+b11026/b49650adb (CUDA backend 2.41.0); recurrent checkpoint A/B is the first
+backend experiment, with per-slot memory constraints. Five live native smoke
+turns passed, including a 139.355 s six-request repair with two public assertions.
+The model first confused a missing skill with executable tool discovery. Three
+simple direct tasks completed with reasoning_effort=none; default-thinking
+256-token controls exhausted output in reasoning without a visible answer.
+Raw reasoning_effort=off was rejected HTTP 400 and is retained as a compatibility test.
+
+Three-repeat controlled measurements cover headless lazy/eager/PTC and actual
+Standard web. PTC's one schema embeds 30,119 system characters. Web still includes
+1,327 characters of harness-development instructions during ordinary chat.
+Lazy scripted tool work required an extra model round but less summed estimated
+input. These are payload/overhead findings, not inference speedup measurements.
+
+All 51 targeted native/browser integration tests passed with zero skips. Default
+discovery passed 270 with 81 skips; reusing existing pinned terminal dependencies
+recovered 40 skipped checks (supplemental 42 passed, 1 native skip; two repeats).
+Python compilation, model-service behavior, Bash syntax and whitespace checks
+passed. Default remaining skips are opt-in gates; suite counts overlap.
+
+Final live snapshot confirmed the original model instance and load settings,
+idle with zero queued work and no remaining inference records. No model reload,
+saved configuration edit, personal-history edit or existing-interface restart
+occurred. Planned optimizations require their own measured feature branches and
+both terminal/web verification; the audit does not enable them.
+
 ## Terminal layout, activity and task duration, 2026-11-06
 
 Work uses feat/terminal-layout from dev 491fa3c. The user requested a simpler chat

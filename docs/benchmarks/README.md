@@ -9,6 +9,9 @@
 | [context_attempts.csv](context_attempts.csv) | Successful, blocked and cancelled model loads | Append each attempt with its requested settings and outcome; distinguish verified loaded settings |
 | [published_benchmarks.csv](published_benchmarks.csv) | Online checkpoint scores and quantization fidelity references | One metric per row with model, scope, source URL and checked date |
 | [2026-10-29-notes.md](2026-10-29-notes.md) | Original detailed history and provenance | Retain as the dated record; its final model state is historical |
+| [../EFFICIENCY_AUDIT.md](../EFFICIENCY_AUDIT.md) | November 6 Qode/Codex architecture comparison, measured efficiency and experiment plan | Separate controlled providers, live local probes and untested proposals |
+| [efficiency_requests.csv](efficiency_requests.csv) | November 6 provider-request usage, client timing and backend prompt evaluation | Keep logical input counts distinct from actually evaluated prompt tokens |
+| [request_context.csv](request_context.csv) | Repeated controlled headless/web catalog and context measurements | Schema bytes and native estimated tokens are not actual model-token counts |
 
 | Adding future data | Convention |
 | --- | --- |
@@ -96,3 +99,25 @@ Keep these evidence directories, generated output, local endpoint details and
 model files out of Git. The committed CSVs contain reviewed measurements and
 relative evidence references only. Changes to this documentation do not rerun
 inference or change saved model settings.
+
+## Efficiency audit evidence, 2026-11-06
+
+Private raw evidence and reproduction scripts are under
+`${HOME}/outputs/qode-efficiency-audit-2026-11-06/`. `live/` contains direct
+cache probes, native smoke tasks, thinking controls, settings fingerprints and
+final-state verification. `qode-controlled-*-results.json` contains the simulated
+native headless/web and scripted-tool trials. The adjacent notes describe exact
+test commands, fixture differences and timing methodology. Generated private
+paths and user-state identifiers are excluded from the reviewed CSVs.
+
+All live requests used the same preloaded Q6_K instance; no load operation or
+concurrency batch was attempted. Native smoke tests used a 16K logical chat
+budget against 128K physical capacity. Intentional eight-token cache probes,
+96/256-token truncated thinking attempts, the rejected `reasoning_effort=off`
+request, and successful `none` requests are retained separately. A capped run
+with no visible answer does not establish inability to solve the task.
+
+WSL client monotonic timing and Windows backend timing are separate clocks;
+their components do not always sum exactly. Memory values are before/after
+snapshots, not sampled minima. No throughput, tail-latency, long-context,
+checkpoint-on or hosted-Codex quality claim follows from these small probes.
