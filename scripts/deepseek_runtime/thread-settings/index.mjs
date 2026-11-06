@@ -1,4 +1,5 @@
 // Native Connection owns authentication. Python owns validated atomic settings.
+import {tokenCounter} from './token-counter.mjs';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
@@ -94,7 +95,10 @@ export async function apply(ctx, config) {
   };
   const guard = createContextGuard({getAgent: id => ctx.agents.get(id),
     getSnapshot: agent => snapshots.get(agent), getEngine: engineOf,
-    compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest});
+    compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest,
+    countPayload: config.tokenCounter ? tokenCounter(config.tokenCounter, message => ctx.logger.warn(message)) : undefined,
+    payloadHookReady: () => ctx.get('qodePayloadAdmission')?.version === 1,
+    warn: message => ctx.logger.warn(message)});
   const preferences = (agent, signal) => {
     if (!turnPreferences.has(agent)) {
       const pending = initialize(agent.session, signal).then(() =>
@@ -106,6 +110,7 @@ export async function apply(ctx, config) {
   };
   ctx.provide('qodeThreadSettings', {
     preferences,
+    admitPayload: guard.admitPayload,
     async compactNow(engine, agent, signal, sourceCommandId) {
       signal?.throwIfAborted();
       await initialize(agent.session, signal);

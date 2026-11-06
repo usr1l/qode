@@ -42,7 +42,8 @@ async function testAdapter() {
   fs.mkdirSync(sdk, {recursive: true});
   fs.writeFileSync(path.join(sdk, 'package.json'), JSON.stringify({type: 'module', exports: './index.js'}));
   fs.writeFileSync(path.join(sdk, 'index.js'), fakeSdk);
-  fs.copyFileSync(path.join(service, 'service.mjs'), path.join(directory, 'service.mjs'));
+  for (const name of ['service.mjs', 'token_count.mjs', 'token_projection.mjs'])
+    fs.copyFileSync(path.join(service, name), path.join(directory, name));
   const child = spawn(process.execPath, [path.join(directory, 'service.mjs'), 'http://127.0.0.1:1234/v1']);
   const messages = [], waiters = [];
   let errors = '';

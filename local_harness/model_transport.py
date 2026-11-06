@@ -101,7 +101,8 @@ class ModelAdapter:
             self._start()
             self._pending[identifier] = (result, progress, self._process)
             try:
-                self._process.stdin.write(json.dumps({"id": identifier, "action": action, **arguments}) + "\n")
+                self._process.stdin.write(json.dumps({"id": identifier, "action": action, **arguments},
+                    **({"ensure_ascii": False, "separators": (",", ":")} if action == "token_count" else {})) + "\n")
                 self._process.stdin.flush()
             except OSError as exc:
                 self._pending.pop(identifier, None)

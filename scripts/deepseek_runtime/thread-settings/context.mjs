@@ -55,16 +55,32 @@ export function failure(code, message) {
   return {type: 'finish', reason: {kind: 'error', failure: {code, message}}};
 }
 
-export function createContextGuard({getAgent, getSnapshot, getEngine, compact, isAgentRequest}) {
+export function createContextGuard({getAgent, getSnapshot, getEngine, compact, isAgentRequest, countPayload, payloadHookReady = () => true, warn = () => {}}) {
   const retries = new WeakMap();
   const grants = new WeakMap();
   const MAX_REBUILDS = 2;
   function clear(agent) { retries.delete(agent); grants.delete(agent); }
-  async function reduce(agent, settings, options, signal, trigger) {
+  async function reduce(agent, settings, options, signal, trigger, exactTokens) {
     signal?.throwIfAborted();
     const engine = getEngine(agent);
     const view = compactionView(engine, settings, options);
     const generation = agent.session.surface.replaceGeneration;
+    if (exactTokens !== undefined) {
+      const meter = view.ctx.tokenMeter;
+      const nativeMeasure = meter.measure;
+      // Native selection retains a balanced recent tail and can summarize
+      // earlier completed tool steps in the same turn. Retaining the entire
+      // current turn here would eventually prevent any useful compaction.
+      const budget = settings.effective_context_tokens - settings.max_output_tokens;
+      view.config.headroomTokens = Math.max(view.config.headroomTokens,
+        Math.ceil(budget - settings.effective_context_tokens * .8));
+      view.config.compactionRetries = 0;
+      meter.measure = (session, header) => {
+        const measured = nativeMeasure(session, header);
+        return session.surface.replaceGeneration === generation
+          ? {...measured, totalTokens: exactTokens} : measured;
+      };
+    }
     try { await compact.call(view, agent, trigger, signal); }
     catch (error) {
       if (signal?.aborted || agent.session.surface.replaceGeneration <= generation) throw error;
@@ -75,7 +91,7 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     if (agent.session.surface.replaceGeneration <= generation) return false;
     return true;
   }
-  async function* stream(options, next) {
+  async function* estimatedStream(options, next) {
     if (options.provider !== 'qode-local' || !isAgentRequest(options) || options.purpose !== undefined) {
       yield* next(); return;
     }
@@ -139,6 +155,63 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     }
     if (succeeded) clear(agent);
   }
+  function eligible(options) {
+    return options.provider === 'qode-local' && isAgentRequest(options) && options.purpose === undefined;
+  }
+  async function* stream(options, next) {
+    if (!countPayload || !eligible(options) || !payloadHookReady()) {
+      if (countPayload && eligible(options) && !payloadHookReady())
+        warn('Exact token admission unavailable: PAYLOAD_HOOK_UNAVAILABLE; using native estimation.');
+      yield* estimatedStream(options, next); return;
+    }
+    // The awaited adapter hook receives the final serialization, including tools.
+    // Admission here would still rely on the inaccurate pre-serialization meter.
+    let succeeded = false;
+    for await (const chunk of next()) {
+      if (chunk.type === 'finish' && !['error', 'aborted'].includes(chunk.reason.kind)) succeeded = true;
+      yield chunk;
+    }
+    if (succeeded) clear(getAgent(options.sessionId));
+  }
+  async function admitPayload(options, wire) {
+    if (!countPayload || !eligible(options)) return;
+    options.signal?.throwIfAborted();
+    const agent = getAgent(options.sessionId);
+    const snapshot = agent && getSnapshot(agent);
+    if (!snapshot || snapshot.route.model !== wire.model || snapshot.route.model !== options.model)
+      throw Error('Chat settings or loaded model changed before token counting.');
+    const settings = snapshot.settings;
+    const clamped = wire.max_tokens !== settings.max_output_tokens;
+    if (clamped) warn('Exact token admission unavailable: OUTPUT_CAP_CHANGED; using native estimation.');
+    const counted = clamped ? null : await countPayload(wire, options.signal);
+    if (counted === null) {
+      // Explicit unsupported/error fallback retains the original native policy.
+      for await (const chunk of estimatedStream(options, async function* () {}))
+        if (chunk.type === 'finish' && chunk.reason.kind === 'error') return chunk.reason.failure;
+      return;
+    }
+    if (counted.model !== snapshot.route.model || counted.context_tokens !== settings.loaded_context_tokens)
+      throw Error('Loaded model capacity changed during token counting.');
+    const budget = settings.effective_context_tokens - settings.max_output_tokens;
+    const threshold = Math.min(settings.effective_context_tokens * .8,
+      budget - Math.min(1024, Math.floor(budget / 8)));
+    if (counted.input_tokens >= threshold && (retries.get(agent) ?? 0) < MAX_REBUILDS) {
+      try {
+        // Keep native balanced-tail selection. Recount only the rebuilt request
+        // after one durable replacement, never a stale payload.
+        if (await reduce(agent, settings, options, options.signal, 'pressure', counted.input_tokens)) {
+          retries.set(agent, (retries.get(agent) ?? 0) + 1);
+          grants.set(agent, agent.session.surface.replaceGeneration);
+          return {code: COMPACTED, message: 'Chat history compacted; rebuilding the native request.'};
+        }
+      } catch (error) {
+        if (options.signal?.aborted) throw error;
+        return {code: EXCEEDED, message: 'Chat context could not be compacted. No model request was sent.'};
+      }
+    }
+    if (counted.input_tokens > budget) return {code: EXCEEDED,
+      message: 'The serialized request exceeds this chat context budget. Shorten the message or increase Chat context. No model request was sent.'};
+  }
   async function requestError({agent, provider, failure: error, signal}, next) {
     if (provider !== undefined && provider !== 'qode-local') return next();
     if (signal?.aborted) return next();
@@ -159,5 +232,5 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     }
     return next();
   }
-  return {stream, requestError, clear};
+  return {stream, requestError, clear, admitPayload};
 }
