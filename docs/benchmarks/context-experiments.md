@@ -30,6 +30,28 @@ these are different measurements. LM Studio SDK 2.0 exposes `countTokens` and
 an image placeholder and tokenizing its text does not establish the expanded
 visual-token count. Backend image usage or declared image pricing is needed.
 
+The context guard reuses its existing native pressure measurement when no
+asynchronous work can change the session before admission. It measures again
+after an awaited compaction attempt, including one that produces no replacement.
+This removes one duplicate full-surface measurement; it does not recalibrate
+token counts or resolve underestimated CJK, schema, or image inputs.
+
+`tests/measure_context_guard.mjs` accepts `runtimePackage`, `baselineModule`, and
+`candidateModule` on stdin and compares both guards with the installed native
+meter. Forty counterbalanced samples after warm-up measured these median stage
+times against commit `121c4cc`:
+
+| Surface nodes | Previous guard | Reused measurement | Native measure calls |
+| --- | ---: | ---: | ---: |
+| 16 | 0.0474 ms | 0.0255 ms | 2 to 1 |
+| 128 | 0.1281 ms | 0.0693 ms | 2 to 1 |
+| 1024 | 1.0027 ms | 0.5233 ms | 2 to 1 |
+
+This is a small preparation saving, not an inference or completed-task speedup.
+The guard policy tests cover history growth during the asynchronous gap. Actual
+native terminal and Standard web checks passed after the change, including
+compaction, resume, model changes, denied actions, settings and retained drafts.
+
 ## Identical task across logical context limits
 
 `compaction_task()` supplies eight distinct user turns followed by one graded

@@ -107,6 +107,7 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     // newest message remains verbatim in native compaction's retained tail.
     const threshold = Math.min(settings.effective_context_tokens * .8,
       messageBudget - Math.min(1024, Math.floor(messageBudget / 8)));
+    let currentTokens = before;
     if (before >= threshold && (retries.get(agent) ?? 0) < MAX_REBUILDS) {
       let changed;
       try { changed = await reduce(agent, settings, options, options.signal, 'pressure'); }
@@ -121,8 +122,11 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
         yield failure(COMPACTED, 'Chat history compacted; rebuilding the native request.');
         return;
       }
+      // An awaited compaction attempt can admit new session events even when
+      // it leaves the history unchanged. Reprice after that asynchronous gap.
+      currentTokens = measure();
     }
-    if (measure() > messageBudget) {
+    if (currentTokens > messageBudget) {
       yield failure(EXCEEDED, 'This message and retained context exceed this chat\'s '
         + settings.effective_context_tokens.toLocaleString('en-US')
         + '-token budget. Shorten the message or increase Chat context. No model request was sent.');

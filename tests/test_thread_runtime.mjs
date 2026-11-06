@@ -11,9 +11,9 @@ assert.throws(() => effectiveSettings(saved, {temperature: NaN}, model), /temper
 assert.throws(() => effectiveSettings(saved, {context_tokens: 512}, model), /output limit/);
 assert.throws(() => effectiveSettings(saved, {}, null), /Load one model/);
 
-let current = 10;
+let current = 10, measurements = 0;
 const ctx = {llm: {async resolveModelInfo() {return {context: {contextWindow: 32768}};}},
-  tokenMeter: {measure() {return {totalTokens: current};}}, get() {}, waterfall() {}};
+  tokenMeter: {measure() {measurements++; return {totalTokens: current};}}, get() {}, waterfall() {}};
 const engine = {ctx, config: {auto: false, headroomTokens: 65536, maxTokens: 65536}};
 const views = [8192, 16384, 32768].map(context_tokens => compactionView(engine,
   effectiveSettings({...saved, context_tokens}, {}, model), {provider: 'qode-local', model: 'loaded'}));
@@ -25,14 +25,14 @@ assert.equal(views[0].config.summarizationModel, 'loaded');
 
 const agent = {session: {id: 'chat', surface: {replaceGeneration: 0}}};
 const snapshot = {settings: effective, route: {provider: 'qode-local', model: 'loaded'}};
-let calls = 0, reductions = 0, reduceTo = 100, compactError;
+let calls = 0, reductions = 0, reduceTo = 100, compactError, afterNoReduction;
 const guard = createContextGuard({getAgent: () => agent, getSnapshot: () => snapshot,
   getEngine: () => engine, isAgentRequest: () => true,
   async compact(_agent, trigger, signal) {
     reductions++;
     signal?.throwIfAborted();
     if (compactError) throw compactError;
-    if (reduceTo === null) return null;
+    if (reduceTo === null) { current = afterNoReduction ?? current; return null; }
     agent.session.surface.replaceGeneration++;
     current = reduceTo;
     return {trigger};
@@ -40,7 +40,7 @@ const guard = createContextGuard({getAgent: () => agent, getSnapshot: () => snap
 const options = {provider: 'qode-local', model: 'loaded', sessionId: 'chat'};
 async function* provider() { calls++; yield {type: 'finish', reason: {kind: 'stop'}}; }
 const chunks = async opts => Array.fromAsync(guard.stream({...options, ...opts}, provider));
-await chunks(); assert.equal(calls, 1);
+await chunks(); assert.equal(calls, 1); assert.equal(measurements, 1);
 current = 10000;
 let result = await chunks();
 assert.equal(calls, 1); assert.equal(result[0].reason.failure.code, COMPACTED);
@@ -51,6 +51,10 @@ guard.clear(agent); current = 10000; reduceTo = null;
 result = await chunks();
 assert.equal(result[0].reason.failure.code, EXCEEDED); assert.equal(calls, 2);
 assert.match(result[0].reason.failure.message, /No model request was sent/);
+current = 6600; afterNoReduction = 9000;
+result = await chunks();
+assert.equal(result[0].reason.failure.code, EXCEEDED); assert.equal(calls, 2);
+afterNoReduction = undefined;
 await chunks({purpose: 'compaction'}); assert.equal(calls, 3);
 await chunks({provider: 'other'}); assert.equal(calls, 4);
 guard.clear(agent); current = 10000; compactError = new Error('summary unavailable');
