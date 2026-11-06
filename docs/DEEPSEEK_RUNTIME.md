@@ -444,3 +444,13 @@ network access. There is no automatic hosted-model fallback.
 
 Implementation decisions were checked against the installed 0.2.1-rc.5 package;
 upstream master documentation can change independently.
+
+## Smaller discovery groups candidate
+
+`tool_loading: compact` splits the coding bundle into files and shell/jobs for
+headless and Standard web chats. The shared per-chat editor exposes the choice.
+Selections still use native projections and next-request admission. The legacy
+`load_tools` coding group remains compatible. Switching grouping retains existing
+selections; matching instructions follow their active union. An edit-only path
+uses fewer schemas, while mixed edit-and-test work can require another discovery
+request. Smaller payloads alone establish no completed-task speedup.

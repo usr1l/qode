@@ -179,6 +179,9 @@ its settings; switching the shared model preserves them. New chats start from th
 model defaults. Existing chats keep their saved values when defaults change.
 
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
+**On demand (small groups)** separates file editing/search from shell commands
+and jobs. It reduces the schemas after an edit-only discovery, but edit-and-test
+work can need another discovery round. Ordinary **On demand** keeps the coding bundle.
 Fresh chats start with six built-in tools: `read`, `skill`, `web_search`,
 `web_fetch`, `search_tools` and `load_tools`. The agent calls, for example,
 `search_tools({"query":"edit files"})` to find and load the coding bundle, including

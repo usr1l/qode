@@ -71,6 +71,10 @@ class ThreadSettingsTests(unittest.TestCase):
         self.assertIn((3, 'Tool loading: On demand'), choose.call_args_list[0].args[1])
         self.assertEqual(edited['tool_loading'], 'eager')
         self.assertEqual(view_thread(self.config, 'session-b'), second)
+        saved = view_thread(self.config, 'session-a')
+        compact = save_thread(self.config, 'session-a', {**saved['settings'], 'tool_loading': 'compact'}, saved['revision'])
+        self.assertEqual(compact['settings']['tool_loading'], 'compact')
+        self.assertEqual(view_thread(self.config, 'session-b'), second)
         for mode in ('invalid', None, True, ['lazy']):
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 validate_thread_settings({**first['settings'], 'tool_loading': mode})

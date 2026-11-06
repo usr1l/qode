@@ -4,6 +4,12 @@ export const GROUPS = {
     keywords: 'code coding program programming shell terminal bash tests testing repository directory filesystem patch process output kill',
     tools: ['bash', 'edit', 'write', 'glob', 'grep', 'working_directory', 'job_list', 'job_output', 'job_kill'],
     sections: ['tool:bash', 'tool:edit', 'tool:write', 'tool:glob', 'tool:grep', 'tool:jobs']},
+  files: {description: 'Edit, write and search local files.',
+    keywords: 'code coding program programming repository filesystem patch find text symbol',
+    tools: ['edit', 'write', 'glob', 'grep'], sections: ['tool:edit', 'tool:write', 'tool:glob', 'tool:grep']},
+  shell: {description: 'Run commands and tests, change directory, manage background jobs.',
+    keywords: 'shell terminal bash tests testing execute process output kill',
+    tools: ['bash', 'working_directory', 'job_list', 'job_output', 'job_kill'], sections: ['tool:bash', 'tool:jobs']},
   planning: {description: 'Track task plans and todo lists; exit plan mode.', keywords: 'plan checklist tasks steps',
     tools: ['todo_write', 'exit_plan_mode'], sections: []},
   questions: {description: 'Ask the user structured questions and choices.', keywords: 'question questionnaire clarify clarification options',
@@ -33,16 +39,18 @@ export const PRESENT_GUIDANCE = 'Do not call present just to list edited source 
   + 'Avoid repeating results already shown inline unless the separate card adds useful access. ';
 const optional = new Set(Object.values(GROUPS).flatMap(group => group.tools));
 
-export function availableGroups(tools) {
+export function availableGroups(tools, loading = 'lazy') {
   const names = new Set(tools.map(tool => tool.name));
-  return GROUP_NAMES.filter(name => GROUPS[name].tools.some(tool => names.has(tool)));
+  return GROUP_NAMES.filter(name => loading === 'compact' ? name !== 'coding' : !['files', 'shell'].includes(name))
+    .filter(name => GROUPS[name].tools.some(tool => names.has(tool)));
 }
 
 export function selectCatalog(assembly, groups) {
   const enabled = new Set(groups);
   const activeTools = new Set([...enabled].flatMap(name => GROUPS[name]?.tools ?? []));
-  const hiddenSections = new Set(GROUP_NAMES.filter(name => !enabled.has(name))
-    .flatMap(name => GROUPS[name].sections));
+  const activeSections = new Set([...enabled].flatMap(name => GROUPS[name]?.sections ?? []));
+  const hiddenSections = new Set(GROUP_NAMES.flatMap(name => GROUPS[name].sections)
+    .filter(name => !activeSections.has(name)));
   return {...assembly,
     tools: assembly.tools.filter(tool => !optional.has(tool.name) || activeTools.has(tool.name)),
     sections: assembly.sections.filter(section => !hiddenSections.has(section.name)).map(section =>
@@ -51,10 +59,12 @@ export function selectCatalog(assembly, groups) {
   };
 }
 
-export function discoveryText(tools, groups) {
+export function discoveryText(tools, groups, loading = 'lazy') {
   const active = new Set(groups);
+  const activeTools = new Set(groups.flatMap(name => GROUPS[name]?.tools ?? []));
   return 'Use search_tools with a task description or exact tool name to find and load capabilities. '
     + 'Matching tools and their instructions become available in the next request; wait before calling them. '
     + 'Loading grants no permissions. load_tools also accepts group names: '
-    + availableGroups(tools).map(name => name + (active.has(name) ? ' (loaded)' : '')).join(', ') + '.';
+    + availableGroups(tools, loading).map(name => name + (active.has(name)
+      || GROUPS[name].tools.length && GROUPS[name].tools.every(tool => activeTools.has(tool)) ? ' (loaded)' : '')).join(', ') + '.';
 }
