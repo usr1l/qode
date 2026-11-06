@@ -78,13 +78,13 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | --- | --- | --- | --- |
 | E00 | Stage-level request and turn measurements; reproducible quality suite | Correlate native turn, relay, inference, tools and cleanup without payload changes or material overhead; both interfaces; grade full tasks | accepted |
 | E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | measuring |
-| E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | implemented-for-test |
+| E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | rejected |
 | E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | queued |
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | implemented-for-test |
 | E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | investigating |
 | E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | implemented-for-test |
 | E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | queued |
-| E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | investigating |
+| E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | rejected |
 | E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
 | E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | queued |
 | E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | investigating |
@@ -93,7 +93,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | rejected |
 | E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | investigating |
 | E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | queued |
-| E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | queued |
+| E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | rejected |
 | E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | queued |
 | E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | queued |
 | E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | investigating |
@@ -224,6 +224,65 @@ opt-in run). Details and all raw paths are in
 [preparation measurements](benchmarks/efficiency-preparation.md). E13 remains
 open while duplicate helper initialization and polling are evaluated.
 
+### E02: non-thinking candidate rejected by real quality checks
+
+Candidate `121c4cc` exposed native per-chat Off/On/Default choices and passed
+controlled terminal/web/default-payload checks. A fixed candidate checkout then
+ran seven real fixtures in counterbalanced Default/None order, plus one explicit
+Medium arithmetic control. Effective load was Qwen3.5-9B Q6_K, physical32768,
+checkpoints0, GPU0.3, eight slots, logical16384, output2048 and temperature0.1.
+All15 native turns exited normally, with no length-truncated responses.
+
+Default passed4/7 strict grades in773.163 seconds over27 model requests. None
+passed2/7 in402.317 seconds over23 requests. These totals describe different
+quality outcomes and are not an accepted speedup. None returned3801 for47*83;
+Default and the separate Medium control returned3901. None also returned prose
+instead of the requested integer on the multi-step math case. Both modes returned
+semantically correct extraction/evidence data inside unwanted Markdown, failing
+the unchanged strict-JSON graders. Both failed the two-file repair's hidden
+assertions by retaining count=len(items) instead of total quantity. The Default
+repair took401.370 seconds and12 model requests; None took181.596 and9. Unchanged
+files were repeatedly read before discovery and editing.
+
+Decision: reject this speed optimization and leave production reasoning/default
+controls unchanged. Do not exclude arithmetic after seeing the regression, loosen
+the graders, or describe a faster failed repair as an improvement. Preserve the
+candidate branch and complete evidence in `e02/quality32k-checkpoint0-a/`.
+Saved user settings and histories were not changed. Remaining discovery tests
+use separate candidates without this implementation as a prerequisite.
+
+### E08: generic custom-catalog machinery rejected for current inventory
+
+The actual eager native compositions expose 26 headless and 32 Standard-web
+tools with no unknown/custom schemas. A controlled 100-tool custom registry
+adds 206691 bytes, establishing a potential future case but no current saving.
+Those unknown tools remain eager. Exact search, dynamic registration/removal,
+name collisions and native permissions were exercised successfully. The synthetic
+fixture tool is excluded from claims about installed capabilities.
+
+Decision: retain current handling and reject adding generic lazy MCP machinery
+for this inventory. Reconsider when an actual large custom registry exists.
+Private evidence: `qode-efficiency-candidates-2026-11-06/E08-catalog-boundary.json`
+and test candidate `ff1ec01`. No production implementation was added.
+
+### E17: existing native parallelism verified; another scheduler rejected
+
+The pinned native scheduler already runs up to ten parallel-safe tools. A
+controlled twelve-read/fetch batch peaked at ten in flight and returned results
+in model-call order despite reverse completion. Write and bash calls retained
+exclusive ordering barriers. Three focused native tests passed, including a
+cancellation/resume case with twelve balanced call/result pairs. Two unstarted
+calls remained distinct from nine conservative unknown started outcomes. One
+controlled interruption-to-cleanup measurement was 0.111 seconds; it is not a
+real model-cancellation measurement.
+
+The first localhost fetch fixture was blocked by the stock private-address
+policy. The corrected test provider permits only its owned fixture origin;
+production network policy remains unchanged. Decision: reject another scheduler
+as redundant. Preserve model-selected independent calls and native restrictions.
+Evidence: test/docs candidate `fde849c` and private
+`qode-efficiency-candidates-2026-11-06/E17-native-parallel-io.json`.
+
 ### E12: persistent ACP prototype rejected
 
 A terminal-owned native ACP prototype completed 120/120 controlled turns across
@@ -283,6 +342,17 @@ saved setting change occurred during calibration. Evidence:
 `e15/calibration-comparison.json`, `sdk-counts.json`, `native-estimates.json` and
 the bounded fixtures. Native immutable-node caching already exists. Exact count
 integration and redundant guard measurement are being evaluated independently.
+
+E15's duplicate-measurement subpoint is accepted independently as `d975822`.
+The guard reuses its synchronous measurement and refreshes after an awaited
+compaction attempt. Independent 40-pair checks at 16/128/1024 retained nodes
+measured median guard times of 0.0687/0.2522/1.6266 ms before and
+0.0376/0.1162/0.8111 ms after; these are small CPU savings, not inference gains.
+The deterministic runtime policy and asynchronous-compaction-growth checks pass.
+Native calibration, spill retention and guarded projection tests also pass on
+the integration branch. One initial benchmark invocation omitted its required
+JSON stdin and failed before measurement; the documented-input rerun produced
+`e15/guard-root-pairs.json`. Exact admission remains a separate open subpoint.
 
 ### E21: physical-context allocation trial moved forward
 
