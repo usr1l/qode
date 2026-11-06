@@ -25,3 +25,34 @@ instructions for omitted tools, preserve existing approval and cancellation
 behavior, and pass complete tasks in terminal and Standard web compositions.
 Replacing full PTC with an automatically restricted read-only catalog would
 remove capabilities and does not satisfy the experiment's acceptance gate.
+
+## Discoverable PTC candidate
+
+The separate E18 candidate enables `ptcLazyDiscovery: true` on the existing
+`qode-tool-discovery` insertion. The default remains unchanged. It reuses the
+native SDK renderer and the existing durable tool-selection projection. The
+initial SDK contains ordinary read/search capabilities and `tools.search_tools`
+plus `tools.load_tools`. Loading a group adds its SDK bindings and corresponding
+instructions to the following request. Returning from the discovery program is
+required before using those bindings.
+
+The candidate uses a native monotonic tool guard for the current agent's admitted
+catalog. It does not install an inherited capability restriction, which could
+otherwise remove tools from a child agent. It keeps the native registry and
+permission checks intact. Eager selection restores the full native SDK; custom
+presets and subagent compositions remain unchanged.
+
+Controlled native checks on 2026-11-06 passed for terminal and Standard web:
+initially hidden write, denied same-program write after discovery, successful
+write on the next request, matching deferred job instructions, native read-only
+approval rejection, selection persistence after resume and a model identifier
+change, new-chat isolation, and eager reset. The default PTC transport and normal
+Standard discovery regression checks also passed. Pure checks verify that the
+renderer does not mutate the native catalog and an agent without the candidate
+catalog retains its existing admission behavior.
+
+An earlier implementation used inherited `restrict` and failed the web discovery
+fixture. The current candidate renders a scoped SDK view and uses a guard scoped
+to the exact agent. Both interface fixtures passed after that change. All tests
+used private state and scripted providers; no real-model quality or latency gain
+is established. The candidate remains opt-in pending complete real-model tasks.

@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {availableGroups, discoveryText, GROUPS, GROUP_NAMES, LOADER, SEARCHER, selectCatalog} from './catalog.mjs';
 import {searchCatalog} from './search.mjs';
+import {ptcAdmission, ptcCatalog} from './ptc.mjs';
 
 export const inject = ['tools', 'systemPrompt', 'sessionProjections', 'qodeThreadSettings'];
 const RECORD = 'plugin:qode/tool-selection';
@@ -24,16 +25,19 @@ export async function apply(ctx, config = {}) {
   const selections = agent => ctx.sessionProjections.stateOf(agent.session, PROJECTION).groups;
   const catalogs = new WeakMap();
   const registrations = new WeakMap();
+  const ptc = ptcCatalog(ctx);
   const ownedNames = new Set([LOADER, SEARCHER]);
   const clear = agent => {
     catalogs.delete(agent);
     registrations.get(agent)?.();
     registrations.delete(agent);
   };
-  const fullCatalog = (assembly, agent) => {
+  const fullCatalog = (assembly, agent, context) => {
     const owned = agent && registrations.has(agent);
     if (agent) clear(agent);
-    return owned ? {...assembly, tools: assembly.tools.filter(tool => !ownedNames.has(tool.name))} : assembly;
+    const full = owned ? {...assembly, tools: assembly.tools.filter(tool => !ownedNames.has(tool.name))} : assembly;
+    return config.ptcLazyDiscovery === true && context && assembly.tools.some(tool => tool.name === 'run_code')
+      ? ptc.render(full, context) : full;
   };
   const catalogFor = exec => {
     exec.signal.throwIfAborted();
@@ -82,18 +86,21 @@ export async function apply(ctx, config = {}) {
     // PTC exposes a transport instead of direct tools. Other presets can supply
     // complete prompts and alternate dispatchers; leave their composition intact.
     const preset = agent && ctx.get('agentPresets')?.composedPreset(agent.ctx);
+    const isPtc = assembly.tools.some(tool => tool.name === 'run_code');
+    const lazyPtc = config.ptcLazyDiscovery === true && isPtc;
     if (!agent || assembly.variables.provider !== 'qode-local'
         || agent.session.header.origin === 'subagent' || agent.session.header.parentSession !== undefined
-        || preset !== undefined && preset !== 'standard' || assembly.tools.some(tool => tool.name === 'run_code')) {
-      return fullCatalog(assembly, agent);
+        || preset !== undefined && preset !== 'standard' && !(lazyPtc && preset === 'ptc') || isPtc && !lazyPtc) {
+      return fullCatalog(assembly, agent, agent && context);
     }
+    const fullTools = lazyPtc ? ptc.collect(agent) : assembly.tools;
     // Preserve an existing custom tool with the same name instead of shadowing it.
-    if (!registrations.has(agent) && assembly.tools.some(tool => ownedNames.has(tool.name))) return assembly;
+    if (!registrations.has(agent) && fullTools.some(tool => ownedNames.has(tool.name))) return fullCatalog(assembly, agent, context);
     const preferences = await ctx.qodeThreadSettings.preferences(agent, context.signal);
     if ((preferences.tool_loading ?? 'lazy') === 'eager') {
-      return fullCatalog(assembly, agent);
+      return fullCatalog(assembly, agent, context);
     }
-    const tools = assembly.tools.filter(tool => !ownedNames.has(tool.name));
+    const tools = fullTools.filter(tool => !ownedNames.has(tool.name));
     // Register only in supported agent scopes. PTC/custom compositions never
     // inherit a loader that cannot serve them. The current assembly was
     // collected before registration, so admit its canonical native schema now.
@@ -107,10 +114,24 @@ export async function apply(ctx, config = {}) {
     catalogs.set(agent, {tools, available});
     const groups = selections(agent);
     const selected = selectCatalog({...assembly, tools: [...tools, ...schemas]}, groups);
+    if (lazyPtc) {
+      const projected = ptc.select({...selected, tools: assembly.tools}, context, selected.tools);
+      catalogs.set(agent, {tools, available, mode: 'ptc', admitted: new Set(selected.tools.map(tool => tool.name))});
+      return {...projected, sections: [...projected.sections, {name: 'qode-tool-discovery',
+        text: 'Inside run_code, call tools.search_tools or tools.load_tools to discover capabilities. '
+          + 'Return from that program and wait for the next request before using newly loaded bindings. '
+          + discoveryText(tools, groups)}]};
+    }
     return {...selected, sections: [...selected.sections,
       {name: 'qode-tool-discovery', text: discoveryText(tools, groups)}]};
   }, {prepend: true});
   ctx.tools.guard(exec => {
+    const catalog = catalogs.get(exec.agent);
+    if (catalog?.mode === 'ptc') {
+      // The native monotonic guard applies to this agent's nested calls only.
+      // Ancestor capability restrictions would unintentionally limit subagents.
+      return ptcAdmission(catalog, exec);
+    }
     // Nested workflow dispatch retains native capability restrictions. The
     // guard applies to direct calls and their current admitted request only.
     if (!exec.agent || exec.parent !== undefined || !catalogs.has(exec.agent)) return;
