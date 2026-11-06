@@ -1,0 +1,137 @@
+# Response-time experiment ledger
+
+Started 2026-11-06 from `dev` at `e58bcf1`, after fetching and verifying
+`origin/dev`. Integration branch: `feat/response-efficiency`. This is the working
+execution record for [the efficiency audit](EFFICIENCY_AUDIT.md), including its
+failed/capped attempts and the preceding conversation. The objective is shorter
+agent response and completed-task times without losing task correctness,
+capabilities, permissions or conversation state.
+
+## Branch and decision rules
+
+All accepted work accumulates on the integration branch. Isolated experiment
+branches may start from it and merge back only after their gates pass. Keep
+unsuccessful code out of the integration branch, but retain the experiment's
+measurements and rejection explanation. Do not merge this branch into `dev`
+until the final checklist is satisfied. Preserve unrelated `scripts/dev_runtime`
+and all work belonging to other sessions.
+
+Status values: queued, investigating, implemented-for-test, measuring, accepted,
+rejected, unsupported-with-evidence. An unsupported item requires an actual
+capability/resource check and a recorded reason, not an assumption or lack of
+time. A queued item is unfinished. Conditional experiments advance when their
+dependencies establish feasibility; uncertainty never counts as a benefit.
+
+Every experiment record must contain its hypothesis, baseline/candidate commits
+and effective settings, fixtures and repetitions, response/task times, quality
+grades, memory where relevant, failure/cancellation behavior, evidence paths,
+decision and retained or removed changes. Record all failed/rejected/truncated
+attempts. Changes to measurements alone are supporting test infrastructure;
+production diagnostics stay opt-in and must demonstrate negligible overhead.
+
+## Acceptance gates
+
+Use paired tasks and fixed effective settings, varying one factor at a time.
+Separate cold, warm, new-chat, resumed-chat and post-tool requests. Counterbalance
+candidate/baseline order where possible. Begin with three paired trials to reject
+failures, then expand representative cases for a retention decision. Report
+ranges and uncertainty; three trials do not establish a tail percentile.
+
+Retain a runtime change only when it reduces measured response/completion time
+or removes measured repeated work with no loss on the applicable graded suite.
+Prefer a material improvement (target 20% for task changes, 50% for preparation)
+but record absolute savings as well; small deterministic overhead reductions can
+qualify when they add no complexity or risk. A faster failed/truncated answer is
+not an improvement. Do not redefine acceptance after seeing results.
+
+Quality fixtures cover exact output, extraction, arithmetic, multi-step math,
+single/multiple-file repairs with hidden assertions, local evidence and citations,
+tool discovery, large-result recovery, corrected instructions, resume and
+compaction. Integration gates include approvals/denial, untrusted instructions,
+cancellation/uncertainty, model changes, independent chats and retained drafts.
+Keep held-out cases for combined verification. No finite suite proves universal
+accuracy preservation; report its coverage rather than claiming that guarantee.
+
+Shared behavior must pass actual native headless and Standard web composition
+checks. Terminal-specific lifecycle work must also preserve the shared backend
+and web behavior. Never replace the native agent loop, approval owner or history
+store. Do not grant permissions or add automatic generation retries/deadlines.
+
+Live tests use the existing local model and synthetic workspaces. Acquire normal
+model coordination, verify idle state before mutations and preserve uncertainty.
+Checkpoint/load experiments may temporarily reload the same model under the
+user's testing authorization. Record originals and restore them after rejected
+variants. Measure memory before and during changes; do not load an additional
+model concurrently or consume the user's remaining memory blindly. A checkpoint
+is counted per slot. Save an improved machine profile only after its full gate.
+
+Private evidence root: `${HOME}/outputs/qode-response-efficiency/`. Commit only
+reviewed measurements, portable fixtures/test code and decisions. Do not commit
+raw prompts from users, credentials, histories, instance IDs or personal settings.
+Distinguish actual model tokens, rendered-template tokens, native estimates,
+serialized bytes, cached input and newly evaluated input. Preserve Windows
+backend and WSL client clocks separately; unavailable values remain unavailable.
+
+## Complete experiment inventory
+
+| ID | Point and hypothesis | Required test / retention evidence | Status |
+| --- | --- | --- | --- |
+| E00 | Stage-level request and turn measurements; reproducible quality suite | Correlate native turn, relay, inference, tools and cleanup without payload changes or material overhead; both interfaces; grade full tasks | investigating |
+| E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | queued |
+| E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | queued |
+| E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | queued |
+| E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | queued |
+| E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | queued |
+| E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | queued |
+| E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | queued |
+| E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | queued |
+| E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | queued |
+| E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | queued |
+| E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | queued |
+| E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | queued |
+| E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | queued |
+| E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | queued |
+| E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | queued |
+| E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | queued |
+| E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | queued |
+| E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | queued |
+| E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | queued |
+| E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | queued |
+| E21 | Physical context, offload, batches and KV precision affect serving speed | One factor at a time, then interactions; memory reserve and quality; distinguish physical allocation from logical chat budget | queued |
+| E22 | Alternative installed models/quantizations may finish work sooner | Same fixtures, reasoning modes and effective contexts; count failures/corrections; one model loaded; no replacement based only on size or decode rate | queued |
+| E23 | Speculative decoding or same-model MTP may improve generation | Verify model/backend support and memory; acceptance rate plus end-to-end quality/time; separate draft model remains subject to one-model constraint | queued |
+| E24 | Combined changes may interact and lose isolated benefits | Counterbalanced baseline/candidate held-out suite, terminal/web, four chats, cache boundaries, approvals/cancel/resume; remove regressions | queued |
+
+All inventory rows derive from the audit's prioritized experiments and measured
+findings. E03, E06, E08, E09, E13, E14, E18 and E23 make previously grouped subpoints
+explicit so they cannot disappear under a broad completed heading.
+
+## Experiment records
+
+### Baseline and branch establishment
+
+`dev` and `origin/dev` both resolved to `e58bcf1` on 2026-11-06 before creating the
+integration branch. The original checkout contains only unrelated untracked
+`scripts/dev_runtime/`. Current live Qwen 3.5 9B Q6_K remains at 128K physical
+context, 0.3 GPU ratio, eight slots and zero checkpoints. The initial SDK snapshot
+was idle with zero queued requests; free memory was approximately 5.78 GiB RAM
+and 0.61 GiB VRAM. These are snapshots, not guarantees or benchmark minima.
+
+Prior audit evidence is preserved in `qode-efficiency-audit-2026-11-06/` beside
+this execution's private evidence directory. Its results seed hypotheses only;
+new code and configurations need their own measurements.
+
+## Completion checklist
+
+- Every E00-E24 row has a supported accepted/rejected/unsupported decision and
+  its evidence, including all grouped subpoints and failed candidates.
+- Rejected/unsupported experiments leave no active runtime change behind.
+- Accepted experiments have concrete latency/quality comparisons and both
+  required interface checks; machine profiles and portable defaults remain distinct.
+- Combined held-out and regression checks pass; user histories, drafts,
+  permissions and cancellation/recovery behavior remain intact.
+- Final loaded state, idle/queue state and unresolved reservations are checked;
+  any adopted machine settings and remaining limitations are documented.
+- Review staged changes for unrelated work/private data, update current docs and
+  the handoff, merge the integration branch into current `dev`, run applicable
+  integration checks and verify the authorized push. Until then the goal remains active.
