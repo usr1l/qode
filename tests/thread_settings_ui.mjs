@@ -46,12 +46,18 @@ export async function exerciseThreadSettings(page) {
     await page.type('[contenteditable="true"]', 'UNSENT_SETTINGS_DRAFT');
     await open();
     const first = sessionId;
+    const loading = dialog + ' select[aria-label="Tool loading"]';
+    assert.equal(await page.$eval(loading, element => element.value), 'lazy');
+    await page.select(loading, 'eager');
+    await save();
+    assert.equal((await post({action: 'read', session_id: first})).settings.tool_loading, 'eager');
+    await page.select(loading, 'lazy');
     await select('Context tokens', 65536);
     await select('Maximum output tokens', 1024);
     await select('Temperature', .3);
     await save();
     assert.deepEqual((await post({action: 'read', session_id: first})).settings,
-      {context_tokens: 65536, max_output_tokens: 1024, temperature: .3});
+      {context_tokens: 65536, max_output_tokens: 1024, temperature: .3, tool_loading: 'lazy'});
 
     await select('Context tokens', 'custom');
     const custom = dialog + ' input[aria-label="Custom Context tokens"]';
@@ -115,7 +121,8 @@ export async function exerciseThreadSettings(page) {
     await save();
     assert.equal((await post({action: 'read', session_id: second})).settings.context_tokens, 8192);
     assert.deepEqual((await post({action: 'read', session_id: first})).settings,
-      {context_tokens: 49152, max_output_tokens: 1024, temperature: .5});
+      {context_tokens: 49152, max_output_tokens: 1024, temperature: .5, tool_loading: 'lazy'});
+    assert.equal((await post({action: 'read', session_id: second})).settings.tool_loading, undefined);
     await click('Close', dialog);
     console.log('Chat settings UI: presets, custom values, draft/model-change retention, stale saves and independent native chats passed.');
   } finally {

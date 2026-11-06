@@ -321,9 +321,15 @@ class NativeDeepSeekTests(unittest.TestCase):
                     payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                     browser_model_requests.append(payload)
                     if len(browser_model_requests) == 1:
+                        delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'load-browser', 'type': 'function',
+                            'function': {'name': 'load_tools', 'arguments': '{"groups":["browsing"]}'}}]}, 'tool_calls'
+                    elif len(browser_model_requests) == 2:
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'web-browser', 'type': 'function',
                             'function': {'name': 'browser', 'arguments': '{"action":"open","headless":true}'}}]}, 'tool_calls'
-                    else: delta, finish = {'role': 'assistant', 'content': 'BROWSER_WEB_DONE'}, 'stop'
+                    else:
+                        marker = next((name for name in ['DISCOVERY_MODE_lazy', 'DISCOVERY_MODE_eager']
+                                       if name in json.dumps(payload['messages'])), None)
+                        delta, finish = {'role': 'assistant', 'content': 'DONE_' + marker if marker else 'BROWSER_WEB_DONE'}, 'stop'
                     self.send_response(200); self.send_header('Content-Type','text/event-stream'); self.end_headers()
                     for data, reason in ((delta, None), ({}, finish)):
                         event = {'id':'fixture', 'object':'chat.completion.chunk', 'created':1, 'model':payload['model'],
@@ -447,7 +453,13 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                             'site': f'http://127.0.0.1:{inventory.server_port}/browser-fixture',
                         }), text=True, check=True, timeout=90)
                         self.assertTrue(browser_model_requests)
-                        self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
+                        self.assertNotIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
+                        self.assertIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
+                        self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[1]['tools']])
+                        self.assertIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])
+                        self.assertNotIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])
+                        self.assertNotIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-1]['tools']])
+                        self.assertIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[-1]['tools']])
                     self.assertEqual(record['settings']['context_tokens'], 32768)
                     record['settings']['context_tokens'] = 65536
                     record['settings']['model_load_options'] = {'gpu': {'ratio': .08}, 'maxParallelPredictions': 4}

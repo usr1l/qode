@@ -35,7 +35,11 @@ def edit_fields(view, title, settings, fields, save_label):
 
     def displayed(field, value):
         if value is None:
-            return field.get('placeholder', 'LM Studio default')
+            value = field.get('default')
+            if value is None:
+                return field.get('placeholder', 'LM Studio default')
+        if field.get('choice_labels'):
+            return field['choice_labels'][value]
         if 'display_scale' in field:
             return f"{value * field['display_scale']:g}{field.get('display_unit', '')}"
         return str(value)
@@ -56,8 +60,8 @@ def edit_fields(view, title, settings, fields, save_label):
         if field.get('description'):
             view.say(field['description'])
         if field['type'] == 'enum':
-            value = view.choose(field['label'], [(item, item) for item in field['choices']],
-                                field_value(draft, field['path']))
+            value = view.choose(field['label'], [(item, field.get('choice_labels', {}).get(item, item)) for item in field['choices']],
+                                field_value(draft, field['path'], field.get('default')))
             if value is None:
                 continue
         elif field['type'] == 'bool':

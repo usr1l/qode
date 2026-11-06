@@ -1,6 +1,59 @@
 # Qode: current handoff
 
-Updated 2026-11-05. Verify Git and live service state before relying on observations.
+Updated 2026-11-06. Verify Git and live service state before relying on observations.
+
+## On-demand tool loading, 2026-11-06
+
+The shared launch overlay mounts `tool-discovery` for terminal and web. Headless
+local tasks and Standard web start with core coding/image/skill/job/planning
+tools, plus `load_tools` and a bounded group index. Browsing, goals,
+delegation/workflows and web scheduling load when requested. Custom tools stay
+visible; a custom `load_tools` collision preserves the full native catalog.
+PTC, Minimal, Creator, custom presets and subagents retain their native catalogs.
+Terminal `/settings` and web Chat settings share On demand / All tools. The
+optional `tool_loading` field defaults to lazy without rewriting older records;
+edits apply on the next turn and never load a model. Per-turn preferences are
+read once and shared with context admission.
+
+Native request assembly filters schemas and matching optional instruction
+sections before header logging and token accounting. A direct-call guard checks
+the current admitted header, preventing guessed or same-batch premature calls.
+Native execution, permissions, cancellation and nested workflow dispatch remain
+in place. Selected groups persist in bounded native plugin records, retaining
+reader/projection support in eager mode. Resume, model switches and native
+compaction retain selection independently for each conversation. Missing records
+permit rediscovery. No runtime source patch or second history database was added.
+
+Controlled checks cover invalid discovery, deferred-to-admitted transitions,
+premature-call rejection, four independent chats, separate-process resume,
+compaction and model switching, eager/lazy toggling, custom tools/collisions,
+PTC transport preservation and header/meter agreement. Native browser checks
+exercise discovery before real Chrome operations and approval denial. The actual
+authenticated web UI verifies both settings choices, subsequent requests in the
+same live agent, preserved drafts and per-chat settings. A scoped loader avoids
+polluting PTC's generated SDK. UI tests wait for terminal input readiness and
+form navigation completion before input/screenshots, resolving the observed races.
+
+Final native/browser run: 305 of 306 tests passed with QODE_TEST_DEEPSEEK=1 and
+QODE_TEST_BROWSER=1. The sole error was the unchanged model-recovery timing test
+calling reconcile before its worker finished; the same test passed immediately
+in isolation. All feature, native permission, context, terminal and browser tests
+passed. Model-service behavior, Python compilation, JavaScript/Bash syntax and
+whitespace checks passed. Tested runtime: DeepSeek 0.2.1-rc.5, Linux Node 22.20.0,
+Python 3.13.1, Puppeteer Core 25.16.0 and Chrome 146.0.7680.164.
+The final default run executed 306 tests with 30 native/browser skips and one
+unchanged setup-cancellation PTY timeout; that setup test also passed in isolation.
+The affected setup and model-recovery source/tests are unchanged by this task.
+
+A read-only live-model probe used private native history/settings with normal
+shared-model coordination. It sent zero model requests because LM Studio had no
+loaded model. No weights, user configuration or existing browser drafts changed.
+Real-model discovery reliability, token savings, cache behavior and task latency
+remain unmeasured. Schema-size reductions are checked with controlled providers;
+new tool groups can add an inference round and invalidate local prefix caches.
+Existing interfaces need a fresh launch to adopt this code. Save web drafts
+before explicitly restarting its managed server. Paused `scripts/dev_runtime/`
+work remains untouched.
 
 ## GPU offload percentage controls and request-context audit, 2026-11-05
 

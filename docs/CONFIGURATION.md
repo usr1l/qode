@@ -63,11 +63,28 @@ isolation. `CODEX_EXECUTABLE` no longer selects a Qode runtime.
 ## Conversation settings
 
 Terminal `/settings` and the web composer **Chat settings** edit only the selected
-conversation's `context_tokens`, `max_output_tokens` and `temperature`. New chats
+conversation's `context_tokens`, `max_output_tokens`, `temperature` and tool loading. New chats
 snapshot model defaults. Saved conversation settings survive resume, model switches
 and subsequent edits to model defaults. Explicit environment overrides apply during
 execution without replacing the saved choices. Changing a setting applies on the
 next turn; an active turn retains its snapshot.
+
+`tool_loading` is an optional chat preference: `lazy` (On demand, the implicit
+default) or `eager` (All tools). Reading an older record without this field does
+not rewrite it. Both editors offer the same choices. The lazy catalog is active
+for local headless tasks and Standard web agents. Other presets, PTC transports
+and subagents retain native full catalogs. An existing custom `load_tools` tool
+also retains the full catalog rather than being shadowed by Qode.
+
+On demand keeps ordinary file/shell tools, image reading, job controls, skills
+and planning available. Web questions and presentation remain direct. A bounded
+index describes the optional browsing, goals, delegation/workflows and scheduling
+groups available in the current native scope. `load_tools` activates registered
+tools for the next request. Group selection persists in native plugin records,
+independently for each conversation, and never grants execution permission.
+Unknown custom tools stay visible. Schema filtering runs before native header
+logging and context measurement; the relay remains a transparent fixed-upstream
+transport. Already loaded groups remain selected when returning from eager mode.
 
 Private `state_dir/thread-settings/<native-session-id>.json` files hold only these
 preferences and a revision, never messages or a second history store. Atomic saves

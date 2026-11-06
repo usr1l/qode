@@ -753,7 +753,7 @@ raise SystemExit(cli.main(['--no-web', '--config', sys.argv[2]]))
                 self.assertIn(marker, transcript[offset:], transcript.decode(errors='replace')[-2000:])
                 return transcript.index(marker, offset) + len(marker)
             try:
-                until(b'Your workspace')
+                until(b'Enter send')
                 os.write(master, b'/')
                 from local_harness.terminal_commands import COMMANDS
                 until(f'Commands  1/{len(COMMANDS)}'.encode())

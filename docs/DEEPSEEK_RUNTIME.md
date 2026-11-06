@@ -128,7 +128,7 @@ See [configuration](CONFIGURATION.md#editable-model-defaults) for precedence and
 
 ### Local request context
 
-Controlled captures with the pinned 0.2.1-rc.5 runtime found 26 tool definitions
+Before Qode's on-demand loader, controlled captures with the pinned 0.2.1-rc.5 runtime found 26 tool definitions
 in the headless profile (21,565 bytes of compact JSON) and 32 in Standard web
 (29,761 bytes). Each captured initial turn, follow-up and tool continuation sent
 the same complete schema set in `tools`, alongside system instructions and active
@@ -140,8 +140,30 @@ The local OpenAI-compatible completions route does not advertise native tool-upd
 support; the pinned dispatcher strips deferred-loading flags on that route. Merely
 adding `deferLoading` therefore does not reduce its catalog. Request repetition
 does not prove repeated prefill computation; LM Studio cache reuse was not measured.
-Reducing optional tool context requires a smaller native preset or a verified
-discovery integration, with separate checks for retained tool capabilities.
+Qode now mounts `scripts/deepseek_runtime/tool-discovery/` through the shared
+launch overlay. On demand is the default for headless and Standard web agents;
+All tools restores the baseline catalog. Other presets, PTC and subagents keep
+their native compositions. Unknown custom tools remain visible; an existing
+custom `load_tools` registration keeps the full catalog without being shadowed.
+
+The plugin filters known optional schemas and their matching prompt sections in
+the native `system-prompt/assemble` waterfall, before header persistence and
+token accounting. Required instructions, runtime contexts and native skill
+loading remain intact. A scoped ordinary `load_tools` function activates bounded
+groups from the calling agent's existing catalog. A monotonic native guard rejects
+direct calls absent from the admitted header, including calls issued in the same
+batch as discovery. Workflow nested dispatch and native permissions stay upstream.
+
+Selections use `appendPluginRecord` and a validated host-only session projection;
+arbitrary custom required event types would break native resume. Missing records
+permit rediscovery, including after native format migration. No second history
+store or source patch is involved. The reader remains mounted in eager mode so
+rollback preserves existing histories and selection records. Per-turn preferences
+are shared with context enforcement and refresh on the next idle/turn boundary.
+Loaded definitions still accompany subsequent Chat Completions requests. Adding
+schemas may invalidate the local template prefix; no append-only cache behavior
+or latency gain is assumed. Native-provider tests and live-model results must be
+reported separately.
 
 ## Narrow private runtime patches
 

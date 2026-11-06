@@ -149,8 +149,13 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
         h('p', null, 'These values stay with this chat when the shared model changes.'),
         record && h('div', {style: {display: 'grid', gap: '14px'}}, record.fields.map(field =>
           h('label', {key: field.path[0], style: {display: 'grid', gap: '6px'}}, field.label,
+            field.type === 'enum' ? h('select', {'aria-label': field.label,
+              value: valueAt(draft, field.path) ?? field.default, disabled: busy, style: controlStyle,
+              onChange: event => edit(field, event.target.value)},
+              field.choices.map(value => h('option', {key: value, value}, field.choice_labels?.[value] ?? value))) :
             h(NumberField, {key: sessionId + ':' + record.revision + ':' + field.path[0], field,
-              value: valueAt(draft, field.path), busy, style: controlStyle, edit})))),
+              value: valueAt(draft, field.path), busy, style: controlStyle, edit}),
+            field.description && h('small', null, field.description)))),
         record && h('p', null, effective === null ? 'Load a model to see this chat’s effective context limit.' :
           'Loaded context limit: ' + capacity.toLocaleString() + ' tokens. Effective chat limit: ' + effective.toLocaleString() + ' tokens.'),
         overrideLabels.length > 0 && h('p', null, 'Temporary launch overrides: ' + overrideLabels.join('; ') +

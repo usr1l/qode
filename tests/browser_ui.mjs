@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {exerciseThreadSettings} from './thread_settings_ui.mjs';
 import {exerciseGpuOffload} from './gpu_offload_ui.mjs';
+import {exerciseToolDiscovery} from './tool_discovery_ui.mjs';
 const config = JSON.parse(fs.readFileSync(0, 'utf8'));
 const puppeteer = createRequire(config.package)('puppeteer-core');
 const browser = await puppeteer.launch({executablePath: config.executable, headless: true,
@@ -73,6 +74,7 @@ try {
   console.log('Embedded browser panel: native tool, live frame, pointer, text input and source URL passed.');
   await page.screenshot({path: '/tmp/qode-browser-web.png'});
   await exerciseThreadSettings(page);
+  await exerciseToolDiscovery(page);
   await exerciseGpuOffload(page);
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

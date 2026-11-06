@@ -174,9 +174,19 @@ variant ordering; loading from the browser still uses the separate CLI command.
 
 Each conversation keeps its own context budget, maximum output and temperature.
 Use terminal `/settings`, or **Chat settings** beside the web message input. Both
-offer presets and custom values, with an explicit save. Resuming a chat restores
+offer numeric presets and custom values, with an explicit save. Resuming a chat restores
 its settings; switching the shared model preserves them. New chats start from the
 model defaults. Existing chats keep their saved values when defaults change.
+
+**Tool loading** defaults to **On demand** in the terminal and Standard web mode.
+The model starts with coding, image reading and essential control tools, plus a
+short capability index. It calls `load_tools` to add browsing, goals, delegation,
+workflows or scheduling when available. Each chat retains its own loaded groups
+across resume and compaction. Choose **All tools** in chat settings to expose the
+full catalog on the next turn. PTC, Minimal, Creator, custom presets and subagents
+retain their existing catalogs in this release. Custom tools remain visible.
+Discovery preserves native permissions and context limits. It can add a model
+request; reduced schema size does not guarantee lower task latency.
 
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.

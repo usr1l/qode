@@ -1,0 +1,150 @@
+"""Private providers verify native tool loading, admission and durable selection."""
+import http.server
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+from local_harness.config import RuntimeConfig, save_settings
+from local_harness.deepseek_launch import launch, launch_patch
+from local_harness.executables import default_deepseek_executable
+from local_harness.thread_settings import save_thread, view_thread
+from test_deepseek import fixture_manager
+from test_models import instance
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class DiscoveryPolicyTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node is unavailable')
+    def test_catalog(self):
+        subprocess.run(['node', str(ROOT / 'tests/test_tool_discovery.mjs')], check=True,
+                       capture_output=True, timeout=15)
+
+
+@unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'set QODE_TEST_DEEPSEEK=1 for native checks')
+class NativeToolDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.requests = []
+        self.responses = []
+        self.ptc = False
+        self.collision = False
+        owner = self
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_args): pass
+            def do_POST(self):
+                request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                owner.requests.append(request)
+                calls = owner.responses.pop(0) if owner.responses else None
+                delta = {'role': 'assistant', 'content': 'DISCOVERY_DONE'} if calls is None else {
+                    'role': 'assistant', 'tool_calls': [{'index': i, 'id': f'call_{len(owner.requests)}_{i}', 'type': 'function',
+                        'function': {'name': name, 'arguments': json.dumps(args)}} for i, (name, args) in enumerate(calls)]}
+                self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
+                for data, finish in [(delta, None), ({}, 'stop' if calls is None else 'tool_calls')]:
+                    chunk = {'id': 'discovery', 'object': 'chat.completion.chunk', 'created': 1,
+                             'model': request['model'], 'choices': [{'index': 0, 'delta': data, 'finish_reason': finish}]}
+                    self.wfile.write(('data: ' + json.dumps(chunk) + '\n\n').encode())
+                self.wfile.write(b'data: [DONE]\n\n'); self.wfile.flush()
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close); self.addCleanup(server.shutdown)
+        config = RuntimeConfig(state_dir=str(self.root / 'state'), model='fixture',
+                               executable=default_deepseek_executable(),
+                               endpoint=f'http://127.0.0.1:{server.server_port}/v1')
+        save_settings(config, self.root / 'config.json')
+        self.config = RuntimeConfig.from_env(self.root / 'config.json')
+        self.manager = fixture_manager(self.config)
+        self.metadata = self.root / 'metadata.jsonl'
+
+    def run_turn(self, session=None, settings=None, prompt='Exercise the fixture.'):
+        events, errors = [], []
+        def overlay(*args, **kwargs):
+            return launch_patch(*args, **kwargs) + [{'insert': [{'id': 'fixture-discovery',
+                'name': str(ROOT / 'tests/fixtures/tool_discovery.mjs'),
+                'config': {'path': str(self.metadata), 'ptc': self.ptc, 'collision': self.collision}}]}]
+        def output(channel, line):
+            (events if channel == 'stdout' else errors).append(json.loads(line) if channel == 'stdout' else line)
+        with patch('local_harness.model_relay.ModelManager', return_value=self.manager), \
+                patch('local_harness.deepseek_launch.launch_patch', side_effect=overlay):
+            code = launch(self.config, web=False, prompt=prompt, session_id=session,
+                          json_events=True, output=output, workspace=str(self.root), thread_settings=settings)
+        self.assertEqual(code, 0, errors[-10:])
+        rows = [json.loads(line) for line in self.metadata.read_text().splitlines()]
+        for row in rows:
+            self.assertEqual(row['tools'], row['header'])
+            self.assertGreater(row['measurement'], 0)
+        return next(event['sessionId'] for event in events if event['type'] == 'session')
+
+    @staticmethod
+    def names(request):
+        return {tool['function']['name'] for tool in request.get('tools', [])}
+
+    def test_discovery_denies_premature_calls_and_survives_resume_model_switch_and_isolation(self):
+        self.responses = [[('load_tools', {'groups': ['invalid']})],
+            [('load_tools', {'groups': ['browsing']}), ('browser', {'action': 'status'})],
+            [('browser', {'action': 'status'})]]
+        session = self.run_turn()
+        self.assertIn('load_tools', self.names(self.requests[0]))
+        self.assertIn('fixture_echo', self.names(self.requests[0]))
+        self.assertNotIn('browser', self.names(self.requests[0]))
+        self.assertNotIn('browser', self.names(self.requests[1]))
+        self.assertIn('browser', self.names(self.requests[2]))
+        self.assertIn('TOOL_NOT_LOADED', json.dumps(self.requests[2]['messages']))
+        self.assertIn('"running":false', json.dumps(self.requests[3]['messages']).replace(' ', '').replace('\\"', '"'))
+        self.assertNotIn('workflow', self.names(self.requests[-1]))
+        self.assertEqual(len(self.requests), 4)
+        for _ in range(3):
+            self.run_turn()
+            self.assertNotIn('browser', self.names(self.requests[-1]))
+        self.manager.backend.models[0]['loaded_instances'] = []
+        self.manager.backend.models[1]['loaded_instances'] = [instance('switched-instance')]
+        self.run_turn(session)
+        self.assertIn('browser', self.names(self.requests[-1]))
+        self.assertEqual(self.requests[-1]['model'], 'switched-instance')
+        for index in range(3):
+            self.run_turn(session, prompt=f'Remember LAZY_MARKER {index}. ' + 'details ' * 4500)
+        record = view_thread(self.config, session)
+        save_thread(self.config, session, {**record['settings'], 'context_tokens': 16384,
+                    'max_output_tokens': 512}, record['revision'])
+        self.run_turn(session)
+        self.assertIn('browser', self.names(self.requests[-1]))
+        self.assertIn('<compacted-summary>', json.dumps(self.requests[-1]['messages']))
+
+    def test_eager_preference_restores_catalog_and_can_return_to_lazy(self):
+        settings = {'context_tokens': 32768, 'max_output_tokens': 512, 'temperature': .1, 'tool_loading': 'eager'}
+        session = self.run_turn(settings=settings)
+        self.assertIn('workflow', self.names(self.requests[-1]))
+        self.assertNotIn('load_tools', self.names(self.requests[-1]))
+        eager_bytes = len(json.dumps(self.requests[-1]['tools']))
+        record = view_thread(self.config, session)
+        save_thread(self.config, session, {**record['settings'], 'tool_loading': 'lazy'}, record['revision'])
+        self.run_turn(session)
+        self.assertNotIn('workflow', self.names(self.requests[-1]))
+        self.assertIn('load_tools', self.names(self.requests[-1]))
+        self.assertLess(len(json.dumps(self.requests[-1]['tools'])), eager_bytes * .65)
+
+    def test_ptc_preserves_native_transport_without_discovery(self):
+        self.ptc = True
+        self.run_turn()
+        self.assertEqual(self.names(self.requests[-1]), {'run_code'})
+        self.assertNotIn('qode-tool-discovery', json.dumps(self.requests[-1]['messages']))
+        self.assertNotIn('load_tools', json.dumps(self.requests[-1]['messages']))
+
+    def test_custom_loader_collision_preserves_custom_tool_and_full_catalog(self):
+        self.collision = True
+        self.run_turn()
+        self.assertIn('workflow', self.names(self.requests[-1]))
+        loader = next(tool for tool in self.requests[-1]['tools'] if tool['function']['name'] == 'load_tools')
+        self.assertEqual(loader['function']['description'], 'An existing custom loader.')
+
+
+if __name__ == '__main__':
+    unittest.main()

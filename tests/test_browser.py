@@ -93,6 +93,13 @@ class LiveBrowserTests(FixtureSite, unittest.TestCase):
             self.call('click', pageId=page['pageId'], ref=field)
         button = next(row['ref'] for row in typed['elements'] if row['tag'] == 'button')
         self.call('click', pageId=page['pageId'], ref=button)
+        # A click returns before its form navigation commits. Wait on passive
+        # state reads before asking Chrome to capture the replacement document.
+        deadline = time.monotonic() + 5
+        while '/submitted' not in self.call('snapshot', pageId=page['pageId'])['url']:
+            if time.monotonic() >= deadline:
+                self.fail('Fixture form navigation did not finish')
+            time.sleep(.05)
         frame = self.call('frame', pageId=page['pageId'])
         self.assertTrue(frame['image'].startswith('/9j/'))
         self.assertEqual(frame['width'], 1100)
@@ -205,9 +212,12 @@ class NativeBrowserTests(FixtureSite, unittest.TestCase):
 
     def test_native_tool_opens_and_resumes_same_browser_and_approves_interactions(self):
         f = self.fixture
-        f.responses = [self.tool(action='open', url=self.url, headless=True)]
+        f.responses = [({'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'load-browser', 'type': 'function',
+            'function': {'name': 'load_tools', 'arguments': '{"groups":["browsing"]}'}}]}, 'tool_calls'),
+            self.tool(action='open', url=self.url, headless=True)]
         session = f.run_turn()
-        self.assertIn('browser', [t['function']['name'] for t in f.requests[0]['tools']])
+        self.assertNotIn('browser', [t['function']['name'] for t in f.requests[0]['tools']])
+        self.assertIn('browser', [t['function']['name'] for t in f.requests[1]['tools']])
         page = browser.request(self.root, self.node, {'action': 'tabs'})['tabs'][-1]
         state = browser.request(self.root, self.node, {'action': 'snapshot', 'pageId': page['id']})
         ref = next(row['ref'] for row in state['elements'] if row['tag'] == 'input')

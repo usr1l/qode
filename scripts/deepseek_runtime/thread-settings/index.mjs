@@ -65,6 +65,7 @@ export async function apply(ctx, config) {
   const {isAgentLoopRequest} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
   const bridge = bridgeClient(config);
   const snapshots = new WeakMap();
+  const turnPreferences = new WeakMap();
   const initialization = new Map();
   let initialAssigned = false;
   const initialize = (session, signal) => {
@@ -94,7 +95,17 @@ export async function apply(ctx, config) {
   const guard = createContextGuard({getAgent: id => ctx.agents.get(id),
     getSnapshot: agent => snapshots.get(agent), getEngine: engineOf,
     compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest});
+  const preferences = (agent, signal) => {
+    if (!turnPreferences.has(agent)) {
+      const pending = initialize(agent.session, signal).then(() =>
+        bridge.call({action: 'read', session_id: agent.session.id}, signal)).then(record => record.settings);
+      turnPreferences.set(agent, pending);
+      pending.catch(() => turnPreferences.delete(agent));
+    }
+    return turnPreferences.get(agent);
+  };
   ctx.provide('qodeThreadSettings', {
+    preferences,
     async compactNow(engine, agent, signal, sourceCommandId) {
       signal?.throwIfAborted();
       await initialize(agent.session, signal);
@@ -115,9 +126,8 @@ export async function apply(ctx, config) {
     if (!current.model) throw new Error(current.message || 'Load one model first.');
     let snapshot = snapshots.get(agent);
     if (!snapshot || snapshot.turn !== turn) {
-      await initialize(agent.session, signal);
-      const record = await bridge.call({action: 'read', session_id: agent.session.id}, signal);
-      const settings = effectiveSettings(record.settings, config.overrides ?? {}, current.model);
+      const saved = await preferences(agent, signal);
+      const settings = effectiveSettings(saved, config.overrides ?? {}, current.model);
       snapshot = {turn, settings, route: {provider: 'qode-local', model: current.model.id}};
       snapshots.set(agent, snapshot);
       guard.clear(agent);
@@ -130,7 +140,9 @@ export async function apply(ctx, config) {
   }, {prepend: true});
   ctx.on('llm/stream', guard.stream, {prepend: true});
   ctx.on('agent/request-error', guard.requestError, {prepend: true});
-  ctx.on('agent/status', ({agent, status}) => { if (status === 'idle') guard.clear(agent); });
+  ctx.on('agent/status', ({agent, status}) => {
+    if (status === 'idle') { guard.clear(agent); turnPreferences.delete(agent); }
+  });
 
   if (config.web) ctx.inject(['connection', 'sessionController'], web => {
     const response = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});

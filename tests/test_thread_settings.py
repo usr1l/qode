@@ -35,7 +35,7 @@ class ThreadSettingsTests(unittest.TestCase):
         self.assertFalse(view['initialized'])
         self.assertIsNone(view['revision'])
         self.assertEqual([field['path'] for field in view['fields']],
-                         [['context_tokens'], ['max_output_tokens'], ['temperature']])
+                         [['context_tokens'], ['max_output_tokens'], ['temperature'], ['tool_loading']])
         view['settings']['temperature'] = 1
         view['fields'][0]['presets'].clear()
         self.assertEqual(defaults['temperature'], .2)
@@ -59,6 +59,21 @@ class ThreadSettingsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'must be empty'):
             prepare_state_directory(unrelated)
         self.assertFalse((unrelated / '.local-harness-state').exists())
+
+    def test_tool_loading_is_optional_validated_and_independent_per_chat(self):
+        from local_harness.thread_editor import edit_thread
+        from local_harness.terminal_chat import PlainTerminal
+        first = ensure_thread(self.config, 'session-a')
+        second = ensure_thread(self.config, 'session-b')
+        view = PlainTerminal(ask=lambda _: self.fail('Enum must not require typed input'))
+        with patch.object(view, 'choose', side_effect=[3, 'eager', 'save']) as choose, patch.object(view, 'say'):
+            edited = edit_thread(self.config, 'session-a', first['settings'], view)
+        self.assertIn((3, 'Tool loading: On demand'), choose.call_args_list[0].args[1])
+        self.assertEqual(edited['tool_loading'], 'eager')
+        self.assertEqual(view_thread(self.config, 'session-b'), second)
+        for mode in ('invalid', None, True, ['lazy']):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                validate_thread_settings({**first['settings'], 'tool_loading': mode})
 
     def test_threads_keep_independent_settings_across_model_and_default_changes(self):
         a = ensure_thread(self.config, 'session-a', thread_defaults(self.config, 'a'))

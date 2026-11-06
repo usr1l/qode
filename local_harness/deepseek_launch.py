@@ -60,6 +60,9 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
                      'name': str(root / 'scripts/deepseek_runtime/thread-settings/index.mjs'),
                      'config': preferences}]},
     ])
+    entries.append({'insert': [{'id': 'qode-tool-discovery',
+        'name': str(root / 'scripts/deepseek_runtime/tool-discovery/index.mjs'),
+        'config': {'runtimePackage': preferences['runtimePackage']}}]})
     entries.append({'insert': [{'id': 'qode-browser', 'name': str(root / 'scripts/deepseek_runtime/browser/index.mjs'),
         'inject': ['tools', 'systemPrompt', 'approval', 'sandboxPolicy'] + (['connection'] if web else []),
         'config': {'python': sys.executable, 'helper': str(root / 'scripts/browser_bridge.py'),
