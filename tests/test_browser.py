@@ -3,6 +3,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import threading
 import time
@@ -57,7 +58,10 @@ class FixtureSite:
                 </form><div style="height:1800px">Long page</div>
                 <script>document.body.append(localStorage.fixture ? 'BROWSER_RETURN' : 'BROWSER_FIRST');
                 localStorage.fixture = 'saved';</script>'''
-                self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers(); self.wfile.write(body)
+                try:
+                    self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers(); self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # Shutdown deliberately cancels an in-flight navigation.
         self.site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site)
         threading.Thread(target=self.site.serve_forever, daemon=True).start()
         self.addCleanup(self.site.server_close); self.addCleanup(self.site.shutdown)
@@ -129,6 +133,57 @@ class LiveBrowserTests(FixtureSite, unittest.TestCase):
         self.call('tabs')  # Queue barrier is checked with a following ordinary request.
         time.sleep(.1)
         self.assertNotIn('/must-not-open', self.paths)
+
+    def test_stop_rejects_already_queued_navigation(self):
+        self.call('open', url=self.url, headless=True)
+        failures = []
+        def slow():
+            try: self.call('open', url=self.url+'slow')
+            except Exception as error: failures.append(error)
+        thread = threading.Thread(target=slow)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.assertTrue(self.slow_started.wait(3))
+        connection = browser.UnixConnection(Path(self.root)/'browser/control.sock')
+        self.addCleanup(connection.close)
+        connection.request('POST', '/', json.dumps({'action': 'open', 'url': self.url+'must-not-open'}),
+                           {'Content-Type': 'application/json'})
+        time.sleep(.05)
+        self.assertFalse(self.call('stop')['running'])
+        response = connection.getresponse()
+        self.assertEqual(response.status, 400)
+        self.assertIn('stopping', json.loads(response.read())['error'])
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertTrue(failures)
+        self.assertNotIn('/must-not-open', self.paths)
+        self.assertFalse((Path(self.root)/'browser/control.sock').exists())
+
+    def test_stop_during_failed_launch_releases_worker(self):
+        browser.directory(self.root)
+        marker = Path(self.root)/'launch-started'
+        executable = Path(self.root)/'failed-browser'
+        executable.write_text('#!' + sys.executable + '\nfrom pathlib import Path\nimport time\n'
+                              + 'Path(' + repr(str(marker)) + ').touch()\ntime.sleep(.4)\nraise SystemExit(1)\n')
+        executable.chmod(0o700)
+        failures = []
+        def start():
+            try: self.call('open', url=self.url, headless=True)
+            except Exception as error: failures.append(error)
+        with patch.dict(os.environ, {'QODE_BROWSER_EXECUTABLE': str(executable)}):
+            thread = threading.Thread(target=start)
+            thread.start()
+            self.addCleanup(thread.join, 5)
+            deadline = time.monotonic() + 5
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertTrue(marker.exists())
+            self.assertFalse(self.call('stop')['running'])
+            thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertTrue(failures)
+        self.assertFalse((Path(self.root)/'browser/control.sock').exists())
+        self.assertIn('BROWSER_FIXTURE', self.call('open', url=self.url, headless=True)['text'])
 
 
 @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1' and os.environ.get('QODE_TEST_DEEPSEEK') == '1',

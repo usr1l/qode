@@ -86,10 +86,13 @@ async function action(input, signal) {
   signal?.throwIfAborted();
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Send a browser action object.');
   const name = input.action;
+  // Requests accepted before Stop can still be waiting in the action queue.
+  if (closing) throw new Error('The Qode browser is stopping. Open a page again after shutdown finishes.');
   if (name === 'status') return {running: Boolean(browser?.connected), headless: config.headless, tabs: await tabs()};
   if (name === 'stop') {
     closing = true;
-    if (launching) await launching;
+    // A failed launch must still release the worker and its control socket.
+    if (launching) await launching.catch(() => {});
     if (browser?.connected) await browser.close();
     setImmediate(() => server.close());
     return {running: false, tabs: []};
