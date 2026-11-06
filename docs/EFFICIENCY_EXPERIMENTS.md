@@ -77,15 +77,15 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | ID | Point and hypothesis | Required test / retention evidence | Status |
 | --- | --- | --- | --- |
 | E00 | Stage-level request and turn measurements; reproducible quality suite | Correlate native turn, relay, inference, tools and cleanup without payload changes or material overhead; both interfaces; grade full tasks | investigating |
-| E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | queued |
-| E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | queued |
+| E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | measuring |
+| E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | implemented-for-test |
 | E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | queued |
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | queued |
 | E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | queued |
-| E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | queued |
+| E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | implemented-for-test |
 | E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | queued |
 | E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | queued |
-| E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | queued |
+| E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
 | E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | queued |
 | E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | queued |
 | E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | queued |
@@ -99,7 +99,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | queued |
 | E21 | Physical context, offload, batches and KV precision affect serving speed | One factor at a time, then interactions; memory reserve and quality; distinguish physical allocation from logical chat budget | queued |
 | E22 | Alternative installed models/quantizations may finish work sooner | Same fixtures, reasoning modes and effective contexts; count failures/corrections; one model loaded; no replacement based only on size or decode rate | queued |
-| E23 | Speculative decoding or same-model MTP may improve generation | Verify model/backend support and memory; acceptance rate plus end-to-end quality/time; separate draft model remains subject to one-model constraint | queued |
+| E23 | Speculative decoding or same-model MTP may improve generation | Verify model/backend support and memory; acceptance rate plus end-to-end quality/time; separate draft model remains subject to one-model constraint | investigating |
 | E24 | Combined changes may interact and lose isolated benefits | Counterbalanced baseline/candidate held-out suite, terminal/web, four chats, cache boundaries, approvals/cancel/resume; remove regressions | queued |
 
 All inventory rows derive from the audit's prioritized experiments and measured
@@ -120,6 +120,50 @@ and 0.61 GiB VRAM. These are snapshots, not guarantees or benchmark minima.
 Prior audit evidence is preserved in `qode-efficiency-audit-2026-11-06/` beside
 this execution's private evidence directory. Its results seed hypotheses only;
 new code and configurations need their own measurements.
+
+### E01: first checkpoint pair, still measuring
+
+Baseline code is `1de8a1e`; the experiment changes only the loaded checkpoint
+count. Saved configuration bytes remain unchanged. Synthetic direct requests
+use the normal coordinated relay, temperature 0.1, explicit non-thinking, an
+adequate 16-token cap and exact `OK` grading. All initial answers completed with
+two output tokens. Private scripts and complete observations are in `e01/`.
+
+At zero checkpoints, four identical 1,867-token requests took 14.1549, 13.6485,
+13.2281 and 13.6810 seconds. Three appended follow-ups took 13.6668, 13.6554 and
+14.2155 seconds. Backend logs confirm full prompt evaluation each time. At one
+checkpoint, the cold request took 14.0195 seconds, repeated requests took 0.3201,
+0.3277 and 0.3438 seconds, and appended follow-ups took 0.9728, 1.0887 and 1.1322
+seconds. These are initial paired fixtures, not an overall agent speedup claim.
+Alternating-prefix, larger counts, memory, quality and cancellation gates remain.
+
+The SDK resource estimate is identical for checkpoint counts 0/1/4/8. It therefore
+does not establish their incremental memory cost. Actual memory observations are
+recorded instead. One-checkpoint short trials retained roughly 4.45-4.62 GiB free
+host RAM and 0.65 GiB free VRAM after requests. These are snapshots, not peaks;
+other controlled browser tests shared host memory during this first batch.
+
+The first reload completed in LM Studio but Qode verification rejected copying
+the full reported GPU object: its normalizer expects numeric zero for a reported
+`numCpuExpertLayersRatio: off`. A read-only SDK comparison proved the model was
+idle and checkpoint count was its sole changed load field. The test configuration
+then requested only the original explicit GPU ratio, and the normal coordinator
+adopted that verified instance without another reload. Both attempts are retained
+in `load-checkpoint1-a.json`, `post-load-verification-failure.json` and
+`adopt-checkpoint1-a.json`. No recovery record was discarded or verification
+bypassed. The experiment helper checks every reported field against the original.
+
+### E23: installed Q6 capability evidence
+
+Read-only parsing of the installed Qwen 3.5 9B Q6_K GGUF found 427 tensors,
+32 trunk layers, no next-token prediction layer metadata and no MTP/nextn
+tensors. Its bundled same-model MTP candidate is unavailable with these weights.
+The matching backend's [Qwen 3.5 loader](https://raw.githubusercontent.com/ggml-org/llama.cpp/b49650adb/src/models/qwen35.cpp)
+requires nextn layers and their tensors. SDK 2.0.0 exposes an experimental MTP
+switch only for models that support it; a switch cannot supply absent weights.
+Evidence: `e23/q6-capability.json` and its bounded metadata reader. Other installed
+artifacts and feasible speculative modes remain to be checked before resolving
+the full experiment. No weights or load settings changed for this inspection.
 
 ## Completion checklist
 
