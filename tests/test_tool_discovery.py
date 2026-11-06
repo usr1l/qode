@@ -38,6 +38,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.fetches = []
         self.ptc = False
         self.collision = False
+        self.skills = []
         owner = self
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
@@ -76,7 +77,8 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         def overlay(*args, **kwargs):
             return launch_patch(*args, **kwargs) + [{'insert': [{'id': 'fixture-discovery',
                 'name': str(ROOT / 'tests/fixtures/tool_discovery.mjs'),
-                'config': {'path': str(self.metadata), 'ptc': self.ptc, 'collision': self.collision}}]}]
+                'config': {'path': str(self.metadata), 'ptc': self.ptc, 'collision': self.collision,
+                           'skills': self.skills}}]}]
         def output(channel, line):
             (events if channel == 'stdout' else errors).append(json.loads(line) if channel == 'stdout' else line)
         with patch('local_harness.model_relay.ModelManager', return_value=self.manager), \
@@ -112,7 +114,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
                           [('bash', {'command': 'printf SEARCH_EXECUTED', 'description': 'Controlled fixture'})]]
         session = self.run_turn()
         core = self.names(self.requests[0])
-        self.assertEqual(core, {'read', 'skill', 'web_search', 'web_fetch', 'search_tools', 'load_tools', 'fixture_echo'})
+        self.assertEqual(core, {'read', 'web_search', 'web_fetch', 'search_tools', 'load_tools', 'fixture_echo'})
         self.assertNotIn('Track every background job', self.requests[0]['messages'][0]['content'])
         self.assertIn('TOOL_NOT_LOADED', json.dumps(self.requests[1]['messages']))
         self.assertNotIn('PREMATURE', ''.join(m['content'] for m in self.requests[1]['messages'] if m['role'] == 'tool'))
@@ -125,6 +127,36 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.assertIn('bash', self.names(self.requests[-1]))
         self.run_turn()
         self.assertNotIn('bash', self.names(self.requests[-1]))
+
+    def test_empty_skill_catalog_hides_loader_and_keeps_tool_discovery(self):
+        self.responses = [[('skill', {'name': 'edit files'})],
+                          [('search_tools', {'query': 'edit files'})]]
+        self.run_turn()
+        self.assertNotIn('skill', self.names(self.requests[0]))
+        self.assertIn('TOOL_NOT_LOADED', json.dumps(self.requests[1]['messages']))
+        self.assertIn('edit', self.names(self.requests[2]))
+
+    def test_skill_catalog_loads_exact_names_and_updates_on_resume(self):
+        self.skills = [{'name': 'fixture-review', 'description': 'Review fixture code.',
+                        'content': 'SKILL_BODY_ONLY_AFTER_LOAD', 'source': 'fixture'}]
+        self.responses = [[('skill', {'name': 'fixture-review'})]]
+        session = self.run_turn()
+        first = self.requests[0]
+        self.assertIn('skill', self.names(first))
+        self.assertIn('fixture-review', json.dumps(first['messages']))
+        self.assertNotIn('SKILL_BODY_ONLY_AFTER_LOAD', json.dumps(first['messages']))
+        self.assertIn('SKILL_BODY_ONLY_AFTER_LOAD', json.dumps(self.requests[1]['messages']))
+        loader = next(tool['function'] for tool in first['tools'] if tool['function']['name'] == 'skill')
+        self.assertIn('search_tools', loader['description'])
+        self.skills = []
+        self.run_turn(session)
+        self.assertNotIn('skill', self.names(self.requests[-1]))
+        self.assertIn('No skills are currently available', json.dumps(self.requests[-1]['messages']))
+        self.skills = [{'name': 'user-only', 'description': 'Explicit user invocation only.',
+                        'content': 'USER_ONLY_BODY', 'source': 'fixture',
+                        'invocation': {'modelInvocable': False, 'userInvocable': True}}]
+        self.run_turn()
+        self.assertNotIn('skill', self.names(self.requests[-1]))
 
     def test_search_invalid_no_match_repeat_and_exact_visible_tool(self):
         self.responses = [[('search_tools', {'query': ''})], [('search_tools', {'query': 'x' * 257})],

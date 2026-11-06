@@ -155,8 +155,12 @@ custom `load_tools` or `search_tools` registration keeps the full catalog withou
 The plugin filters known optional schemas and their matching prompt sections in
 the native `system-prompt/assemble` waterfall, before header persistence and
 token accounting. Required instructions, runtime contexts and native skill
-loading remain intact. The six built-in core tools are `read`, `skill`,
-`web_search`, `web_fetch`, `search_tools` and the compatible `load_tools` loader.
+loading remain intact. The built-in core tools are `read`, `web_search`,
+`web_fetch`, `search_tools` and the compatible `load_tools` loader. `skill` is
+advertised when native scoped discovery reports model-invocable skills. Its
+description distinguishes exact skill names from executable-tool searches.
+Incomplete discovery and unfamiliar/custom skill loaders remain unchanged;
+native catalog updates, explicit user invocation and loaded skill history stay native.
 Coding and jobs, planning, images, structured questions and presentation now join
 the existing browsing/goals/delegation/scheduling bundles. Job instructions travel
 with the coding tools. Active plan restrictions and general web file-link rules

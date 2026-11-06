@@ -179,8 +179,9 @@ its settings; switching the shared model preserves them. New chats start from th
 model defaults. Existing chats keep their saved values when defaults change.
 
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
-Fresh chats start with six built-in tools: `read`, `skill`, `web_search`,
-`web_fetch`, `search_tools` and `load_tools`. The agent calls, for example,
+Fresh chats start with `read`, `web_search`, `web_fetch`, `search_tools` and
+`load_tools`. The native `skill` loader appears when its scoped catalog contains
+model-invocable skills; it loads an exact listed skill name. The agent calls, for example,
 `search_tools({"query":"edit files"})` to find and load the coding bundle, including
 background-job controls. Search runs locally against registered capability
 metadata, without another model or an Internet request. Tools and their usage
