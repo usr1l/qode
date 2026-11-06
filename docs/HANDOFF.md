@@ -9,18 +9,27 @@ verified dev/origin-dev e58bcf1. EFFICIENCY_EXPERIMENTS.md tracks every E00-E24
 decision and gate. The complete optimization goal remains unfinished. Dev has
 not received these experiments; unrelated scripts/dev_runtime is preserved.
 
-Accepted so far: opt-in measurement/graded fixtures (1ca2cc9, merge d266625), and
-the unchanged session-ID validator extraction that removes launch imports from
-settings helpers (25f8fe1, merge ce2dd2e). Other experiment branches contain
-unaccepted thinking/discovery/catalog/context/lifecycle candidates. Do not infer
-acceptance from a candidate commit or controlled-provider result.
+Accepted so far: opt-in measurement/graded fixtures (1ca2cc9, merge d266625),
+unchanged session-ID validator extraction removing launch imports from settings
+helpers (25f8fe1, merge ce2dd2e), and synchronous token-pressure measurement reuse
+(d975822). The last change retains remeasurement after awaited compaction. Test
+and documentation commits preserve tokenizer, preview and PTC findings without
+activating their pending runtime candidates.
 
-Live root-owned tests temporarily reload the same Q6 model with checkpoint counts
-0/1/4 under normal model coordination. Saved configuration is unchanged; actual
-loaded state and the operation journal must be checked before further requests
-or mutations. Private original snapshots, scripts and all attempted results are
-under ~/outputs/qode-response-efficiency. No automatic model retry, extra loaded
-model, existing web restart or personal-history modification was introduced.
+Rejected: general non-thinking optimization failed real arithmetic/format grades;
+persistent native ACP ownership failed resume after model switching; connection
+pooling showed no reproducible local HTTP benefit. Existing native parallel I/O
+already supplies the bounded scheduler, and the installed tool catalog does not
+justify generic lazy custom/MCP machinery. Unaccepted branches and private
+archives preserve evidence; their existence does not imply production approval.
+
+Root-owned live tests temporarily reload Q6 with checkpoints 0/1/4 and physical
+context variants including 32768. These are experimental loaded settings, not
+saved user defaults. Check actual state and operation journals before requests
+or mutations. Saved configuration remains unchanged; original snapshots, scripts
+and all attempted results are under ~/outputs/qode-response-efficiency. No extra
+model, automatic generation retry, user web restart or personal-history edit was
+introduced. A RAM guard stopped an earlier batch before its queued native cases.
 
 Checkpoints reduced repeated synthetic prompt evaluation substantially, but
 native repair still wastes calls on missing skills and redundant reads. The
