@@ -68,6 +68,8 @@ export function discoveryText(tools, groups, sections = [], loading = 'lazy') {
   const active = new Set(groups);
   const activeTools = new Set(groups.flatMap(name => GROUPS[name]?.tools ?? []));
   return 'Use search_tools with a task description or exact tool name to find and load capabilities. '
+    + 'For edits, discover missing edit/write tools with search_tools (query: "edit files"). '
+    + 'For commands, discover missing bash with search_tools (query: "bash"). '
     + 'Matching tools and their instructions become available in the next request; wait before calling them. '
     + 'Loading grants no permissions. load_tools also accepts group names: '
     + availableGroups(tools, sections, loading).map(name => name + (active.has(name)

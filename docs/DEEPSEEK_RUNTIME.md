@@ -210,6 +210,9 @@ because it does not register those sections. Selection uses the existing native
 projection and request admission, with no runtime source patch or history store.
 
 `search.mjs` ranks registered names/descriptions and curated group keywords locally.
+The on-demand prompt explicitly directs missing editing and shell capabilities
+to `search_tools` before that work. It does not block repeated reads, execute
+actions automatically or rewrite tool results.
 Curated tool aliases cover common phrases such as replacing text and retrieving
 page contents. Literal names receive priority within mixed queries. Only when
 lexical search finds nothing, one unambiguous single-name typo can resolve to a
