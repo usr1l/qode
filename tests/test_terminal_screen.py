@@ -74,6 +74,42 @@ class TerminalScreenTests(unittest.TestCase):
         self.until(lambda: self.screen.awaiting_input)
         return result
 
+    def test_live_response_reconciles_or_discards_without_touching_draft(self):
+        self.screen.status('Waiting for model output')
+        self.pipe.send_text('unsent draft')
+        self.until(lambda: self.screen.composer.text == 'unsent draft')
+        self.screen.start_stream()
+        self.screen.stream_text('First 🙂\n    code')
+        self.until(lambda: 'First 🙂' in self.screen.transcript.text)
+        self.assertIn('Assistant (streaming)', self.screen.transcript.text)
+        self.screen.finish_stream('First 🙂\n    code')
+        self.until(lambda: 'Assistant (streaming)' not in self.screen.transcript.text)
+        self.assertEqual(self.screen.transcript.text.count('First 🙂'), 1)
+        self.screen.start_stream(); self.screen.stream_text('DISCARDED')
+        self.until(lambda: 'DISCARDED' in self.screen.transcript.text)
+        self.screen.finish_stream(committed=False)
+        self.until(lambda: 'DISCARDED' not in self.screen.transcript.text)
+        self.assertIn('First 🙂', self.screen.transcript.text)
+        self.assertEqual(self.screen.composer.text, 'unsent draft')
+        self.assertEqual(self.screen.characters, sum(len(entry.text) for entry in self.screen.entries))
+
+    def test_live_progress_clears_on_idle_and_stream_stays_bounded(self):
+        data = dict(phase='tools', label='Using read', step=2, requests=2, tools_completed=1,
+                    tools_failed=0, active_tools=1, started_at=1000, last_activity_at=2000)
+        self.screen.progress(data)
+        self.until(lambda: self.screen.task_progress is not None)
+        self.assertTrue(self.screen.progress_visible())
+        self.assertIn('Tools completed 1', ''.join(text for _, text in self.screen.progress_fragments()))
+        with patch.object(self.screen, 'MAX_TRANSCRIPT', 1000):
+            self.screen.start_stream(); self.screen.stream_text('x' * 2000); self.screen.stream_text('TAIL')
+            self.until(lambda: self.screen.transcript.text.endswith('TAIL'))
+            self.assertLessEqual(self.screen.characters, 1000)
+            self.assertIn('Display truncated', self.screen.transcript.text)
+        result = self.ask()
+        self.assertIsNone(self.screen.task_progress)
+        self.assertFalse(self.screen.progress_visible())
+        self.pipe.send_text('\x04'); self.assertIsInstance(result.get(timeout=5), EOFError)
+
     def test_shared_model_updates_label_and_keeps_draft_and_session(self):
         self.screen.session('session-shared')
         self.screen.thread_settings({'context_tokens': 131072, 'max_output_tokens': 512, 'temperature': .3})
@@ -716,16 +752,18 @@ class NativeTerminalScreenTests(unittest.TestCase):
             def do_POST(self):
                 data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 requests.append(data)
-                if len(requests) == 1:
-                    accepted.set()
-                    release.wait(10)
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream')
                 self.end_headers()
-                for delta, reason in [({'role': 'assistant', 'content': 'TERMINAL_UI_OK'}, None), ({}, 'stop')]:
+                for delta, reason in [({'role': 'assistant', 'content': 'TERMINAL_UI_'}, None),
+                                      ({'content': 'OK'}, None), ({}, 'stop')]:
                     event = {'id': 'test', 'object': 'chat.completion.chunk', 'created': 1, 'model': data['model'],
                              'choices': [{'index': 0, 'delta': delta, 'finish_reason': reason}]}
                     self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
+                    self.wfile.flush()
+                    if len(requests) == 1 and delta.get('content') == 'TERMINAL_UI_':
+                        accepted.set()
+                        release.wait(10)
                 self.wfile.write(b'data: [DONE]\n\n')
                 self.wfile.flush()
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
@@ -797,9 +835,12 @@ raise SystemExit(cli.main(['--no-web', '--config', sys.argv[2]]))
                         try: transcript.extend(os.read(master, 65536))
                         except OSError: break
                 self.assertTrue(accepted.is_set(), transcript.decode(errors='replace')[-3000:])
+                until(b'TERMINAL_UI_', redraw=True)
+                until(b'Assistant (streaming)', redraw=True)
+                self.assertFalse(release.is_set())
                 os.write(master, b'Repeat the previous marker.')
                 release.set()
-                end = until(b'TERMINAL_UI_OK')
+                end = until(b'TERMINAL_UI_OK', redraw=True)
                 until(b'Ready', end)
                 self.assertEqual(len(requests), 1)
                 os.write(master, b'\r')

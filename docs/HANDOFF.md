@@ -2,6 +2,49 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Live replies and native task progress, 2026-11-06
+
+The shared launch overlay mounts `task-progress` in both native compositions.
+Headless JSON tasks receive bounded live text frames and progress snapshots over
+stdout; the private approval socket retains its original protocol. Native web
+exposes per-agent in-memory snapshots through its authenticated owner connection,
+with a 500 ms client poll above Chat settings. Changing web chats aborts the old
+poll. The route does not load saved sessions or inspect history.
+
+Terminal responses now update a single provisional Assistant block as native text
+deltas arrive. Native settlement reconciles the committed response without a
+duplicate final message. Abandoned attempts leave the full-screen transcript;
+plain scrollback marks them discarded. Interrupted native commits retain their
+label. Unsettled streams close before reporting process failures/interruption.
+Drafts, indentation, scrolling, resize handling and bounded display remain intact.
+No second session store, inference loop, dependency or runtime source patch was added.
+
+Native progress reports request preparation, model waits, reasoning activity,
+response text, tool calls/results, approval waits and actual turn outcomes,
+including blocked, interrupted and output-limited turns. Counters and last-activity
+timestamps derive from observed events; no synthetic progress percentage or
+heartbeat is generated during a silent provider wait. Reasoning text and tool
+arguments are excluded from the new live stream. Approval observation returns the
+original native decision unchanged.
+
+Verification: all 320 default tests passed with 31 expected native/browser skips;
+all 320 tests passed with QODE_TEST_DEEPSEEK=1 and QODE_TEST_BROWSER=1. After the
+final stream-cleanup refinement, all 16 terminal-chat tests (including one new
+interruption-ordering check) and seven live/progress tests passed, including the
+native delayed-provider test. Real PTY and Chrome fixtures prove partial text
+appears before the held-open provider finishes; native follow-up history contains
+one committed reply. Checks cover discarded/interrupted attempts, tool counters,
+approval delegation, session isolation, authenticated routes, invalid metadata,
+bounded rendering and preserved drafts. Model-service behavior, Python compilation,
+JavaScript/Bash syntax and whitespace checks passed. Native web was inspected
+visually. Runtime remains DeepSeek 0.2.1-rc.5. These use controlled providers, not
+real LM Studio generation or performance measurements.
+
+Existing terminal processes need a fresh `qode` launch. Existing managed web
+servers retain their current code; save browser drafts before explicitly stopping
+and restarting that server. User models, settings, histories, browser sessions and
+paused `scripts/dev_runtime/` work were preserved.
+
 ## Interface hierarchy, 2026-11-06
 
 Terminal transcript entries now carry explicit message/activity/notice metadata.

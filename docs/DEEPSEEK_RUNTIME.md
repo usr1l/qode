@@ -227,9 +227,29 @@ for typography, color and resize behavior.
 `process_output.py` drains both child pipes through selectors, caps individual
 lines at 1 MiB and decodes split UTF-8 only at line boundaries. Invalid/oversized
 events stop the owned child with normal cleanup and an explicit error. The UI
-sanitizes terminal controls in events and diagnostics. JSON text events arrive
-at committed steps, not per token; the final event restores a truncated answer
-within that line limit. Ctrl+C forwards to the native process group and returns
+sanitizes terminal controls in events and diagnostics. Native JSON text events arrive
+at committed steps. The shared `task-progress` plugin additionally observes native
+`agent/assistant-stream` frames and emits bounded `qode_stream` display events only
+for headless JSON launches. It forwards text deltas, never reasoning text or tool
+arguments. The terminal renders one provisional assistant entry, then reconciles
+it with the committed text/final event without duplicating it. Abandoned attempts
+are removed from the full-screen display; plain scrollback marks their text as
+discarded. Native interrupted commits remain labeled interrupted. A child exit
+without settlement discards its provisional display. Neither display events nor
+progress metadata create session records or change native execution.
+
+The same plugin observes step, tool, approval and turn events in both compositions.
+Terminal progress is emitted over stdout, separately from the approval socket.
+An authenticated native web GET route exposes in-memory per-agent snapshots;
+it never resumes or mounts a saved agent. The existing model-settings client
+shows progress for the currently selected native web chat and polls every 500 ms,
+aborting polling on selection changes. Counts, phases and last-activity timestamps
+come from native events. There is no progress percentage or synthetic event while
+a provider waits silently. The approval observer delegates the original decision
+unchanged; terminal permission controls retain their private transport.
+
+The final event restores a truncated answer within the line limit.
+Ctrl+C forwards to the native process group and returns
 to the prompt after cleanup. SIGTERM exits the terminal after cleanup. Session
 identity survives failed/interrupted turns; uncertain provider reservations remain
 unresolved until the existing recovery workflow verifies them. Idle chat owns no

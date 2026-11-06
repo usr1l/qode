@@ -26,7 +26,9 @@ The full-screen layout has four regions:
    Tool names and
    outcomes remain visible; F2 toggles arguments, session IDs and routine diagnostics.
    Errors and refusal results remain visible. The empty state exposes real commands.
-3. A status row showing readiness or activity, elapsed task time and session identity.
+3. A status row showing readiness or the current native phase, elapsed task time and session identity.
+   During work a second row shows step, model-request and completed/failed-tool counts,
+   plus time since the latest native activity. Silent model waits retain their phase.
    It does not invent token percentages, throughput, connected state or approval mode.
 4. A bordered multiline composer and keyboard help. Enter submits, Ctrl+J or
    Alt+Enter adds a line, `/` opens command discovery, and bracketed paste preserves
@@ -44,6 +46,16 @@ Page Up/Down scroll the conversation; Ctrl+End follows its latest entry. Below
 48 columns or the layout's minimum height, show resize guidance, retain the draft and block submission
 of hidden input. Ctrl+C can still stop work; Ctrl+D exits with an empty idle input.
 The render buffer is bounded; native persisted history remains authoritative.
+
+Assistant response text updates live inside one `Assistant (streaming)` block.
+Native settlement replaces that block with the committed text; the final event
+can correct a bounded preview without appending a second answer. Failed attempts
+are removed; an interrupted native commit retains an interruption label. Plain
+scrollback streams immediately and marks discarded/interrupted output, since it
+cannot erase earlier lines. Reasoning activity changes the progress label without
+printing reasoning text. Live updates preserve draft input, indentation, scrolling
+and resize handling. Native web already streams replies and adds per-chat progress
+above its Chat settings control. Model loading retains its separate activity panel.
 
 ## Slash commands
 

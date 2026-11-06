@@ -82,6 +82,22 @@ try {
   assert.match((await snapshot()).text, /CLICKED_FIXTURETYPED/);
   console.log('Embedded browser panel: native tool, live frame, pointer, text input and source URL passed.');
   await page.screenshot({path: '/tmp/qode-browser-web.png'});
+  // Native web text and Qode metadata both update while the provider is held open.
+  await page.type('[contenteditable="true"]', 'QODE_LIVE_PROGRESS_FIXTURE');
+  await page.keyboard.press('Enter');
+  try {
+    await page.waitForFunction(() => document.body.innerText.includes('DELAYED_BROWSER_PREFIX'), {timeout: 10000});
+    await page.waitForSelector('[data-qode-task-progress="responding"]', {timeout: 10000});
+    const live = await page.evaluate(() => ({text: document.body.innerText,
+      progress: document.querySelector('[data-qode-task-progress]').innerText}));
+    assert(!live.text.includes('DELAYED_BROWSER_SUFFIX'));
+    assert.match(live.progress, /Receiving response/);
+    assert.match(live.progress, /Model requests 1/);
+    await page.screenshot({path: '/tmp/qode-live-progress-web.png'});
+  } finally { await fetch(config.progressControl); }
+  await page.waitForFunction(() => document.body.innerText.includes('DELAYED_BROWSER_SUFFIX'), {timeout: 10000});
+  await page.waitForSelector('[data-qode-task-progress="completed"]');
+  console.log('Native web: partial reply and per-chat progress visible before completion.');
   await exerciseThreadSettings(page);
   await exerciseToolDiscovery(page);
   await exerciseGpuOffload(page);

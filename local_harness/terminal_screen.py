@@ -70,6 +70,8 @@ class TerminalScreen:
         self.entries = []
         self.transcript_styles = []
         self.transcript_columns = None
+        self.live_entry = None
+        self.task_progress = None
         self.characters = 0
         self.show_details = False
         self.follow = True
@@ -260,6 +262,7 @@ class TerminalScreen:
             ConditionalContainer(Frame(self.transcript, title=' Conversation ', style='class:conversation-frame'),
                                  Condition(lambda: not self.chats_visible())),
             ConditionalContainer(text_row(self.status_fragments, height=1), Condition(lambda: not self.chats_visible())),
+            ConditionalContainer(text_row(self.progress_fragments, height=1), Condition(self.progress_visible)),
             ConditionalContainer(Frame(text_row(self.model_activity.fragments, height=self.model_activity.height,
                                           dont_extend_height=True), title=' Model activity ', style='class:model-panel'),
                                  Condition(lambda: self.model_activity.job is not None)),
@@ -299,7 +302,7 @@ class TerminalScreen:
                                                       'frame.label': 'bold', 'command.selected': 'bold ansicyan'}),
                                color_depth=ColorDepth.DEPTH_1_BIT if 'NO_COLOR' in os.environ else ColorDepth.DEPTH_4_BIT,
                                include_default_pygments_style=False, input=input, output=output,
-                               refresh_interval=.25, terminal_size_polling_interval=.25)
+                               refresh_interval=.25, terminal_size_polling_interval=.25, min_redraw_interval=.05)
         self._refresh_transcript()
         self.app.before_render += self._resize_transcript
 
@@ -314,7 +317,8 @@ class TerminalScreen:
             return max(18, self.startup_height() + self.row_height(self.workspace_line) + 17)
         editor_rows = min(6, max(2, self.composer.buffer.document.line_count + 1))
         return max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 11
-                   + self.model_activity.height() + (2 if self.model_activity.job is not None else 0))
+                   + self.model_activity.height() + (2 if self.model_activity.job is not None else 0)
+                   + int(self.progress_visible()))
 
     def _command_text_changed(self, _buffer):
         self.command_index = 0
@@ -404,6 +408,13 @@ class TerminalScreen:
         state = self.state if self.awaiting_input else self.state + elapsed
         return [('class:accent', state), ('class:subtle', '   |   ' + session)]
 
+    def progress_visible(self):
+        return self.task_progress is not None and not self.awaiting_input and self.model_activity.job is None and not self.chats_visible()
+
+    def progress_fragments(self):
+        from .terminal_task_progress import progress_detail
+        return [('class:subtle', progress_detail(self.task_progress))] if self.task_progress else []
+
     def _on_ui(self, action):
         if self.closed:
             return
@@ -441,6 +452,7 @@ class TerminalScreen:
             self.awaiting_input = True
             self.started = None
             self.state = 'Ready'
+            self.task_progress = None
             self.app.invalidate()
         self._on_ui(ready)
         value = self.pending.get()
@@ -487,6 +499,47 @@ class TerminalScreen:
     def message(self, role, text, *, complete=False):
         label = 'Assistant (complete answer)' if complete else ''
         self._on_ui(lambda: self._append(text, kind=role, label=label))
+
+    def progress(self, value):
+        def update():
+            self.task_progress = dict(value)
+            self.state = value['label']
+            self.app.invalidate()
+        self._on_ui(update)
+
+    def start_stream(self):
+        self._on_ui(lambda: setattr(self, 'live_entry', None))
+
+    def _replace_live(self, text=None, label='', discard=False):
+        from dataclasses import replace
+        index = next((i for i, entry in enumerate(self.entries) if entry is self.live_entry), None)
+        if index is None:
+            if text:
+                self._append(text, kind='assistant', label=label)
+                self.live_entry = self.entries[-1]
+            return
+        old = self.entries[index]
+        self.characters -= len(old.text)
+        if discard:
+            self.entries.pop(index); self.live_entry = None
+        else:
+            text = terminal_text(old.text if text is None else text)
+            if len(text) > self.MAX_TRANSCRIPT:
+                marker = '[Display truncated; native session retains the result]\n'
+                text = marker + text[-(self.MAX_TRANSCRIPT - len(marker)):]
+            self.live_entry = replace(old, text=text, label=label)
+            self.entries[index] = self.live_entry
+            self.characters += len(text)
+        while self.characters > self.MAX_TRANSCRIPT and len(self.entries) > 1:
+            self.characters -= len(self.entries.pop(0).text)
+        self._refresh_transcript()
+
+    def stream_text(self, text):
+        self._on_ui(lambda: self._replace_live((self.live_entry.text if self.live_entry else '') + text,
+                                              label='Assistant (streaming)'))
+
+    def finish_stream(self, text=None, *, committed=True, interrupted=False):
+        self._on_ui(lambda: self._replace_live(text, label='Assistant (interrupted)' if interrupted else '', discard=not committed))
 
     def activity(self, value, *, detail=False):
         self._on_ui(lambda: self._append(str(value), detail, 'activity'))

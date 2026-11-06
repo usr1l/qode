@@ -35,6 +35,7 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
       if (state.model && sessionId) void selector.current(state.model.id).catch(() => {});
     }, [sessionId, state.model?.id]);
     return h('div', {style: {display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px', fontSize: '14px'}},
+      h(TaskProgress, {sessionId}),
       h(ChatSettings, {key: sessionId, sessionId, model: state.model}),
       h('details', {style: {position: 'relative'}},
       h('summary', {style: {cursor: 'pointer'}, title: 'One model shared by all conversations'},
@@ -45,6 +46,36 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
         h('p', {role: 'status'}, state.model ? 'This model serves every terminal and browser chat.' : state.message),
         state.models.map(model => h('p', {key: model.key}, model.name + (model.loaded ? ' (loaded)' : ' (not loaded)'))),
         h('p', null, 'To switch the shared model, use /models in the Qode terminal.'))));
+  }
+  function TaskProgress({sessionId}) {
+    const [progress, setProgress] = React.useState(null);
+    const [now, setNow] = React.useState(Date.now());
+    React.useEffect(() => {
+      const controller = new AbortController(); let timer;
+      setProgress(null);
+      if (!sessionId) return () => controller.abort();
+      async function poll() {
+        try {
+          const response = await fetch('/api/qode/task-progress?session_id=' + encodeURIComponent(sessionId),
+            {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])});
+          if (!response.ok) throw new Error('Task updates unavailable');
+          const value = await response.json();
+          if (!controller.signal.aborted) { setProgress(value.phase === 'idle' ? null : value); setNow(Date.now()); }
+        } catch (error) {
+          if (!controller.signal.aborted) setProgress(previous => previous && {...previous, label: 'Task updates unavailable'});
+        } finally { if (!controller.signal.aborted) timer = setTimeout(poll, 500); }
+      }
+      void poll();
+      return () => { controller.abort(); clearTimeout(timer); };
+    }, [sessionId]);
+    if (!progress) return null;
+    const age = Math.max(0, Math.floor((now - progress.last_activity_at) / 1000));
+    return h('div', {'data-qode-task-progress': progress.phase, style: {width: '100%', fontSize: '12px', lineHeight: 1.5}},
+      h('div', {'aria-live': 'polite'}, progress.label),
+      h('div', {style: {color: 'var(--dsw-alias-label-secondary)'}},
+        `Step ${progress.step} · Model requests ${progress.requests} · Tools completed ${progress.tools_completed}`
+        + (progress.tools_failed ? ` · Failed ${progress.tools_failed}` : '')
+        + (age < 3 ? ' · Activity just now' : ` · Last activity ${age}s ago`)));
   }
   function NumberField({field, value, busy, style, edit}) {
     const presets = field.presets || [];

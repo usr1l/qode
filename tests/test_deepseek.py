@@ -308,9 +308,13 @@ class NativeDeepSeekTests(unittest.TestCase):
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
             browser_model_requests = []
+            release_progress = threading.Event()
             class InventoryHandler(http.server.BaseHTTPRequestHandler):
                 def log_message(self,*a): pass
                 def do_GET(self):
+                    if self.path == '/progress-release':
+                        release_progress.set()
+                        self.send_response(200); self.end_headers(); return
                     if self.path == '/browser-fixture':
                         self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers()
                         self.wfile.write(b'<title>Panel Fixture</title><h1>EMBEDDED_BROWSER_FIXTURE</h1><input aria-label="Test field"><button onclick="document.querySelector(\'h1\').textContent=\'CLICKED_FIXTURE\'+document.querySelector(\'input\').value">Change heading</button>')
@@ -320,7 +324,11 @@ class NativeDeepSeekTests(unittest.TestCase):
                 def do_POST(self):
                     payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                     browser_model_requests.append(payload)
-                    if len(browser_model_requests) == 1:
+                    latest_user = next((m for m in reversed(payload['messages']) if m['role'] == 'user'), {})
+                    live_progress = 'QODE_LIVE_PROGRESS_FIXTURE' in json.dumps(latest_user)
+                    if live_progress:
+                        delta, finish = {'role': 'assistant', 'content': 'DELAYED_BROWSER_PREFIX'}, 'stop'
+                    elif len(browser_model_requests) == 1:
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'load-browser', 'type': 'function',
                             'function': {'name': 'load_tools', 'arguments': '{"groups":["browsing"]}'}}]}, 'tool_calls'
                     elif len(browser_model_requests) == 2:
@@ -331,10 +339,16 @@ class NativeDeepSeekTests(unittest.TestCase):
                                        if name in json.dumps(payload['messages'])), None)
                         delta, finish = {'role': 'assistant', 'content': 'DONE_' + marker if marker else 'BROWSER_WEB_DONE'}, 'stop'
                     self.send_response(200); self.send_header('Content-Type','text/event-stream'); self.end_headers()
-                    for data, reason in ((delta, None), ({}, finish)):
+                    chunks = [(delta, None)]
+                    if live_progress: chunks.append(({'content': ' DELAYED_BROWSER_SUFFIX'}, None))
+                    chunks.append(({}, finish))
+                    for data, reason in chunks:
+                        if live_progress and data.get('content') == ' DELAYED_BROWSER_SUFFIX':
+                            release_progress.wait(15)
                         event = {'id':'fixture', 'object':'chat.completion.chunk', 'created':1, 'model':payload['model'],
                             'choices':[{'index':0, 'delta':data, 'finish_reason':reason}]}
                         self.wfile.write(('data: '+json.dumps(event)+'\n\n').encode())
+                        self.wfile.flush()
                     self.wfile.write(b'data: [DONE]\n\n'); self.wfile.flush()
             inventory_models = [model('fixture', display_name='Fixture Model', loaded_instances=[instance('fixture')]),
                                 model('other', display_name='Other Model')]
@@ -406,6 +420,16 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                             raise
                     from urllib.error import HTTPError
                     status_url = f'http://127.0.0.1:{port}/api/qode/model-state'
+                    progress_url = f'http://127.0.0.1:{port}/api/qode/task-progress?session_id=missing'
+                    with self.assertRaises(HTTPError) as progress_unauth:
+                        urllib.request.urlopen(progress_url, timeout=5)
+                    self.assertIn(progress_unauth.exception.code, (401, 403))
+                    with opener.open(progress_url, timeout=5) as response:
+                        self.assertEqual(json.load(response), {'phase': 'idle'})
+                        self.assertEqual(response.headers.get('Cache-Control'), 'no-store')
+                    with self.assertRaises(HTTPError) as invalid_progress:
+                        opener.open(progress_url.replace('missing', '..'), timeout=5)
+                    self.assertEqual(invalid_progress.exception.code, 400)
                     with self.assertRaises(HTTPError):
                         urllib.request.urlopen(status_url, timeout=5)
                     with opener.open(status_url, timeout=5) as response:
@@ -451,6 +475,7 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                             'executable': executable(), 'profile': str(root/'viewer-profile'),
                             'workspace': str(root/'workspace'),
                             'site': f'http://127.0.0.1:{inventory.server_port}/browser-fixture',
+                            'progressControl': f'http://127.0.0.1:{inventory.server_port}/progress-release',
                         }), text=True, check=True, timeout=90)
                         self.assertTrue(browser_model_requests)
                         self.assertNotIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])

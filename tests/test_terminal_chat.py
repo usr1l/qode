@@ -80,6 +80,18 @@ class TerminalChatTests(unittest.TestCase):
         self.assertIn('Input cleared', output)
         self.assertIn('Invalid DeepSeek session ID', output)
 
+    def test_unsettled_live_response_closes_before_reporting_interruption(self):
+        def task(config, **kwargs):
+            for event in [dict(type='session', sessionId='session-partial'),
+                          dict(type='qode_stream', phase='start', attempt='attempt'),
+                          dict(type='qode_stream', phase='delta', attempt='attempt', text='PARTIAL_REPLY')]:
+                kwargs['output']('stdout', json.dumps({'sessionId': 'session-partial', **event}))
+            return 130
+        result, output, _ = self.run_chat(['first', '/exit'], task)
+        self.assertEqual(result, 0)
+        self.assertIn('PARTIAL_REPLY\n[Unfinished response discarded]\nTask interrupted.', output)
+        self.assertEqual(output.count('Unfinished response discarded'), 1)
+
     def test_menu_commands_dispatch_locally_and_validate_arguments(self):
         with patch('local_harness.model_picker.choose_model', return_value=None) as models:
             result, output, launch = self.run_chat(

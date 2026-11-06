@@ -218,6 +218,12 @@ from System, Warning, Error and Tool activity blocks. Model loading has its own 
 the browser startup summary keeps its authenticated URL under F2 details. Native
 web uses the same speaker/activity distinction with smaller activity text.
 Terminal font sizes follow your terminal application's settings.
+Assistant text appears live as it arrives, including in `qode --plain`. The terminal
+updates one message and settles it against DeepSeek's committed response. Progress
+in both interfaces reports model waits, reasoning activity, response streaming,
+tool execution and approval waits, with request/tool counts and time since the
+last native event. Reasoning text is not added to the terminal display. Initial
+model processing can still show a wait until the provider emits an event.
 Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,

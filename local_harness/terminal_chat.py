@@ -36,6 +36,8 @@ class PlainTerminal:
         self.ask = ask
         self.progress_display = None
         self.shared_state = None
+        self._last_progress_label = None
+        self.start_stream()
 
     def say(self, value, *, detail=False):
         say(value)
@@ -58,6 +60,46 @@ class PlainTerminal:
 
     def warning(self, value):
         self.say(value)
+
+    def progress(self, value):
+        if self._live_started and not self._live_done:
+            self._pending_progress = value
+        elif self._last_progress_label != value['label']:
+            self._last_progress_label = value['label']
+            self.status(value['label'])
+
+    def start_stream(self):
+        self._live_text, self._live_started, self._live_done = '', False, False
+        self._pending_progress = None
+        self._live_truncated = False
+
+    def stream_text(self, text):
+        if not self._live_started:
+            self.section('Assistant')
+            self._live_started = True
+        clean = terminal_text(text)
+        if len(self._live_text) + len(clean) <= 1024 * 1024:
+            self._live_text += clean
+        else:
+            self._live_truncated = True
+        print(clean, end='', flush=True)
+
+    def finish_stream(self, text=None, *, committed=True, interrupted=False):
+        if self._live_started and not self._live_done:
+            print(flush=True)
+            self._live_done = True
+        if not committed:
+            if self._live_started:
+                self.say('[Unfinished response discarded]')
+        elif text and (self._live_truncated or terminal_text(text) != self._live_text):
+            self.message('assistant', text, complete=True)
+            self._live_text = terminal_text(text)[:1024 * 1024]
+            self._live_truncated = False
+        if interrupted and self._live_started:
+            self.say('[Response interrupted]')
+        if self._pending_progress is not None:
+            value, self._pending_progress = self._pending_progress, None
+            self.progress(value)
 
     def session(self, value):
         pass
@@ -125,6 +167,52 @@ class TerminalTurn:
         self.final = False
         self.texts = []
         self.truncated = False
+        self.stream_id = None
+        self.stream_finished = False
+        self.stream_interrupted = False
+        self.progress_seen = False
+
+    def _identity(self, event):
+        identifier = validate_session_id(event.get('sessionId'))
+        if self.session_id is not None and identifier != self.session_id:
+            raise ValueError('DeepSeek returned progress for a different session')
+        self.session_id = identifier
+
+    def _stream(self, event):
+        self._identity(event)
+        attempt = event.get('attempt')
+        if not isinstance(attempt, str) or not 0 < len(attempt) <= 512:
+            raise ValueError('Invalid live response identity')
+        phase = event.get('phase')
+        if phase == 'start':
+            self.close_stream()
+            self.stream_id = attempt
+            self.stream_finished = False
+            self.stream_interrupted = False
+            self.texts.clear(); self.truncated = False
+            self.view.start_stream()
+        elif attempt != self.stream_id:
+            return  # A late attempt cannot overwrite its replacement.
+        elif phase == 'delta':
+            text = event.get('text')
+            if not isinstance(text, str) or len(text) > 8192:
+                raise ValueError('Invalid live response text')
+            self.view.stream_text(text)
+        elif phase == 'end':
+            if type(event.get('committed')) is not bool or type(event.get('interrupted')) is not bool:
+                raise ValueError('Invalid live response settlement')
+            self.view.finish_stream(None if self.truncated else '\n'.join(self.texts),
+                                    committed=event['committed'], interrupted=event['interrupted'])
+            self.stream_finished = event['committed']
+            self.stream_interrupted = event['interrupted']
+            self.stream_id = None
+        else:
+            raise ValueError('Invalid live response phase')
+
+    def close_stream(self):
+        if self.stream_id is not None:
+            self.view.finish_stream(committed=False)
+            self.stream_id = None
 
     def output(self, channel, line):
         if channel == "stderr":
@@ -139,7 +227,14 @@ class TerminalTurn:
         if not isinstance(event, dict) or not isinstance(event.get("type"), str):
             raise ValueError("DeepSeek returned invalid terminal event data")
         kind = event["type"]
-        if kind == "session":
+        if kind == 'qode_progress':
+            from .terminal_task_progress import progress_snapshot
+            self._identity(event)
+            self.progress_seen = True
+            self.view.progress(progress_snapshot(event))
+        elif kind == 'qode_stream':
+            self._stream(event)
+        elif kind == "session":
             session_id = validate_session_id(event.get("sessionId"))
             if self.session_id is not None and session_id != self.session_id:
                 raise ValueError("DeepSeek returned a different session; stopping this task")
@@ -152,13 +247,16 @@ class TerminalTurn:
             if not isinstance(text, str):
                 raise ValueError("DeepSeek returned a non-text message")
             if text:
-                self.view.message('assistant', text)
+                if self.stream_id is None:
+                    self.view.message('assistant', text)
                 if sum(map(len, self.texts)) + len(text) <= 1024 * 1024:
                     self.texts.append(text)
                 else:
                     self.truncated = True
             self.truncated |= bool(event.get("truncated"))
         elif kind == "tool_call":
+            if not self.progress_seen:
+                self.view.status('Using ' + str(event.get('tool', 'tool')))
             self.view.activity("Tool: " + str(event.get("tool", "unknown")))
             if "input" in event:
                 self.view.activity(json.dumps(event["input"], ensure_ascii=False), detail=True)
@@ -170,7 +268,8 @@ class TerminalTurn:
             if status == "error":
                 self.view.say(str(event.get("result", "")))
         elif kind == "status" and event.get("phase") == "step_start":
-            self.view.status("Working")
+            if not self.progress_seen:
+                self.view.status('Preparing model request')
             self.texts.clear()
             self.truncated = False
         elif kind == "error":
@@ -180,7 +279,10 @@ class TerminalTurn:
             if not isinstance(text, str):
                 raise ValueError("DeepSeek returned a non-text final answer")
             if text and (self.truncated or text not in ("".join(self.texts), "\n".join(self.texts))):
-                self.view.message('assistant', text, complete=self.truncated)
+                if self.stream_finished:
+                    self.view.finish_stream(text, interrupted=self.stream_interrupted)
+                else:
+                    self.view.message('assistant', text, complete=self.truncated)
             self.final = True
 
 
@@ -429,14 +531,17 @@ def _chat_loop(config, ask, view, initial_command=None):
             elif event['type'] == 'approval':
                 from .terminal_permissions import request_approval
                 outcome = request_approval(view, event, cancelled)
-                view.status('Working' if outcome == 'allowed-once' else 'Approval ' + outcome)
+                view.status('Resuming tool execution' if outcome == 'allowed-once' else 'Approval ' + outcome)
                 return outcome
         view.status("Starting task; Ctrl+C stops it")
         try:
-            result = launch(config, web=False, prompt=prompt, session_id=session_id,
-                            json_events=True, output=turn.output, model_override=current_model, workspace=workspace,
-                            terminal_control=control_event, permission_preset=pending_preset,
-                            thread_settings=preferences if session_id is None and preferences_custom else None)
+            try:
+                result = launch(config, web=False, prompt=prompt, session_id=session_id,
+                                json_events=True, output=turn.output, model_override=current_model, workspace=workspace,
+                                terminal_control=control_event, permission_preset=pending_preset,
+                                thread_settings=preferences if session_id is None and preferences_custom else None)
+            finally:
+                turn.close_stream()
             if result == 130:
                 say("Task interrupted. Provider cleanup may still require qode model recover.")
             elif result == 143:
