@@ -52,6 +52,59 @@ The guard policy tests cover history growth during the asynchronous gap. Actual
 native terminal and Standard web checks passed after the change, including
 compaction, resume, model changes, denied actions, settings and retained drafts.
 
+## Rendered SDK counts versus actual wire usage
+
+A read-only SDK probe on 2026-11-06 compared captured synthetic wire requests
+against the provider's actual `prompt_tokens`. It held normal shared model
+access and selected the sole already-loaded handle with `listLoaded`; it never
+called model loading, generation, or a fallback lookup. The resolved Qwen Jinja
+template contained 7,816 characters and had SHA256
+`7f0e529032c25183bcd66c7f238da2d377f43be754a94e2725a58c4e16d2ed67`.
+The earlier fifteen-case calibration found native/SDK ratios around 1.38 for
+prose, 0.96 for code, 0.74 for JSON, 0.44 for CJK, and 0.27 to 0.62 for tool
+schemas. These ratios demonstrate content-dependent error; they are not safe
+family-specific correction factors.
+
+The template-aware experimental projection matched all 29 completed captured
+requests through 6,600 prompt tokens, including expanded tools and multi-step
+tool history. Default requests used the SDK's generation suffix unchanged.
+The explicitly disabled-thinking requests required the template's empty closed
+thinking suffix, worth two additional tokens in these cases. This projection
+does not enable or recommend disabled thinking.
+
+SDK 2.0 history has no separate `reasoning_content` field. For this exact
+template, an assistant text containing its `<think>` representation reproduces
+the provider's reasoning history. All nine strict projections that rejected
+reasoning remain recorded alongside successful template-specific attempts.
+Omitting reasoning undercounted the Default continuations by 65 to 502 tokens.
+`tests/fixtures/wire_token_projection.mjs` contains only the experimental
+projection; it is not an application admission policy. It rejects unknown
+template hashes, images, unverified wire fields, explicit effort modes other
+than the observed `none`, and colliding reasoning delimiters. It preserves
+tool identities and never changes the captured wire or native history.
+
+The original idle calibration took approximately 4 to 15 ms to render and count.
+The later validated-projection sample, while another experiment generated on
+the model, took 24.4 ms median (17.6 to 70.9 ms range). These are different host
+conditions and not an optimization comparison.
+
+The native `llm/stream` hook runs before final file, image, tool-update and
+pi-ai serialization. pi-ai exposes an awaited `onPayload` hook after its wire
+assembly, but the pinned DSH adapter does not forward that hook. The relay sees
+the final wire but lacks the frozen per-chat logical context. An admission
+candidate therefore needs an explicit shared adapter boundary, native error
+and compaction handling, and fresh model identity checks. Duplicating native
+serialization or keeping another conversation store would not solve that
+ownership problem. Exact automatic admission remains unimplemented.
+
+The same loaded-template probe also demonstrates a cache boundary. Appending
+a synthetic final assistant and new user to the final repair request reduced
+rendered input from 6,600 to 6,087 tokens and shared only 3,425 prefix tokens
+(51.9%). The template removes previous-turn reasoning when the new user begins.
+This is token-prefix evidence, not measured KV reuse or a reason to rewrite
+history. Images, custom templates, boundary-size messages, actual compaction
+summaries, and additional effort modes still need separate validation.
+
 ## Identical task across logical context limits
 
 `compaction_task()` supplies eight distinct user turns followed by one graded
