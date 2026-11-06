@@ -78,7 +78,7 @@ def choose_model(config, current, view):
         view.status('Checking model availability')
         assessment = operations.preflight(binding['key'])
         if assessment['warnings']:
-            view.say('\n'.join(assessment['warnings']))
+            getattr(view, 'warning', view.say)('\n'.join(assessment['warnings']))
             if not view.choose('Review model loading warnings', [(False, 'Cancel'), (True, 'Load despite these warnings')], False):
                 return None
         operations.start(binding['key'], assessment_id=assessment['id'],

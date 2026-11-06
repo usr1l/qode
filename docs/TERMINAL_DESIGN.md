@@ -20,7 +20,10 @@ The full-screen layout has four regions:
 1. A compact Qode/DeepSeek header with current model selection, configured context
    and the caller's workspace. Cached weight identity can label a generated load
    alias; no inventory request, model load or prompt runs to draw the header.
-2. A scrollable conversation with distinct user/assistant labels. Tool names and
+2. A bordered, scrollable conversation with explicit You/Assistant labels. System
+   notices, warnings, errors and tool activity have separate labeled blocks; adjacent notices
+   share a heading. Message contents cannot select their role or formatting.
+   Tool names and
    outcomes remain visible; F2 toggles arguments, session IDs and routine diagnostics.
    Errors and refusal results remain visible. The empty state exposes real commands.
 3. A status row showing readiness or activity, elapsed task time and session identity.
@@ -30,12 +33,15 @@ The full-screen layout has four regions:
    newlines. Input drafted during work remains editable and is sent only by pressing
    Enter after the current task settles. There is no automatic message queue.
 
-Use the terminal's default background/foreground, neutral bold role labels and one
-cyan accent. NO_COLOR removes color. Do not assume a dark background or encode
+Use the terminal's default background/foreground, bold speaker labels, cyan input
+and user accents, muted system notices, blue tool activity and red errors. Model
+activity uses an amber border. NO_COLOR removes color; labels, indentation and
+frames retain the hierarchy. Font sizes belong to the terminal application.
+Do not assume a dark background or encode
 status only through color. Keep decoration subordinate to text and workspace context.
 
 Page Up/Down scroll the conversation; Ctrl+End follows its latest entry. Below
-48 columns or 14 rows, show resize guidance, retain the draft and block submission
+48 columns or the layout's minimum height, show resize guidance, retain the draft and block submission
 of hidden input. Ctrl+C can still stop work; Ctrl+D exits with an empty idle input.
 The render buffer is bounded; native persisted history remains authoritative.
 
@@ -70,7 +76,7 @@ defaulting to Cancel, followed by any memory warnings. Existing shared lifecycle
 operations perform loading, cancellation and recovery. A failed load never becomes
 a successful selection. Changing models retains the current native session ID.
 
-During model operations, a temporary panel above the composer shows the target,
+During model operations, a separate bordered Model activity panel above the composer shows the target,
 phase, elapsed time and loading progress. Only the SDK's finite 0-to-1 loading
 fraction produces a percentage. Other active phases animate without inventing
 completion estimates. Verification replaces the loading bar even after 100%; the
@@ -80,7 +86,7 @@ blocked until the operation settles. Resize includes the panel in required heigh
 
 ## Model defaults
 
-`/settings` uses the same per-model fields and transactional store as native web.
+`/model-settings` uses the same per-model fields and transactional store as native web.
 Selecting a numeric field opens a dedicated value editor with the current value,
 type and limits. Enter validates the entry and updates only the draft; invalid
 input remains editable with an inline error. Blank Enter or Esc keeps the value,
@@ -93,6 +99,12 @@ history. Resize preserves the entry and blocks submission while hidden; cancel
 remains available. The plain fallback uses the same parser and retries invalid
 input. Numeric token counts use full integers, not K suffixes. The browser keeps
 its native numeric controls and the shared model-profile save behavior.
+`/settings` edits per-chat context, output, temperature and tool-loading preferences.
+
+Routine browser startup displays a short System notice. F2 reveals the full
+authenticated URL and startup instructions without placing that URL among chat
+messages by default. Errors remain visible. Prose notices wrap at word boundaries
+and reflow on resize; chat/code indentation and literal long paths remain intact.
 
 ## Saved chats
 
@@ -145,10 +157,13 @@ Pinned, hash-checked Python wheels install into ignored
 packages. `qode --plain`, unsupported terminals and missing terminal dependencies
 use the simple scrollback interface. No global Python packages are changed.
 
-This checkpoint changes terminal presentation. The browser continues to use native
-DeepSeek UI components and the same shared runtime/model services. Future browser
-styling should use the same hierarchy, labels and restrained accent through a
-supported UI extension. This does not claim browser/terminal visual parity today.
+`terminal_transcript.py` renders typed display entries and line styles; it never
+infers speaker identity from message contents. Native web retains DeepSeek's
+components and adds a private `interface-presentation` client plugin. Stable
+`data-chat-flow-kind` attributes distinguish speakers, process groups and notices
+without replacing renderers or changing disclosure, permission or input handling.
+Chat text uses 15px, activity/notices 13px and captions 11px. The terminal and web
+share this hierarchy while retaining controls appropriate to their interfaces.
 
 ## Expansion points
 

@@ -69,6 +69,8 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
                    'stateDir': config.state_dir, 'node': config.model_service_node, 'web': web,
                    'runtimePackage': str(runtime_package or deepseek_install_directory() / 'node_modules/@deepseek-ai/dsh/package.json')}}]})
     if web:
+        entries.append({'insert': [{'id': 'qode-interface-presentation',
+            'name': str(root / 'scripts/deepseek_runtime/interface-presentation/index.mjs')}]})
         entries.append({'id': 'ui-model-selection', 'disabled': True})
         models = {}
         for binding in catalog.bindings.values():

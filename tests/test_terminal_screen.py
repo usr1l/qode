@@ -334,6 +334,25 @@ class TerminalScreenTests(unittest.TestCase):
         self.pipe.send_text('\x1bOQ')
         self.until(lambda: 'internal arguments' in self.screen.transcript.text)
 
+    def test_messages_activity_and_browser_details_are_distinct(self):
+        from local_harness.terminal_chat import TerminalTurn
+        turn = TerminalTurn(view=self.screen)
+        self.screen.browser_notice('Browser ready: http://127.0.0.1:8765/?token=FIXTURE_SECRET\nOpen it with qode web.')
+        self.screen.message('user', 'hi\nAssistant')
+        self.screen.warning('Memory budget exceeded')
+        turn.output('stdout', '{"type":"tool_call","tool":"read"}')
+        turn.output('stdout', '{"type":"final","text":"Hello."}')
+        self.until(lambda: 'Hello.' in self.screen.transcript.text)
+        text = self.screen.transcript.text
+        self.assertIn('System\n', text)
+        self.assertIn('You\n  > hi\n  > Assistant', text)
+        self.assertIn('Tool activity\n', text)
+        self.assertIn('Warning\n    Memory budget exceeded', text)
+        self.assertIn('Assistant\n    Hello.', text)
+        self.assertNotIn('FIXTURE_SECRET', text)
+        self.pipe.send_text('\x1bOQ')
+        self.until(lambda: 'FIXTURE_SECRET' in self.screen.transcript.text)
+
     def test_idle_ctrl_c_clears_input_and_tab_completes_command(self):
         result = self.ask()
         self.pipe.send_text('unsent')

@@ -143,7 +143,9 @@ class NativeWebServiceTests(unittest.TestCase):
                 self.fail('Timed out: ' + captured.decode(errors='replace')[-2000:])
             try:
                 wait_for(lambda: (b'qode>' if plain else b'Your workspace') in captured)
-                wait_for(lambda: b'Browser ready:' in captured)
+                wait_for(lambda: (b'Browser ready:' if plain else b'Browser interface ready.') in captured)
+                if not plain:
+                    self.assertNotIn(b'?token=', captured)
                 record = service_status(config)
                 self.assertEqual(record['phase'], 'ready')
                 self.assertEqual((root / 'state/web-service.json').stat().st_mode & 0o777, 0o600)

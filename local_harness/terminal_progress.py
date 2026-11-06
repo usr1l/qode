@@ -21,7 +21,7 @@ class TerminalModelProgress:
     def lines(self):
         if self.job is None:
             return []
-        width = max(1, self.screen.app.output.get_size().columns - 4)
+        width = max(1, self.screen.app.output.get_size().columns - 6)
         elapsed = self.job.get('elapsed_seconds', 0) + time.monotonic() - self.updated
         title = wrap_lines('Switching to ' + self.name, width, break_words=True, max_lines=2)
         label = wrap_lines(f'{operation_label(self.job)}  |  {int(elapsed)}s', width, break_words=True)

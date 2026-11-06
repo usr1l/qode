@@ -38,6 +38,15 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.body.innerText.includes('BROWSER_WEB_DONE'), {timeout: 15000})
     .catch(async error => { console.log(JSON.stringify({text: await page.evaluate(() => document.body.innerText), errors})); throw error; });
+  await page.waitForSelector('style[data-plugin-css="@qode/interface-presentation"]');
+  const hierarchy = await page.evaluate(() => [...document.querySelectorAll('[data-chat-flow-kind]')].map(element => ({
+    kind: element.dataset.chatFlowKind, label: getComputedStyle(element, '::before').content,
+    size: getComputedStyle(element).fontSize, border: getComputedStyle(element).borderTopWidth,
+  })));
+  assert(hierarchy.some(node => node.kind === 'user' && node.label === '"You"' && node.size === '15px'), JSON.stringify(hierarchy));
+  assert(hierarchy.some(node => node.kind === 'assistant-step' && node.label === '"Assistant"'), JSON.stringify(hierarchy));
+  assert(hierarchy.some(node => node.kind === 'turn-process' && node.label === '"Activity"' && node.size === '13px'
+    && node.border === '1px'), JSON.stringify(hierarchy));
   await page.click('button[aria-label="Open right sidebar"]');
   await new Promise(resolve => setTimeout(resolve, 300));
   await page.evaluate(() => {

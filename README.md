@@ -212,8 +212,13 @@ be reused; explicitly unload before loading to force a smaller allocation.
 See [configuration](docs/CONFIGURATION.md#conversation-settings) for precedence,
 capacity limits and concurrent-edit handling.
 
-The terminal has a compact model/workspace header, a scrollable conversation,
-status row and persistent message box. Type a message and press Enter; follow-ups
+The terminal has a compact model/workspace header, a bordered conversation,
+status row and persistent message box. Speaker labels separate You and Assistant
+from System, Warning, Error and Tool activity blocks. Model loading has its own panel;
+the browser startup summary keeps its authenticated URL under F2 details. Native
+web uses the same speaker/activity distinction with smaller activity text.
+Terminal font sizes follow your terminal application's settings.
+Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
 `/session`, `/status`, `/models`, `/settings`, `/model-settings`, `/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;

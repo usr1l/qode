@@ -14,6 +14,7 @@ from .terminal_commands import command_matches
 from .terminal_dependencies import enable_terminal_dependencies
 from .terminal_text import terminal_text
 from .terminal_ui import text_width
+from .terminal_transcript import TranscriptEntry, transcript_lines
 
 
 def startup_details(config):
@@ -67,6 +68,8 @@ class TerminalScreen:
         self.session_id = None
         self.shared_state = None
         self.entries = []
+        self.transcript_styles = []
+        self.transcript_columns = None
         self.characters = 0
         self.show_details = False
         self.follow = True
@@ -85,14 +88,14 @@ class TerminalScreen:
 
         class TranscriptLexer(Lexer):
             def lex_document(self, document):
+                styles = self_screen.transcript_styles[:]
                 def line(index):
                     text = document.lines[index]
-                    style = 'class:role' if text in ('You', 'Assistant', 'Assistant (complete answer)') else ''
-                    if text.startswith(('Tool:', 'Tool result:', 'Session:', 'Note:')):
-                        style = 'class:subtle'
+                    style = styles[index] if index < len(styles) else ''
                     return [(style, text)]
                 return line
 
+        self_screen = self
         self.transcript = TextArea(read_only=True, scrollbar=True, wrap_lines=True,
                                    lexer=TranscriptLexer(), name='conversation')
         self.transcript.window.right_margins = [ScrollbarMargin(display_arrows=False)]
@@ -125,7 +128,7 @@ class TerminalScreen:
             self.composer.buffer.reset()
             self.pending.put_nowait(value)
             if not value.startswith('/'):
-                self._append('You\n' + value)
+                self._append(value, kind='user')
 
         @keys.add('c-j')
         @keys.add('escape', 'enter')
@@ -254,10 +257,12 @@ class TerminalScreen:
         ])
         body = HSplit([
             header,
-            ConditionalContainer(self.transcript, Condition(lambda: not self.chats_visible())),
+            ConditionalContainer(Frame(self.transcript, title=' Conversation ', style='class:conversation-frame'),
+                                 Condition(lambda: not self.chats_visible())),
             ConditionalContainer(text_row(self.status_fragments, height=1), Condition(lambda: not self.chats_visible())),
-            ConditionalContainer(text_row(self.model_activity.fragments, height=self.model_activity.height,
-                                          dont_extend_height=True), Condition(lambda: self.model_activity.job is not None)),
+            ConditionalContainer(Frame(text_row(self.model_activity.fragments, height=self.model_activity.height,
+                                          dont_extend_height=True), title=' Model activity ', style='class:model-panel'),
+                                 Condition(lambda: self.model_activity.job is not None)),
             ConditionalContainer(text_row(self.picker.fragments, height=self.picker.height,
                                           dont_extend_height=True), Condition(lambda: self.picker.active)),
             ConditionalContainer(text_row(self.command_fragments, height=self.command_height,
@@ -283,13 +288,20 @@ class TerminalScreen:
         self.app = Application(layout=Layout(root, focused_element=self.composer), key_bindings=bindings,
                                full_screen=True, mouse_support=False,
                                style=Style.from_dict({'brand': 'bold ansicyan', 'accent': 'ansicyan',
-                                                      'role': 'bold', 'subtle': 'ansibrightblack',
-                                                      'line': 'ansibrightblack', 'frame.border': 'ansicyan',
+                                                      'role': 'bold', 'role.user': 'bold ansicyan',
+                                                      'role.assistant': 'bold', 'role.notice': 'bold ansibrightblack',
+                                                      'role.activity': 'bold ansibrightblue', 'activity': 'ansibrightblue',
+                                                      'role.error': 'bold ansibrightred', 'error': 'ansibrightred',
+                                                      'role.warning': 'bold ansiyellow', 'warning': 'ansiyellow',
+                                                      'subtle': 'ansibrightblack',
+                                                      'line': 'ansibrightblack', 'frame.border': 'ansibrightblack',
+                                                      'composer frame.border': 'ansicyan', 'model-panel frame.border': 'ansiyellow',
                                                       'frame.label': 'bold', 'command.selected': 'bold ansicyan'}),
                                color_depth=ColorDepth.DEPTH_1_BIT if 'NO_COLOR' in os.environ else ColorDepth.DEPTH_4_BIT,
                                include_default_pygments_style=False, input=input, output=output,
                                refresh_interval=.25, terminal_size_polling_interval=.25)
         self._refresh_transcript()
+        self.app.before_render += self._resize_transcript
 
     def small(self):
         size = self.app.output.get_size()
@@ -301,8 +313,8 @@ class TerminalScreen:
         if self.picker.active and self.picker.details:
             return max(18, self.startup_height() + self.row_height(self.workspace_line) + 17)
         editor_rows = min(6, max(2, self.composer.buffer.document.line_count + 1))
-        return max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 9
-                   + self.model_activity.height())
+        return max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 11
+                   + self.model_activity.height() + (2 if self.model_activity.job is not None else 0))
 
     def _command_text_changed(self, _buffer):
         self.command_index = 0
@@ -436,21 +448,25 @@ class TerminalScreen:
             raise value
         return value
 
-    def _append(self, text, detail=False):
+    def _append(self, text, detail=False, kind='notice', label=''):
         text = terminal_text(text)
         if len(text) > self.MAX_TRANSCRIPT:
             prefix = '[Display truncated; native session retains the result]\n'
             text = prefix + text[-(self.MAX_TRANSCRIPT - len(prefix)):]
-        self.entries.append((text, detail))
+        self.entries.append(TranscriptEntry(text, detail, kind, label))
         self.characters += len(text)
         while self.characters > self.MAX_TRANSCRIPT and len(self.entries) > 1:
-            self.characters -= len(self.entries.pop(0)[0])
+            self.characters -= len(self.entries.pop(0).text)
         self._refresh_transcript()
 
     def _refresh_transcript(self):
+        self.transcript_columns = self.app.output.get_size().columns - 7
         if self.entries:
-            text = '\n\n'.join(value for value, detail in self.entries if self.show_details or not detail)
+            lines = transcript_lines(self.entries, self.show_details, self.transcript_columns)
+            text = '\n'.join(value for _, value in lines)
+            self.transcript_styles = [style for style, _ in lines]
         else:
+            self.transcript_styles = []
             text = ('\nYour workspace, one conversation.\n\n'
                     'Ask a question or describe a change.\n\n'
                     '/new       Start a conversation\n/resume ID Continue a terminal session\n'
@@ -459,8 +475,31 @@ class TerminalScreen:
         self.transcript.buffer.set_document(self.Document(text, position), bypass_readonly=True)
         self.app.invalidate()
 
+    def _resize_transcript(self, _app):
+        if self.transcript_columns != self.app.output.get_size().columns - 7:
+            self._refresh_transcript()
+
     def say(self, value, *, detail=False):
-        self._on_ui(lambda: self._append(str(value), detail))
+        text = str(value)
+        kind = 'error' if text.startswith(('Error:', 'dsh:', 'Task failed')) else 'notice'
+        self._on_ui(lambda: self._append(text, detail, kind))
+
+    def message(self, role, text, *, complete=False):
+        label = 'Assistant (complete answer)' if complete else ''
+        self._on_ui(lambda: self._append(text, kind=role, label=label))
+
+    def activity(self, value, *, detail=False):
+        self._on_ui(lambda: self._append(str(value), detail, 'activity'))
+
+    def warning(self, value):
+        self._on_ui(lambda: self._append(str(value), kind='warning'))
+
+    def browser_notice(self, value):
+        if value.startswith('Browser ready:'):
+            self.say('Browser interface ready. Open with qode web. Stop with qode web --stop.')
+            self.say(value, detail=True)
+        else:
+            self.say(value)
 
     def choose(self, title, options, default=None):
         return self.picker.choose(title, options, default)
@@ -503,7 +542,7 @@ class TerminalScreen:
             if chat['truncated']:
                 self._append('Showing recent text only; the full conversation remains in native history.')
             for message in chat['messages']:
-                self._append(('You' if message['role'] == 'user' else 'Assistant') + '\n' + message['text'])
+                self._append(message['text'], kind=message['role'])
             self._refresh_transcript()
         self._on_ui(update)
 

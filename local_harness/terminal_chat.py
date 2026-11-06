@@ -46,6 +46,19 @@ class PlainTerminal:
     def status(self, value):
         say(value)
 
+    def message(self, role, text, *, complete=False):
+        self.section('You' if role == 'user' else 'Assistant (complete answer)' if complete else 'Assistant')
+        self.say(text)
+
+    def activity(self, value, *, detail=False):
+        self.say(value, detail=detail)
+
+    def browser_notice(self, value):
+        self.say(value)
+
+    def warning(self, value):
+        self.say(value)
+
     def session(self, value):
         pass
 
@@ -139,22 +152,21 @@ class TerminalTurn:
             if not isinstance(text, str):
                 raise ValueError("DeepSeek returned a non-text message")
             if text:
-                self.view.section("Assistant")
-                self.view.say(text)
+                self.view.message('assistant', text)
                 if sum(map(len, self.texts)) + len(text) <= 1024 * 1024:
                     self.texts.append(text)
                 else:
                     self.truncated = True
             self.truncated |= bool(event.get("truncated"))
         elif kind == "tool_call":
-            self.view.say("Tool: " + str(event.get("tool", "unknown")))
+            self.view.activity("Tool: " + str(event.get("tool", "unknown")))
             if "input" in event:
-                self.view.say(json.dumps(event["input"], ensure_ascii=False), detail=True)
+                self.view.activity(json.dumps(event["input"], ensure_ascii=False), detail=True)
             self.texts.clear()
             self.truncated = False
         elif kind == "tool_result":
             status = event.get("status", "unknown")
-            self.view.say("Tool result: " + str(status))
+            self.view.activity("Tool result: " + str(status))
             if status == "error":
                 self.view.say(str(event.get("result", "")))
         elif kind == "status" and event.get("phase") == "step_start":
@@ -168,8 +180,7 @@ class TerminalTurn:
             if not isinstance(text, str):
                 raise ValueError("DeepSeek returned a non-text final answer")
             if text and (self.truncated or text not in ("".join(self.texts), "\n".join(self.texts))):
-                self.view.section("Assistant (complete answer)" if self.truncated else "Assistant")
-                self.view.say(text)
+                self.view.message('assistant', text, complete=self.truncated)
             self.final = True
 
 
@@ -198,7 +209,7 @@ def run_terminal(config, *, ask=None, plain=False, start_browser=False, initial_
             monitor.start()
             if start_browser:
                 from .web_service import start_for_terminal
-                start_for_terminal(config, view.say)
+                start_for_terminal(config, view.browser_notice)
             return _chat_loop(config, view.ask, view, initial_command)
         finally:
             monitor.close()
@@ -219,7 +230,7 @@ def run_terminal(config, *, ask=None, plain=False, start_browser=False, initial_
     try:
         if start_browser:
             from .web_service import start_for_terminal
-            start_for_terminal(config, view.say)
+            start_for_terminal(config, view.browser_notice)
         return _chat_loop(config, ask, view, initial_command)
     finally:
         if monitor:

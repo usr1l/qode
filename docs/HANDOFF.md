@@ -2,6 +2,40 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Interface hierarchy, 2026-11-06
+
+Terminal transcript entries now carry explicit message/activity/notice metadata.
+You and Assistant have speaker blocks; System, Warning, Error and Tool activity have
+separate styles and labels. Adjacent notices group together. Model switching has
+a separate bordered Model activity panel, and the composer retains its own border.
+Message text cannot impersonate UI role metadata. Routine browser startup uses a
+short notice; F2 exposes its authenticated URL and full instructions. Prose notices
+wrap by words and reflow on resize; message/code indentation remains intact.
+Terminal font sizes remain controlled by the terminal application. NO_COLOR keeps
+the same labels, spacing and frames.
+
+The web launch mounts the private interface-presentation plugin. It styles native
+data-chat-flow-kind attributes without replacing components or changing controls:
+You/Assistant captions, bordered Activity groups, smaller activity/notice text
+and distinct error/notice borders. Terminal/web presentation stays separate from
+the shared runtime, permissions, model lifecycle and native history owners.
+
+Verification: the native/browser suite passed all 310 tests before the final prose
+wrapping/warning refinements; all 38 terminal screen tests (including the real native PTY),
+four focused transcript tests and ten model-picker checks passed after them. Native Chrome checks verify
+speaker captions, 15px chat / 13px activity, borders and preserved draft/settings
+behavior. Model-service behavior, Python compilation, Bash/JavaScript syntax and
+whitespace checks passed. The default suite encountered the unchanged model-recovery
+timing race; the subsequent full native run passed that same test. Renderer cells
+and the actual native web page were inspected visually with private fixtures.
+
+The requested Q6 GPU profile edit was saved through the atomic shared profile
+store outside Git, preserving other settings/models. This work did not reload or
+interrupt the user's model. Apply saved load settings with an explicit reload.
+Existing interfaces need a fresh launch to adopt presentation code; save browser
+drafts before explicitly restarting its managed server. Paused scripts/dev_runtime
+work remains untouched.
+
 ## On-demand tool loading, 2026-11-06
 
 The shared launch overlay mounts `tool-discovery` for terminal and web. Headless

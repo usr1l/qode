@@ -216,6 +216,14 @@ implementation is introduced. `qode --plain` and missing dependencies/unsupporte
 terminals retain the readline scrollback fallback. Explicit setup owns dependency
 installation; see [terminal design](TERMINAL_DESIGN.md).
 
+Typed terminal transcript entries distinguish speakers from system notices,
+errors and tool activity. Model loading occupies a separate bordered panel.
+F2 reveals detailed browser startup URLs; normal startup uses a short notice.
+The web-only `interface-presentation` plugin styles native chat flow attributes
+with speaker labels, smaller activity text and separate notice borders. It does
+not replace native components, event ownership or controls. See terminal design
+for typography, color and resize behavior.
+
 `process_output.py` drains both child pipes through selectors, caps individual
 lines at 1 MiB and decodes split UTF-8 only at line boundaries. Invalid/oversized
 events stop the owned child with normal cleanup and an explicit error. The UI
