@@ -178,6 +178,14 @@ offer numeric presets and custom values, with an explicit save. Resuming a chat 
 its settings; switching the shared model preserves them. New chats start from the
 model defaults. Existing chats keep their saved values when defaults change.
 
+**Thinking** offers **Default (model behavior)** plus controls advertised by the
+loaded model. For an on/off model, choose **Off** or **On**. Default preserves
+the existing provider behavior; new chats keep it. Off can shorten simple tasks,
+but its effect on accuracy depends on the task. A saved choice stays with its
+chat after a model switch. If the new model does not support it, choose Default
+or a supported value before sending again. Saving changes applies to the next
+turn without reloading the model or changing other chats.
+
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
 Fresh chats start with six built-in tools: `read`, `skill`, `web_search`,
 `web_fetch`, `search_tools` and `load_tools`. The agent calls, for example,
@@ -529,9 +537,10 @@ unresolved compaction-headroom mismatch with the current local context settings;
 do not assume long conversations have been validated. Shared behavior changes
 must cover both headless terminal and web profiles.
 
-Legacy `permission_mode`, `network_mode`, `instruction_policy` and
+Legacy global `permission_mode`, `network_mode`, `instruction_policy` and
 `reasoning_effort` settings are preserved for migration but do not configure
-DeepSeek's corresponding native controls. The relay coordinates requests sent
+DeepSeek's corresponding native controls. Per-chat Thinking uses its own
+explicit setting. The relay coordinates requests sent
 through Qode; it does not sandbox external processes, block all network access,
 or govern providers the user adds directly in DeepSeek. Telemetry is disabled.
 

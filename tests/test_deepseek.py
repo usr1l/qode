@@ -507,6 +507,8 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                             'progressControl': f'http://127.0.0.1:{inventory.server_port}/progress-release',
                         }), text=True, check=True, timeout=90)
                         self.assertTrue(browser_model_requests)
+                        self.assertTrue(all(request.get('reasoning_effort') == 'none' for request in browser_model_requests[:5]))
+                        self.assertTrue(all('reasoning_effort' not in request for request in browser_model_requests[5:]))
                         self.assertEqual(len(retrieval_requests), 3)
                         self.assertEqual(len(retrieval_fetches), 3)
                         preview = next(m['content'] for m in reversed(retrieval_requests[1]['messages']) if m['role'] == 'tool')

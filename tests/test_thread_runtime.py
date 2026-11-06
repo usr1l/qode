@@ -10,7 +10,8 @@ import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
+from dataclasses import replace
 from unittest.mock import patch
 
 from local_harness.config import RuntimeConfig, save_settings
@@ -34,6 +35,8 @@ class ThreadRuntimePolicyTests(unittest.TestCase):
 class NativeThreadSettingsTests(unittest.TestCase):
     def setUp(self):
         self.requests = []
+        self.responses = []
+        owner = self
         requests = self.requests
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
@@ -44,7 +47,9 @@ class NativeThreadSettingsTests(unittest.TestCase):
                 self.send_header('Content-Type', 'text/event-stream')
                 self.end_headers()
                 content = 'Remember MARKER_NATIVE. Previous work remains available in history.'
-                for delta, finish in [({'role': 'assistant', 'content': content}, None), ({}, 'stop')]:
+                chunks = owner.responses.pop(0) if owner.responses else [
+                    ({'role': 'assistant', 'content': content}, None), ({}, 'stop')]
+                for delta, finish in chunks:
                     event = {'id': 'thread-test', 'object': 'chat.completion.chunk', 'created': 1,
                              'model': data['model'], 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
                     self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
@@ -70,6 +75,61 @@ class NativeThreadSettingsTests(unittest.TestCase):
 
     def session_ids(self):
         return {path.parent.name for path in (Path(self.config.state_dir) / 'deepseek/sessions').rglob('session.v*.jsonl*')}
+
+    def test_thinking_wire_values_reset_resume_and_model_change(self):
+        self.assertEqual(self.run_turn('Remember MARKER_NATIVE.'), 0)
+        self.assertNotIn('reasoning_effort', self.requests[-1])
+        session = next(iter(self.session_ids()))
+        for effort, expected in [('none', 'none'), ('medium', 'medium'), ('default', None), ('none', 'none')]:
+            record = view_thread(self.config, session)
+            save_thread(self.config, session, {**record['settings'], 'reasoning_effort': effort}, record['revision'])
+            self.assertEqual(self.run_turn('Continue the same conversation.', session), 0)
+            self.assertEqual(self.requests[-1].get('reasoning_effort'), expected)
+            self.assertIn('MARKER_NATIVE', json.dumps(self.requests[-1]['messages']))
+        before = len(self.requests)
+        self.manager.backend.models[0]['loaded_instances'] = []
+        self.manager.backend.models[1]['loaded_instances'] = [instance('replacement-instance')]
+        self.manager.backend.models[1]['capabilities'] = {}
+        self.assertNotEqual(self.run_turn('Do not dispatch an unsupported thinking choice.', session), 0)
+        self.assertEqual(len(self.requests), before)
+        record = view_thread(self.config, session)
+        self.assertEqual(record['settings']['reasoning_effort'], 'none')
+        save_thread(self.config, session, {**record['settings'], 'reasoning_effort': 'default'}, record['revision'])
+        self.assertEqual(self.run_turn('Continue after resetting Thinking.', session), 0)
+        self.assertNotIn('reasoning_effort', self.requests[-1])
+        self.assertEqual(self.requests[-1]['model'], 'replacement-instance')
+        self.manager.backend.models[1]['capabilities'] = {'reasoning': {'allowed_options': ['low', 'high', 'xhigh']}}
+        record = view_thread(self.config, session)
+        save_thread(self.config, session, {**record['settings'], 'reasoning_effort': 'high'}, record['revision'])
+        self.assertEqual(self.run_turn('Use the newly advertised level.', session), 0)
+        self.assertEqual(self.requests[-1]['reasoning_effort'], 'high')
+
+    def test_default_payload_matches_prior_metadata_after_reasoning_tools_and_followup(self):
+        """Compare the complete payload against the pre-feature provider metadata."""
+        histories = []
+        fixture = self.directory / 'evidence.txt'
+        fixture.write_text('EVIDENCE_MARKER\n')
+        for enabled in (False, True):
+            self.config = replace(self.config, state_dir=str(self.directory / ('candidate' if enabled else 'baseline')))
+            self.requests.clear()
+            self.responses = [
+                [({'role': 'assistant', 'reasoning_content': 'Consider the file evidence.'}, None),
+                 ({'tool_calls': [{'index': 0, 'id': 'read_evidence', 'type': 'function',
+                    'function': {'name': 'read', 'arguments': json.dumps({'file_path': str(fixture)})}}]}, 'tool_calls')],
+                [({'role': 'assistant', 'reasoning_content': 'The evidence supports this answer.'}, None),
+                 ({'content': 'EVIDENCE_MARKER found.'}, 'stop')],
+                [({'role': 'assistant', 'reasoning_content': 'Use the retained evidence.'}, None),
+                 ({'content': 'EVIDENCE_MARKER retained.'}, 'stop')],
+            ]
+            with (nullcontext() if enabled else patch('local_harness.shared_model.provider_reasoning', return_value={})), \
+                    (nullcontext() if enabled else patch('local_harness.model_catalog.provider_reasoning', return_value={})):
+                self.assertEqual(self.run_turn('Read the evidence file.'), 0)
+                session = next(iter(self.session_ids()))
+                self.assertEqual(self.run_turn('What evidence remains?', session), 0)
+            self.assertEqual(len(self.requests), 3)
+            histories.append(json.loads(json.dumps(self.requests)))
+        self.assertIn('EVIDENCE_MARKER', json.dumps(histories[0][-1]['messages']))
+        self.assertEqual(histories[1], histories[0])
 
     def test_three_threads_retain_controls_after_resuming(self):
         import sys

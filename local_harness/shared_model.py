@@ -5,6 +5,25 @@ from .model_profiles import settings_for_model
 from .config import MAX_OUTPUT_TOKENS
 
 
+def reasoning_capabilities(reasoning):
+    """Map advertised LM Studio efforts to the pinned native adapter vocabulary.
+
+    Native off and an omitted selection both omit the stream option. Reserve
+    off for the unchanged provider default and map explicit none via minimal.
+    The adapter then sends the declared wire value, not the native alias.
+    """
+    supported = {'none': 'minimal', 'low': 'low', 'medium': 'medium', 'high': 'high', 'xhigh': 'xhigh'}
+    return {'options': [{**option, 'native_effort': supported[option['value']]}
+                        for option in (reasoning or {}).get('options', [])
+                        if option.get('value') in supported]}
+
+
+def provider_reasoning(reasoning):
+    options = reasoning_capabilities(reasoning)['options']
+    return {'reasoningEfforts': {'off': None, **{option['native_effort']: option['value']
+                                               for option in options}}} if options else {}
+
+
 def shared_model_state(config, inventory):
     models = ordered_models(inventory['models'])
     choices = [{'key': row['key'], 'name': inventory_label(row).name, 'loaded': bool(row['instances'])}
@@ -24,9 +43,11 @@ def shared_model_state(config, inventory):
         'id': instance['identifier'], 'key': row['key'], 'name': inventory_label(row).name,
         'contextWindow': context,
         'maxTokens': min(MAX_OUTPUT_TOKENS, context - 1), 'input': instance['input_modalities'],
+        'reasoning': reasoning_capabilities(instance.get('reasoning', row.get('reasoning'))),
         'settings': settings}}
 
 
 def provider_models(state):
     model = state.get('model')
-    return [{key: model[key] for key in ('id', 'name', 'contextWindow', 'maxTokens', 'input')}] if model else []
+    return [{**{key: model[key] for key in ('id', 'name', 'contextWindow', 'maxTokens', 'input')},
+             **provider_reasoning(model.get('reasoning'))}] if model else []

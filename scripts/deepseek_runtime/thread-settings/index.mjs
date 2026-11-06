@@ -135,8 +135,14 @@ export async function apply(ctx, config) {
     if (snapshot.route.model !== current.model.id
         || snapshot.settings.loaded_context_tokens !== current.model.contextWindow)
       throw new Error('The loaded model changed during this turn. Resume after the model operation finishes.');
-    return {...request, model: current.model.id, maxTokens: snapshot.settings.max_output_tokens,
-      temperature: snapshot.settings.temperature};
+    // A previous native request header may carry the earlier explicit choice.
+    // Default must remove that value, otherwise resetting the editor would not
+    // restore the provider's unchanged behavior on a resumed conversation.
+    const {reasoningEffort: _previousReasoning, ...base} = request;
+    return {...base, model: current.model.id, maxTokens: snapshot.settings.max_output_tokens,
+      temperature: snapshot.settings.temperature,
+      ...(snapshot.settings.native_reasoning_effort === undefined ? {} :
+        {reasoningEffort: snapshot.settings.native_reasoning_effort})};
   }, {prepend: true});
   ctx.on('llm/stream', guard.stream, {prepend: true});
   ctx.on('agent/request-error', guard.requestError, {prepend: true});
@@ -166,8 +172,10 @@ export async function apply(ctx, config) {
           const current = await ctx.qodeSharedModel.refresh();
           let result;
           if (input.action === 'save') result = await bridge.call({action: 'save', session_id: input.session_id,
-            settings: input.settings, revision: input.revision}, request.signal);
+            settings: input.settings, revision: input.revision,
+            model: current.model && {reasoning: current.model.reasoning}}, request.signal);
           else result = await bridge.call({action: 'initialize', session_id: input.session_id, defaults: config.defaults,
+            model: current.model && {reasoning: current.model.reasoning},
             ...current.model?.key ? {model_key: current.model.key} : {}}, request.signal);
           const capacity = current.model?.contextWindow ?? null;
           return response({...result, loaded_context_tokens: capacity,
