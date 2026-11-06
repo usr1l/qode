@@ -25,20 +25,46 @@ THREAD_FIELDS.append({'path': ['tool_loading'], 'label': 'Tool loading', 'type':
                      'description': 'On demand loads optional tools when needed in the terminal and Standard mode. '
                                     'Other modes retain their full catalogs. Applies to the next turn.'})
 _MAX_RECORD_BYTES = 4096
+_NO_MODEL_CHECK = object()
+_REASONING_EFFORTS = ('default', 'none', 'low', 'medium', 'high', 'xhigh')
 
 
 def validate_thread_settings(settings):
     if (not isinstance(settings, dict) or not set(THREAD_KEYS) <= set(settings)
-            or set(settings) - {*THREAD_KEYS, 'tool_loading'}):
-        raise ValueError('Thread settings must contain context_tokens, max_output_tokens and temperature, with optional tool_loading')
+            or set(settings) - {*THREAD_KEYS, 'tool_loading', 'reasoning_effort'}):
+        raise ValueError('Thread settings must contain context_tokens, max_output_tokens and temperature, '
+                         'with optional tool_loading and reasoning_effort')
     if 'tool_loading' in settings and settings['tool_loading'] not in ('lazy', 'eager'):
         raise ValueError('Invalid tool loading mode')
+    if 'reasoning_effort' in settings and settings['reasoning_effort'] not in _REASONING_EFFORTS:
+        raise ValueError('Invalid thinking effort')
     validate_editable_fields(settings)
     if not math.isfinite(settings['temperature']):
         raise ValueError('Temperature must be finite')
     if settings['max_output_tokens'] >= settings['context_tokens']:
         raise ValueError('Context tokens must exceed maximum output tokens')
-    return deepcopy(settings)
+    settings = deepcopy(settings)
+    if settings.get('reasoning_effort') == 'default':
+        settings.pop('reasoning_effort')
+    return settings
+
+
+def thread_fields(record, model=None):
+    """Render the same current-model choices in both authenticated editors."""
+    result = deepcopy(record)
+    options = (model or {}).get('reasoning', {}).get('options', [])
+    labels = {'default': 'Default (model behavior)', **{item['value']: item['label'] for item in options}}
+    selected = record['settings'].get('reasoning_effort', 'default')
+    description = 'Applies to this chat\'s next turn. Default leaves the model\'s behavior unchanged.'
+    if selected not in labels:
+        labels[selected] = ('Off' if selected == 'none' else selected.capitalize()) + ' (unavailable on loaded model)'
+        description += ' Choose Default or a supported value before sending another message.'
+    elif not options:
+        description += ' The loaded model does not advertise thinking controls.'
+    result['fields'].append({'path': ['reasoning_effort'], 'label': 'Thinking', 'type': 'enum',
+                             'default': 'default', 'choices': list(labels), 'choice_labels': labels,
+                             'description': description})
+    return result
 
 
 def thread_defaults(config, model_key=None):
@@ -151,7 +177,7 @@ def ensure_thread(config, session_id, defaults=None):
         return _save(directory, session_id, settings)
 
 
-def save_thread(config, session_id, settings, revision):
+def save_thread(config, session_id, settings, revision, *, model=_NO_MODEL_CHECK):
     """Explicitly save one conversation, rejecting stale editors and bad data."""
     session_id = _identifier(session_id)
     settings = validate_thread_settings(settings)
@@ -162,4 +188,10 @@ def save_thread(config, session_id, settings, revision):
         current_revision = record['revision'] if record is not None else None
         if revision != current_revision:
             raise ValueError('Thread settings changed in another window. Reopen settings before saving.')
+        effort = settings.get('reasoning_effort')
+        previous = record['settings'].get('reasoning_effort') if record else None
+        if model is not _NO_MODEL_CHECK and effort is not None and effort != previous:
+            options = (model or {}).get('reasoning', {}).get('options', [])
+            if effort not in [item['value'] for item in options]:
+                raise ValueError('Choose a thinking effort supported by the loaded model, or Default.')
         return _save(directory, session_id, settings)

@@ -152,6 +152,21 @@ All tools restores the baseline catalog. Other presets, PTC and subagents keep
 their native compositions. Unknown custom tools remain visible; an existing
 custom `load_tools` or `search_tools` registration keeps the full catalog without being shadowed.
 
+Chat settings also exposes an optional `reasoning_effort` preference. Capability
+metadata comes from the actual loaded instance, including when aliases share a
+downloaded key. No capability metadata means no advertised explicit choices.
+The default omits the preference and provider request field. The thread-settings
+plugin removes a previous native header's explicit effort when resetting Default.
+Native pi-ai translates `reasoningEfforts` through its declared wire map; Qode
+uses `off: null` for omission and `minimal: "none"` as its internal explicit Off
+alias because native off and an omitted selection share the same stream option.
+The UI exposes Off rather than that internal alias. Other advertised levels use
+their accepted wire spelling. No relay override or native runtime patch is needed.
+An unsupported saved preference survives model switching but blocks the next
+agent turn until explicitly changed. Native compaction retains provider-default
+reasoning; it does not inherit a chat's explicit effort. No global model profile,
+load setting, permission or native history store changes through this control.
+
 The plugin filters known optional schemas and their matching prompt sections in
 the native `system-prompt/assemble` waterfall, before header persistence and
 token accounting. Required instructions, runtime contexts and native skill

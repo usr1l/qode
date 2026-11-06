@@ -2,6 +2,16 @@
 export const COMPACTED = 'QODE_CONTEXT_COMPACTED';
 export const EXCEEDED = 'QODE_CONTEXT_LIMIT';
 
+export function reasoningSelection(settings, model) {
+  const effort = settings.reasoning_effort;
+  if (effort === undefined || effort === 'default') return undefined;
+  const option = model?.reasoning?.options?.find(item => item.value === effort);
+  if (!option?.native_effort)
+    throw new Error('This chat\'s thinking setting is unavailable on the loaded model. '
+      + 'Choose Default or a supported value in Chat settings. No model request was sent.');
+  return option.native_effort;
+}
+
 export function effectiveSettings(saved, overrides, model) {
   const settings = {...saved, ...overrides};
   for (const key of ['context_tokens', 'max_output_tokens'])
@@ -15,7 +25,8 @@ export function effectiveSettings(saved, overrides, model) {
   const context = Math.min(settings.context_tokens, model.contextWindow);
   if (settings.max_output_tokens >= context)
     throw new Error('Chat output limit must be below the loaded model context. Change Chat settings.');
-  return {...settings, effective_context_tokens: context, loaded_context_tokens: model.contextWindow};
+  return {...settings, effective_context_tokens: context, loaded_context_tokens: model.contextWindow,
+    native_reasoning_effort: reasoningSelection(settings, model)};
 }
 
 export function compactionView(engine, settings, route) {

@@ -6,6 +6,7 @@ import {exerciseThreadSettings} from './thread_settings_ui.mjs';
 import {exerciseGpuOffload} from './gpu_offload_ui.mjs';
 import {exerciseToolDiscovery} from './tool_discovery_ui.mjs';
 import {exerciseComposer} from './composer_ui.mjs';
+import {selectThinking} from './thinking_ui.mjs';
 const config = JSON.parse(fs.readFileSync(0, 'utf8'));
 const puppeteer = createRequire(config.package)('puppeteer-core');
 const browser = await puppeteer.launch({executablePath: config.executable, headless: true,
@@ -35,11 +36,13 @@ try {
   await clickText('Open');
   await new Promise(resolve => setTimeout(resolve, 600));
   await page.waitForSelector('[contenteditable="true"]');
+  await selectThinking(page, 'none');
   await page.type('[contenteditable="true"]', 'BROWSER_WEB_TOOL_FIXTURE');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.body.innerText.includes('BROWSER_WEB_DONE'), {timeout: 15000})
     .catch(async error => { console.log(JSON.stringify({text: await page.evaluate(() => document.body.innerText), errors})); throw error; });
   await page.waitForSelector('style[data-plugin-css="@qode/interface-presentation"]');
+  await selectThinking(page, 'default');
   console.log('Native web: direct search and page fetch returned sources before browser tools were loaded.');
   const hierarchy = await page.evaluate(() => [...document.querySelectorAll('[data-chat-flow-kind]')].map(element => ({
     kind: element.dataset.chatFlowKind, label: getComputedStyle(element, '::before').content,

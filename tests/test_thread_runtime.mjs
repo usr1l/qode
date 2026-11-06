@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {COMPACTED, EXCEEDED, compactionView, createContextGuard, effectiveSettings} from '../scripts/deepseek_runtime/thread-settings/context.mjs';
+import {COMPACTED, EXCEEDED, compactionView, createContextGuard, effectiveSettings, reasoningSelection} from '../scripts/deepseek_runtime/thread-settings/context.mjs';
 
 const model = {id: 'loaded', contextWindow: 32768};
 const saved = {context_tokens: 8192, max_output_tokens: 1024, temperature: .2};
@@ -10,6 +10,14 @@ assert.deepEqual(saved, {context_tokens: 8192, max_output_tokens: 1024, temperat
 assert.throws(() => effectiveSettings(saved, {temperature: NaN}, model), /temperature/);
 assert.throws(() => effectiveSettings(saved, {context_tokens: 512}, model), /output limit/);
 assert.throws(() => effectiveSettings(saved, {}, null), /Load one model/);
+const thinkingModel = {...model, reasoning: {options: [
+  {value: 'none', native_effort: 'minimal'}, {value: 'medium', native_effort: 'medium'}]}};
+assert.equal(reasoningSelection(saved, thinkingModel), undefined);
+assert.equal(reasoningSelection({...saved, reasoning_effort: 'default'}, thinkingModel), undefined);
+assert.equal(reasoningSelection({...saved, reasoning_effort: 'none'}, thinkingModel), 'minimal');
+assert.equal(reasoningSelection({...saved, reasoning_effort: 'medium'}, thinkingModel), 'medium');
+assert.throws(() => effectiveSettings({...saved, reasoning_effort: 'none'}, {}, model), /unavailable/);
+assert.throws(() => effectiveSettings({...saved, reasoning_effort: 'high'}, {}, thinkingModel), /unavailable/);
 
 let current = 10;
 const ctx = {llm: {async resolveModelInfo() {return {context: {contextWindow: 32768}};}},

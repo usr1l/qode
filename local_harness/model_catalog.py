@@ -5,6 +5,7 @@ import shlex
 from .models import ModelError, validate_model_key
 from .model_display import inventory_label, ordered_models
 from .model_profiles import settings_for_model
+from .shared_model import provider_reasoning
 
 
 class HarnessModelCatalog:
@@ -29,6 +30,7 @@ class HarnessModelCatalog:
                         label += " " + instance["identifier"]
                     self._add(instance["identifier"], label, instance["model_key"],
                               instance["context_tokens"], instance["input_modalities"], loaded=True,
+                              reasoning=instance.get('reasoning', row.get('reasoning')),
                               choice_name=name + (f' ({number})' if len(instances) > 1 else ''))
                 if row["selected"] and config.model not in self.bindings:
                     self.selected = instances[0]["identifier"]
@@ -40,7 +42,7 @@ class HarnessModelCatalog:
             self._add(self.selected, self.selected + " [unavailable]", None,
                       config.context_tokens, ["text"], loaded=False)
 
-    def _add(self, identifier, name, key, context, modalities, *, loaded, choice_name=None):
+    def _add(self, identifier, name, key, context, modalities, *, loaded, choice_name=None, reasoning=None):
         validate_model_key(identifier)
         if identifier in self.bindings:
             raise ModelError("Ambiguous model identifier in LM Studio inventory: " + identifier)
@@ -50,7 +52,7 @@ class HarnessModelCatalog:
         context = min(context, settings["context_tokens"])
         self.entries.append({"id": identifier, "name": name, "contextWindow": context,
                              "maxTokens": min(settings["max_output_tokens"], context),
-                             "input": modalities})
+                             "input": modalities, **provider_reasoning(reasoning)})
         self.bindings[identifier] = {"key": key, "loaded": loaded, "name": choice_name or name,
                                     "settings": settings}
 

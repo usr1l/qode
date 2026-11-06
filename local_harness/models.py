@@ -129,6 +129,7 @@ class ModelManager:
                            "instances": [{"identifier": i["id"], "model_key": m["key"],
                                           "context_tokens": i.get("config", {}).get("context_length"),
                                           "config": dict(i.get("config", {})),
+                                          "reasoning": reasoning_options(m),
                                           "input_modalities": ["text", "image"] if (m.get("capabilities") or {}).get("vision") is True else ["text"]}
                                          for m in members for i in self._instances(m)],
                            "reasoning": reasoning_options(preferred),
