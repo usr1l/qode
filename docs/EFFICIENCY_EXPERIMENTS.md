@@ -83,18 +83,18 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | implemented-for-test |
 | E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | investigating |
 | E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | implemented-for-test |
-| E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | queued |
+| E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | implemented-for-test |
 | E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | rejected |
 | E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
-| E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | queued |
+| E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | implemented-for-test |
 | E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | rejected |
 | E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | rejected |
 | E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | measuring |
 | E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | rejected |
-| E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | investigating |
-| E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | queued |
+| E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | implemented-for-test |
+| E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | implemented-for-test |
 | E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | rejected |
-| E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | queued |
+| E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | implemented-for-test |
 | E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | measuring |
 | E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | investigating |
 | E21 | Physical context, offload, batches and KV precision affect serving speed | One factor at a time, then interactions; memory reserve and quality; distinguish physical allocation from logical chat budget | measuring |
@@ -439,6 +439,70 @@ The backend also declares n-gram speculative modes and the SDK exposes trusted
 argument overrides; those modes require a separate capability/test check rather
 than assuming all speculation needs another model. Evidence:
 `e23/installed-capabilities.json` and the per-artifact metadata reports.
+
+### E10: longer rendered prefix, cache benefit unverified
+
+The uncommitted `exp/efficiency-stable-tool-order` candidate is based on
+`7c8d14e`. It reuses the native request header's order for still-admitted tools,
+preserving current schemas and appending newly admitted tools. Controlled native
+terminal and Standard web checks passed, including discovery, resume, model
+switching, eager mode and isolation. No separate order/history store is added.
+
+Read-only SDK rendering/tokenization of four captured discovery transitions
+increased their shared prefix from 32 to 639 tokens with identical total counts
+and schema sets. Evidence: `e10-ordering/tokenized-prefixes-a.json`. This does
+not establish cache reuse: the recurrent backend must retain a checkpoint inside
+that prefix. Actual checkpoint boundaries and matched quality/latency trials
+remain open. This candidate is not on the integration branch.
+
+### E15: exact-admission prototype remains isolated
+
+The dirty `exp/efficiency-exact-admission` checkout, based on `e9ebd91`, adds a
+private authenticated SDK counter and a final-payload admission experiment.
+Its adapter changes apply only to an isolated copy of the pinned native adapter;
+the installed runtime is unchanged. Unknown templates/fields, unsupported image
+projection, absent hooks and output clamping explicitly retain native admission.
+The candidate never rewrites the output cap or request payload to make it fit.
+
+Controlled tests cover exact-fit admission, pre-HTTP overflow rejection, native
+compaction/rebuild/recount, unchanged tools/history, Standard web forwarding,
+missing-hook fallback and pending native approval/denial. These are simulated
+counts, not proof of real SDK cancellation, count overhead or long tool-trace
+retention. Those reviews and a final complete targeted suite remain required.
+Earlier read-only projection matched all 29 checked captured requests, including
+reasoning history, through approximately 6,600 input tokens. Larger contexts and
+the later full capture corpus remain separate validation work.
+
+### E19: first concurrency batches and intentional pause
+
+Native terminal trials used Q6_K, physical context 32768, one checkpoint, GPU
+ratio 0.3, eight slots and unified KV cache. Logical context was 32768, output
+limit 2048, temperature 0.1 and default reasoning. Read-only calibration captured
+the actual native request and used the SDK renderer/tokenizer; the runner pins
+the code revision, loaded instance and all physical settings.
+
+At widths 1/2/4, short-input batches completed in 44.99/62.87/112.89 seconds;
+approximately 4K-input batches completed in 61.59/110.17/185.73 seconds. All 14
+answers contained their own four expected fields, but all failed the original
+strict JSON grade because they added Markdown fences. The separate semantic
+diagnostic does not convert those grades into passes. No memory guard stopped
+these batches; each ended idle with zero queued work and no reservations.
+
+The 16K width-one batch completed in 156.07 seconds with the expected fields and
+the same strict-format failure. Width two was intentionally interrupted when the
+user paused the goal. Both workers exited 130, and cleanup established idle,
+zero queued work and no reservations. Missing token counts and the resulting
+input-size diagnostics belong to that cancellation, not model quality failures.
+Width four was not run. Fresh remaining batches, counterbalanced repetitions,
+four-versus-eight slot tests and unified-cache variants remain outstanding.
+
+Evidence: `e19/calibration32k-checkpoint1-slots8-a/prepared.json`,
+`short32k-checkpoint1-slots8-a/results.json`,
+`4k32k-checkpoint1-slots8-a/results.json` and
+`16k32k-checkpoint1-slots8-a/results.json`. These results establish limited
+observed capacity, not guaranteed four-chat capacity at arbitrary context sizes
+or native web concurrency. Resume verification found the same temporary model
+settings, idle/zero queued work and unchanged saved configuration.
 
 ## Completion checklist
 

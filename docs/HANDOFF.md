@@ -12,7 +12,9 @@ not received these experiments; unrelated scripts/dev_runtime is preserved.
 Accepted so far: opt-in measurement/graded fixtures (1ca2cc9, merge d266625),
 unchanged session-ID validator extraction removing launch imports from settings
 helpers (25f8fe1, merge ce2dd2e), and synchronous token-pressure measurement reuse
-(d975822). The last change retains remeasurement after awaited compaction. Test
+(d975822), and redundant native background status-poll removal (65ca9a3). The
+polling change retains initial/request refreshes and visible interface polling.
+The measurement change retains remeasurement after awaited compaction. Test
 and documentation commits preserve tokenizer, preview and PTC findings without
 activating their pending runtime candidates.
 
@@ -37,6 +39,15 @@ ledger distinguishes direct cache gains, native task measurements, memory costs,
 failed verification attempts and remaining correctness/cancellation gates.
 Integration into dev and the authorized push occur only after all experiments
 receive evidence-backed decisions and combined verification completes.
+
+The user resumed after an explicit pause. At resume, the same Q6 instance was
+idle at 32768 physical context, one checkpoint, GPU ratio 0.3, eight slots and
+unified KV enabled. Saved configuration bytes were unchanged. Short and 4K
+width-1/2/4 trials completed with correct field contents but failed strict JSON
+formatting. The 16K width-one trial completed; width two was intentionally
+cancelled for the pause and width four remains unrun. E19 evidence and unfinished
+E10/E15 prototypes are now recorded in the ledger. Their results do not imply
+acceptance. Private live runners and raw evidence remain outside Git.
 
 ## Efficiency audit and experiment plan, 2026-11-06
 
