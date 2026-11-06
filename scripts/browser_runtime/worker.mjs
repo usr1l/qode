@@ -113,9 +113,9 @@ async function action(input, signal) {
     signal?.throwIfAborted();
     const page = input.pageId ? await pageFor(input.pageId) : await browser.newPage();
     signal?.throwIfAborted();
-    await page.goto(url, {waitUntil: 'domcontentloaded', timeout: 30000, signal});
+    const response = await page.goto(url, {waitUntil: 'domcontentloaded', timeout: 30000, signal});
     if (name === 'search') await page.waitForNetworkIdle({idleTime: 250, timeout: 3000}).catch(() => {});
-    return snapshot(page, signal);
+    return {...await snapshot(page, signal), httpStatus: response?.status()};
   }
   if (name === 'frame' && !browser?.connected) return {running: false, tabs: []};
   const available = await tabs();

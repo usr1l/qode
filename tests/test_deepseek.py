@@ -308,10 +308,17 @@ class NativeDeepSeekTests(unittest.TestCase):
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
             browser_model_requests = []
+            retrieval_requests = []
+            retrieval_fetches = []
             release_progress = threading.Event()
             class InventoryHandler(http.server.BaseHTTPRequestHandler):
                 def log_message(self,*a): pass
                 def do_GET(self):
+                    if self.path.startswith('/retrieval-failure'):
+                        retrieval_fetches.append(self.path)
+                        self.send_response(403); self.send_header('Content-Type', 'text/html'); self.end_headers()
+                        self.wfile.write(b'<title>Access Denied</title><p>' + b'Blocked fixture text. ' * 1000 + b'</p>')
+                        return
                     if self.path == '/progress-release':
                         release_progress.set()
                         self.send_response(200); self.end_headers(); return
@@ -326,7 +333,13 @@ class NativeDeepSeekTests(unittest.TestCase):
                     browser_model_requests.append(payload)
                     latest_user = next((m for m in reversed(payload['messages']) if m['role'] == 'user'), {})
                     live_progress = 'QODE_LIVE_PROGRESS_FIXTURE' in json.dumps(latest_user)
-                    if live_progress:
+                    if 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
+                        retrieval_requests.append(payload)
+                        url = f'http://127.0.0.1:{self.server.server_port}/retrieval-failure?attempt={len(retrieval_requests)}'
+                        delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0,
+                            'id': f'retrieval-{len(retrieval_requests)}', 'type': 'function',
+                            'function': {'name': 'browser', 'arguments': json.dumps({'action': 'open', 'url': url})}}]}, 'tool_calls'
+                    elif live_progress:
                         delta, finish = {'role': 'assistant', 'content': 'DELAYED_BROWSER_PREFIX'}, 'stop'
                     elif len(browser_model_requests) == 1:
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'load-browser', 'type': 'function',
@@ -478,7 +491,13 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                             'progressControl': f'http://127.0.0.1:{inventory.server_port}/progress-release',
                         }), text=True, check=True, timeout=90)
                         self.assertTrue(browser_model_requests)
-                        self.assertNotIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
+                        self.assertEqual(len(retrieval_requests), 3)
+                        self.assertEqual(len(retrieval_fetches), 3)
+                        preview = next(m['content'] for m in reversed(retrieval_requests[1]['messages']) if m['role'] == 'tool')
+                        self.assertLess(len(preview), 12000)
+                        self.assertIn('Full formatted result stored at:', preview)
+                        self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
+                        self.assertNotIn('web_fetch', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[1]['tools']])
                         self.assertIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])

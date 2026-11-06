@@ -2,6 +2,45 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Retrieval loop prevention, 2026-11-06
+
+The observed stalled lookup repeatedly chose shell retrievals and guessed URLs,
+while large HTML/API results expanded its input. Browser discovery was never used.
+The shared catalog now exposes `browser` and its search guidance from the first
+request. Optional web fetch/search providers and other groups remain deferred.
+
+Both compositions mount `retrieval-policy/` using existing native extension hooks.
+It stops a local turn after three consecutive failed/empty retrievals, rejects a
+third identical retrieval and allows at most 12 retrieval attempts. Follow-ups
+receive a fresh per-agent budget. PTC nested calls use the same budget. These are
+retrieval heuristics, not a general proof of progress or a network permission layer.
+Valid longer research may also require a follow-up. Native permissions, history,
+cancellation and already admitted action handling remain authoritative.
+
+Native spill policy limits model-facing tool previews to 2,048 estimated tokens
+and retains full formatted results in private files. Tool values remain intact;
+native paginated read and spill failure behavior remain upstream. Browser open and
+search return their HTTP status to improve failure detection. No dependency or
+runtime source patch was added. Existing saved page dumps are not rewritten.
+
+Verification used private native DeepSeek 0.2.1-rc.5, controlled HTTP providers and
+isolated Chrome profiles. The full 334-test run passed 333 tests and exposed one
+old assertion expecting browser discovery. Updating that fixture to call browser
+directly passed its targeted native open/resume/approval test. Retrieval tests
+verify failures stop before a fourth model request, repeated and distinct fetch
+limits, PTC nesting, follow-up recovery, bounded web/headless previews and private
+full output recovery. Actual native web rendering displayed the stop reason and
+accepted subsequent turns. Model-service behavior, Python compilation, Bash syntax
+and whitespace checks passed. No new live-model search or quality benchmark ran.
+
+This branch includes the preceding inference-completion checkpoint. User settings,
+models, histories, running interfaces and unrelated scripts/dev_runtime are
+preserved. Restart terminal/web processes to adopt the new launch overlay. Save
+web drafts before `qode web --stop`, then start `qode` again. The separate browsing
+worker needs `qode browser stop` to adopt HTTP-status reporting; this closes its
+tabs, so preserve any needed page state first. A new chat avoids the old lookup's
+accumulated page dumps. Interface and browser restarts were not performed here.
+
 ## Automatic inference completion and idle reconciliation, 2026-11-06
 
 Chat Completions now treats each choice's nonempty finish_reason as terminal

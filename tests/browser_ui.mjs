@@ -98,6 +98,11 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes('DELAYED_BROWSER_SUFFIX'), {timeout: 10000});
   await page.waitForSelector('[data-qode-task-progress="completed"]');
   console.log('Native web: partial reply and per-chat progress visible before completion.');
+  await page.type('[contenteditable="true"]', 'QODE_RETRIEVAL_LOOP_FIXTURE');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.body.innerText.includes('QODE_RETRIEVAL_STOP'), {timeout: 15000});
+  await page.waitForSelector('[data-qode-task-progress="failed"]', {timeout: 10000});
+  console.log('Native web: failed retrievals stop with an explanation and no fourth model request.');
   await exerciseThreadSettings(page);
   await exerciseToolDiscovery(page);
   await exerciseGpuOffload(page);

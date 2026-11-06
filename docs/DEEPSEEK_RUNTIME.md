@@ -165,6 +165,42 @@ schemas may invalidate the local template prefix; no append-only cache behavior
 or latency gain is assumed. Native-provider tests and live-model results must be
 reported separately.
 
+### Retrieval loops and tool output
+
+The `browser` schema and its instructions remain visible in the core catalog.
+Its search action needs no provider API key; optional `web_fetch` and `web_search`
+remain in the deferred browsing group. The shared instructions prefer search
+results and rendered page text over guessed endpoints and raw HTML dumps.
+
+The shared `retrieval-policy/` plugin uses native `tools.guard`, `tools/result`
+and `agent/pre-step` hooks. Each local-provider agent gets a fresh budget on
+`turn/start`: at most two identical retrievals and 12 total retrieval attempts,
+with a stop after three consecutive failed or empty results. Failure checks use
+tool errors, exit/status codes, empty search results and narrow error-only response
+patterns. Browser navigation returns its actual HTTP status. Successful retrieval
+resets the consecutive-failure count. Native guards only deny; they grant no
+permission. Already admitted actions retain native completion/cancellation handling.
+The next step ends with `QODE_RETRIEVAL_STOP` instead of another inference request.
+Native history and a subsequent user follow-up remain available.
+
+Classification covers browser search/open, web fetch/search, common curl/wget
+commands and recognizable Python/JavaScript HTTP calls. It is a bounded heuristic,
+not a complete network detector or permission boundary. Changed shell syntax,
+background jobs, unrelated tools and semantic reasoning loops can fall outside it.
+The budget also limits valid long research turns; a user follow-up starts a fresh
+budget. PTC nested retrievals share their calling agent's budget. No model-driven
+retry, generation timeout, custom agent loop or automatic history rewrite is added.
+
+The plugin mounts the pinned native `dsh-spill-policy` at `maxInlineTokens: 2048`.
+Native storage retains the complete formatted result while model-facing content
+gets a head/tail preview and a real retrieval locator. Canonical tool values and
+PTC program access remain intact; native paginated `read` is exempt. Native policy
+keeps the original content and logs a warning if safe spilling/pricing fails, so
+this is not an absolute request-size guarantee. It does not shrink older tool
+results already in a saved conversation. Test fixtures verify both native launch
+compositions, private recoverable output, repeated and distinct retrieval limits,
+failure stops and subsequent turns. Live-model answer quality remains separate.
+
 ## Narrow private runtime patches
 
 Upstream has a mandatory five-minute provider-idle watchdog and its OpenAI SDK

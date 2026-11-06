@@ -67,6 +67,9 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
     entries.append({'insert': [{'id': 'qode-task-progress',
         'name': str(root / 'scripts/deepseek_runtime/task-progress/index.mjs'),
         'config': {'web': web, 'terminalEvents': terminal_events}}]})
+    entries.append({'insert': [{'id': 'qode-retrieval-policy',
+        'name': str(root / 'scripts/deepseek_runtime/retrieval-policy/index.mjs'),
+        'config': {'runtimePackage': preferences['runtimePackage']}}]})
     entries.append({'insert': [{'id': 'qode-browser', 'name': str(root / 'scripts/deepseek_runtime/browser/index.mjs'),
         'inject': ['tools', 'systemPrompt', 'approval', 'sandboxPolicy'] + (['connection'] if web else []),
         'config': {'python': sys.executable, 'helper': str(root / 'scripts/browser_bridge.py'),

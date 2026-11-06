@@ -179,14 +179,28 @@ its settings; switching the shared model preserves them. New chats start from th
 model defaults. Existing chats keep their saved values when defaults change.
 
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
-The model starts with coding, image reading and essential control tools, plus a
-short capability index. It calls `load_tools` to add browsing, goals, delegation,
+The model starts with coding, image reading, the `browser` tool and essential
+controls, plus a short capability index. It calls `load_tools` to add optional
+web fetch/search providers, goals, delegation,
 workflows or scheduling when available. Each chat retains its own loaded groups
 across resume and compaction. Choose **All tools** in chat settings to expose the
 full catalog on the next turn. PTC, Minimal, Creator, custom presets and subagents
 retain their existing catalogs in this release. Custom tools remain visible.
 Discovery preserves native permissions and context limits. It can add a model
 request; reduced schema size does not guarantee lower task latency.
+
+Qode directs internet lookups to the browser's search action. Both interfaces stop a
+local-model turn after three consecutive failed or empty retrievals, reject a
+third identical retrieval, and allow at most 12 retrieval attempts per turn.
+The stop message explains the reason; a follow-up starts a new budget and retains
+the conversation. These checks cover browser search/open, web fetch/search and
+recognizable shell retrieval commands. They do not detect every possible loop.
+
+Large tool results use DeepSeek's private spill files with a preview capped at
+2,048 estimated tokens. The model receives the file location for targeted reading;
+native `read` pagination and tool values remain intact. Existing chat history is
+preserved. Start a new chat to retry a lookup without previously collected page
+dumps. These changes reduce repeated work; they do not increase model decoding speed.
 
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.

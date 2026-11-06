@@ -212,11 +212,10 @@ class NativeBrowserTests(FixtureSite, unittest.TestCase):
 
     def test_native_tool_opens_and_resumes_same_browser_and_approves_interactions(self):
         f = self.fixture
-        f.responses = [({'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'load-browser', 'type': 'function',
-            'function': {'name': 'load_tools', 'arguments': '{"groups":["browsing"]}'}}]}, 'tool_calls'),
-            self.tool(action='open', url=self.url, headless=True)]
+        f.responses = [self.tool(action='open', url=self.url, headless=True)]
         session = f.run_turn()
-        self.assertNotIn('browser', [t['function']['name'] for t in f.requests[0]['tools']])
+        self.assertIn('browser', [t['function']['name'] for t in f.requests[0]['tools']])
+        self.assertNotIn('web_fetch', [t['function']['name'] for t in f.requests[0]['tools']])
         self.assertIn('browser', [t['function']['name'] for t in f.requests[1]['tools']])
         page = browser.request(self.root, self.node, {'action': 'tabs'})['tabs'][-1]
         state = browser.request(self.root, self.node, {'action': 'snapshot', 'pageId': page['id']})

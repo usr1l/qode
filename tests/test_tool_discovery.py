@@ -35,11 +35,18 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.requests = []
         self.responses = []
+        self.fetches = []
         self.ptc = False
         self.collision = False
         owner = self
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
+            def do_GET(self):
+                owner.fetches.append(self.path)
+                self.send_response(200); self.end_headers()
+                self.wfile.write(b'<html><title>Access Denied</title></html>' if self.path.startswith('/fail')
+                                 else b'HEAD_MARKER\n' + b'large result line\n' * 2000 + b'\nTAIL_MARKER'
+                                 if self.path.startswith('/large') else b'Useful controlled page text.')
             def do_POST(self):
                 request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 owner.requests.append(request)
@@ -64,7 +71,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.manager = fixture_manager(self.config)
         self.metadata = self.root / 'metadata.jsonl'
 
-    def run_turn(self, session=None, settings=None, prompt='Exercise the fixture.'):
+    def run_turn(self, session=None, settings=None, prompt='Exercise the fixture.', expected_code=0):
         events, errors = [], []
         def overlay(*args, **kwargs):
             return launch_patch(*args, **kwargs) + [{'insert': [{'id': 'fixture-discovery',
@@ -76,7 +83,8 @@ class NativeToolDiscoveryTests(unittest.TestCase):
                 patch('local_harness.deepseek_launch.launch_patch', side_effect=overlay):
             code = launch(self.config, web=False, prompt=prompt, session_id=session,
                           json_events=True, output=output, workspace=str(self.root), thread_settings=settings)
-        self.assertEqual(code, 0, errors[-10:])
+        self.assertEqual(code, expected_code, errors[-10:])
+        self.events, self.errors = events, errors
         rows = [json.loads(line) for line in self.metadata.read_text().splitlines()]
         for row in rows:
             self.assertEqual(row['tools'], row['header'])
@@ -89,25 +97,26 @@ class NativeToolDiscoveryTests(unittest.TestCase):
 
     def test_discovery_denies_premature_calls_and_survives_resume_model_switch_and_isolation(self):
         self.responses = [[('load_tools', {'groups': ['invalid']})],
-            [('load_tools', {'groups': ['browsing']}), ('browser', {'action': 'status'})],
+            [('load_tools', {'groups': ['browsing']}), ('web_fetch', {'url': 'http://example.invalid'})],
             [('browser', {'action': 'status'})]]
         session = self.run_turn()
         self.assertIn('load_tools', self.names(self.requests[0]))
         self.assertIn('fixture_echo', self.names(self.requests[0]))
-        self.assertNotIn('browser', self.names(self.requests[0]))
-        self.assertNotIn('browser', self.names(self.requests[1]))
-        self.assertIn('browser', self.names(self.requests[2]))
+        self.assertIn('browser', self.names(self.requests[0]))
+        self.assertNotIn('web_fetch', self.names(self.requests[0]))
+        self.assertNotIn('web_fetch', self.names(self.requests[1]))
+        self.assertIn('web_fetch', self.names(self.requests[2]))
         self.assertIn('TOOL_NOT_LOADED', json.dumps(self.requests[2]['messages']))
         self.assertIn('"running":false', json.dumps(self.requests[3]['messages']).replace(' ', '').replace('\\"', '"'))
         self.assertNotIn('workflow', self.names(self.requests[-1]))
         self.assertEqual(len(self.requests), 4)
         for _ in range(3):
             self.run_turn()
-            self.assertNotIn('browser', self.names(self.requests[-1]))
+            self.assertNotIn('web_fetch', self.names(self.requests[-1]))
         self.manager.backend.models[0]['loaded_instances'] = []
         self.manager.backend.models[1]['loaded_instances'] = [instance('switched-instance')]
         self.run_turn(session)
-        self.assertIn('browser', self.names(self.requests[-1]))
+        self.assertIn('web_fetch', self.names(self.requests[-1]))
         self.assertEqual(self.requests[-1]['model'], 'switched-instance')
         for index in range(3):
             self.run_turn(session, prompt=f'Remember LAZY_MARKER {index}. ' + 'details ' * 4500)
@@ -115,8 +124,61 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         save_thread(self.config, session, {**record['settings'], 'context_tokens': 16384,
                     'max_output_tokens': 512}, record['revision'])
         self.run_turn(session)
-        self.assertIn('browser', self.names(self.requests[-1]))
+        self.assertIn('web_fetch', self.names(self.requests[-1]))
+
         self.assertIn('<compacted-summary>', json.dumps(self.requests[-1]['messages']))
+
+    def test_failed_retrievals_stop_before_fourth_request_and_followup_resets(self):
+        endpoint = self.config.endpoint.removesuffix('/v1')
+        self.responses = [[('bash', {'description': 'Read a controlled failed retrieval',
+                                   'command': f'curl -s {endpoint}/fail-{i}'})] for i in range(4)]
+        session = self.run_turn(expected_code=1)
+        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(len(self.fetches), 3)
+        self.assertIn('QODE_RETRIEVAL_STOP', json.dumps(self.events) + str(self.errors))
+        self.responses = [[('bash', {'description': 'Try the controlled source on follow-up',
+                                   'command': f'curl -s {endpoint}/fail-0'})]]
+        self.run_turn(session, prompt='Continue with a new approach.')
+        self.assertEqual(len(self.requests), 5)
+        self.assertEqual(len(self.fetches), 4)
+
+    def test_distinct_retrievals_cannot_extend_a_turn_indefinitely(self):
+        endpoint = self.config.endpoint.removesuffix('/v1')
+        self.responses = [[('bash', {'description': 'Read another controlled source',
+                                   'command': f'curl -s {endpoint}/page-{i}'})] for i in range(14)]
+        self.run_turn(expected_code=1)
+        self.assertEqual(len(self.requests), 13)
+        self.assertEqual(len(self.fetches), 12)
+        self.assertIn('limit of 12', str(self.errors))
+
+    def test_ptc_nested_retrievals_share_the_turn_budget(self):
+        self.ptc = True
+        endpoint = self.config.endpoint.removesuffix('/v1')
+        command = json.dumps(f'curl -s {endpoint}/large')
+        self.responses = [[('run_code', {'description': 'Read a controlled source through PTC',
+            'code': f'return await tools.bash({{description: "Read a controlled source", command: {command}}});'})]] * 4
+        self.run_turn(expected_code=1)
+        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(len(self.fetches), 2)
+        self.assertIn('same retrieval', str(self.errors))
+
+    def test_repeated_retrieval_is_denied_and_large_result_stays_recoverable(self):
+        endpoint = self.config.endpoint.removesuffix('/v1')
+        self.responses = [[('bash', {'description': 'Read a controlled large result',
+                                   'command': f'curl -s {endpoint}/large'})]] * 4
+        self.run_turn(expected_code=1)
+        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(len(self.fetches), 2)
+        result = next(m['content'] for m in self.requests[1]['messages'] if m['role'] == 'tool')
+        self.assertLess(len(result), 12000)
+        self.assertIn('HEAD_MARKER', result)
+        self.assertIn('TAIL_MARKER', result)
+        self.assertIn('Full formatted result stored at:', result)
+        import re
+        path = Path(re.search(r'Full formatted result stored at: (.*?)\. ', result).group(1))
+        self.assertTrue(path.exists())
+        self.assertIn('large result line\n' * 2000, path.read_text())
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_eager_preference_restores_catalog_and_can_return_to_lazy(self):
         settings = {'context_tokens': 32768, 'max_output_tokens': 512, 'temperature': .1, 'tool_loading': 'eager'}
