@@ -2,6 +2,33 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Response-efficiency experiments in progress, 2026-11-06
+
+The active integration branch is feat/response-efficiency, initially based on
+verified dev/origin-dev e58bcf1. EFFICIENCY_EXPERIMENTS.md tracks every E00-E24
+decision and gate. The complete optimization goal remains unfinished. Dev has
+not received these experiments; unrelated scripts/dev_runtime is preserved.
+
+Accepted so far: opt-in measurement/graded fixtures (1ca2cc9, merge d266625), and
+the unchanged session-ID validator extraction that removes launch imports from
+settings helpers (25f8fe1, merge ce2dd2e). Other experiment branches contain
+unaccepted thinking/discovery/catalog/context/lifecycle candidates. Do not infer
+acceptance from a candidate commit or controlled-provider result.
+
+Live root-owned tests temporarily reload the same Q6 model with checkpoint counts
+0/1/4 under normal model coordination. Saved configuration is unchanged; actual
+loaded state and the operation journal must be checked before further requests
+or mutations. Private original snapshots, scripts and all attempted results are
+under ~/outputs/qode-response-efficiency. No automatic model retry, extra loaded
+model, existing web restart or personal-history modification was introduced.
+
+Checkpoints reduced repeated synthetic prompt evaluation substantially, but
+native repair still wastes calls on missing skills and redundant reads. The
+ledger distinguishes direct cache gains, native task measurements, memory costs,
+failed verification attempts and remaining correctness/cancellation gates.
+Integration into dev and the authorized push occur only after all experiments
+receive evidence-backed decisions and combined verification completes.
+
 ## Efficiency audit and experiment plan, 2026-11-06
 
 Audited dev 491fa3c in audit/efficiency-comparison, isolated from concurrent

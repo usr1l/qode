@@ -76,27 +76,27 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 
 | ID | Point and hypothesis | Required test / retention evidence | Status |
 | --- | --- | --- | --- |
-| E00 | Stage-level request and turn measurements; reproducible quality suite | Correlate native turn, relay, inference, tools and cleanup without payload changes or material overhead; both interfaces; grade full tasks | investigating |
+| E00 | Stage-level request and turn measurements; reproducible quality suite | Correlate native turn, relay, inference, tools and cleanup without payload changes or material overhead; both interfaces; grade full tasks | accepted |
 | E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | measuring |
 | E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | implemented-for-test |
 | E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | queued |
-| E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | queued |
-| E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | queued |
+| E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | implemented-for-test |
+| E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | investigating |
 | E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | implemented-for-test |
 | E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | queued |
-| E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | queued |
+| E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | investigating |
 | E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
 | E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | queued |
-| E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | queued |
-| E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | queued |
-| E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | queued |
-| E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | queued |
-| E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | queued |
+| E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | investigating |
+| E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | measuring |
+| E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | measuring |
+| E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | measuring |
+| E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | investigating |
 | E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | queued |
 | E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | queued |
 | E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | queued |
 | E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | queued |
-| E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | queued |
+| E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | investigating |
 | E21 | Physical context, offload, batches and KV precision affect serving speed | One factor at a time, then interactions; memory reserve and quality; distinguish physical allocation from logical chat budget | queued |
 | E22 | Alternative installed models/quantizations may finish work sooner | Same fixtures, reasoning modes and effective contexts; count failures/corrections; one model loaded; no replacement based only on size or decode rate | queued |
 | E23 | Speculative decoding or same-model MTP may improve generation | Verify model/backend support and memory; acceptance rate plus end-to-end quality/time; separate draft model remains subject to one-model constraint | investigating |
@@ -120,6 +120,25 @@ and 0.61 GiB VRAM. These are snapshots, not guarantees or benchmark minima.
 Prior audit evidence is preserved in `qode-efficiency-audit-2026-11-06/` beside
 this execution's private evidence directory. Its results seed hypotheses only;
 new code and configurations need their own measurements.
+
+### E00: accepted measurement infrastructure
+
+Accepted `1ca2cc9`, merged as `d266625`. The opt-in observer retains bounded counts,
+timestamps and whitelisted provider usage, never prompt/output bodies. It has no
+ordinary-launch activation or payload changes. The native test hook adds turn,
+purpose and tool timings on its separate clock. Correlation is serial request
+order, not a cross-process trace ID. Missing usage remains unavailable.
+
+Ten focused tests passed, including actual relay byte equivalence, HTTP 429
+cleanup, malformed metadata, concurrent observers and graders that reject faulty
+repairs. Twelve controlled native turns (three off/on pairs on each interface)
+all completed the same two-request read/reply task. The observer microbenchmark
+median was 0.344 ms per request. Terminal off/on medians were 1548.44/1509.94 ms;
+web medians were 340.47/344.06 ms, with an 839.38 ms instrumented outlier retained.
+These noisy timings establish diagnostic overhead, not faster model inference.
+See [measurement usage and limitations](benchmarks/efficiency-measurements.md)
+and private `e00-observation-first.json`. The parent independently reran all ten
+focused checks after merging. Default launches remain uninstrumented.
 
 ### E01: first checkpoint pair, still measuring
 
@@ -153,6 +172,57 @@ in `load-checkpoint1-a.json`, `post-load-verification-failure.json` and
 `adopt-checkpoint1-a.json`. No recovery record was discarded or verification
 bypassed. The experiment helper checks every reported field against the original.
 
+Four checkpoints completed the same direct fixture with a 14.4478-second cold
+request, 0.3503-0.3594-second identical repeats and 1.0080-1.0481-second appended
+turns. Returning to the original shorter prompt after extensions took 1.8139
+seconds, compared with 14.0019 seconds at one checkpoint. After warming separate
+prefixes, both configurations reused them in about 0.4 seconds. All 33 direct
+answers across the first 0/1/4 batches passed exact grading.
+
+Backend logs identify each partial recurrent checkpoint as 50.251 MiB. Eight
+checkpoints across eight slots could retain approximately 3.14 GiB of checkpoint
+data alone. That would consume most current host headroom, so an eight-checkpoint
+trial is conditional on later memory/slot results rather than started blindly.
+Four checkpoints across eight slots imply at most about 1.57 GiB for this data;
+this arithmetic excludes other allocations and is not a peak-memory measurement.
+
+Native Qode baseline composition at four versus one checkpoints completed all
+five greeting/remember/recall/read/repair turns. Four-checkpoint times were
+17.783/10.120/9.874/30.555/140.893 seconds; one-checkpoint times were
+16.149/10.065/10.134/42.006/148.644 seconds. Each repair made seven requests,
+including an extra read and invalid skill lookup, and passed its two public
+assertions. Sampling and shared host load remain confounders; these single runs
+do not establish a reliable repair speedup. A return-to-zero batch is underway.
+That baseline uses unchanged `dev` application code at `e58bcf1`, equivalent to
+the first integration baseline before the later E13 import optimization.
+
+### E13: first accepted preparation change; other candidates pending
+
+Accepted `25f8fe1`, merged as `ce2dd2e`. Extracting the unchanged session-ID
+validator removes an unnecessary launch dependency import from settings/history
+helpers. Twenty counterbalanced subprocess pairs had median helper times
+69.26/61.46 ms; 18 pairs were faster, with a median paired saving of 7.77 ms.
+Import tracing attributed 6.245 ms to the removed graph. No state read, revision
+check, validation rule or model admission is cached or skipped.
+
+Agent verification covered deterministic and native settings/history behavior,
+compaction, oversized-input refusal and actual native web integration. After
+merging, the parent reran 21 deterministic checks successfully, with one native
+history test skipped in that default invocation (already passed in the agent's
+opt-in run). Details and all raw paths are in
+[preparation measurements](benchmarks/efficiency-preparation.md). E13 remains
+open while duplicate helper initialization and polling are evaluated.
+
+### E14: initial connection-only measurement
+
+Thirty counterbalanced pairs of read-only `/v1/models` requests measured medians
+9.456 ms with new HTTP connections and 8.265 ms with a reused connection. The
+server kept connections open. A native inference trial ran concurrently; these
+are catalog-request timings under load, not streaming inference timings. The
+approximately 1.2 ms difference does not yet justify a connection pool with new
+cancellation ownership. An idle confirmation and handshake measurement remain.
+Evidence: `e14/results.json`. No production connection behavior changed.
+
 ### E23: installed Q6 capability evidence
 
 Read-only parsing of the installed Qwen 3.5 9B Q6_K GGUF found 427 tensors,
@@ -164,6 +234,15 @@ switch only for models that support it; a switch cannot supply absent weights.
 Evidence: `e23/q6-capability.json` and its bounded metadata reader. Other installed
 artifacts and feasible speculative modes remain to be checked before resolving
 the full experiment. No weights or load settings changed for this inspection.
+
+The same bounded inspection has now covered all five installed language GGUFs.
+All three 9B quantizations lack bundled nextn heads. Both 27B artifacts declare
+one nextn prediction layer and contain its tensors, so they have a potential MTP
+candidate subject to E22 memory feasibility and actual backend verification.
+The backend also declares n-gram speculative modes and the SDK exposes trusted
+argument overrides; those modes require a separate capability/test check rather
+than assuming all speculation needs another model. Evidence:
+`e23/installed-capabilities.json` and the per-artifact metadata reports.
 
 ## Completion checklist
 
