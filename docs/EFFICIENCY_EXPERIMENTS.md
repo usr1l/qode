@@ -87,7 +87,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | rejected |
 | E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
 | E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | queued |
-| E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | investigating |
+| E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | rejected |
 | E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | rejected |
 | E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | measuring |
 | E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | rejected |
@@ -95,7 +95,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | queued |
 | E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | rejected |
 | E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | queued |
-| E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | queued |
+| E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | measuring |
 | E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | investigating |
 | E21 | Physical context, offload, batches and KV precision affect serving speed | One factor at a time, then interactions; memory reserve and quality; distinguish physical allocation from logical chat budget | measuring |
 | E22 | Alternative installed models/quantizations may finish work sooner | Same fixtures, reasoning modes and effective contexts; count failures/corrections; one model loaded; no replacement based only on size or decode rate | queued |
@@ -221,8 +221,16 @@ compaction, oversized-input refusal and actual native web integration. After
 merging, the parent reran 21 deterministic checks successfully, with one native
 history test skipped in that default invocation (already passed in the agent's
 opt-in run). Details and all raw paths are in
-[preparation measurements](benchmarks/efficiency-preparation.md). E13 remains
-open while duplicate helper initialization and polling are evaluated.
+[preparation measurements](benchmarks/efficiency-preparation.md). E13's polling subpoint is also accepted as `65ca9a3`, with its measured report
+in `7c8d14e`. Removing the autonomous native status timer retains startup,
+request/assembly refresh and the existing browser/terminal status owners. Two
+out-of-phase native fake-web pairs reduced inventory calls10 to5 per10 seconds;
+no-viewer calls2 to0 per4.2 seconds. CPU changes were small/noisy and composer
+latency did not improve. A phase-aligned pair showed no difference and remains
+recorded. Native authentication/model-switch/unload/recovery and actual Standard
+browser checks passed; the parent reran all six focused service tests. This is a
+reduction in redundant work, not a claimed user-task latency improvement. See
+[polling evidence](benchmarks/efficiency-polling.md).
 
 ### E02: non-thinking candidate rejected by real quality checks
 
@@ -304,6 +312,22 @@ global tools array only, with no message.tools or additional_tools rendering.
 Therefore append-only tool transport is unsupported for this loaded backend and
 template. Do not enable provider capability flags or invent a text-call fallback.
 Evidence: `e11/tool-updates32k-zero-a/results.json`; no production protocol change.
+
+With one checkpoint, a first shared-initial comparison revealed an order effect:
+the second identical follow-up reused25 more tokens regardless of transport.
+That result is retained, not interpreted as a transport gain. A corrected
+three-pair trial regenerated the same initial state independently before each
+side. Both modes then reported1513 cached tokens of1542 input. Replay times
+were1.819/1.790/1.817 seconds; linked times1.787/1.796/1.819. Every code was
+correct. The matched result shows no material stateful-transport advantage;
+checkpoint reuse supplies the observed gain. Evidence:
+`e11/stateful32k-checkpoint1-a/` and `e11/stateful-matched32k-checkpoint1-a/`.
+
+Decision: reject adding native provider-state synchronization for this local
+server. Smaller JSON bodies alone do not justify another recovery/state path.
+Append-only tool transport remains unsupported by the tested backend/template.
+No runtime transport change enters integration. Existing protocol failure and
+cancellation tests remain part of final combined verification.
 
 ### E12: persistent ACP prototype rejected
 
