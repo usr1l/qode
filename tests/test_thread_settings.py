@@ -35,7 +35,7 @@ class ThreadSettingsTests(unittest.TestCase):
         self.assertFalse(view['initialized'])
         self.assertIsNone(view['revision'])
         self.assertEqual([field['path'] for field in view['fields']],
-                         [['context_tokens'], ['max_output_tokens'], ['temperature'], ['tool_loading']])
+                         [['context_tokens'], ['max_output_tokens'], ['temperature'], ['tool_loading'], ['tool_catalog']])
         view['settings']['temperature'] = 1
         view['fields'][0]['presets'].clear()
         self.assertEqual(defaults['temperature'], .2)
@@ -199,6 +199,23 @@ class ThreadSettingsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             save_thread(self.config, 'session-a', defaults, 'invalid')
         self.assertEqual(view_thread(self.config, 'session-a'), saved)
+
+
+    def test_task_catalog_is_explicit_per_chat_and_general_keeps_legacy_settings(self):
+        from local_harness.thread_editor import edit_thread
+        from local_harness.terminal_chat import PlainTerminal
+        first = ensure_thread(self.config, 'session-a')
+        second = ensure_thread(self.config, 'session-b')
+        view = PlainTerminal(ask=lambda _: self.fail('Enum must not require typed input'))
+        with patch.object(view, 'choose', side_effect=[4, 'coding', 'save']) as choose, patch.object(view, 'say'):
+            edited = edit_thread(self.config, 'session-a', first['settings'], view)
+        self.assertIn((4, 'Task tools: General'), choose.call_args_list[0].args[1])
+        self.assertEqual(edited['tool_catalog'], 'coding')
+        self.assertEqual(view_thread(self.config, 'session-b'), second)
+        self.assertEqual(validate_thread_settings({**first['settings'], 'tool_catalog': 'general'}), first['settings'])
+        for catalog in ('research', '', None, True, ['coding']):
+            with self.subTest(catalog=catalog), self.assertRaises(ValueError):
+                validate_thread_settings({**first['settings'], 'tool_catalog': catalog})
 
 
 if __name__ == '__main__':

@@ -444,3 +444,13 @@ network access. There is no automatic hosted-model fallback.
 
 Implementation decisions were checked against the installed 0.2.1-rc.5 package;
 upstream master documentation can change independently.
+
+## Explicit Coding catalog candidate
+
+`tool_catalog: coding` seeds the coding bundle at each on-demand assembly before
+native header persistence. It adds no planning or browser tools. General uses the
+absence of this optional setting and retains its original payload. Catalog
+selection creates no tool-selection records; returning to General preserves
+previously discovered native selections and history. Both shared editors expose
+the per-chat choice. Eager, PTC and unsupported presets retain native behavior.
+General already has text web search/fetch, so a Research choice adds no capability.

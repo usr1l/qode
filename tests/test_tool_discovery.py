@@ -13,7 +13,7 @@ from unittest.mock import patch
 from local_harness.config import RuntimeConfig, save_settings
 from local_harness.deepseek_launch import launch, launch_patch
 from local_harness.executables import default_deepseek_executable
-from local_harness.thread_settings import save_thread, view_thread
+from local_harness.thread_settings import save_thread, thread_defaults, view_thread
 from test_deepseek import fixture_manager
 from test_models import instance
 
@@ -266,6 +266,32 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.assertIn('workflow', self.names(self.requests[-1]))
         loader = next(tool for tool in self.requests[-1]['tools'] if tool['function']['name'] == 'load_tools')
         self.assertEqual(loader['function']['description'], 'An existing custom loader.')
+
+
+    def test_coding_task_catalog_is_initial_per_chat_and_explicit_changes_do_not_reset_discovery(self):
+        settings = {**thread_defaults(self.config), 'tool_catalog': 'coding'}
+        self.responses = [[('bash', {'command': 'printf INITIAL_CODE', 'description': 'Controlled task'})]]
+        session = self.run_turn(settings=settings)
+        initial_tools = self.names(self.requests[0])
+        self.assertIn('edit', initial_tools)
+        self.assertIn('bash', initial_tools)
+        self.assertNotIn('todo_write', initial_tools)
+        self.assertNotIn('browser', initial_tools)
+        self.assertIn('INITIAL_CODE', json.dumps(self.requests[1]['messages']))
+        self.run_turn(session)
+        self.assertEqual(initial_tools, self.names(self.requests[-1]))
+        self.run_turn()
+        self.assertNotIn('bash', self.names(self.requests[-1]))
+        saved = view_thread(self.config, session)
+        save_thread(self.config, session, {**saved['settings'], 'tool_catalog': 'general'}, saved['revision'])
+        self.run_turn(session)
+        self.assertNotIn('bash', self.names(self.requests[-1]))
+        self.assertIn('INITIAL_CODE', json.dumps(self.requests[-1]['messages']))
+        self.responses = [[('load_tools', {'groups': ['coding']})]]
+        self.run_turn(session)
+        self.assertIn('bash', self.names(self.requests[-1]))
+        self.run_turn(session)
+        self.assertIn('bash', self.names(self.requests[-1]))
 
 
 if __name__ == '__main__':

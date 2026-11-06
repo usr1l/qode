@@ -105,7 +105,7 @@ export async function apply(ctx, config = {}) {
     if (schemas.length !== ownedNames.size) throw new Error('Native tool discovery registration is unavailable.');
     const available = availableGroups(tools);
     catalogs.set(agent, {tools, available});
-    const groups = selections(agent);
+    const groups = [...new Set([...selections(agent), ...(preferences.tool_catalog === 'coding' ? ['coding'] : [])])];
     const selected = selectCatalog({...assembly, tools: [...tools, ...schemas]}, groups);
     return {...selected, sections: [...selected.sections,
       {name: 'qode-tool-discovery', text: discoveryText(tools, groups)}]};
