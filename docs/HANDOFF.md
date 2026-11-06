@@ -2,6 +2,40 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Q4 64K/four-slot live check, 2026-11-05
+
+Qwen3.8 27B Q4, using its configured native preset, passed four concurrent
+direct SDK tasks at 65,536 shared context, four prediction slots and 8% GPU
+offload. All four exact JSON checks passed in 236.01 seconds, with four
+overlapping client-observed decoding intervals. Prompts used 2,049 to 2,050 tokens;
+each reply used 59 tokens under a 128-token cap. Temperature was zero, thinking
+disabled and overflow policy stopAtLimit. This is a short-request capacity test,
+not a full-window or DeepSeek agent evaluation.
+
+Load settings: unified Q8_0 K/V cache, eval/physical batch 512/128, zero
+checkpoints, flash attention and GPU KV offload enabled. Initial free RAM was
+20.079 GiB. Minimum free RAM/VRAM was 2.242/3.701 GiB during loading and
+2.840/3.598 GiB during inference. No reactive 2 GiB RAM / 384 MiB VRAM stop
+triggered. These sampled values are not guaranteed reserves.
+
+Q4 was unloaded and the original Q6 64K/four-slot/8% settings restored exactly,
+under a new instance ID. Saved configuration bytes remained unchanged;
+postflight readiness passed with no unresolved inference. The first restoration
+verification hit the existing GPU `numCpuExpertLayersRatio` off-versus-zero
+comparison: SDK settings already matched the initial snapshot. A private override
+containing only the original GPU ratio let the coordinator verify and adopt the
+same instance. Evidence retains the initial mismatch and final verification.
+
+The user requested Q6 128K/eight slots as a draft daily profile. That exact
+combination was not tested in this run; the earlier 256K/four result remains
+separate. Per-model profile implementation remains paused pending default
+decisions. This test used immutable model-service source 83685bc and SDK 2.0.0,
+independent of the unfinished working-tree profile edits.
+
+Evidence: ~/outputs/qode-q4-64k-four-2026-11-05/REPORT.md, summary.json,
+q4-64k-four/threads-4.json, telemetry-4.json, loaded.json, outcome.json,
+unloaded.json and postflight.json.
+
 ## Interactive model selection, 2026-11-05
 
 Terminal `/models` now opens a temporary selection menu instead of appending model
