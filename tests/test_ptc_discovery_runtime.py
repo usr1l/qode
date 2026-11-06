@@ -78,6 +78,27 @@ class PtcDiscoveryRuntimeTests(unittest.TestCase):
             self.fixture.run_turn()
         self.assert_sequence()
 
+    def test_custom_run_code_in_native_mode_is_unchanged(self):
+        f = self.fixture
+        enabled = False
+        def enabled_native(*args, **kwargs):
+            rows = launch_patch(*args, **kwargs)
+            for row in rows:
+                for entry in row.get('insert', []):
+                    if entry['id'] == 'qode-tool-discovery':
+                        entry['config']['ptcLazyDiscovery'] = enabled
+            return rows + [{'insert': [{'id': 'fixture-custom-run-code',
+                'name': str(ROOT / 'tests/fixtures/custom_run_code.mjs')}]}]
+        with patch.object(discovery, 'launch_patch', side_effect=enabled_native):
+            f.run_turn()
+            baseline = f.requests[-1]
+            enabled = True
+            f.run_turn()
+        candidate = f.requests[-1]
+        self.assertEqual(candidate, baseline)
+        self.assertIn('run_code', f.names(candidate))
+        self.assertNotIn('search_tools', f.names(candidate))
+
     def test_selection_survives_resume_model_switch_and_eager_reset(self):
         f = self.fixture
         f.responses = [program('return await tools.load_tools({groups: ["coding"]});')]

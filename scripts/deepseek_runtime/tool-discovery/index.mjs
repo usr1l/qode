@@ -36,7 +36,7 @@ export async function apply(ctx, config = {}) {
     const owned = agent && registrations.has(agent);
     if (agent) clear(agent);
     const full = owned ? {...assembly, tools: assembly.tools.filter(tool => !ownedNames.has(tool.name))} : assembly;
-    return config.ptcLazyDiscovery === true && context && assembly.tools.some(tool => tool.name === 'run_code')
+    return owned && config.ptcLazyDiscovery === true && context && agent.ctx.tools.modeFor(agent) === 'ptc'
       ? ptc.render(full, context) : full;
   };
   const catalogFor = exec => {
@@ -87,7 +87,7 @@ export async function apply(ctx, config = {}) {
     // complete prompts and alternate dispatchers; leave their composition intact.
     const preset = agent && ctx.get('agentPresets')?.composedPreset(agent.ctx);
     const isPtc = assembly.tools.some(tool => tool.name === 'run_code');
-    const lazyPtc = config.ptcLazyDiscovery === true && isPtc;
+    const lazyPtc = config.ptcLazyDiscovery === true && isPtc && agent?.ctx.tools.modeFor(agent) === 'ptc';
     if (!agent || assembly.variables.provider !== 'qode-local'
         || agent.session.header.origin === 'subagent' || agent.session.header.parentSession !== undefined
         || preset !== undefined && preset !== 'standard' && !(lazyPtc && preset === 'ptc') || isPtc && !lazyPtc) {

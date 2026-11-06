@@ -56,3 +56,10 @@ fixture. The current candidate renders a scoped SDK view and uses a guard scoped
 to the exact agent. Both interface fixtures passed after that change. All tests
 used private state and scripted providers; no real-model quality or latency gain
 is established. The candidate remains opt-in pending complete real-model tasks.
+
+A review tightened mode detection to native `tools.modeFor(agent) === 'ptc'`.
+A composition-provided wire tool called `run_code` now retains its complete
+baseline payload with the opt-in flag enabled. Native tool registration reserves
+that name, so the regression supplies the custom tool through assembly, as a
+custom dispatcher would. Both that regression and native PTC discovery passed.
+Full-SDK restoration only runs after this candidate owned a registration.
