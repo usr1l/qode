@@ -39,6 +39,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.ptc = False
         self.collision = False
         self.skills = []
+        self.dynamic = False
         owner = self
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
@@ -78,7 +79,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
             return launch_patch(*args, **kwargs) + [{'insert': [{'id': 'fixture-discovery',
                 'name': str(ROOT / 'tests/fixtures/tool_discovery.mjs'),
                 'config': {'path': str(self.metadata), 'ptc': self.ptc, 'collision': self.collision,
-                           'skills': self.skills}}]}]
+                           'skills': self.skills, 'dynamic': self.dynamic}}]}]
         def output(channel, line):
             (events if channel == 'stdout' else errors).append(json.loads(line) if channel == 'stdout' else line)
         with patch('local_harness.model_relay.ModelManager', return_value=self.manager), \
@@ -149,6 +150,15 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.assertIn('Already available', json.dumps(self.requests[-1]['messages']))
         self.assertNotIn('browser', self.names(self.requests[-1]))
 
+    def test_unknown_custom_registration_and_removal_follow_native_request_boundaries(self):
+        self.dynamic = True
+        self.responses = [[('fixture_echo', {})], [('fixture_later', {})]]
+        self.run_turn()
+        self.assertNotIn('fixture_later', self.names(self.requests[0]))
+        self.assertIn('fixture_later', self.names(self.requests[1]))
+        self.assertNotIn('fixture_later', self.names(self.requests[2]))
+        self.assertIn('FIXTURE_LATER_REMOVED', json.dumps(self.requests[2]['messages']))
+
     def test_compact_groups_separate_files_and_commands_and_keep_coding_compatibility(self):
         settings = {**thread_defaults(self.config), 'tool_loading': 'compact'}
         self.responses = [[('search_tools', {'query': 'edit files'})],
@@ -194,6 +204,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.assertIn('bash', self.names(self.requests[-1]))
         self.run_turn(session)
         self.assertIn('bash', self.names(self.requests[-1]))
+
     def test_skill_catalog_loads_exact_names_and_updates_on_resume(self):
         self.skills = [{'name': 'fixture-review', 'description': 'Review fixture code.',
                         'content': 'SKILL_BODY_ONLY_AFTER_LOAD', 'source': 'fixture'}]

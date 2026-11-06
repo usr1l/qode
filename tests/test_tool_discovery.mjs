@@ -123,6 +123,18 @@ assert.equal(nearbyTool(searchTools, 'please edti this'), undefined, 'Task prose
 assert.deepEqual(searchCatalog([...searchTools, {name: 'edti', description: 'A custom exact name.'}], 'edti').matches,
   [{name: 'edti', description: 'A custom exact name.'}], 'Exact custom names take priority');
 assert.deepEqual(searchCatalog(searchTools, 'load_tool').matches, [], 'Discovery tools cannot recurse through typo correction');
+const {customToolCatalog} = await import('./fixtures/custom_tool_catalog.mjs');
+const customTools = customToolCatalog();
+const largeCatalog = {tools: [{name: 'read'}, ...customTools], sections: [{name: 'required', text: 'Keep native permissions.'}]};
+const largeProjection = selectCatalog(largeCatalog, []);
+assert.deepEqual(largeProjection, largeCatalog, 'Unknown schemas and required policy stay eager and intact');
+assert(Buffer.byteLength(JSON.stringify(customTools)) > 200000, 'Fixture must exercise a large schema set');
+assert.deepEqual(searchCatalog(largeProjection.tools, 'fixture_custom_042').matches,
+  [{name: customTools[42].name, description: customTools[42].description.slice(0, 180)}]);
+const lateTool = {name: 'fixture_later', description: 'New custom registration.'};
+assert(selectCatalog({...largeCatalog, tools: [...largeCatalog.tools, lateTool]}, []).tools.includes(lateTool));
+assert(!selectCatalog({...largeCatalog, tools: largeCatalog.tools.filter(tool => tool !== customTools[42])}, [])
+  .tools.some(tool => tool.name === customTools[42].name));
 
 const {RetrievalBudget, retrievalKey, retrievalFailed} = await import('../scripts/deepseek_runtime/retrieval-policy/policy.mjs');
 assert.equal(retrievalKey('bash', {command: 'python3 -m unittest'}), null);
