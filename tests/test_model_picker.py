@@ -1,0 +1,125 @@
+"""User-owned model choices with real coordination and a simulated model adapter."""
+
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from local_harness.config import RuntimeConfig
+from local_harness.model_picker import choose_model
+from local_harness.model_selection import read_active_selection
+from local_harness.models import ModelError, ModelManager
+from local_harness.state import prepare_state_directory
+from test_models import Backend, FakeAdapter, healthy_host, instance, model
+
+
+class View:
+    def __init__(self, answers):
+        self.answers = iter(answers)
+        self.choices, self.messages = [], []
+
+    def choose(self, title, options, default=None):
+        self.choices.append((title, options, default))
+        return next(self.answers)
+
+    def say(self, message):
+        self.messages.append(message)
+
+    def status(self, message):
+        pass
+
+
+class ModelPickerTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.config = RuntimeConfig(state_dir=self.directory.name, model='first-instance', model_cancel_grace=1)
+        self.backend = Backend([
+            model('first', 'Q6_K', display_name='Qwen3.5 9B', loaded_instances=[instance('first-instance')]),
+            model('second', 'Q8_0', display_name='Qwen3.5 9B'),
+        ])
+        self.adapter = FakeAdapter(self.backend)
+        self.manager = ModelManager(self.config, self.backend, self.adapter, healthy_host)
+
+    def pick(self, view):
+        with patch('local_harness.model_picker.ModelManager', return_value=self.manager):
+            return choose_model(self.config, 'first-instance', view)
+
+    def test_discovery_and_escape_do_not_load_or_write_selection(self):
+        view = View([None])
+        self.assertIsNone(self.pick(view))
+        options = view.choices[0][1]
+        self.assertEqual(options, [('first-instance', 'Qwen 3.5 9B (Q6_K)  ✓'),
+                                   ('second', 'Qwen 3.5 9B (Q8_0)  (not loaded)')])
+        self.assertEqual(self.adapter.calls, [])
+        self.assertIsNone(read_active_selection(self.config))
+        self.assertFalse((Path(self.directory.name) / 'model-operation.json').exists())
+        # Opening the picker before the first task must leave launchable app state.
+        self.assertEqual(prepare_state_directory(self.config.state_dir), Path(self.directory.name))
+
+    def test_unowned_state_is_rejected_before_inventory_or_mutation(self):
+        original = Path(self.directory.name) / 'personal.txt'
+        original.write_text('preserve this')
+        with patch('local_harness.model_picker.ModelManager') as manager:
+            with self.assertRaisesRegex(ValueError, 'belong to this application'):
+                choose_model(self.config, 'first-instance', View([None]))
+            manager.assert_not_called()
+        self.assertEqual(list(Path(self.directory.name).iterdir()), [original])
+
+    def test_loaded_model_is_verified_and_selected_only_for_this_client(self):
+        self.backend.models[1]['loaded_instances'] = [instance('second-instance')]
+        selected = self.pick(View(['second-instance']))
+        self.assertEqual(selected, ('second-instance', 'Qwen 3.5 9B (Q8_0)'))
+        self.assertEqual([call[0] for call in self.adapter.calls], ['snapshot'])
+        self.assertIsNone(read_active_selection(self.config))
+
+    def test_unloaded_model_requires_explicit_load_choice(self):
+        self.assertIsNone(self.pick(View(['second', False])))
+        self.assertEqual(self.adapter.calls, [])
+        self.assertEqual(self.backend.models[0]['loaded_instances'][0]['id'], 'first-instance')
+
+    def test_explicit_load_uses_existing_operation_and_returns_verified_instance(self):
+        identifier, name = self.pick(View(['second', True]))
+        self.assertEqual(name, 'Qwen 3.5 9B (Q8_0)')
+        self.assertEqual(read_active_selection(self.config)['identifier'], identifier)
+        self.assertEqual(self.backend.models[0]['loaded_instances'], [])
+        self.assertEqual(self.backend.models[1]['loaded_instances'][0]['id'], identifier)
+        self.assertEqual([action for action, _ in self.adapter.calls].count('load'), 1)
+
+    def test_declined_memory_warnings_preserve_loaded_model(self):
+        self.manager.probe = lambda: {'error': 'fixture memory unavailable'}
+        view = View(['second', True, False])
+        self.assertIsNone(self.pick(view))
+        self.assertTrue(view.messages)
+        self.assertEqual(view.choices[-1][2], False)
+        self.assertFalse(any(action in {'load', 'unload'} for action, _ in self.adapter.calls))
+        self.assertEqual(self.backend.models[0]['loaded_instances'][0]['id'], 'first-instance')
+
+    def test_failed_load_is_not_reported_as_selected(self):
+        self.adapter.server_failure = True
+        with self.assertRaisesRegex(ModelError, 'rejected'):
+            self.pick(View(['second', True]))
+        self.assertIsNone(read_active_selection(self.config))
+
+    def test_stale_choice_cannot_switch_to_reassigned_instance(self):
+        view = View([])
+        def choose(*args):
+            self.backend.models[0]['loaded_instances'] = []
+            self.backend.models[1]['loaded_instances'] = [instance('first-instance')]
+            return 'first-instance'
+        view.choose = choose
+        with self.assertRaisesRegex(ModelError, 'no longer ready'):
+            self.pick(view)
+        self.assertFalse(any(action in {'load', 'unload'} for action, _ in self.adapter.calls))
+
+    def test_interrupt_cancels_the_owned_load(self):
+        self.adapter.release.clear()
+        view = View(['second', True])
+        def status(message):
+            if self.adapter.entered.is_set():
+                raise KeyboardInterrupt
+        view.status = status
+        with self.assertRaises(KeyboardInterrupt):
+            self.pick(view)
+        self.assertIn('cancel', [action for action, _ in self.adapter.calls])
+        self.assertEqual(self.backend.models[1]['loaded_instances'], [])

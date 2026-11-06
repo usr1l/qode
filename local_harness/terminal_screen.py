@@ -54,6 +54,7 @@ class TerminalScreen:
         from prompt_toolkit.output import ColorDepth
         from prompt_toolkit.styles import Style
         from prompt_toolkit.widgets import Frame, TextArea
+        from .terminal_picker import TerminalPicker
 
         self.Document = Document
         self.details = startup_details(config)
@@ -72,6 +73,7 @@ class TerminalScreen:
         self.thread = None
         self.command_index = 0
         self.commands_dismissed = False
+        self.picker = TerminalPicker(self)
 
         class TranscriptLexer(Lexer):
             def lex_document(self, document):
@@ -87,6 +89,7 @@ class TerminalScreen:
                                    lexer=TranscriptLexer(), name='conversation')
         self.transcript.window.right_margins = [ScrollbarMargin(display_arrows=False)]
         self.composer = TextArea(multiline=True,
+                                 read_only=Condition(lambda: self.picker.active),
                                  height=lambda: min(6, max(2, self.composer.buffer.document.line_count + 1)),
                                  dont_extend_height=True,
                                  prompt=[('class:accent', '> ')], wrap_lines=True,
@@ -179,6 +182,28 @@ class TerminalScreen:
         def dismiss_commands(event):
             self.commands_dismissed = True
 
+        @keys.add('<any>', filter=Condition(lambda: self.picker.active))
+        def picker_ignore(event):
+            pass
+
+        @keys.add('up', filter=Condition(lambda: self.picker.active))
+        def picker_up(event):
+            self.picker.move(-1)
+
+        @keys.add('down', filter=Condition(lambda: self.picker.active))
+        def picker_down(event):
+            self.picker.move(1)
+
+        @keys.add('enter', filter=Condition(lambda: self.picker.active))
+        def picker_accept(event):
+            self.picker.finish()
+
+        @keys.add('escape', filter=Condition(lambda: self.picker.active))
+        @keys.add('c-c', filter=Condition(lambda: self.picker.active))
+        @keys.add('c-d', filter=Condition(lambda: self.picker.active))
+        def picker_cancel(event):
+            self.picker.finish(cancel=True)
+
         def text_row(text, **kwargs):
             return Window(FormattedTextControl(text), **kwargs)
 
@@ -194,9 +219,12 @@ class TerminalScreen:
             header,
             self.transcript,
             text_row(self.status_fragments, height=1),
+            ConditionalContainer(text_row(self.picker.fragments, height=self.picker.height,
+                                          dont_extend_height=True), Condition(lambda: self.picker.active)),
             ConditionalContainer(text_row(self.command_fragments, height=self.command_height,
                                           dont_extend_height=True), Condition(self.commands_visible)),
-            Frame(self.composer, title=' Message ', style='class:composer'),
+            ConditionalContainer(Frame(self.composer, title=' Message ', style='class:composer'),
+                                 Condition(lambda: not self.picker.active)),
             text_row(self.footer, height=1),
         ])
         normal = VSplit([Window(width=2), body, Window(width=2)])
@@ -231,7 +259,7 @@ class TerminalScreen:
 
     def commands_visible(self):
         document = self.composer.buffer.document
-        return (not self.commands_dismissed and not self.small()
+        return (not self.picker.active and not self.commands_dismissed and not self.small()
                 and document.is_cursor_at_the_end and document.text.startswith('/')
                 and not any(char.isspace() for char in document.text))
 
@@ -270,7 +298,7 @@ class TerminalScreen:
     def header_fragments(self):
         context = f"{self.details['context']:,} context configured"
         separator = '\nContext    ' if self.app.output.get_size().columns < 85 else '   |   '
-        return [('class:subtle', 'Startup    '), ('', self.details['model']),
+        return [('class:subtle', 'Model      '), ('', self.details['model']),
                 ('class:subtle', separator + context)]
 
     def startup_height(self):
@@ -281,7 +309,9 @@ class TerminalScreen:
         return sum(max(1, (text_width(line) + width - 1) // width) for line in text.split('\n'))
 
     def footer(self):
-        if self.commands_visible():
+        if self.picker.active:
+            value = ''
+        elif self.commands_visible():
             options = self.command_options()
             if not self.awaiting_input:
                 value = 'Ctrl+C stop | Tab fill | Esc close'
@@ -325,6 +355,7 @@ class TerminalScreen:
                         pass
             finally:
                 self.ready.set()
+                self.picker.close()
                 if not self.closed:
                     try:
                         self.pending.put_nowait(EOFError())
@@ -365,13 +396,22 @@ class TerminalScreen:
             text = ('\nYour workspace, one conversation.\n\n'
                     'Ask a question or describe a change.\n\n'
                     '/new       Start a conversation\n/resume ID Continue a terminal session\n'
-                    '/models    Browse installed models\n/help      Commands and limitations')
+                    '/models    Choose a model\n/help      Commands and limitations')
         position = len(text) if self.follow and self.entries else min(self.transcript.buffer.cursor_position, len(text))
         self.transcript.buffer.set_document(self.Document(text, position), bypass_readonly=True)
         self.app.invalidate()
 
     def say(self, value, *, detail=False):
         self._on_ui(lambda: self._append(str(value), detail))
+
+    def choose(self, title, options, default=None):
+        return self.picker.choose(title, options, default)
+
+    def model(self, name, identifier):
+        def update():
+            self.details.update(model=terminal_text(name), instance=identifier)
+            self.app.invalidate()
+        self._on_ui(update)
 
     def section(self, value):
         self.say(value)
@@ -392,6 +432,7 @@ class TerminalScreen:
 
     def close(self):
         self.closed = True
+        self.picker.close()
         try:
             self.pending.put_nowait(EOFError())
         except queue.Full:

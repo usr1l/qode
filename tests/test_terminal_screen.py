@@ -140,7 +140,7 @@ class TerminalScreenTests(unittest.TestCase):
         self.until(self.screen.commands_visible)
         menu = ''.join(text for _, text in self.screen.command_fragments())
         self.assertIn('/resume ID', menu)
-        self.assertIn('Installed and loaded models', menu)
+        self.assertIn('Choose a model', menu)
         self.assertTrue(result.empty())
         self.pipe.send_text('s')
         self.until(lambda: self.screen.composer.text == '/s')
@@ -249,6 +249,46 @@ class TerminalScreenTests(unittest.TestCase):
         self.until(lambda: self.screen.composer.buffer.document.cursor_position_row == 0)
         self.assertTrue(result.empty())
 
+    def pick(self):
+        result = queue.Queue()
+        threading.Thread(target=lambda: result.put(self.screen.choose('Model', [
+            ('first', 'Qwen 3.5 9B (Q6_K)  ✓'), ('second', 'Qwen 3.5 9B (Q8_0)')], 'first')), daemon=True).start()
+        self.until(lambda: self.screen.picker.active)
+        return result
+
+    def test_model_picker_selects_without_adding_inventory_or_touching_draft(self):
+        self.pipe.send_text('unsent draft')
+        self.until(lambda: self.screen.composer.text == 'unsent draft')
+        transcript = self.screen.transcript.text
+        result = self.pick()
+        self.assertIn('✓', ''.join(text for _, text in self.screen.picker.fragments()))
+        self.pipe.send_text('ignored\x1b[B\r')
+        self.assertEqual(result.get(timeout=5), 'second')
+        self.assertEqual(self.screen.transcript.text, transcript)
+        self.assertEqual(self.screen.composer.text, 'unsent draft')
+
+    def test_picker_escape_and_shutdown_unblock_without_selection(self):
+        result = self.pick()
+        self.pipe.send_text('\x1b')
+        self.assertIsNone(result.get(timeout=5))
+        result = self.pick()
+        self.screen.close()
+        self.assertIsNone(result.get(timeout=5))
+        self.assertIsNone(self.screen.choose('Model', [('first', 'First')]))
+
+    def test_picker_resize_never_accepts_a_hidden_model(self):
+        from prompt_toolkit.data_structures import Size
+        result = self.pick()
+        self.output.size = Size(rows=10, columns=35)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\r')
+        time.sleep(.15)
+        self.assertTrue(result.empty())
+        self.output.size = Size(rows=28, columns=100)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), 'first')
+
     def test_busy_ctrl_c_requests_the_existing_signal_cleanup(self):
         import signal
         result = self.ask()
@@ -317,6 +357,8 @@ from test_deepseek import fixture_manager
 from local_harness.config import RuntimeConfig
 import local_harness.model_relay as relay
 relay.ModelManager = lambda config: fixture_manager(config)
+import local_harness.model_picker as picker
+picker.ModelManager = relay.ModelManager
 raise SystemExit(cli.main(['--config', sys.argv[2]]))
 '''
             master, slave = pty.openpty()
@@ -349,8 +391,19 @@ raise SystemExit(cli.main(['--config', sys.argv[2]]))
                 os.write(master, b'/pla\r')
                 until(b'Unknown command.', redraw=True)
                 self.assertEqual(requests, [])
+                os.write(master, b'/models\r')
+                until(b'Fixture Model', redraw=True)
+                os.write(master, b'\x1b')
+                # The composer can render before the main loop accepts input again.
+                until(b'Ready', len(transcript), redraw=True)
+                self.assertEqual(requests, [])
                 os.write(master, b'Remember FULLSCREEN_ALPHA.\r')
-                self.assertTrue(accepted.wait(10))
+                deadline = time.monotonic() + 10
+                while not accepted.is_set() and time.monotonic() < deadline:
+                    if select.select([master], [], [], .1)[0]:
+                        try: transcript.extend(os.read(master, 65536))
+                        except OSError: break
+                self.assertTrue(accepted.is_set(), transcript.decode(errors='replace')[-3000:])
                 os.write(master, b'Repeat the previous marker.')
                 release.set()
                 end = until(b'TERMINAL_UI_OK')

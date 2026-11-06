@@ -1,6 +1,7 @@
 """DeepSeek native web/headless lifecycle with Qode's coordinated provider."""
 
 from contextlib import nullcontext
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ from .deepseek_runtime import patch_runtime
 from .harnesses import executable_version
 from .model_relay import ModelRelay
 from .model_selection import selected_config
+from .models import validate_model_key
 from .executables import linux_node
 from .process_output import ProcessOutput
 from .terminal_text import terminal_text
@@ -98,7 +100,7 @@ def validate_session_id(session_id):
 
 
 def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False,
-           json_events=False, output=None):
+           json_events=False, output=None, model_override=None):
     if web and json_events:
         raise ValueError("--json requires a headless task prompt")
     if output is not None and (web or not json_events):
@@ -114,7 +116,11 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
     executable, _ = executable_version(config.executable)
     runtime = patch_runtime(executable, apply=False)
     node = linux_node(config.model_service_node)
-    config = selected_config(config)
+    if model_override is not None:
+        validate_model_key(model_override)
+        config = replace(config, model=model_override)
+    else:
+        config = selected_config(config)
     state = prepare_state_directory(config.state_dir)
     home = state / "deepseek"
     home.mkdir(mode=0o700, exist_ok=True)

@@ -2,15 +2,63 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Interactive model selection, 2026-11-05
+
+Terminal `/models` now opens a temporary selection menu instead of appending model
+statistics to the transcript. It shows shared readable names, precision variants,
+the current selection and unloaded status. Up/Down moves, Enter selects and Esc
+cancels. The draft is retained, narrow windows keep the selection visible and
+undersized windows block acceptance. The plain terminal uses the same workflow
+with the shared terminal/numbered selector. `qode models [--details]` remains the
+diagnostic inventory command.
+
+Loaded choices receive a fresh identity/readiness check and update only that
+terminal's client selection. Unloaded choices require an explicit load confirmation,
+defaulting to Cancel, followed by acknowledgement of any memory warnings. Existing
+`ModelOperations` owns loading, coordination, cancellation and recovery. Failed or
+uncertain loads do not become successful selections. Browsing sends no model prompt.
+Opening the picker initializes owned application state before acquiring locks, so
+using it before the first message does not break subsequent launch.
+
+`terminal_picker.py` owns transient menu presentation and reuses the shared menu
+viewport helper. `model_picker.py` owns the application workflow. Both interfaces
+continue using `HarnessModelCatalog` and the same labels, readiness and coordination
+services. Native web already provides loaded-model selection; its unloaded choices
+still need `qode load MODEL` and a browser restart to refresh the launch catalog.
+The new explicit load dialog is terminal-only.
+
+The terminal passes its selection explicitly on every turn, preserving the session
+ID. Source inspection and the controlled native runtime test correct the earlier
+assumption that headless resume always keeps the previous model: the native
+headless runner installs its configured default model into the resumed agent
+context, retains earlier messages and emits its own model-change notice. No new
+native runtime patch is needed. A later active-model journal update cannot override
+an explicit terminal choice. The saved configuration default is unchanged.
+
+Verification: all 171 Python tests passed with `QODE_TEST_DEEPSEEK=1`, including
+eight installed-runtime checks on DeepSeek 0.2.1-rc.5 using controlled providers.
+The model-switch integration test observed different requested model IDs on two
+turns of one native session and retained earlier conversation content. The real
+PTY test opened/canceled the picker before the first message, then completed two
+turns while preserving a draft. Deterministic coverage includes selection without
+loading, warning refusal, failed/canceled loading, stale instance reassignment,
+state ownership, client override precedence, resize and renderer shutdown.
+Model-service JavaScript, Python compilation, Bash syntax and whitespace checks
+passed. Real PTY previews at 110x30 and 60x20 showed names only, current selection,
+header updates and the default-Cancel loading dialog. No live LM Studio generation,
+load/unload, personal-settings edit or user-browser restart ran for this change;
+real-model switching/loading remains unverified.
+
 ## Readable model names and grouped inventory, 2026-11-05
 
-`qode models` and terminal `/models` now group variants under readable names such
+`qode models` groups variants under readable names such
 as Qwen 3.5 9B, with the smallest files first. Precision and reported UD tags remain
 explicit. Model context limits appear separately from reported loaded context,
 parallel slots, flash attention and GPU KV cache. The default view no longer dumps
-instance hashes or Python dictionaries. F2 reveals identifiers and individual load
-settings in the full-screen terminal; `qode models --details` prints exact keys,
+instance hashes or Python dictionaries. `qode models --details` prints exact keys,
 instance IDs and all reported settings. File sizes describe weights, not runtime RAM.
+The terminal's former grouped `/models` and F2 inventory views have been superseded
+by the interactive selection checkpoint above.
 
 `model_display.py` supplies shared labels and ordering to the terminal, CLI and
 web/headless model catalogs. The terminal startup label uses the same formatting

@@ -80,14 +80,14 @@ class TerminalChatTests(unittest.TestCase):
         self.assertIn('Invalid DeepSeek session ID', output)
 
     def test_menu_commands_dispatch_locally_and_validate_arguments(self):
-        with patch('local_harness.model_commands.run_model_command', return_value=0) as models:
+        with patch('local_harness.model_picker.choose_model', return_value=None) as models:
             result, output, launch = self.run_chat(
                 ['/help', '/new', '/resume session-existing', '/session', '/status', '/models',
                  '/resume', '/new extra', '/plan', '/help\nunwanted task', '/quit'], self.successful_turn)
         self.assertEqual(result, 0)
         launch.assert_not_called()
         models.assert_called_once()
-        self.assertEqual(models.call_args.args[1], 'models')
+        self.assertEqual(models.call_args.args[1], RuntimeConfig().model)
         self.assertIn('Commands and keyboard help', output)
         self.assertIn('History is preserved', output)
         self.assertIn('Session: session-existing', output)
@@ -106,6 +106,15 @@ class TerminalChatTests(unittest.TestCase):
         prompt = '    first line\n        second line\n'
         _, _, launch = self.run_chat([prompt, '/exit'], self.successful_turn)
         self.assertEqual(launch.call_args.kwargs['prompt'], prompt)
+
+    def test_model_picker_switches_next_request_and_preserves_session_identity(self):
+        with patch('local_harness.model_picker.choose_model', return_value=('second-instance', 'Second model')):
+            result, output, launch = self.run_chat(['first', '/models', 'second', '/status', '/exit'], self.successful_turn)
+        self.assertEqual(result, 0)
+        self.assertEqual(launch.call_args.kwargs['model_override'], 'second-instance')
+        self.assertEqual(launch.call_args.kwargs['session_id'], 'session-fixture')
+        self.assertIn('Model: Second model', output)
+        self.assertNotIn('GiB', output)
 
     def test_sigterm_exits_loop_and_incomplete_success_is_not_claimed(self):
         result, _, launch = self.run_chat(['task'], lambda *args, **kwargs: 143)

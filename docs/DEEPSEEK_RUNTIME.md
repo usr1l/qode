@@ -19,7 +19,10 @@ Completions through an ephemeral loopback relay, and disables provider retries.
 The overlay is deleted after the child exits. Ordinary native profile files stay
 under `state_dir/deepseek/profiles/`; Qode does not overwrite user plugin patches.
 Explicit launch overlays take precedence for Qode's provider/default selection.
-DeepSeek retains each existing conversation's model selection.
+The native web owns each conversation's model selection. Headless uses the explicit
+default selection on every turn, including resume, while retaining native history.
+The terminal passes its client selection explicitly so later global load-journal
+changes cannot override a choice made in that terminal.
 
 `model_catalog.py` builds one per-launch catalog from `ModelManager.inventory`
 for both web and headless profiles. It groups configured native preset aliases,
@@ -27,9 +30,9 @@ excludes embeddings, and provides readable names, quantization, loaded status,
 and declared vision support. `model_display.py` supplies shared names, retaining
 precision and variant tags, and orders variants by file size within each model.
 These are display labels; the exact download keys and loaded instance IDs still
-route requests. Terminal `/models` and `qode models` separate the model limit from
-the reported loaded context/parallel slots. F2 or `qode models --details` exposes
-identifiers and raw load settings without a default dictionary dump. Loaded
+route requests. Terminal `/models` presents names and selection controls without
+statistics. `qode models` separates model capacity from reported loaded context;
+`qode models --details` exposes identifiers and raw load settings. Loaded
 settings come from the same inventory snapshot, not a second REST catalog read.
 Context metadata is capped by Qode's configured
 window and the advertised loaded/model capacity; readiness still verifies SDK
@@ -43,9 +46,13 @@ JIT loading. An unavailable configured selection remains visibly unavailable;
 discovery never chooses a fallback. The relay's `/v1/models` returns this same
 catalog. Native picker changes may select any cataloged loaded instance, with a
 fresh readiness check and an inference reservation for that exact instance.
-Unloaded, removed or reassigned instances fail before forwarding. Load explicitly
-with `qode load MODEL`, restart to refresh the catalog, and select the loaded model
-for an old session. Catalogs are snapshots, not live inventory subscriptions.
+Unloaded, removed or reassigned instances fail before forwarding. Terminal `/models`
+refreshes inventory and can explicitly load through `ModelOperations` after a
+confirmation and any memory-warning acknowledgement. Selecting a loaded entry
+verifies its identity and updates only that terminal's selection. The next turn
+gets a fresh launch catalog without replacing the session ID. The native web still
+uses `qode load MODEL` followed by a restart to refresh its catalog and a selection
+for the session. Catalogs are snapshots, not live inventory subscriptions.
 
 The web `standard` preset and headless base mount separate tool/compaction trees.
 Shared edits must cover both. The [2026-11-05 defaults audit](DEFAULTS_AUDIT.md)
@@ -89,9 +96,9 @@ permissions. Telemetry is disabled with DeepSeek's supported environment switch.
 `qode` opens the terminal frontend in `terminal_chat.py`, using the full-screen
 `terminal_screen.py` layout where supported. Each message
 uses the shared launch/provider path with native JSON events and continues the
-returned session ID on the next turn. `/new` drops only the current UI selection;
+returned session ID on the next turn. `/new` drops only the current session selection;
 `/resume ID` defers native validation until the next message. `/session` reports
-the identity, `/models` uses shared inventory, `/status` reports configuration,
+the identity, `/models` selects from shared inventory, `/status` reports configuration,
 and `/help`/`/exit` control the UI.
 The full-screen `/` menu filters supported commands, accepts arrow-key selection,
 uses Enter to run or Tab to fill, and closes with Esc. `/resume` waits for an ID;
@@ -117,11 +124,13 @@ within that line limit. Ctrl+C forwards to the native process group and returns
 to the prompt after cleanup. SIGTERM exits the terminal after cleanup. Session
 identity survives failed/interrupted turns; uncertain provider reservations remain
 unresolved until the existing recovery workflow verifies them. Idle chat owns no
-browser or inference lease. Each turn has a new process/catalog snapshot, while
-native history retains the conversation's selected model without fallback.
+browser or inference lease. Each turn has a new process/catalog snapshot. Native
+headless installs the terminal's explicit model selection into the existing agent
+context, preserving earlier messages and recording the native model-change notice.
+No additional native runtime patch or conversation store is required.
 
 This initial terminal has no approval/question answerer, attachments, persisted
-transcript picker/replay or model-switch control. Native approval requests
+transcript picker/replay. Native approval requests
 retain fail-closed behavior. The headless bundle and its user patches still own
 tool policy. The terminal does not change permissions or create blanket approvals.
 

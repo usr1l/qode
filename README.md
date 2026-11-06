@@ -140,15 +140,20 @@ Skip `server start` when the configured server already runs. `qode load` uses th
 saved default download; `qode load MODEL` selects a key from `qode models --details`. Loading
 and interface startup remain separate operations.
 
-`qode models` and terminal `/models` group variants under readable model names,
-smallest files first. Precision labels such as `Q6_K`, `Q8_K_XL` and `BF16` stay
-explicit, including reported variant tags such as `UD`. File sizes are download
-sizes, not runtime RAM estimates. Each model's context limit is separate from
-the reported loaded context, parallel slots and acceleration settings. F2 reveals
-keys, instance IDs and all reported load settings in the full-screen terminal;
-`qode models --details` prints them in the shell. Loading still uses exact keys.
-The browser's model picker uses the same names and ordering after restarting
-`qode web`; existing sessions retain their selected model identifiers.
+Terminal `/models` opens a compact model picker. Use Up/Down and Enter to select;
+Esc cancels. A check marks the current choice. Names retain precision variants
+such as `Q6_K`, `Q8_K_XL` and `BF16`, without memory/context statistics. Selecting
+an already-loaded model applies it to your next message and keeps the conversation.
+An unloaded choice asks you to **Load and select**, replacing the current loaded
+model through Qode's normal loading workflow. Cancel is the default; memory warnings
+require a separate explicit choice. Browsing never loads a model or sends a prompt.
+The plain terminal offers the same choices through its shared selection menu.
+
+Use `qode models` for the diagnostic inventory, grouped by model and file size.
+Download size is separate from runtime memory, and model capacity is separate from
+reported loaded context. `qode models --details` includes exact keys, instance IDs
+and all reported settings. The browser picker uses the same readable labels and
+variant ordering; loading from the browser still uses the separate CLI command.
 
 The terminal has a compact model/workspace header, a scrollable conversation,
 status row and persistent message box. Type a message and press Enter; follow-ups
@@ -163,12 +168,13 @@ exits. Unknown names show no matches; `/plan` is not implemented in the terminal
 Ctrl+D exits when the input is empty; Ctrl+C clears idle input or interrupts a
 running task.
 
-Page Up/Down scroll, Ctrl+End returns to the latest entry, and F2 toggles model
+Page Up/Down scroll, Ctrl+End returns to the latest entry, and F2 toggles session
 details, tool arguments and routine diagnostics. Errors remain visible. You can
 draft your next message while the model works; press Enter once the task settles to send it.
 Small windows show resize guidance and retain the draft. NO_COLOR disables color.
 The header reports configured context, not measured usage; its friendly model
-label comes from the saved selection, not a live availability probe.
+label starts from the saved selection and updates when you choose a model.
+Drawing the header does not probe availability.
 
 `qode --plain` uses the simple scrollback interface. It is also the fallback for
 unsupported terminals or missing UI dependencies. Explicit setup installs pinned
@@ -179,9 +185,8 @@ memory; DeepSeek persists conversations. See the [design reference](docs/TERMINA
 
 The terminal displays completed assistant steps and tool activity. It starts a
 headless process for each message, so there is startup overhead and no per-token
-text display. Approval dialogs, interactive questions, attachments, transcript
-browsing and in-session model switching are
-not implemented. Native actions requiring an unavailable answerer fail closed;
+text display. Approval dialogs, interactive questions, attachments and persisted
+transcript browsing are not implemented. Native actions requiring an unavailable answerer fail closed;
 no approval policy is relaxed. `/resume ID` selects a terminal session for the
 next message; DeepSeek then verifies its identity and working directory. It does
 not replay the transcript. `/new` preserves existing history.
@@ -257,8 +262,9 @@ qode model recover --confirm-stopped
 
 Active requests share access and block model changes. Idle interfaces hold no
 model lease. Explicit loading updates the selection for newly launched clients;
-already-open clients retain their chosen model. Restart an interface after
-changing models, and choose the appropriate model explicitly for an old session.
+already-open clients retain their chosen model. Terminal `/models` refreshes the
+inventory and lets you change that client's choice. Restart the browser after
+loading models to refresh its catalog, then select the model for the session.
 There is no Qode generation deadline, automatic retry, or idle-unload timer.
 
 Both web and headless launches discover all downloaded language models from
@@ -267,14 +273,17 @@ status, rather than only a generated `qode-load-...` identifier. Explicit native
 preset aliases share a model entry; embedding models are not chat models and do
 not appear in this picker. `qode models` lists the same language-model inventory.
 
-Discovery and picker selection do not load weights. Run `qode load MODEL` for an
-unloaded choice, then restart the interface to refresh its catalog. Loaded choices
+Discovery does not load weights. Terminal `/models` offers an explicit loading
+confirmation for unloaded choices. In the browser, run `qode load MODEL` for an
+unloaded choice, then restart `qode web` to refresh its catalog. Loaded choices
 are checked against Qode's context and load settings before inference. For a
 headless task with a specific already-loaded instance, use
 `LOCAL_LLM_MODEL=INSTANCE qode chat "your task"` (Linux/WSL Bash). This override
-does not change the saved default. Existing sessions retain their exact model
-instance; an unloaded or stale selection produces an error, never a silent reload
-or fallback. New downloads and load/unload changes appear on the next launch.
+does not change the saved default. The terminal sends its current selection on
+each turn, including resumed sessions; changing it preserves native conversation
+history. The browser owns its native session selection. An unloaded or stale
+selection produces an error, never a silent reload or fallback. New downloads and
+load/unload changes appear on the next launch or when reopening terminal `/models`.
 Native compaction and image-recovery workflows are separate from provider retries.
 
 ## Troubleshooting and verification limits

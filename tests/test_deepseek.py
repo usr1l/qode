@@ -30,6 +30,30 @@ def fixture_manager(config):
 
 
 class DeepSeekTests(unittest.TestCase):
+    def test_client_model_choice_overrides_later_global_selection(self):
+        from local_harness.model_selection import save_active_selection, read_active_selection
+        from local_harness.state import prepare_state_directory
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(state_dir=directory, model='fixture')
+            prepare_state_directory(directory)
+            save_active_selection(config, 'global-instance', 'global-key')
+            def relay_for(selected, **kwargs):
+                self.assertEqual(selected.model, 'client-instance')
+                catalog = HarnessModelCatalog(selected, fixture_manager(selected).inventory(selected.model))
+                from unittest.mock import Mock
+                return Mock(endpoint='http://127.0.0.1:123/v1', catalog=catalog)
+            def child(args, env):
+                rows = json.loads(Path(args[args.index('--patch') + 1]).read_text())
+                selected = next(row for row in rows if row['id'] == 'agent-default-model')
+                self.assertEqual(selected['config']['model'], 'client-instance')
+                return 0
+            with patch('local_harness.deepseek_launch.executable_version', return_value=(sys.executable, 'fixture')), patch(
+                    'local_harness.deepseek_launch.patch_runtime', return_value=Path(directory)), patch(
+                    'local_harness.deepseek_launch.ModelRelay', side_effect=relay_for), patch(
+                    'local_harness.deepseek_launch.run_child', side_effect=child):
+                self.assertEqual(launch(config, web=False, prompt='hi', model_override='client-instance'), 0)
+            self.assertEqual(read_active_selection(config)['identifier'], 'global-instance')
+
     def test_profile_has_fixed_local_model_no_retry_or_deadline(self):
         config=RuntimeConfig(model='model"\\name')
         catalog=HarnessModelCatalog(config, fixture_manager(config).inventory(config.model))
@@ -67,7 +91,7 @@ class DeepSeekTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK')=='1','set QODE_TEST_DEEPSEEK=1 for installed-runtime checks')
 class NativeDeepSeekTests(unittest.TestCase):
-    def test_interactive_terminal_followups_use_native_history(self):
+    def test_interactive_terminal_model_switch_preserves_native_history(self):
         from local_harness.terminal_chat import run_terminal
         requests = []
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -91,10 +115,14 @@ class NativeDeepSeekTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             config = RuntimeConfig(state_dir=d, executable=default_deepseek_executable(), model='fixture',
                                    endpoint=f'http://127.0.0.1:{server.server_port}/v1')
-            commands = iter(['Remember TERMINAL_ALPHA. Reply TERMINAL_OK.', 'Repeat the marker.', '/exit'])
-            with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(config)), redirect_stdout(io.StringIO()) as output:
+            manager = fixture_manager(config)
+            manager.backend.models[1]['loaded_instances'] = [instance('other-instance')]
+            commands = iter(['Remember TERMINAL_ALPHA. Reply TERMINAL_OK.', '/models', '2', 'Repeat the marker.', '/exit'])
+            with patch('local_harness.model_relay.ModelManager', return_value=manager), patch(
+                    'local_harness.model_picker.ModelManager', return_value=manager), redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(run_terminal(config, ask=lambda _: next(commands)), 0)
             self.assertEqual(len(requests), 2, output.getvalue())
+            self.assertEqual([request['model'] for request in requests], ['fixture', 'other-instance'])
             self.assertIn('TERMINAL_ALPHA', json.dumps(requests[-1]['messages']))
             self.assertEqual(output.getvalue().count('TERMINAL_OK'), 2)
             self.assertEqual(len(list((Path(d) / 'deepseek/sessions').rglob('session.v*.jsonl*'))), 1)

@@ -22,23 +22,24 @@ class HarnessModelCatalog:
             name = inventory_label(row).name
             instances = row["instances"]
             if instances:
-                for instance in instances:
+                for number, instance in enumerate(instances, 1):
                     label = name + " [loaded]"
                     if len(instances) > 1:
                         label += " " + instance["identifier"]
                     self._add(instance["identifier"], label, instance["model_key"],
-                              instance["context_tokens"], instance["input_modalities"], loaded=True)
+                              instance["context_tokens"], instance["input_modalities"], loaded=True,
+                              choice_name=name + (f' ({number})' if len(instances) > 1 else ''))
                 if row["selected"] and config.model not in self.bindings:
                     self.selected = instances[0]["identifier"]
             else:
                 self._add(row["key"], name + " [not loaded]", row["key"],
-                          row["max_context_tokens"], row["input_modalities"], loaded=False)
+                          row["max_context_tokens"], row["input_modalities"], loaded=False, choice_name=name)
         # Preserve an unavailable/stale explicit selection, never pick a fallback.
         if self.selected not in self.bindings:
             self._add(self.selected, self.selected + " [unavailable]", None,
                       config.context_tokens, ["text"], loaded=False)
 
-    def _add(self, identifier, name, key, context, modalities, *, loaded):
+    def _add(self, identifier, name, key, context, modalities, *, loaded, choice_name=None):
         validate_model_key(identifier)
         if identifier in self.bindings:
             raise ModelError("Ambiguous model identifier in LM Studio inventory: " + identifier)
@@ -48,7 +49,7 @@ class HarnessModelCatalog:
         self.entries.append({"id": identifier, "name": name, "contextWindow": context,
                              "maxTokens": min(self.config.max_output_tokens, context),
                              "input": modalities})
-        self.bindings[identifier] = {"key": key, "loaded": loaded}
+        self.bindings[identifier] = {"key": key, "loaded": loaded, "name": choice_name or name}
 
     def require_loaded(self, identifier):
         if not isinstance(identifier, str) or identifier not in self.bindings:

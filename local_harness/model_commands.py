@@ -38,7 +38,8 @@ def _report(job):
     print(terminal_text(f"{job['phase']}{suffix}: {job.get('message', '')}"), flush=True)
 
 
-def _wait_for_operation(operations):
+def operation_updates(operations):
+    """Bounded polling and settlement shared by CLI and interactive model loading."""
     previous, reported = None, 0.0
     while True:
         job = operations.snapshot()
@@ -46,18 +47,23 @@ def _wait_for_operation(operations):
             raise ModelError("The model operation disappeared before its result could be verified.")
         now = time.monotonic()
         if job["phase"] != previous or now - reported >= 10:
-            _report(job)
+            yield job
             previous, reported = job["phase"], now
         if job["phase"] not in ACTIVE - {"unknown"}:
             if operations._thread:
                 operations._thread.join(timeout=1)
-            for warning in (job.get("assessment") or {}).get("warnings", []):
-                if job["phase"] == "needs_confirmation":
-                    print(warning)
-            if job["phase"] == "needs_confirmation":
-                print("Review these warnings, then rerun with --accept-warnings if you want to proceed.")
-            return 0 if job["phase"] == "succeeded" else 2 if job["phase"] in {"unknown", "needs_confirmation"} else 1
+            return
         time.sleep(0.1)
+
+
+def _wait_for_operation(operations):
+    for job in operation_updates(operations):
+        _report(job)
+    if job['phase'] == 'needs_confirmation':
+        for warning in (job.get('assessment') or {}).get('warnings', []):
+            print(warning)
+        print('Review these warnings, then rerun with --accept-warnings if you want to proceed.')
+    return 0 if job['phase'] == 'succeeded' else 2 if job['phase'] in {'unknown', 'needs_confirmation'} else 1
 
 
 def run_model_command(config, action, target=None, accept_warnings=False, *, confirm_stopped=False,

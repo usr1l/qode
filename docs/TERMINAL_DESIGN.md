@@ -17,7 +17,7 @@ logos or claims of equivalent features.
 
 The full-screen layout has four regions:
 
-1. A compact Qode/DeepSeek header with startup model selection, configured context
+1. A compact Qode/DeepSeek header with current model selection, configured context
    and the caller's workspace. Cached weight identity can label a generated load
    alias; no inventory request, model load or prompt runs to draw the header.
 2. A scrollable conversation with distinct user/assistant labels. Tool names and
@@ -54,14 +54,21 @@ does not intercept arrow keys inside arguments or multiline messages. Hidden
 choices cannot be accepted, and Enter cannot run a command during an active task.
 Browsing and completion do not call a model or change any runtime permissions.
 The plain fallback accepts the same commands and validates their arguments, with
-`/help` for discovery. Its interface does not render a picker.
+`/help` for command discovery. Model selection uses the shared setup-style menu.
 
-`/models` groups variants by readable model name and orders each group by file
-size. Precision and reported variant tags stay visible. A separate loaded summary
-reports context, parallel slots and available acceleration flags; it does not
-confuse model capacity with the current context allocation. F2 reveals exact keys,
-instance IDs and all reported load settings. The plain CLI exposes those details
-with `qode models --details`. Shared labels also feed the native web model picker.
+`/models` temporarily replaces the composer with a selectable list. Readable names,
+precision and variant tags stay visible, with a check for the current model and a
+short marker for unloaded choices. Up/Down selects, Enter confirms, and Esc cancels.
+Choices do not become transcript entries; the draft is retained. The selected row
+remains visible on resize and hidden choices cannot be confirmed. Technical
+inventory remains available through `qode models` and `qode models --details`.
+Shared labels and ordering also feed the native web model picker.
+
+An already-loaded selection is verified before updating the terminal header and
+next-turn model. Choosing an unloaded model opens an explicit load confirmation,
+defaulting to Cancel, followed by any memory warnings. Existing shared lifecycle
+operations perform loading, cancellation and recovery. A failed load never becomes
+a successful selection. Changing models retains the current native session ID.
 
 ## Implementation boundary
 
@@ -77,6 +84,12 @@ the shared terminal chat loop, so full-screen and plain input perform the same
 operations. Native web retains its own controls; this picker changes terminal
 interaction only and does not introduce a new application or model capability.
 
+`terminal_picker.py` owns temporary choice rendering and keyboard state, reusing
+the shared menu wrapping/viewport calculation. `model_picker.py` owns the selection
+workflow over the shared catalog, readiness checks and model operations. Renderer
+shutdown unblocks pending choices. `deepseek_launch.py` accepts the terminal's
+explicit client selection so the active-model journal cannot overwrite it.
+
 Pinned, hash-checked Python wheels install into ignored
 `scripts/terminal_runtime/vendor/` during explicit setup. Startup never installs
 packages. `qode --plain`, unsupported terminals and missing terminal dependencies
@@ -90,7 +103,7 @@ supported UI extension. This does not claim browser/terminal visual parity today
 ## Expansion points
 
 The transcript, header, composer and status row can evolve independently of the
-agent loop. Model picking, native approval/question controls, transcript browsing,
+agent loop. Native approval/question controls, transcript browsing,
 Markdown/code rendering and token-level streaming need their own runtime/UI work.
 Do not add decorative controls for capabilities that are not implemented. Keep
 native web/headless session compatibility limits explicit.

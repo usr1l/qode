@@ -21,7 +21,7 @@ COMMANDS = (
     TerminalCommand('/resume', 'Continue a terminal session', argument='ID'),
     TerminalCommand('/session', 'Current session ID'),
     TerminalCommand('/status', 'Workspace and model status'),
-    TerminalCommand('/models', 'Installed and loaded models'),
+    TerminalCommand('/models', 'Choose a model'),
     TerminalCommand('/exit', 'Exit Qode', aliases=('/quit',)),
 )
 

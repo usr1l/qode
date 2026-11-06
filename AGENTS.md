@@ -16,6 +16,8 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `terminal_chat.py`: interactive prompt loop and presentation of native events.
 - `terminal_commands.py`: command registry for terminal discovery, help and validation.
 - `terminal_screen.py`: full-screen layout, input and rendering, with plain fallback.
+- `terminal_picker.py`: transient keyboard choices over shared menu layout helpers.
+- `model_picker.py`: explicit client selection and confirmed loading through shared model services.
 - `terminal_dependencies.py`, `scripts/terminal_runtime/`: pinned private UI dependencies.
 - `process_output.py`: bounded child pipe reads for the terminal event transport.
 - `scripts/deepseek_runtime/`: locked npm dependency manifests and Node preload.
@@ -92,6 +94,10 @@ a fallback. Fresh model settings are portable; GPU ratios, paths and native pres
 are optional machine-specific data. Keep the saved default download key, loaded
 instance and each running client's selection distinct. Loading must not redirect
 already-open clients.
+Forward an interactive client's explicit model choice on each turn, preserving its
+native conversation ID. Model menus never generate prompts. Unloaded choices need
+an explicit load confirmation and the shared warning/coordination checks; selection
+alone must not trigger backend JIT loading. Keep diagnostic inventory out of pickers.
 
 Refresh operation journals under the appropriate lock. Only the owner writes
 progress/results or accepts cancellation. Recovery is explicit and exclusive.

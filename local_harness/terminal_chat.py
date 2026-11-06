@@ -7,6 +7,7 @@ import sys
 
 from . import HarnessError
 from .deepseek_launch import launch, validate_session_id
+from .model_selection import selected_config
 from .terminal_commands import command_help, parse_command
 from .terminal_text import terminal_text
 from .terminal_ui import detail, section
@@ -29,6 +30,9 @@ def say(value):
 class PlainTerminal:
     """Accessible scrollback fallback, also used by scripted interaction tests."""
 
+    def __init__(self, ask=input):
+        self.ask = ask
+
     def say(self, value, *, detail=False):
         say(value)
 
@@ -39,6 +43,15 @@ class PlainTerminal:
         say(value)
 
     def session(self, value):
+        pass
+
+    def choose(self, title, options, default=None):
+        from .prompts import select_option
+        if not any(label == 'Cancel' for _, label in options):
+            options = options + [(None, 'Cancel')]
+        return select_option(title, options, default, ask=self.ask)
+
+    def model(self, name, identifier):
         pass
 
 
@@ -122,7 +135,7 @@ def run_terminal(config, *, ask=None, plain=False):
         except ImportError:
             pass
         ask = input
-    view = PlainTerminal()
+    view = PlainTerminal(ask)
     from .terminal_screen import TerminalScreen, screen_available, startup_details
     if ask is input and not plain and screen_available():
         view = TerminalScreen(config)
@@ -149,6 +162,9 @@ def run_terminal(config, *, ask=None, plain=False):
 def _chat_loop(config, ask, view):
     say = view.say
     session_id = None
+    current_model = selected_config(config).model
+    from .terminal_screen import startup_details
+    current_name = startup_details(config)['model']
     while True:
         try:
             prompt = ask("\nqode> ")
@@ -179,8 +195,8 @@ def _chat_loop(config, ask, view):
             elif command == "/status":
                 from .terminal_screen import startup_details
                 values = startup_details(config)
-                say(f"Workspace: {values['workspace']}\nStartup selection: {values['model']}\n"
-                    f"Instance: {values['instance']}\nConfigured context: {values['context']:,} tokens\n"
+                say(f"Workspace: {values['workspace']}\nModel: {current_name}\n"
+                    f"Instance: {current_model}\nConfigured context: {values['context']:,} tokens\n"
                     "This is configuration, not measured context usage.\n"
                     "Runtime: DeepSeek Harness. Approval dialogs and attachments: qode web.")
             elif command == "/resume":
@@ -191,19 +207,15 @@ def _chat_loop(config, ask, view):
                 except ValueError as exc:
                     say(str(exc))
             elif command == "/models":
-                from .model_commands import run_model_command
+                from .model_picker import choose_model
                 try:
-                    if isinstance(view, PlainTerminal):
-                        run_model_command(config, "models")
-                    else:
-                        import io
-                        from contextlib import redirect_stdout, redirect_stderr
-                        with redirect_stdout(io.StringIO()) as output, redirect_stderr(output):
-                            result = run_model_command(config, "models", inventory_output=say)
-                        if output.getvalue():
-                            say(output.getvalue())
-                        if result == 0:
-                            say('F2 shows model keys and all reported load settings.')
+                    chosen = choose_model(config, current_model, view)
+                    if chosen is not None:
+                        current_model, current_name = chosen
+                        view.model(current_name, current_model)
+                        say('Model: ' + current_name)
+                except KeyboardInterrupt:
+                    say('Model change interrupted. Check qode model recover if cleanup is unresolved.')
                 except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
                     say("Error: " + str(exc))
             else:
@@ -213,7 +225,7 @@ def _chat_loop(config, ask, view):
         view.status("Starting task; Ctrl+C stops it")
         try:
             result = launch(config, web=False, prompt=prompt, session_id=session_id,
-                            json_events=True, output=turn.output)
+                            json_events=True, output=turn.output, model_override=current_model)
             if result == 130:
                 say("Task interrupted. Provider cleanup may still require qode model recover.")
             elif result == 143:
