@@ -3,7 +3,66 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
   const {createPortal} = require('react-dom');
   const h = React.createElement;
   const models = globalThis.__QODE_MODEL_SETTINGS__?.models || [];
-  const controlStyle = {font: 'inherit', color: 'inherit', background: 'transparent', border: '1px solid currentColor',
+  const composerCss = `
+    .qode-model-controls { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 13px; }
+    .qode-composer-control { display: flex; align-items: center; justify-content: center; gap: 6px;
+      box-sizing: border-box; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 8px;
+      background: transparent; color: var(--dsw-alias-label-secondary); font: inherit;
+      line-height: 20px; cursor: pointer; white-space: nowrap; }
+    .qode-composer-control:hover:not(:disabled), .qode-composer-control[aria-expanded="true"],
+    details[open] > .qode-composer-control { background: var(--dsw-alias-interactive-bg-hover); }
+    .qode-composer-control:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
+    .qode-composer-control:disabled { opacity: .5; cursor: default; }
+    .qode-composer-control svg { width: 16px; height: 16px; flex: none; }
+    .qode-control-text { display: var(--dsh-composer-model-text-display, block); }
+    .qode-model-menu { position: relative; min-width: 0; }
+    .qode-model-menu > summary { list-style: none; }
+    .qode-model-menu > summary::-webkit-details-marker { display: none; }
+    .qode-model-name { max-width: min(24cqw, 280px); overflow: hidden; text-overflow: ellipsis; }
+    .qode-model-compact { display: var(--dsh-composer-model-icon-display, none); }
+    .qode-model-menu .qode-model-chevron { width: 12px; height: 12px; }
+    .qode-model-popover { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 30;
+      width: 300px; max-width: calc(100vw - 40px); max-height: 50vh; overflow: auto;
+      box-sizing: border-box; padding: 14px 16px; border-radius: 12px;
+      background: var(--dsw-alias-bg-base);
+      border: 1px solid var(--dsw-alias-border-l2); box-shadow: var(--dsw-elevation-panel);
+      color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; white-space: normal; }
+    .qode-model-popover p { margin: 0 0 10px; }
+    .qode-model-popover p:last-child { margin: 0; color: var(--dsw-alias-label-secondary); }
+    .qode-settings-dialog { position: fixed; z-index: 1000; box-sizing: border-box; overflow: auto;
+      padding: 16px; border-radius: 12px; outline: none;
+      background: var(--dsw-alias-bg-base);
+      border: 1px solid var(--dsw-alias-border-l2); box-shadow: var(--dsw-elevation-panel);
+      color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; }
+    .qode-settings-dialog h3 { margin: 0; font-size: 15px; line-height: 22px; }
+    .qode-settings-dialog p { margin: 12px 0; }
+    .qode-settings-dialog small { color: var(--dsw-alias-label-secondary); line-height: 18px; }
+    .qode-settings-dialog button { cursor: pointer; }
+    .qode-settings-dialog button:disabled { opacity: .45; cursor: default; }
+    .qode-settings-dialog button[type="submit"] {
+      background: var(--dsw-alias-button-info-fill) !important; color: white !important; border-color: transparent !important; }
+    .qode-settings-dialog :is(input, select, button):focus-visible {
+      outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
+    .qode-task-progress { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px;
+      width: calc(100% - var(--dsh-composer-side-clearance) * 2);
+      max-width: var(--dsh-composer-card-max-width); margin: 0 auto;
+      box-sizing: border-box; min-width: 0; padding: 8px 14px;
+      border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px;
+      background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary);
+      font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+    .qode-task-label { font-weight: 500; }
+    .qode-task-details { display: flex; flex-wrap: wrap; gap: 2px 12px;
+      color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+    .qode-task-details > span { white-space: nowrap; }
+  `;
+  function icon(kind, className) {
+    const paths = {settings: 'M3 4h10M3 8h10M3 12h10M6 2v4M10 6v4M6 10v4',
+      model: 'M3 4c0-3 10-3 10 0v8c0 3-10 3-10 0V4Zm0 0c0 3 10 3 10 0M3 8c0 3 10 3 10 0',
+      chevron: 'm4 6 4 4 4-4'};
+    return h('svg', {viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.4,
+      strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, className}, h('path', {d: paths[kind]}));
+  }
+  const controlStyle = {font: 'inherit', color: 'inherit', background: 'transparent', border: '1px solid var(--dsw-alias-border-l2)',
     borderRadius: '5px', padding: '6px 8px', maxWidth: '100%'};
   const valueAt = (settings, path) => path.reduce((value, key) => value?.[key], settings);
   function useSharedModel() {
@@ -34,15 +93,20 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
     React.useEffect(() => {
       if (state.model && sessionId) void selector.current(state.model.id).catch(() => {});
     }, [sessionId, state.model?.id]);
-    return h('div', {style: {display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px', fontSize: '14px'}},
-      h(TaskProgress, {sessionId}),
+    const label = state.model ? state.model.name : state.status === 'checking' ? 'Checking model…' :
+      state.status === 'unavailable' ? 'Model unavailable' : 'No model loaded';
+    const description = state.model ? state.model.name + ' (loaded)' : state.message;
+    return h('div', {className: 'qode-model-controls'},
       h(ChatSettings, {key: sessionId, sessionId, model: state.model}),
-      h('details', {style: {position: 'relative'}},
-      h('summary', {style: {cursor: 'pointer'}, title: 'One model shared by all conversations'},
-        state.model ? state.model.name + ' (loaded)' : state.message),
-      h('div', {style: {position: 'absolute', right: 0, bottom: '30px', zIndex: 30, width: '300px',
-        maxWidth: '80vw', padding: '16px', borderRadius: '12px', background: 'var(--dsw-alias-bg-base, #252525)',
-        border: '1px solid #777', boxShadow: '0 8px 24px #0004'}},
+      h('details', {className: 'qode-model-menu', onKeyDown: event => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation();
+          event.currentTarget.open = false; event.currentTarget.querySelector('summary').focus(); }
+      }},
+      h('summary', {className: 'qode-composer-control', tabIndex: 0,
+        'aria-label': description, title: description + '. One model shared by all conversations.'},
+        icon('model', 'qode-model-compact'), h('span', {className: 'qode-control-text qode-model-name'}, label),
+        icon('chevron', 'qode-model-chevron')),
+      h('div', {className: 'qode-model-popover'},
         h('p', {role: 'status'}, state.model ? 'This model serves every terminal and browser chat.' : state.message),
         state.models.map(model => h('p', {key: model.key}, model.name + (model.loaded ? ' (loaded)' : ' (not loaded)'))),
         h('p', null, 'To switch the shared model, use /models in the Qode terminal.'))));
@@ -70,12 +134,15 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
     }, [sessionId]);
     if (!progress) return null;
     const age = Math.max(0, Math.floor((now - progress.last_activity_at) / 1000));
-    return h('div', {'data-qode-task-progress': progress.phase, style: {width: '100%', fontSize: '12px', lineHeight: 1.5}},
-      h('div', {'aria-live': 'polite'}, progress.label),
-      h('div', {style: {color: 'var(--dsw-alias-label-secondary)'}},
-        `Step ${progress.step} · Model requests ${progress.requests} · Tools completed ${progress.tools_completed}`
-        + (progress.tools_failed ? ` · Failed ${progress.tools_failed}` : '')
-        + (age < 3 ? ' · Activity just now' : ` · Last activity ${age}s ago`)));
+    const finished = ['completed', 'failed', 'interrupted', 'blocked', 'limited', 'stopped'].includes(progress.phase);
+    const timing = finished ? `Duration ${Math.max(0, Math.floor((progress.last_activity_at - progress.started_at) / 1000))}s` :
+      age < 3 ? 'Activity just now' : `Last activity ${age}s ago`;
+    return h('div', {'data-qode-task-progress': progress.phase, className: 'qode-task-progress'},
+      h('span', {className: 'qode-task-label', role: 'status', 'aria-live': 'polite'}, progress.label),
+      h('div', {className: 'qode-task-details'},
+        [`Step ${progress.step}`, `Model requests ${progress.requests}`, `Tools completed ${progress.tools_completed}`,
+          ...(progress.tools_failed ? [`Failed ${progress.tools_failed}`] : []),
+          timing].map((text, index) => h('span', {key: index}, text))));
   }
   function NumberField({field, value, busy, style, edit}) {
     const presets = field.presets || [];
@@ -109,7 +176,10 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
     const [busy, setBusy] = React.useState(false), [dirty, setDirty] = React.useState(false);
     const [reload, setReload] = React.useState(0);
     const [placement, setPlacement] = React.useState(null);
-    const lifetime = React.useRef(0), button = React.useRef(null);
+    const lifetime = React.useRef(0), button = React.useRef(null), dialog = React.useRef(null);
+    React.useEffect(() => {
+      if (open && placement) dialog.current?.focus({preventScroll: true});
+    }, [open, Boolean(placement)]);
     React.useLayoutEffect(() => {
       if (!open) return;
       const composer = button.current?.closest('[data-composer-card]');
@@ -168,14 +238,16 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
     ].filter(([key]) => overrides[key] !== undefined)
       .map(([key, label, unit]) => label + ' ' + overrides[key].toLocaleString() + unit);
     return h('div', {style: {position: 'relative'}},
-      h('button', {ref: button, type: 'button', style: controlStyle, disabled: !sessionId,
+      h('button', {ref: button, type: 'button', className: 'qode-composer-control', disabled: !sessionId,
         'aria-expanded': open, 'aria-haspopup': 'dialog', 'data-session-id': sessionId,
-        onClick: () => setOpen(value => !value)}, 'Chat settings'),
-      open && placement && createPortal(h('form', {onSubmit: save, role: 'dialog', 'aria-label': 'Chat settings',
+        'aria-label': 'Chat settings', title: 'Chat settings',
+        onClick: () => {
+          if (!open) { setRecord(null); setMessage(''); setDirty(false); setBusy(true); }
+          setOpen(value => !value);
+        }}, icon('settings'), h('span', {className: 'qode-control-text'}, 'Chat settings')),
+      open && placement && createPortal(h('form', {ref: dialog, tabIndex: -1, onSubmit: save, role: 'dialog', 'aria-label': 'Chat settings',
         onKeyDown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } },
-        style: {position: 'fixed', zIndex: 1000, boxSizing: 'border-box', ...placement,
-          overflow: 'auto', padding: '16px', borderRadius: '12px',
-          background: 'var(--dsw-alias-bg-base, #252525)', border: '1px solid #777', boxShadow: '0 8px 24px #0004'}},
+        className: 'qode-settings-dialog', style: placement},
         h('h3', {style: {marginTop: 0}}, 'Chat settings'),
         h('p', null, 'These values stay with this chat when the shared model changes.'),
         record && h('div', {style: {display: 'grid', gap: '14px'}}, record.fields.map(field =>
@@ -267,6 +339,14 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
       h('p', {role: 'status', 'aria-live': 'polite'}, message));
   }
   return {inject: ['slots', 'remote', 'remote.session'], apply(ctx) {
+    ctx.effect(() => {
+      const style = document.createElement('style');
+      style.dataset.pluginCss = '@qode/model-settings'; style.textContent = composerCss;
+      document.head.appendChild(style); return () => style.remove();
+    });
+    ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+      name: 'conversation.input.dock', id: 'qode-task-progress', inject: sessionId => ({sessionId}),
+    }, TaskProgress));
     ctx.slots.inject('conversation.input.model', () => ctx.slots.register({
       name: 'conversation.input.model', id: 'qode-shared-model',
       inject: sessionId => ({sessionId, select: model => ctx.remote.session.selectModel({sessionId, provider: 'qode-local', model})}),
