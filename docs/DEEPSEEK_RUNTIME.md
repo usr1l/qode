@@ -444,3 +444,15 @@ network access. There is no automatic hosted-model fallback.
 
 Implementation decisions were checked against the installed 0.2.1-rc.5 package;
 upstream master documentation can change independently.
+
+## Deferred native harness development candidate
+
+Only the exact source/context and Web surface instruction pair shipped by pinned
+DeepSeek0.2.1-rc.5 is summarized. Ordinary Standard web requests retain the GUI
+identity, workspace distinction, absence of implicit browser context and rule
+against replacement servers. The available harness_development group restores
+the original complete paragraphs on the next native request, including watcher
+and rebuild requirements. Runtime context values and native histories remain
+unchanged; unfamiliar text stays complete. The shared discovery projection owns
+admission and persistent selections, without modifying installed runtime source.
+Headless, eager, PTC and unsupported native compositions keep their existing rules.

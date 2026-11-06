@@ -1,4 +1,5 @@
 // Defer known capability bundles. Custom tools and required policies remain visible.
+import {hasHarnessDevelopment, selectHarnessDevelopment} from './harness-development.mjs';
 export const GROUPS = {
   coding: {description: 'Edit and search files, run commands, manage background jobs.',
     keywords: 'code coding program programming shell terminal bash tests testing repository directory filesystem patch process output kill',
@@ -21,6 +22,9 @@ export const GROUPS = {
     sections: ['tool:subagent', 'tool:subagent_fork', 'tool:workflow']},
   scheduling: {description: 'Create, inspect, change and delete scheduled tasks.',
     keywords: 'schedule scheduling scheduled reminder timer recurring', tools: ['schedule_create', 'schedule_list', 'schedule_update', 'schedule_delete'], sections: []},
+  harness_development: {description: 'Instructions for inspecting or extending the DeepSeek Harness Web GUI itself.',
+    keywords: 'harness dsh gui hmr vite rebuild watcher',
+    requiredKeywords: 'harness dsh gui hmr vite harness_development', tools: [], sections: []},
 };
 export const GROUP_NAMES = Object.keys(GROUPS);
 export const LOADER = 'load_tools';
@@ -33,9 +37,10 @@ export const PRESENT_GUIDANCE = 'Do not call present just to list edited source 
   + 'Avoid repeating results already shown inline unless the separate card adds useful access. ';
 const optional = new Set(Object.values(GROUPS).flatMap(group => group.tools));
 
-export function availableGroups(tools) {
+export function availableGroups(tools, sections = []) {
   const names = new Set(tools.map(tool => tool.name));
-  return GROUP_NAMES.filter(name => GROUPS[name].tools.some(tool => names.has(tool)));
+  return GROUP_NAMES.filter(name => GROUPS[name].tools.some(tool => names.has(tool))
+    || name === 'harness_development' && hasHarnessDevelopment(sections));
 }
 
 export function selectCatalog(assembly, groups) {
@@ -45,16 +50,16 @@ export function selectCatalog(assembly, groups) {
     .flatMap(name => GROUPS[name].sections));
   return {...assembly,
     tools: assembly.tools.filter(tool => !optional.has(tool.name) || activeTools.has(tool.name)),
-    sections: assembly.sections.filter(section => !hiddenSections.has(section.name)).map(section =>
+    sections: selectHarnessDevelopment(assembly.sections, groups).filter(section => !hiddenSections.has(section.name)).map(section =>
       !enabled.has('presentation') && section.name === 'ui:deliverable-file-references' && typeof section.text === 'string'
         ? {...section, text: section.text.replace(PRESENT_GUIDANCE, '')} : section),
   };
 }
 
-export function discoveryText(tools, groups) {
+export function discoveryText(tools, groups, sections = []) {
   const active = new Set(groups);
   return 'Use search_tools with a task description or exact tool name to find and load capabilities. '
     + 'Matching tools and their instructions become available in the next request; wait before calling them. '
     + 'Loading grants no permissions. load_tools also accepts group names: '
-    + availableGroups(tools).map(name => name + (active.has(name) ? ' (loaded)' : '')).join(', ') + '.';
+    + availableGroups(tools, sections).map(name => name + (active.has(name) ? ' (loaded)' : '')).join(', ') + '.';
 }

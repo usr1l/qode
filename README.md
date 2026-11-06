@@ -179,6 +179,9 @@ its settings; switching the shared model preserves them. New chats start from th
 model defaults. Existing chats keep their saved values when defaults change.
 
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
+Standard web keeps GUI identity and the existing-server rule in ordinary chats.
+Detailed harness-development procedures load through `harness_development` before
+inspecting or changing DeepSeek itself; unknown native instruction versions stay intact.
 Fresh chats start with six built-in tools: `read`, `skill`, `web_search`,
 `web_fetch`, `search_tools` and `load_tools`. The agent calls, for example,
 `search_tools({"query":"edit files"})` to find and load the coding bundle, including

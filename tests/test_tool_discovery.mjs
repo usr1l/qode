@@ -69,3 +69,31 @@ failures.settle(bad); failures.settle(bad); failures.settle(good);
 assert.equal(failures.failures, 0);
 failures.settle(bad); failures.settle(bad); failures.settle(bad);
 assert.match(failures.reason, /Three consecutive/);
+
+const {HARNESS_SOURCE, WEB_SURFACE} = await import('../scripts/deepseek_runtime/tool-discovery/harness-development.mjs');
+const harnessAssembly = {tools: [{name: 'read'}], sections: [
+  {name: 'harness:source', text: HARNESS_SOURCE}, {name: 'app:web-surface', text: WEB_SURFACE},
+  {name: 'required', text: 'Preserve native permissions and workspace instructions.'}],
+  contexts: [{name: 'harness:source', text: '/private/runtime'}, {name: 'app:web-surface', text: 'http://private/'}]};
+const compactHarness = selectCatalog(harnessAssembly, []);
+assert.deepEqual(availableGroups(harnessAssembly.tools, harnessAssembly.sections), ['harness_development']);
+assert.equal(compactHarness.contexts, harnessAssembly.contexts);
+assert.equal(compactHarness.sections[2], harnessAssembly.sections[2]);
+assert.match(compactHarness.sections[0].text, /working directory.*pwd/);
+assert.match(compactHarness.sections[1].text, /No implicit DOM.*Do not start a replacement server unless the user asks/);
+assert.match(compactHarness.sections[1].text, /load_tools.*harness_development/);
+assert(!JSON.stringify(compactHarness.sections).includes('pnpm run dev:web'));
+assert.deepEqual(selectCatalog(harnessAssembly, ['harness_development']), harnessAssembly);
+const futureHarness = {...harnessAssembly, sections: [...harnessAssembly.sections.slice(0, 1),
+  {name: 'app:web-surface', text: WEB_SURFACE + ' Future native requirements.'}]};
+assert.deepEqual(selectCatalog(futureHarness, []).sections, futureHarness.sections);
+assert.deepEqual(availableGroups(futureHarness.tools, futureHarness.sections), []);
+const legacyHarness = {...harnessAssembly, sections: [{name: 'harness:source', text: 'The DeepSeek Harness implementation checkout is at /legacy.'}]};
+assert.deepEqual(selectCatalog(legacyHarness, []).sections, legacyHarness.sections);
+const instructionsSearch = searchCatalog(harnessAssembly.tools, 'harness GUI', ['harness_development']);
+assert.deepEqual(instructionsSearch.groups, ['harness_development']);
+assert.equal(instructionsSearch.matches[0].kind, 'instructions');
+assert.deepEqual(searchCatalog(harnessAssembly.tools, 'harness GUI').matches, []);
+for (const query of ['inspect code', 'build web application', 'read instructions']) {
+  assert.deepEqual(searchCatalog(harnessAssembly.tools, query, ['harness_development']).groups, []);
+}

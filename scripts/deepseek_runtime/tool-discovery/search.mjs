@@ -9,12 +9,11 @@ const words = text => [...new Set(text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?
 const stem = word => word.length > 4 ? word.replace(/(?:ing|s)$/, '') : word;
 const terms = text => new Set(words(text).map(stem));
 
-export function searchCatalog(tools, query) {
+export function searchCatalog(tools, query, available = availableGroups(tools)) {
   if (typeof query !== 'string' || !query.trim() || query.length > 256)
     throw new Error('Use a non-empty capability query of at most 256 characters.');
   const normalized = query.trim().toLowerCase();
   const tokens = words(normalized).map(stem);
-  const available = availableGroups(tools);
   const exact = tools.find(tool => tool.name.toLowerCase() === normalized);
   if (exact && ![LOADER, SEARCHER].includes(exact.name)) {
     const group = available.find(name => GROUPS[name].tools.includes(exact.name));
@@ -32,13 +31,15 @@ export function searchCatalog(tools, query) {
     const members = tools.filter(tool => group.tools.includes(tool.name));
     const labels = terms([name, group.description, group.keywords, ...members.map(tool => tool.name.replaceAll('_', ' '))].join(' '));
     const descriptions = terms(members.map(tool => tool.description ?? '').join(' '));
-    const score = scoreOf(labels, descriptions);
-    return {name, members, score};
+    const required = group.requiredKeywords && terms(group.requiredKeywords);
+    const score = required && !tokens.some(token => required.has(token)) ? 0 : scoreOf(labels, descriptions);
+    return {name, members: members.length ? members : [{name, description: group.description, kind: 'instructions'}], score};
   })].filter(match => match.score >= 4).sort((a, b) => b.score - a.score);
   // A broad query must not eagerly load the entire catalog. The caller can
   // refine it or explicitly load named groups through the compatibility loader.
   const groups = ranked.filter(match => match.score >= ranked[0].score * .6).slice(0, 2);
   return {groups: groups.flatMap(match => match.name ? [match.name] : []), matches: groups.flatMap(match => match.members.map(tool => ({
-    name: tool.name, description: tool.description?.slice(0, 180) ?? '', ...(match.name ? {group: match.name} : {already_available: true}),
+    name: tool.name, description: tool.description?.slice(0, 180) ?? '',
+    ...(tool.kind ? {kind: tool.kind} : {}), ...(match.name ? {group: match.name} : {already_available: true}),
   })))};
 }
