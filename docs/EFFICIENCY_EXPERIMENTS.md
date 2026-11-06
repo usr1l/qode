@@ -88,16 +88,16 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
 | E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | queued |
 | E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | investigating |
-| E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | measuring |
+| E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | rejected |
 | E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | measuring |
-| E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | measuring |
+| E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | rejected |
 | E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | investigating |
 | E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | queued |
 | E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | queued |
 | E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | queued |
 | E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | queued |
 | E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | investigating |
-| E21 | Physical context, offload, batches and KV precision affect serving speed | One factor at a time, then interactions; memory reserve and quality; distinguish physical allocation from logical chat budget | queued |
+| E21 | Physical context, offload, batches and KV precision affect serving speed | One factor at a time, then interactions; memory reserve and quality; distinguish physical allocation from logical chat budget | measuring |
 | E22 | Alternative installed models/quantizations may finish work sooner | Same fixtures, reasoning modes and effective contexts; count failures/corrections; one model loaded; no replacement based only on size or decode rate | queued |
 | E23 | Speculative decoding or same-model MTP may improve generation | Verify model/backend support and memory; acceptance rate plus end-to-end quality/time; separate draft model remains subject to one-model constraint | investigating |
 | E24 | Combined changes may interact and lose isolated benefits | Counterbalanced baseline/candidate held-out suite, terminal/web, four chats, cache boundaries, approvals/cancel/resume; remove regressions | queued |
@@ -196,6 +196,17 @@ do not establish a reliable repair speedup. A return-to-zero batch is underway.
 That baseline uses unchanged `dev` application code at `e58bcf1`, equivalent to
 the first integration baseline before the later E13 import optimization.
 
+The return-to-zero batch reproduced slow identical requests: 13.6033, 13.6163,
+14.0878 and 13.7162 seconds. Host memory then fell below the experiment's 2 GiB
+reserve and the guard stopped between completed requests. The queued native-zero
+batch did not start. Read-only verification showed idle/zero queued work, no
+inference reservations and the original loaded settings, including zero
+checkpoints. The stopping appended request's client row was not persisted because
+the private helper checked memory before saving; its time is unavailable. The
+helper now persists evidence before applying that guard. Other applications share
+the host, so this memory drop is not attributed to checkpoint allocation.
+Evidence: `e01/checkpoint0-b/` and `zero-return-memory-stop.json`.
+
 ### E13: first accepted preparation change; other candidates pending
 
 Accepted `25f8fe1`, merged as `ce2dd2e`. Extracting the unchanged session-ID
@@ -213,15 +224,84 @@ opt-in run). Details and all raw paths are in
 [preparation measurements](benchmarks/efficiency-preparation.md). E13 remains
 open while duplicate helper initialization and polling are evaluated.
 
-### E14: initial connection-only measurement
+### E12: persistent ACP prototype rejected
+
+A terminal-owned native ACP prototype completed 120/120 controlled turns across
+three 20-turn sequences per mode. Follow-up medians changed from 2.341/2.557/2.574
+seconds to 0.140/0.171/0.170 seconds. All 60 paired parsed JSON payloads and tool
+arrays matched; this does not assert raw byte equality. The retained owner used
+224.6-239.0 MiB RSS and closed at conversation exit. Native approval/denial,
+settings refresh, interruption/follow-up, private Standard-web coexistence and
+full-screen draft/live-output checks passed.
+
+An extended model-switch gate failed: ACP resumes the saved model selection and
+resolves its configuration before prompt hooks can refresh the shared model.
+Resuming after the previous instance was unloaded therefore fails. The pinned
+public resume API accepts sessionId/cwd/mcpServers but provides no initial model
+override. Earlier same-owner immediate switching did not expose this failure.
+Independent review also identified incomplete pipe draining during a blocked
+protocol upload and shutdown. These are unresolved lifecycle limitations.
+
+Decision: reject the production candidate despite its startup savings. Preserve
+its private prototype and failure evidence; retain the existing one-shot native
+terminal lifecycle. No ACP runtime implementation enters the integration branch.
+A future upstream lifecycle supporting authoritative selection before resume
+validation would permit reconsideration. Exact source and reproduced failure
+are recorded in the candidate report before its cleanup.
+
+### E14: rejected connection-pool candidate
 
 Thirty counterbalanced pairs of read-only `/v1/models` requests measured medians
 9.456 ms with new HTTP connections and 8.265 ms with a reused connection. The
 server kept connections open. A native inference trial ran concurrently; these
 are catalog-request timings under load, not streaming inference timings. The
-approximately 1.2 ms difference does not yet justify a connection pool with new
-cancellation ownership. An idle confirmation and handshake measurement remain.
-Evidence: `e14/results.json`. No production connection behavior changed.
+approximately 1.2 ms difference did not justify a connection pool with new
+cancellation ownership. A second 30-pair measurement with the model idle gave
+4.180 ms for new connections and 4.233 ms for reuse; median TCP connection setup
+was 0.361 ms. The initial advantage did not reproduce. Evidence:
+`e14/results.json` and `e14/results-idle.json`.
+
+Decision: reject adding upstream pooling for the present local HTTP server. No
+runtime candidate was retained, and no streaming/cancellation/credential path
+changed. These measurements concern a small read-only endpoint, not a claim that
+all networks or TLS endpoints have negligible connection costs. Existing relay
+stream/error/disconnect tests remain part of final integration verification;
+there is no new pooling implementation requiring its own failure-path proof.
+
+### E15: tokenizer calibration evidence
+
+Read-only calls to the loaded Q6 model's SDK renderer/tokenizer measured 15
+prose/code/JSON/CJK/mixed/tool-output/schema cases, three repeats each. Token
+counts were stable. Combined render/count medians ranged from 4.17 to 14.86 ms.
+Native estimate divided by rendered SDK tokens was about 1.38 for longer prose,
+0.96 for code, 0.74 for JSON, 0.44 for CJK, 0.50 for mixed-script text, and
+0.27/0.48/0.62 for 1/6/32 schemas. A global character ratio is not adequate.
+
+These are SDK-rendered default-template counts, not yet an assertion of equality
+with every OpenAI wire request or image expansion. No generation, model load or
+saved setting change occurred during calibration. Evidence:
+`e15/calibration-comparison.json`, `sdk-counts.json`, `native-estimates.json` and
+the bounded fixtures. Native immutable-node caching already exists. Exact count
+integration and redundant guard measurement are being evaluated independently.
+
+### E21: physical-context allocation trial moved forward
+
+After the memory guard stopped E01, an explicit same-model physical-context trial
+changed only loaded capacity from 131072 to 32768 tokens. Before it, available
+host RAM was approximately 1.58 GiB and free VRAM 0.64 GiB; after it, they were
+2.87 GiB and 2.04 GiB. These snapshots include uncontrolled host activity. The SDK
+estimated total model/context memory of 13.831 versus 10.950 GB (decimal), but
+those estimates are not measured allocation or guaranteed peak requirements.
+
+The first attempt correctly reused the larger loaded model because Qode accepts
+capacity at least as large as requested. Its actual-capacity assertion failed;
+no allocation changed. The test then explicitly unloaded through the normal
+coordinator before loading the smaller allocation. Every reported setting matched
+the original except contextLength. Saved model profiles and per-chat preferences
+remain unchanged. This is temporary test capacity, not an accepted reduction of
+user context limits; long-task retention and compaction costs still need testing.
+Evidence: `e21/context-estimates.json`, `load-context32k-a.json` and
+`load-context32k-b.json`.
 
 ### E23: installed Q6 capability evidence
 
