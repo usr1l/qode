@@ -4,7 +4,7 @@ const STRUCTURAL_LINE = /^\s*(?:FAILED\b|ERROR\b|WARNING\b|Traceback\b|Assertion
 export function additionalExcerpts(original, retained, budget, estimateContent) {
   if (!Number.isSafeInteger(budget) || budget < 1) return undefined;
   if (!original.every(block => block.type === 'text') || !retained.every(block => block.type === 'text')) return undefined;
-  if (original.reduce((sum, block) => sum + block.text.length, 0) > 4 * 1024 * 1024) return undefined;
+  if (original.reduce((sum, block) => sum + Buffer.byteLength(block.text, 'utf8'), 0) > 4 * 1024 * 1024) return undefined;
   const source = original.map(block => block.text).join('');
   const preview = retained.map(block => block.text).join('');
   const lines = source.split('\n', 10001);

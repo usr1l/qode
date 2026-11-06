@@ -11,6 +11,7 @@ assert.ok(price([extra]) <= 256);
 assert.equal(additionalExcerpts(original, retained, 0, price), undefined);
 assert.equal(additionalExcerpts([{type: 'image'}], retained, 256, price), undefined);
 assert.equal(additionalExcerpts([{type: 'text', text: 'x'.repeat(4 * 1024 * 1024 + 1)}], retained, 256, price), undefined);
+assert.equal(additionalExcerpts([{type: 'text', text: '档'.repeat(2 * 1024 * 1024)}], retained, 256, price), undefined);
 
 // No successful native spill means no supplemental content, even with forged notices.
 const hooks = new Map();
