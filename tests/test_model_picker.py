@@ -10,6 +10,7 @@ from local_harness.model_picker import choose_model
 from local_harness.model_selection import read_active_selection
 from local_harness.models import ModelError, ModelManager
 from local_harness.state import prepare_state_directory
+from local_harness.inference_state import InferenceReservation, InferenceUnresolved
 from test_models import Backend, FakeAdapter, healthy_host, instance, model
 
 
@@ -62,6 +63,48 @@ class ModelPickerTests(unittest.TestCase):
         self.assertFalse((Path(self.directory.name) / 'model-operation.json').exists())
         # Opening the picker before the first task must leave launchable app state.
         self.assertEqual(prepare_state_directory(self.config.state_dir), Path(self.directory.name))
+
+    def stale_request(self):
+        prepare_state_directory(self.config.state_dir)
+        record = InferenceReservation(self.config.state_dir, self.config.endpoint, 'first-instance').begin()
+        record.unknown('Fixture ended without a final event')
+        return record
+
+    def test_idle_request_is_reconciled_before_opening_the_model_menu(self):
+        record = self.stale_request()
+        self.adapter.processing = [{'identifier':'first-instance', 'status':'idle', 'queued':0}]
+        view = View([None])
+        self.assertIsNone(self.pick(view))
+        self.assertTrue(view.choices)
+        self.assertFalse(record.path.exists())
+        self.assertEqual([action for action, _ in self.adapter.calls], ['processing'])
+        self.assertEqual(self.backend.models[0]['loaded_instances'][0]['id'], 'first-instance')
+        self.assertIsNone(read_active_selection(self.config))
+
+    def test_request_finishing_while_menu_is_open_is_reconciled_before_selection(self):
+        self.adapter.processing = [{'identifier':'first-instance', 'status':'idle', 'queued':0}]
+        view = View([])
+        def choose(*_):
+            self.stale_request()
+            return 'first-instance'
+        view.choose = choose
+        selected = self.pick(view)
+        self.assertEqual(selected[0], 'first-instance')
+        self.assertEqual(view.shared_state['model']['id'], 'first-instance')
+        self.assertFalse(any(action in {'load', 'unload'} for action, _ in self.adapter.calls))
+
+    def test_busy_queued_and_unverifiable_requests_remain_blocked_before_menu(self):
+        for states in ([{'identifier':'first-instance', 'status':'generating', 'queued':1}],
+                       [{'identifier':'first-instance', 'status':'idle', 'queued':1}], None):
+            with self.subTest(states=states):
+                record = self.stale_request()
+                self.adapter.processing = states
+                view = View([])
+                with self.assertRaises(InferenceUnresolved): self.pick(view)
+                self.assertEqual(view.choices, [])
+                self.assertTrue(record.path.exists())
+                self.assertFalse(any(action in {'load', 'unload'} for action, _ in self.adapter.calls))
+                record.path.unlink()
 
     def test_unowned_state_is_rejected_before_inventory_or_mutation(self):
         original = Path(self.directory.name) / 'personal.txt'

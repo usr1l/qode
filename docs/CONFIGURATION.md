@@ -213,7 +213,8 @@ including terminal Chat Completions finish reasons even if the caller closes bef
 the trailing DONE event. Upstream terminal evidence survives downstream write failure;
 request readers must still finish cleanup.
 
-Before model commands and relay admission, Qode inspects stale reservations under
+Before model commands, terminal model selection/status updates and relay admission,
+Qode inspects stale reservations under
 exclusive model access. The pinned SDK queries processing state on the configured
 server. An exact instance reporting `idle` with `queued: 0`, or a confirmed absent
 instance, clears its stale inference records without user confirmation. This is

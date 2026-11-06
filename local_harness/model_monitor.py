@@ -3,6 +3,7 @@
 import threading
 
 from .coordination import model_access
+from .inference_state import reconcile_idle_inference
 from .models import ModelManager
 from .profile_store import refresh_profiles
 from .shared_model import shared_model_state
@@ -26,6 +27,7 @@ class ModelMonitor:
                 try:
                     config = refresh_profiles(self.config) if hasattr(self.config, '_source_path') else self.config
                     manager.config = config
+                    reconcile_idle_inference(config, manager)
                     with model_access(config.state_dir):
                         state = shared_model_state(config, manager.inventory(config.model))
                 except (OSError, ValueError, RuntimeError) as exc:

@@ -433,6 +433,8 @@ with no queued predictions, or a confirmed unloaded instance, clears the stale
 record automatically. This only removes request bookkeeping; it does not delete
 chat history or unload/restart the model. `qode unload` needs no recovery warning
 when completion or idle state is verified.
+The terminal `/models` menu and status display perform the same idle check before
+model access. Restart existing terminal processes after updating Qode to adopt it.
 
 An interrupted request can still leave an uncertain server outcome when the model
 is busy or its status cannot be verified. Transport closure alone does not prove

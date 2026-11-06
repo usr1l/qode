@@ -10,10 +10,32 @@ from local_harness.model_monitor import ModelMonitor
 from local_harness.models import ModelManager
 from local_harness.shared_model import shared_model_state, provider_models
 from local_harness.state import prepare_state_directory
+from local_harness.inference_state import InferenceReservation
 from test_models import Backend, FakeAdapter, model, instance
 
 
 class SharedModelTests(unittest.TestCase):
+    def test_monitor_reconciles_idle_request_before_publishing_loaded_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(state_dir=directory, model='current')
+            prepare_state_directory(directory)
+            reservation = InferenceReservation(directory, config.endpoint, 'current').begin()
+            reservation.unknown('Fixture request finished')
+            adapter = FakeAdapter(Backend([model('one', loaded_instances=[instance('current')])]))
+            adapter.processing = [{'identifier':'current', 'status':'idle', 'queued':0}]
+            manager = ModelManager(config, adapter.backend, adapter)
+            states, ready = [], threading.Event()
+            def publish(state): states.append(state); ready.set()
+            with patch('local_harness.model_monitor.ModelManager', return_value=manager):
+                monitor = ModelMonitor(config, publish)
+                monitor.start()
+                try: self.assertTrue(ready.wait(3))
+                finally: monitor.close()
+            self.assertFalse(reservation.path.exists())
+            self.assertEqual(states[0]['status'], 'loaded')
+            self.assertEqual(states[0]['model']['id'], 'current')
+            self.assertFalse(any(action in {'load', 'unload'} for action, _ in adapter.calls))
+
     def test_actual_loaded_model_overrides_cached_choice_and_limits_context(self):
         config = RuntimeConfig(model='stale', context_tokens=65536,
                                model_profiles={'second': {'temperature': .7, 'max_output_tokens': 1024}})

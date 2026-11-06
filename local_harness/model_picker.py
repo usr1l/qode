@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 from .coordination import model_access
+from .inference_state import reconcile_idle_inference
 from .model_catalog import HarnessModelCatalog
 from .model_display import profile_summary
 from .model_commands import operation_updates
@@ -20,6 +21,7 @@ def choose_model(config, current, view):
     operations = None
 
     def selected(identifier, binding):
+        reconcile_idle_inference(config, manager)
         with model_access(config.state_dir):
             current = shared_model_state(config, manager.inventory(identifier))
         if not current['model'] or current['model']['id'] != identifier:
@@ -28,6 +30,7 @@ def choose_model(config, current, view):
         return identifier, binding['name'], binding['settings']
 
     try:
+        reconcile_idle_inference(config, manager)
         with model_access(config.state_dir):
             inventory = manager.inventory(current)
             loaded = [instance for row in inventory['models'] for instance in row['instances']]
@@ -59,6 +62,7 @@ def choose_model(config, current, view):
         binding = catalog.bindings[identifier]
         reload_needed = False
         if binding['loaded']:
+            reconcile_idle_inference(config, manager)
             with model_access(config.state_dir):
                 state = manager.state(identifier, refresh=True)
                 if not state.get('verified') or state.get('identifier') != identifier or state.get('key') != binding['key']:

@@ -2,6 +2,32 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Terminal model-picker idle recovery follow-up, 2026-11-06
+
+The terminal model chooser and passive status monitor were missing the idle
+reconciliation added to model commands and relay admission. They checked the
+inference guard first, so an idle server could still produce the unresolved-request
+error before the menu opened. Both now reuse the same server-verified reconciliation
+before reading model state. Selection also rechecks after a menu wait, including
+when another request finishes while the menu remains open. Busy/queued, unavailable
+and other ambiguous state retains the original guard; no model mutation is implied.
+
+The installed launcher resolves to this primary checkout. The observed dev revision
+de2a7ec already included 19de490, so this was a missed entry path rather than a
+missing completion commit. Work uses feat/model-picker-recovery from that dev base
+in the launcher's checkout. No other worktree or branch base was rewritten.
+
+All 338 tests passed with native DeepSeek/browser opt-ins enabled, as did the 24
+focused picker, monitor, shared-model and inference-completion tests.
+New checks cover idle reconciliation before discovery, stale state arising during
+menu selection, blocked busy/queued/unverifiable state and monitor recovery without
+load/unload effects. A live cancellation-only chooser check opened all five models
+after SDK idle/zero-queue proof cleared one stale request. The loaded instance was
+unchanged afterward. No generation, model load/unload, settings/history edit or
+existing interface restart was performed. Python compilation, model-service behavior,
+Bash syntax and whitespace checks passed. Existing terminals need a fresh qode
+launch to import the corrected paths. Unrelated scripts/dev_runtime is preserved.
+
 ## Retrieval loop prevention, 2026-11-06
 
 The observed stalled lookup repeatedly chose shell retrievals and guessed URLs,
