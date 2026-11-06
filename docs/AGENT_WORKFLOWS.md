@@ -23,6 +23,8 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `terminal_control.py`, `terminal_permissions.py`, `scripts/deepseek_runtime/terminal-control/`:
   private native permission/approval transport and terminal presentation.
 - `terminal_screen.py`: full-screen layout, input and rendering, with plain fallback.
+- `terminal_transcript.py`, `terminal_activity.py`, `terminal_status.py`: typed
+  message layout, bounded action summaries, single-row status and task durations.
 - `terminal_picker.py`: transient keyboard choices over shared menu layout helpers.
 - `terminal_field.py`: temporary value entry, validation feedback and focus separate from chat input.
 - `model_picker.py`: confirmed shared-model switching through shared model services.

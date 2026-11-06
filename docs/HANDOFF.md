@@ -2,6 +2,42 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Terminal layout, activity and task duration, 2026-11-06
+
+Work uses feat/terminal-layout from dev 491fa3c. The user requested a simpler chat
+layout with more visible agent activity and elapsed work time, preserving the
+existing theme. Conversation labels/bodies now share a structural gutter. Prose
+wraps at word boundaries; fenced code and intentional indentation stay intact.
+The old artificial four-space body indent and repeated user prompt markers are
+gone. One responsive status row combines phase, elapsed time and actual counters,
+with room-dependent activity age/session details. Model loading retains its panel.
+
+Native tool starts show bounded action context: query, page host/path, file path,
+pattern or command description. Results retain the associated tool name through
+native call IDs, including out-of-order completion. Full arguments remain in F2;
+short URL labels omit credentials/query/fragment. No reasoning text, execution,
+permission or model-management policy was added. Plain fallback shares action
+labels and task durations; native web keeps its own tool/process views.
+
+Each terminal task receives one post-cleanup timing footer, such as Worked for
+5m 32s. Distinct interrupted, failed, blocked, output-limit and unverified labels
+avoid implying success. A monotonic clock includes startup, tool/approval waits
+and cleanup. Live status uses the same minute/hour format. Timings are current
+terminal presentation metadata; native history is not rewritten.
+
+Verification: the final default suite completed 362 tests (41 expected native/browser
+skips). Both native focused tests passed on private DeepSeek 0.2.1-rc.5: real PTY
+follow-up/draft behavior and delayed streaming/tool progress with controlled
+providers. All 24 focused terminal-loop/status checks also passed after the SIGTERM
+refinement. Coverage includes actual rendered single-row status at 100/60/48 columns,
+readable action rows, retained drafts/scrolling, fenced code, bounded labels,
+out-of-order tool results, task timing and distinct failure/exit outcomes. A
+private renderer preview was inspected visually. Python/Bash syntax, model-service
+behavior and whitespace checks passed. No live LM Studio inference or user
+interface/model restart ran; histories/configuration/models and unrelated
+scripts/dev_runtime are preserved. A fresh qode process imports the new terminal
+layout; a web restart is unnecessary for this presentation-only change.
+
 ## Tool search and smaller initial context, 2026-11-06
 
 Implemented on feat/tool-search from b8a3cc2. Both headless and Standard web lazy

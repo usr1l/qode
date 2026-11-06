@@ -20,15 +20,20 @@ The full-screen layout has four regions:
 1. A compact Qode/DeepSeek header with current model selection, configured context
    and the caller's workspace. Cached weight identity can label a generated load
    alias; no inventory request, model load or prompt runs to draw the header.
-2. A bordered, scrollable conversation with explicit You/Assistant labels. System
+2. A bordered, scrollable conversation with explicit You/Assistant labels and a
+   consistent inner gutter. Labels and message bodies align; presentation never
+   adds a first-line-only indent or a repeated prompt marker to saved messages. System
    notices, warnings, errors and tool activity have separate labeled blocks; adjacent notices
    share a heading. Message contents cannot select their role or formatting.
    Tool names and
    outcomes remain visible; F2 toggles arguments, session IDs and routine diagnostics.
    Errors and refusal results remain visible. The empty state exposes real commands.
-3. A status row showing readiness or the current native phase, elapsed task time and session identity.
-   During work a second row shows step, model-request and completed/failed-tool counts,
-   plus time since the latest native activity. Silent model waits retain their phase.
+3. One status row showing readiness or the current native phase and elapsed task time.
+   During work it also shows step, request and completed/failed-tool counts. Labels
+   shorten and lower-priority metadata yields space at smaller widths. Activity age
+   and the full session identity appear when space permits; idle mode retains a
+   short session identity. F2 exposes session/argument/startup details in the transcript.
+   Silent model waits retain their phase.
    It does not invent token percentages, throughput, connected state or approval mode.
 4. A bordered multiline composer and keyboard help. Enter submits, Ctrl+J or
    Alt+Enter adds a line, `/` opens command discovery, and bracketed paste preserves
@@ -64,6 +69,22 @@ cannot erase earlier lines. Reasoning activity changes the progress label withou
 printing reasoning text. Live updates preserve draft input, indentation, scrolling
 and resize handling. Native web already streams replies and adds per-chat progress
 above its Chat settings control. Model loading retains its separate activity panel.
+
+Tool calls enter the activity block when their native start event arrives. Bounded
+summaries show search queries, page hosts/paths, file paths, search patterns or
+command descriptions for known tools. URL credentials, query strings and fragments
+are omitted from these short labels; full native arguments stay in F2 details.
+Unknown tools show their name without guessing an action. Results use native call
+IDs to retain their tool name even when parallel operations finish out of order.
+No inferred reasoning, fabricated percentage or tool action is added.
+
+After cleanup, each task gets one timing footer, such as `Worked for 5m 32s`.
+Interrupted, failed, blocked, output-limited and unverified outcomes use distinct
+labels. Time is measured on the terminal's monotonic clock from task dispatch
+through cleanup, including approvals and tools. It is task duration, not a
+generation-speed measurement. The native session remains authoritative; timing
+footers are display metadata for the current terminal, not a second history store.
+The web retains its existing native process disclosure and duration.
 
 ## Slash commands
 
@@ -123,8 +144,9 @@ its native numeric controls and the shared model-profile save behavior.
 
 Routine browser startup displays a short System notice. F2 reveals the full
 authenticated URL and startup instructions without placing that URL among chat
-messages by default. Errors remain visible. Prose notices wrap at word boundaries
-and reflow on resize; chat/code indentation and literal long paths remain intact.
+messages by default. Errors remain visible. Prose wraps at word boundaries and
+reflows on resize. Fenced code, intentional leading indentation and literal long
+paths retain their content; structural gutters keep soft-wrapped lines aligned.
 
 ## Saved chats
 

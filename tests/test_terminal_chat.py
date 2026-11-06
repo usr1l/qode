@@ -71,6 +71,30 @@ class TerminalChatTests(unittest.TestCase):
         self.assertIn('Task interrupted', output)
         self.assertIn('provider unavailable', output)
         self.assertIn('ANSWER', output)
+        self.assertIn('Interrupted after ', output)
+        self.assertIn('Failed after ', output)
+        self.assertIn('Worked for ', output)
+
+    def test_native_blocked_outcome_has_a_duration_without_claiming_completion(self):
+        def task(config, **kwargs):
+            kwargs['output']('stdout', json.dumps(dict(type='qode_progress', sessionId='session-fixture',
+                phase='blocked', label='Task blocked', step=1, requests=1, tools_completed=0,
+                tools_failed=0, active_tools=0, started_at=1000, last_activity_at=2000)))
+            return self.successful_turn(config, **kwargs)
+        result, output, _ = self.run_chat(['a task', '/exit'], task)
+        self.assertEqual(result, 0)
+        self.assertIn('Blocked after ', output)
+        self.assertNotIn('Worked for ', output)
+
+    def test_signal_exit_keeps_interrupted_timing_and_propagates_exit(self):
+        def task(_config, **_kwargs):
+            raise SystemExit(143)
+        with patch('local_harness.terminal_chat.PlainTerminal.turn_finished') as finished:
+            with self.assertRaises(SystemExit) as exit:
+                self.run_chat(['a task'], task)
+            self.assertEqual(exit.exception.code, 143)
+            self.assertEqual(finished.call_args.args[0], 'interrupted')
+            self.assertGreaterEqual(finished.call_args.args[1], 0)
 
     def test_invalid_commands_and_idle_interrupt_do_not_generate(self):
         result, output, launch = self.run_chat(

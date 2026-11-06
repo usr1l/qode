@@ -24,16 +24,28 @@ def transcript_lines(entries, details=False, columns=None):
     for entry in entries:
         if entry.detail and not details:
             continue
+        if entry.kind == 'timing':
+            if lines:
+                lines.append(('', ''))
+            lines.append(('class:subtle', entry.text))
+            previous = ('timing', '')
+            continue
         label = entry.label or LABELS[entry.kind]
         group = (entry.kind, label)
         if previous != group or entry.kind in ('user', 'assistant'):
             if lines:
                 lines.append(('', ''))
             lines.append(('class:role.' + entry.kind, label))
-        prefix = '  > ' if entry.kind == 'user' else '    '
-        body = (wrap_lines(entry.text, columns - len(prefix))
-                if columns is not None and not entry.detail and entry.kind in ('notice', 'error', 'warning')
-                else entry.text.split('\n'))
-        lines.extend((BODY_STYLES.get(entry.kind, ''), prefix + line) for line in body)
+        # Speaker labels and prose share the same gutter. Preserve intentional
+        # indentation and fenced code; soft-wrap prose at words rather than
+        # giving only its first physical line a presentation indent.
+        fenced = False
+        for line in entry.text.split('\n'):
+            fence = line.lstrip().startswith(('```', '~~~'))
+            body = (wrap_lines(line, columns) if columns is not None and not entry.detail
+                    and not fenced and not fence and not line.startswith((' ', '\t')) else [line])
+            lines.extend((BODY_STYLES.get(entry.kind, ''), part) for part in body)
+            if fence:
+                fenced = not fenced
         previous = group
     return lines

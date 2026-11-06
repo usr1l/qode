@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 from . import HarnessError
 from .deepseek_launch import launch, validate_session_id
@@ -54,6 +55,10 @@ class PlainTerminal:
 
     def activity(self, value, *, detail=False):
         self.say(value, detail=detail)
+
+    def turn_finished(self, outcome, elapsed):
+        from .terminal_status import worked_text
+        self.say(worked_text(outcome, elapsed))
 
     def browser_notice(self, value):
         self.say(value)
@@ -171,6 +176,15 @@ class TerminalTurn:
         self.stream_finished = False
         self.stream_interrupted = False
         self.progress_seen = False
+        self.tool_calls = {}
+        self.started = time.monotonic()
+        self.finished = False
+        self.outcome = None
+
+    def finish(self, outcome):
+        if not self.finished:
+            self.finished = True
+            self.view.turn_finished(outcome, time.monotonic() - self.started)
 
     def _identity(self, event):
         identifier = validate_session_id(event.get('sessionId'))
@@ -231,7 +245,10 @@ class TerminalTurn:
             from .terminal_task_progress import progress_snapshot
             self._identity(event)
             self.progress_seen = True
-            self.view.progress(progress_snapshot(event))
+            progress = progress_snapshot(event)
+            if progress['phase'] in ('completed', 'failed', 'interrupted', 'blocked', 'limited', 'stopped'):
+                self.outcome = progress['phase']
+            self.view.progress(progress)
         elif kind == 'qode_stream':
             self._stream(event)
         elif kind == "session":
@@ -255,16 +272,23 @@ class TerminalTurn:
                     self.truncated = True
             self.truncated |= bool(event.get("truncated"))
         elif kind == "tool_call":
+            from .terminal_activity import tool_summary
+            tool = str(event.get('tool', 'unknown'))
+            call_id = event.get('callId')
+            if isinstance(call_id, str) and len(call_id) <= 512 and len(self.tool_calls) < 128:
+                self.tool_calls[call_id] = tool
             if not self.progress_seen:
-                self.view.status('Using ' + str(event.get('tool', 'tool')))
-            self.view.activity("Tool: " + str(event.get("tool", "unknown")))
+                self.view.status('Using ' + tool)
+            self.view.activity(tool_summary(tool, event.get('input')))
             if "input" in event:
                 self.view.activity(json.dumps(event["input"], ensure_ascii=False), detail=True)
             self.texts.clear()
             self.truncated = False
         elif kind == "tool_result":
             status = event.get("status", "unknown")
-            self.view.activity("Tool result: " + str(status))
+            call_id = event.get('callId')
+            tool = self.tool_calls.pop(call_id, None) if isinstance(call_id, str) else None
+            self.view.activity((tool + ': ' if tool else 'Tool result: ') + str(status))
             if status == "error":
                 self.view.say(str(event.get("result", "")))
         elif kind == "status" and event.get("phase") == "step_start":
@@ -534,6 +558,7 @@ def _chat_loop(config, ask, view, initial_command=None):
                 view.status('Resuming tool execution' if outcome == 'allowed-once' else 'Approval ' + outcome)
                 return outcome
         view.status("Starting task; Ctrl+C stops it")
+        outcome = 'failed'
         try:
             try:
                 result = launch(config, web=False, prompt=prompt, session_id=session_id,
@@ -543,18 +568,28 @@ def _chat_loop(config, ask, view, initial_command=None):
             finally:
                 turn.close_stream()
             if result == 130:
+                outcome = 'interrupted'
                 say("Task interrupted. Provider cleanup may still require qode model recover.")
             elif result == 143:
+                outcome = 'interrupted'
                 return result
             elif result != 0:
                 say("Task failed (exit " + str(result) + "). /new starts another conversation.")
             elif not turn.final or turn.session_id is None:
+                outcome = 'unverified'
                 say("Task ended without a complete session/result event; completion is unverified.")
+            else:
+                outcome = turn.outcome or 'completed'
         except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
             say("Error: " + str(exc))
         except KeyboardInterrupt:
+            outcome = 'interrupted'
             say("Task startup interrupted.")
+        except SystemExit as exc:
+            outcome = 'interrupted' if exc.code in (130, 143) else 'failed'
+            raise
         finally:
+            turn.finish(outcome)
             session_id = turn.session_id
             if session_id:
                 pending_preset = None

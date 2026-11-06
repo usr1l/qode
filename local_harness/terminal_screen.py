@@ -261,10 +261,10 @@ class TerminalScreen:
         ])
         body = HSplit([
             header,
-            ConditionalContainer(Frame(self.transcript, title=' Conversation ', style='class:conversation-frame'),
+            ConditionalContainer(Frame(VSplit([Window(width=1), self.transcript, Window(width=1)]),
+                                       title=' Conversation ', style='class:conversation-frame'),
                                  Condition(lambda: not self.chats_visible())),
             ConditionalContainer(text_row(self.status_fragments, height=1), Condition(lambda: not self.chats_visible())),
-            ConditionalContainer(text_row(self.progress_fragments, height=1), Condition(self.progress_visible)),
             ConditionalContainer(Frame(text_row(self.model_activity.fragments, height=self.model_activity.height,
                                           dont_extend_height=True), title=' Model activity ', style='class:model-panel'),
                                  Condition(lambda: self.model_activity.job is not None)),
@@ -320,8 +320,7 @@ class TerminalScreen:
             return max(18, self.startup_height() + self.row_height(self.workspace_line) + 17)
         editor_rows = min(6, max(2, self.composer.buffer.document.line_count + 1))
         return max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 11
-                   + self.model_activity.height() + (2 if self.model_activity.job is not None else 0)
-                   + int(self.progress_visible()))
+                   + self.model_activity.height() + (2 if self.model_activity.job is not None else 0))
 
     def _command_text_changed(self, _buffer):
         self.command_index = 0
@@ -406,17 +405,14 @@ class TerminalScreen:
         return [('class:subtle', value)]
 
     def status_fragments(self):
-        elapsed = f'  {int(time.monotonic() - self.started)}s' if self.started else ''
-        session = 'New conversation' if not self.session_id else 'Session ' + self.session_id[-12:]
-        state = self.state if self.awaiting_input else self.state + elapsed
-        return [('class:accent', state), ('class:subtle', '   |   ' + session)]
+        from .terminal_status import status_fragments
+        return status_fragments(self.state, self.app.output.get_size().columns - 4,
+            elapsed=int(time.monotonic() - self.started) if self.started and not self.awaiting_input else None,
+            progress=self.task_progress if self.progress_visible() else None,
+            session=self.session_id, details=self.show_details)
 
     def progress_visible(self):
         return self.task_progress is not None and not self.awaiting_input and self.model_activity.job is None and not self.chats_visible()
-
-    def progress_fragments(self):
-        from .terminal_task_progress import progress_detail
-        return [('class:subtle', progress_detail(self.task_progress))] if self.task_progress else []
 
     def _on_ui(self, action):
         if self.closed:
@@ -475,7 +471,8 @@ class TerminalScreen:
         self._refresh_transcript()
 
     def _refresh_transcript(self):
-        self.transcript_columns = self.app.output.get_size().columns - 7
+        # Hidden undersized layouts retain the minimum supported wrapping width.
+        self.transcript_columns = max(48, self.app.output.get_size().columns) - 9
         if self.entries:
             lines = transcript_lines(self.entries, self.show_details, self.transcript_columns)
             text = '\n'.join(value for _, value in lines)
@@ -491,7 +488,7 @@ class TerminalScreen:
         self.app.invalidate()
 
     def _resize_transcript(self, _app):
-        if self.transcript_columns != self.app.output.get_size().columns - 7:
+        if self.transcript_columns != max(48, self.app.output.get_size().columns) - 9:
             self._refresh_transcript()
 
     def say(self, value, *, detail=False):
@@ -547,12 +544,16 @@ class TerminalScreen:
     def activity(self, value, *, detail=False):
         self._on_ui(lambda: self._append(str(value), detail, 'activity'))
 
+    def turn_finished(self, outcome, elapsed):
+        from .terminal_status import worked_text
+        self._on_ui(lambda: self._append(worked_text(outcome, elapsed), kind='timing'))
+
     def warning(self, value):
         self._on_ui(lambda: self._append(str(value), kind='warning'))
 
     def browser_notice(self, value):
         if value.startswith('Browser ready:'):
-            self.say('Browser interface ready. Open with qode web. Stop with qode web --stop.')
+            self.say('Web interface ready. Open with qode web.')
             self.say(value, detail=True)
         else:
             self.say(value)

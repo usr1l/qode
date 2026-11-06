@@ -170,7 +170,7 @@ class TerminalScreenTests(unittest.TestCase):
         self.screen.progress(data)
         self.until(lambda: self.screen.task_progress is not None)
         self.assertTrue(self.screen.progress_visible())
-        self.assertIn('Tools completed 1', ''.join(text for _, text in self.screen.progress_fragments()))
+        self.assertIn('Tools 1', ''.join(text for _, text in self.screen.status_fragments()))
         with patch.object(self.screen, 'MAX_TRANSCRIPT', 1000):
             self.screen.start_stream(); self.screen.stream_text('x' * 2000); self.screen.stream_text('TAIL')
             self.until(lambda: self.screen.transcript.text.endswith('TAIL'))
@@ -180,6 +180,38 @@ class TerminalScreenTests(unittest.TestCase):
         self.assertIsNone(self.screen.task_progress)
         self.assertFalse(self.screen.progress_visible())
         self.pipe.send_text('\x04'); self.assertIsInstance(result.get(timeout=5), EOFError)
+
+    def test_rendered_progress_is_one_row_and_duration_stays_with_the_turn(self):
+        from prompt_toolkit.data_structures import Size
+        self.screen.message('user', 'Search for today’s basketball games.')
+        self.screen.activity('Searching the web: basketball games today')
+        self.screen.status('Waiting for model output')
+        self.screen.progress(dict(phase='waiting', label='Waiting for model output', step=2, requests=2,
+            tools_completed=1, tools_failed=0, active_tools=0, started_at=1000,
+            last_activity_at=int(time.time() * 1000)))
+        self.pipe.send_text('draft stays here')
+        self.until(lambda: self.screen.composer.text == 'draft stays here')
+        for width in (100, 60, 48):
+            previous = self.screen.app.render_counter
+            self.output.size = Size(rows=30, columns=width)
+            self.screen.app.invalidate()
+            self.until(lambda: self.screen.app.render_counter > previous
+                       and self.screen.app.renderer._last_screen is not None
+                       and self.screen.transcript.window.render_info is not None
+                       and self.screen.transcript.window.render_info.window_width == width - 9)
+            rendered = self.screen.app.renderer._last_screen
+            rows = [''.join(rendered.data_buffer[y][x].char for x in range(width)) for y in range(30)]
+            self.assertEqual(sum('Step 2' in row for row in rows), 1, rows)
+            status = next(row for row in rows if 'Step 2' in row)
+            self.assertIn('Tools 1', status)
+            self.assertTrue(any('Searching the web:' in row for row in rows))
+            self.assertEqual(self.screen.composer.text, 'draft stays here')
+        self.screen.turn_finished('completed', 332.5)
+        self.until(lambda: 'Worked for 5m 32s' in self.screen.transcript.text)
+        result = self.ask()
+        self.assertIn('Worked for 5m 32s', self.screen.transcript.text)
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), 'draft stays here')
 
     def test_shared_model_updates_label_and_keeps_draft_and_session(self):
         self.screen.session('session-shared')
@@ -452,10 +484,10 @@ class TerminalScreenTests(unittest.TestCase):
         self.until(lambda: 'Hello.' in self.screen.transcript.text)
         text = self.screen.transcript.text
         self.assertIn('System\n', text)
-        self.assertIn('You\n  > hi\n  > Assistant', text)
+        self.assertIn('You\nhi\nAssistant', text)
         self.assertIn('Tool activity\n', text)
-        self.assertIn('Warning\n    Memory budget exceeded', text)
-        self.assertIn('Assistant\n    Hello.', text)
+        self.assertIn('Warning\nMemory budget exceeded', text)
+        self.assertIn('Assistant\nHello.', text)
         self.assertNotIn('FIXTURE_SECRET', text)
         self.pipe.send_text('\x1bOQ')
         self.until(lambda: 'FIXTURE_SECRET' in self.screen.transcript.text)

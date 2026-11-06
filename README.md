@@ -249,6 +249,11 @@ from System, Warning, Error and Tool activity blocks. Model loading has its own 
 the browser startup summary keeps its authenticated URL under F2 details. Native
 web uses the same speaker/activity distinction with smaller activity text.
 Terminal font sizes follow your terminal application's settings.
+Messages and their speaker labels share one gutter. One status row combines the
+current phase, elapsed time and request/tool counts. Tool activity shows what is
+being searched, read or run, with full arguments under F2. After each task, a
+footer records `Worked for 5m 32s`, or identifies an interrupted/failed outcome
+with its elapsed time. The timer includes startup, approvals, tool work and cleanup.
 Mouse-wheel scrolling over Conversation moves its transcript without changing
 the message draft or prompt history. The message box ignores the wheel; Up/Down
 retain keyboard history and multiline navigation. Page Up/Down also scroll the

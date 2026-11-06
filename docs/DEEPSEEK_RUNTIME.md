@@ -296,6 +296,11 @@ installation; see [terminal design](TERMINAL_DESIGN.md).
 Typed terminal transcript entries distinguish speakers from system notices,
 errors and tool activity. Model loading occupies a separate bordered panel.
 F2 reveals detailed browser startup URLs; normal startup uses a short notice.
+The terminal uses one width-aware phase/counter row and a consistent message
+gutter. Native tool starts/results supply bounded action summaries and identified
+outcomes; full arguments remain in F2 details. A task timing footer measures the
+terminal turn through cleanup and preserves its actual outcome. These are terminal
+presentation changes; native web retains its own tools/process/duration views.
 The web-only `interface-presentation` plugin styles native chat flow attributes
 with speaker labels, smaller activity text and separate notice borders. It does
 not replace native components, event ownership or controls. See terminal design
