@@ -56,6 +56,18 @@ class PlainTerminal:
     def model(self, name, identifier, settings):
         pass
 
+    def edit_value(self, title, current, hint, parse):
+        current_text = 'LM Studio default' if current is None else str(current)
+        self.say(f'{title}. Current: {current_text}. {hint}')
+        while True:
+            text = self.ask('New value (Enter keeps current): ').strip()
+            if not text:
+                return None
+            try:
+                return parse(text)
+            except ValueError as exc:
+                self.say(str(exc))
+
     def choose_chat(self, title, options, default, groups):
         from .prompts import select_option
         return select_option(title, options + [(None, 'Cancel')], default, ask=self.ask, groups=groups)
@@ -272,7 +284,7 @@ def _chat_loop(config, ask, view):
                 from .profile_store import refresh_profiles
                 try:
                     config = refresh_profiles(config)
-                    saved = edit_model_profile(config, current_model, view, ask)
+                    saved = edit_model_profile(config, current_model, view)
                     config = refresh_profiles(config)
                     if saved:
                         from .model_profiles import settings_for_model

@@ -2,6 +2,28 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Terminal model-settings input repair, 2026-11-05
+
+Numeric `/settings` fields now use a dedicated editor. Previously they reused the
+chat composer, which ignored the field prompt, rejected blank Enter despite the
+keep-current instruction, recorded numeric entries as chat input, and returned to
+the settings menu after invalid input. The new control displays the current value
+and range, retains invalid input with an inline error, supports blank Enter and
+Esc cancellation, and preserves chat drafts/history. The menu retains its selected
+row. Values remain drafts until the explicit model-defaults save action. Plain
+input also retries invalid values. Both paths retain the existing field definitions
+and transactional store used by native web. Token counts still require full integers.
+
+Verification: all 213 Python tests passed with installed DeepSeek checks enabled
+and controlled providers. New keyboard tests cover integer/decimal edits, invalid
+input, blank Enter, cancellation, interrupted waits, shutdown, resize, chat-draft preservation, and
+save-only persistence through the complete editor flow. Real PTY previews at
+80x28 and 60x22 confirmed the field/error/menu display; the narrow preview also
+completed cancellation and exit. Model-service JavaScript, Python compilation,
+Bash syntax and whitespace checks passed. No personal settings, models or existing
+browser processes were changed. No live inference was needed. Paste/attachment
+work remains paused at the user's request.
+
 ## Automatic native browser startup, 2026-11-05
 
 Interactive `qode` now starts or reuses one native browser server asynchronously,

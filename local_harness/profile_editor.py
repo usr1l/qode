@@ -7,7 +7,7 @@ from .models import ModelManager, ModelError
 from .profile_store import read_profile, save_profile, field_value, set_field
 
 
-def edit_model_profile(config, current, view, ask):
+def edit_model_profile(config, current, view):
     manager = ModelManager(config)
     try:
         with model_access(config.state_dir):
@@ -21,12 +21,13 @@ def edit_model_profile(config, current, view, ask):
     saved = read_profile(config, row['key'])
     draft = deepcopy(saved['settings'])
     fields = saved['fields']
+    selected = 0
     while True:
         choices = [(index, field['label'] + ': ' + str(field_value(draft, field['path'])
                     if field_value(draft, field['path']) is not None else 'LM Studio default'))
                    for index, field in enumerate(fields)]
         choices.extend([('save', 'Save defaults for this model'), ('cancel', 'Cancel')])
-        chosen = view.choose('Model defaults: ' + row['name'], choices, 0)
+        chosen = view.choose('Model defaults: ' + row['name'], choices, selected)
         if chosen in (None, 'cancel'):
             return False
         if chosen == 'save':
@@ -36,6 +37,7 @@ def edit_model_profile(config, current, view, ask):
         if type(chosen) is not int or not 0 <= chosen < len(fields):
             raise ValueError('Choose a displayed setting.')
         field = fields[chosen]
+        selected = chosen
         if field['type'] == 'enum':
             value = view.choose(field['label'], [(item, item) for item in field['choices']],
                                 field_value(draft, field['path']))
@@ -47,15 +49,19 @@ def edit_model_profile(config, current, view, ask):
             if value is None:
                 continue
         else:
-            view.say(field['label'] + f" ({field['min']} to {field['max']}). Enter keeps the current value.")
-            text = ask('New value: ').strip()
-            if not text:
-                continue
-            try:
-                value = int(text) if field['type'] == 'int' else float(text)
-                if not field['min'] <= value <= field['max']:
-                    raise ValueError()
-            except ValueError:
-                view.say('Enter a number within the displayed range.')
+            kind = 'a whole number' if field['type'] == 'int' else 'a number'
+            hint = f"Enter {kind} from {field['min']} to {field['max']}."
+
+            def parse(text):
+                try:
+                    value = int(text) if field['type'] == 'int' else float(text)
+                    if field['min'] <= value <= field['max']:
+                        return value
+                except ValueError:
+                    pass
+                raise ValueError(hint)
+
+            value = view.edit_value(field['label'], field_value(draft, field['path']), hint, parse)
+            if value is None:
                 continue
         set_field(draft, field['path'], value)

@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from local_harness.config import RuntimeConfig
 from local_harness.model_selection import save_active_selection
@@ -85,6 +85,121 @@ class TerminalScreenTests(unittest.TestCase):
         result = self.ask()
         self.pipe.send_text('\x04')
         self.assertIsInstance(result.get(timeout=5), EOFError)
+
+    def edit_value(self):
+        result = queue.Queue()
+        threading.Thread(target=lambda: result.put(self.screen.edit_value(
+            'Context tokens', 32768, 'Enter a whole number from 1024 to 262144.', int)), daemon=True).start()
+        self.until(lambda: self.screen.field.active)
+        return result
+
+    def test_value_editor_keeps_chat_draft_and_history_separate(self):
+        self.pipe.send_text('unsent draft')
+        self.until(lambda: self.screen.composer.text == 'unsent draft')
+        transcript = self.screen.transcript.text
+        result = self.edit_value()
+        self.assertIn('32768', self.screen.field.hint)
+        self.assertFalse(self.screen.commands_visible())
+        self.pipe.send_text('65536\r')
+        self.assertEqual(result.get(timeout=5), 65536)
+        self.assertEqual(self.screen.composer.text, 'unsent draft')
+        self.assertEqual(self.screen.transcript.text, transcript)
+        self.assertEqual(list(self.screen.composer.buffer.history.get_strings()), [])
+        result = self.ask()
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), 'unsent draft')
+
+    def test_value_editor_blank_escape_control_c_and_shutdown_keep_current(self):
+        for key in ('\r', '\x1b', '\x03', '\x04'):
+            with self.subTest(key=repr(key)):
+                result = self.edit_value()
+                self.pipe.send_text(key)
+                self.assertIsNone(result.get(timeout=5))
+                self.assertFalse(self.screen.field.active)
+        result = self.edit_value()
+        self.screen.close()
+        self.assertIsNone(result.get(timeout=5))
+        self.assertIsNone(self.screen.edit_value('Closed', 1, '', int))
+
+    def test_value_editor_resize_blocks_hidden_submission_and_preserves_input(self):
+        from prompt_toolkit.data_structures import Size
+        result = self.edit_value()
+        self.pipe.send_text('65536')
+        self.until(lambda: self.screen.field.editor.text == '65536')
+        self.output.size = Size(rows=10, columns=35)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\r')
+        time.sleep(.15)
+        self.assertTrue(result.empty())
+        self.assertEqual(self.screen.field.editor.text, '65536')
+        self.output.size = Size(rows=28, columns=100)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), 65536)
+        result = self.edit_value()
+        self.output.size = Size(rows=10, columns=35)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\x1b')
+        self.assertIsNone(result.get(timeout=5))
+
+    def test_value_editor_interrupted_wait_restores_chat_focus(self):
+        with patch.object(self.screen.field.pending, 'get', side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.screen.edit_value('Context tokens', 32768, 'Enter a whole number.', int)
+        settled = threading.Event()
+        self.screen._on_ui(settled.set)
+        self.assertTrue(settled.wait(5))
+        self.assertFalse(self.screen.field.active)
+        self.assertTrue(self.screen.app.layout.has_focus(self.screen.composer))
+
+    def test_settings_keyboard_retries_invalid_values_and_saves_only_on_confirmation(self):
+        from local_harness.config import save_settings, saved_settings
+        from local_harness.profile_editor import edit_model_profile
+        from local_harness.profile_store import PROFILE_FIELDS
+        path = Path(self.directory.name) / 'settings.json'
+        save_settings(RuntimeConfig(state_dir=self.directory.name, context_tokens=32768), path)
+        config = RuntimeConfig.from_env(path)
+        original = path.read_bytes()
+        manager = Mock()
+        manager.inventory.return_value = {'models': [{'key': 'fixture', 'name': 'Fixture', 'instances': []}]}
+        result = queue.Queue()
+
+        def edit():
+            try:
+                result.put(edit_model_profile(config, 'fixture', self.screen))
+            except BaseException as exc:
+                result.put(exc)
+
+        with patch('local_harness.profile_editor.ModelManager', return_value=manager):
+            threading.Thread(target=edit, daemon=True).start()
+            self.until(lambda: self.screen.picker.active)
+            self.pipe.send_text('\r')
+            self.until(lambda: self.screen.field.active)
+            self.pipe.send_text('64k\r')
+            self.until(lambda: bool(self.screen.field.error))
+            self.assertIn('whole number', self.screen.field.error)
+            self.assertTrue(result.empty())
+            self.assertEqual(self.screen.field.editor.text, '64k')
+            self.pipe.send_text('\x1565536\r')
+            self.until(lambda: self.screen.picker.active)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertIn('65536', self.screen.picker.options[0][1])
+            self.pipe.send_text('\x1b[B\x1b[B\r')
+            self.until(lambda: self.screen.field.active)
+            self.pipe.send_text('2.1\r')
+            self.until(lambda: bool(self.screen.field.error))
+            self.pipe.send_text('\x150.35\r')
+            self.until(lambda: self.screen.picker.active)
+            self.assertEqual(self.screen.picker.index, 2)
+            self.assertEqual(path.read_bytes(), original)
+            self.pipe.send_text('\x1b[B' * (len(PROFILE_FIELDS) - 2) + '\r')
+            saved = result.get(timeout=5)
+        self.assertIsInstance(saved, dict)
+        profile = saved_settings(path).model_profiles['fixture']
+        self.assertEqual(profile['context_tokens'], 65536)
+        self.assertEqual(profile['temperature'], .35)
+        self.assertNotIn('You\n', self.screen.transcript.text)
+        manager.adapter.close.assert_called_once()
 
 
     def test_resize_blocks_hidden_submission_and_keeps_draft(self):

@@ -48,7 +48,7 @@ class TerminalScreen:
         from prompt_toolkit import Application
         from prompt_toolkit.document import Document
         from prompt_toolkit.history import InMemoryHistory
-        from prompt_toolkit.key_binding import KeyBindings
+        from prompt_toolkit.key_binding import KeyBindings, ConditionalKeyBindings, merge_key_bindings
         from prompt_toolkit.layout import HSplit, VSplit, Layout, Window, ConditionalContainer
         from prompt_toolkit.layout.controls import FormattedTextControl
         from prompt_toolkit.layout.margins import ScrollbarMargin
@@ -58,6 +58,7 @@ class TerminalScreen:
         from prompt_toolkit.styles import Style
         from prompt_toolkit.widgets import Frame, TextArea
         from .terminal_picker import TerminalPicker
+        from .terminal_field import TerminalField
         from .terminal_progress import TerminalModelProgress
 
         self.Document = Document
@@ -79,6 +80,7 @@ class TerminalScreen:
         self.commands_dismissed = False
         self.picker = TerminalPicker(self)
         self.model_activity = TerminalModelProgress(self)
+        self.field = TerminalField(self)
 
         class TranscriptLexer(Lexer):
             def lex_document(self, document):
@@ -237,17 +239,23 @@ class TerminalScreen:
             ConditionalContainer(text_row(self.command_fragments, height=self.command_height,
                                           dont_extend_height=True), Condition(self.commands_visible)),
             ConditionalContainer(Frame(self.composer, title=' Message ', style='class:composer'),
-                                 Condition(lambda: not self.picker.active)),
+                                 Condition(lambda: not self.picker.active and not self.field.active)),
+            ConditionalContainer(self.field.container, Condition(lambda: self.field.active)),
             text_row(self.footer, height=1),
         ])
         normal = VSplit([Window(width=2), body, Window(width=2)])
-        small = text_row('Qode: enlarge this window to show the editor.\nDraft preserved. Ctrl+C stops work; Ctrl+D exits when empty.',
-                         wrap_lines=True)
+        small = text_row(lambda: 'Qode: enlarge this window to show the editor.\n' +
+                         ('Value preserved. Esc cancels.' if self.field.active else
+                          'Draft preserved. Ctrl+C stops work; Ctrl+D exits when empty.'), wrap_lines=True)
         root = HSplit([
             ConditionalContainer(normal, Condition(lambda: not self.small())),
             ConditionalContainer(small, Condition(self.small)),
         ])
-        self.app = Application(layout=Layout(root, focused_element=self.composer), key_bindings=keys,
+        bindings = merge_key_bindings([
+            ConditionalKeyBindings(keys, Condition(lambda: not self.field.active)),
+            ConditionalKeyBindings(self.field.keys, Condition(lambda: self.field.active)),
+        ])
+        self.app = Application(layout=Layout(root, focused_element=self.composer), key_bindings=bindings,
                                full_screen=True, mouse_support=False,
                                style=Style.from_dict({'brand': 'bold ansicyan', 'accent': 'ansicyan',
                                                       'role': 'bold', 'subtle': 'ansibrightblack',
@@ -263,6 +271,8 @@ class TerminalScreen:
         return size.columns < 48 or size.rows < self.minimum_height()
 
     def minimum_height(self):
+        if self.field.active:
+            return max(14, self.startup_height() + self.row_height(self.workspace_line) + self.field.height() + 5)
         editor_rows = min(6, max(2, self.composer.buffer.document.line_count + 1))
         return max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 9
                    + self.model_activity.height())
@@ -273,7 +283,7 @@ class TerminalScreen:
 
     def commands_visible(self):
         document = self.composer.buffer.document
-        return (not self.picker.active and not self.commands_dismissed and not self.small()
+        return (not self.picker.active and not self.field.active and not self.commands_dismissed and not self.small()
                 and document.is_cursor_at_the_end and document.text.startswith('/')
                 and not any(char.isspace() for char in document.text))
 
@@ -326,7 +336,7 @@ class TerminalScreen:
         return sum(max(1, (text_width(line) + width - 1) // width) for line in text.split('\n'))
 
     def footer(self):
-        if self.picker.active:
+        if self.picker.active or self.field.active:
             value = ''
         elif self.commands_visible():
             options = self.command_options()
@@ -373,6 +383,7 @@ class TerminalScreen:
             finally:
                 self.ready.set()
                 self.picker.close()
+                self.field.close()
                 if not self.closed:
                     try:
                         self.pending.put_nowait(EOFError())
@@ -423,6 +434,9 @@ class TerminalScreen:
 
     def choose(self, title, options, default=None):
         return self.picker.choose(title, options, default)
+
+    def edit_value(self, title, current, hint, parse):
+        return self.field.edit(title, current, hint, parse)
 
     def choose_chat(self, title, options, default, groups):
         return self.picker.choose(title, options, default, groups=groups, expanded=True)
@@ -476,6 +490,7 @@ class TerminalScreen:
     def close(self):
         self.closed = True
         self.picker.close()
+        self.field.close()
         try:
             self.pending.put_nowait(EOFError())
         except queue.Full:

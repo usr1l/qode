@@ -19,6 +19,7 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `terminal_commands.py`: command registry for terminal discovery, help and validation.
 - `terminal_screen.py`: full-screen layout, input and rendering, with plain fallback.
 - `terminal_picker.py`: transient keyboard choices over shared menu layout helpers.
+- `terminal_field.py`: temporary value entry, validation feedback and focus separate from chat input.
 - `model_picker.py`: explicit client selection and confirmed loading through shared model services.
 - `model_profiles.py`, `profile_store.py`: canonical per-model defaults, validation,
   atomic user edits and stale-write detection. `profile_editor.py` owns terminal editing;

@@ -159,14 +159,36 @@ class ModelProfileTests(unittest.TestCase):
 
     def test_terminal_settings_save_without_loading_and_cancel_preserves_file(self):
         from local_harness.profile_editor import edit_model_profile
+        from local_harness.terminal_chat import PlainTerminal
         self.backend.models[0]['loaded_instances'] = [instance('loaded-a')]
+        view = PlainTerminal(ask=lambda _: '98304')
         with patch('local_harness.profile_editor.ModelManager', return_value=self.manager):
-            self.assertTrue(edit_model_profile(self.config, 'loaded-a', View([0, 'save']), lambda _: '98304'))
+            with patch.object(view, 'choose', side_effect=[0, 'save']), patch.object(view, 'say'):
+                self.assertTrue(edit_model_profile(self.config, 'loaded-a', view))
             original = self.path.read_bytes()
-            self.assertFalse(edit_model_profile(self.config, 'loaded-a', View([0, 'cancel']), lambda _: '131072'))
+            view.ask = lambda _: '131072'
+            with patch.object(view, 'choose', side_effect=[0, 'cancel']), patch.object(view, 'say'):
+                self.assertFalse(edit_model_profile(self.config, 'loaded-a', view))
         self.assertEqual(self.path.read_bytes(), original)
         self.assertEqual(saved_settings(self.path).model_profiles['a']['context_tokens'], 98304)
         self.assertFalse(any(action == 'load' for action, _ in self.adapter.calls))
+
+    def test_plain_settings_retry_invalid_numbers_and_keep_blank_values(self):
+        from local_harness.profile_editor import edit_model_profile
+        from local_harness.terminal_chat import PlainTerminal
+        replies = iter(['64k', '262145', '98304', 'NaN', '2.1', '.4', ''])
+        view = PlainTerminal(ask=lambda _: next(replies))
+        with patch('local_harness.profile_editor.ModelManager', return_value=self.manager), \
+                patch.object(view, 'choose', side_effect=[0, 2, 1, 'save']) as choose, \
+                patch.object(view, 'say') as say:
+            self.assertTrue(edit_model_profile(self.config, 'a', view))
+        saved = saved_settings(self.path).model_profiles['a']
+        self.assertEqual(saved['context_tokens'], 98304)
+        self.assertEqual(saved['temperature'], .4)
+        self.assertEqual(saved['max_output_tokens'], 2048)
+        self.assertEqual([call.args[2] for call in choose.call_args_list], [0, 0, 2, 1])
+        errors = [call.args[0] for call in say.call_args_list if call.args[0].startswith('Enter ')]
+        self.assertEqual(len(errors), 4)
 
     def test_bad_profiles_fail_before_model_operations(self):
         for profiles in ([], {'a': {'endpoint': 'http://remote/'}}, {'a': {'context_tokens': True}},

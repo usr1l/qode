@@ -78,6 +78,22 @@ operation must succeed before the header changes. Cancellation keeps its indicat
 through the existing bounded cleanup. Drafts remain editable, while submission stays
 blocked until the operation settles. Resize includes the panel in required height.
 
+## Model defaults
+
+`/settings` uses the same per-model fields and transactional store as native web.
+Selecting a numeric field opens a dedicated value editor with the current value,
+type and limits. Enter validates the entry and updates only the draft; invalid
+input remains editable with an inline error. Blank Enter or Esc keeps the value,
+and Ctrl+U clears the entry. The settings menu retains the selected row after
+editing. Only its explicit save action persists the draft.
+
+`terminal_field.py` owns the temporary editor, focus, keyboard bindings and
+shutdown cleanup. Its buffer does not touch the chat draft, transcript or input
+history. Resize preserves the entry and blocks submission while hidden; cancel
+remains available. The plain fallback uses the same parser and retries invalid
+input. Numeric token counts use full integers, not K suffixes. The browser keeps
+its native numeric controls and the shared model-profile save behavior.
+
 ## Saved chats
 
 Left Arrow with empty idle input, or `/chats`, opens an expanded grouped picker.

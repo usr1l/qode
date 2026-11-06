@@ -176,6 +176,13 @@ model**). Both interfaces save into `~/.config/local-llm-harness/config.json`, o
 your explicit `--config` file. Each quantization variant keeps its own profile.
 Your saved edits remain in effect; starting recommendations are not reapplied.
 
+In the full-screen terminal, select a setting and press Enter. Numeric fields open
+a separate editor showing the current value and allowed range. Type the full
+number, such as `65536` rather than `64k`, and press Enter to update the draft.
+Ctrl+U clears the entry; blank Enter or Esc keeps the current value. Invalid input
+stays open for correction. Select **Save defaults for this model** to persist edits.
+The plain terminal also retries invalid numbers and keeps values on blank Enter.
+
 You can change context, output, temperature, GPU offload, prediction slots, batch
 sizes and cache options. Saving does not load or interrupt a model. After changing
 load settings, use terminal `/models` to confirm a reload, or `qode load MODEL`.
