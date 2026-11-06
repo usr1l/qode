@@ -2,6 +2,44 @@
 
 Updated 2026-11-06. Verify Git and live service state before relying on observations.
 
+## Search-first research and integration, 2026-11-06
+
+The user selected Bing RSS to avoid accounts and another service. Both launch
+compositions now select the `qode-bing-rss` native search provider and anonymous
+HTTP fetch. Core tool catalogs expose `web_search` and `web_fetch` immediately;
+the existing `browsing` discovery group now owns interactive browser tools and
+their instructions. Existing group names/history remain readable. Shared guidance
+prefers text search/fetch for factual research and the browser for interaction.
+No search failure automatically opens Chrome, retries or chooses another provider.
+
+The provider reuses native HTTP transport and native web tool formatting. A focused
+network-free Python helper parses bounded RSS into citeable source metadata and
+rejects malformed/oversized XML and DTD/entities. Parser children receive no
+inherited credentials, honor cancellation and finish during shutdown. Native
+search query arrays now participate in repeated-retrieval detection. No runtime
+patch, dependency installation, user settings edit or live model load occurred.
+See WEB_RESEARCH.md for the feed's best-effort boundary and provider architecture.
+
+The full installed-runtime/browser suite passed all 346 tests with no skips using
+DeepSeek 0.2.1-rc.5 and private controlled providers. Afterward, all six focused
+search checks passed, including an added repeated-HTTP-429 failure test. Web and
+headless checks prove sources/page text reach follow-up requests before browser
+tools load, and existing browser approvals, UI/drafts, settings, compaction and
+model behavior remain covered. The discovery compaction fixture now leaves 24K
+for its current message plus core schemas; production context limits are unchanged.
+Python/JavaScript/Bash syntax, model-service behavior and whitespace checks passed.
+
+A separate live check through the actual native HTTP transport and this provider
+returned five source links including NBA/ESPN. This was retrieval only, not LM
+Studio generation or a guarantee of model tool selection or answer freshness.
+
+At the integration check, dev already contained 8fee0e9 and 8e22eca through e9b5340.
+Search work uses feat/search-first from that existing dev revision. This
+checkpoint adds only the search change on top of that dev baseline; other branches,
+worktrees, running interfaces and unrelated scripts/dev_runtime remain untouched.
+Fresh terminal/native web launches adopt the overlay. Save browser drafts before
+an explicit managed web restart; this work did not restart the user's interfaces.
+
 ## Independent terminal wheel scrolling, 2026-11-06
 
 The full-screen UI now enables native mouse reporting. Wheel events over the

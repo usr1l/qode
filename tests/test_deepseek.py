@@ -342,9 +342,15 @@ class NativeDeepSeekTests(unittest.TestCase):
                     elif live_progress:
                         delta, finish = {'role': 'assistant', 'content': 'DELAYED_BROWSER_PREFIX'}, 'stop'
                     elif len(browser_model_requests) == 1:
+                        delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'search-source', 'type': 'function',
+                            'function': {'name': 'web_search', 'arguments': '{"queries":["basketball today"]}'}}]}, 'tool_calls'
+                    elif len(browser_model_requests) == 2:
+                        delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'fetch-source', 'type': 'function',
+                            'function': {'name': 'web_fetch', 'arguments': '{"url":"https://example.test/schedule"}'}}]}, 'tool_calls'
+                    elif len(browser_model_requests) == 3:
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'load-browser', 'type': 'function',
                             'function': {'name': 'load_tools', 'arguments': '{"groups":["browsing"]}'}}]}, 'tool_calls'
-                    elif len(browser_model_requests) == 2:
+                    elif len(browser_model_requests) == 4:
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'web-browser', 'type': 'function',
                             'function': {'name': 'browser', 'arguments': '{"action":"open","headless":true}'}}]}, 'tool_calls'
                     else:
@@ -391,7 +397,8 @@ class NativeDeepSeekTests(unittest.TestCase):
                     program = '''import sys
 from unittest.mock import patch
 from local_harness.config import RuntimeConfig
-from local_harness.deepseek_launch import launch
+from local_harness.deepseek_launch import launch, launch_patch
+from pathlib import Path
 from test_models import Backend, FakeAdapter
 from local_harness.models import ModelManager
 import json, urllib.request
@@ -402,7 +409,12 @@ class LiveFixture(Backend):
             self.models = json.load(response)['models']
         return super().request(path, body)
 backend = LiveFixture([])
-with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(config, backend, FakeAdapter(backend))):
+def overlay(*args, **kwargs):
+    return launch_patch(*args, **kwargs) + [
+        {'id': 'web', 'config': {'searchProvider': 'qode-bing-rss', 'fetchProvider': 'qode-fixture-http'}},
+        {'insert': [{'id': 'fixture-web-search', 'name': str(Path.cwd()/'tests/fixtures/search_provider.mjs')}]}]
+with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(config, backend, FakeAdapter(backend))), \
+     patch('local_harness.deepseek_launch.launch_patch', side_effect=overlay):
     raise SystemExit(launch(config, web=True, port=int(sys.argv[2]), no_open=True))
 '''
                     command = [sys.executable, '-c', program, str(root/'config.json'), str(port)]
@@ -496,10 +508,13 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         preview = next(m['content'] for m in reversed(retrieval_requests[1]['messages']) if m['role'] == 'tool')
                         self.assertLess(len(preview), 12000)
                         self.assertIn('Full formatted result stored at:', preview)
-                        self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
-                        self.assertNotIn('web_fetch', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
+                        self.assertNotIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
+                        self.assertIn('web_search', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
+                        self.assertIn('web_fetch', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
-                        self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[1]['tools']])
+                        self.assertIn('SEARCH_SOURCE_FIXTURE', json.dumps(browser_model_requests[1]['messages']))
+                        self.assertIn('PAGE SOURCE FIXTURE', json.dumps(browser_model_requests[2]['messages']))
+                        self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[3]['tools']])
                         self.assertIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])
                         self.assertNotIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])
                         self.assertNotIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-1]['tools']])

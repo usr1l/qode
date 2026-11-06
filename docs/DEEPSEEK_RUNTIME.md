@@ -167,10 +167,22 @@ reported separately.
 
 ### Retrieval loops and tool output
 
-The `browser` schema and its instructions remain visible in the core catalog.
-Its search action needs no provider API key; optional `web_fetch` and `web_search`
-remain in the deferred browsing group. The shared instructions prefer search
-results and rendered page text over guessed endpoints and raw HTML dumps.
+Native `web_search` and `web_fetch` remain in the core catalog. The shared
+`web-search/` plugin registers the `qode-bing-rss` search provider through
+`ctx.web.registerSearchProvider`; the launch overlay selects it alongside native
+anonymous HTTP fetch (`http`). It retrieves Bing RSS through `ctx.web.fetch`, then
+uses the bounded Python RSS parser to return titles, source URLs, snippets and
+available dates. It creates no browser worker or auxiliary model request and
+requires no search API key. See [web research](WEB_RESEARCH.md) for limits and
+verification. Installed native dependencies and the runtime lock are unchanged.
+
+The `browsing` discovery group now holds interactive `browser` and its matching
+instructions. Existing saved group names remain readable; saved selections keep
+their scope. Default instructions prefer search/fetch for factual research and
+reserve browser tools for interaction, sign-in, screenshots or JavaScript content.
+All tools/PTC/custom compositions retain their existing catalog policy. Browser
+actions and permissions remain unchanged. Native web settings still own explicit
+provider changes; no search-provider retry or fallback is added.
 
 The shared `retrieval-policy/` plugin uses native `tools.guard`, `tools/result`
 and `agent/pre-step` hooks. Each local-provider agent gets a fresh budget on
@@ -187,6 +199,8 @@ Classification covers browser search/open, web fetch/search, common curl/wget
 commands and recognizable Python/JavaScript HTTP calls. It is a bounded heuristic,
 not a complete network detector or permission boundary. Changed shell syntax,
 background jobs, unrelated tools and semantic reasoning loops can fall outside it.
+The native search tool's `queries` array is normalized for repeated-call detection;
+a multi-query tool call consumes one retrieval attempt in this heuristic budget.
 The budget also limits valid long research turns; a user follow-up starts a fresh
 budget. PTC nested retrievals share their calling agent's budget. No model-driven
 retry, generation timeout, custom agent loop or automatic history rewrite is added.

@@ -1,6 +1,9 @@
 # Dedicated browser
 
 Qode's native DeepSeek terminal and web compositions expose one `browser` tool.
+Routine internet research uses native `web_search` and `web_fetch` without opening
+this browser. With On demand tool loading, the agent loads the `browsing` group
+when a task needs interactive websites. See [web research](WEB_RESEARCH.md).
 The web app also registers a Browser card in the right sidebar's Start page. Its
 address bar, tabs, live page image, click, text, key, history and scroll controls
 operate the same browser as the agent. The panel displays rendered images through
@@ -51,9 +54,9 @@ forward, reload, close, status and stop. Page actions require the exact tab ID.
 Snapshots return bounded page text and up to 150 visible interactive elements,
 with references and viewport bounds. References expire after another snapshot or
 navigation. Actions never evaluate model-supplied JavaScript or shell strings.
-Native `web_fetch` remains available for anonymous public text/HTML retrieval.
-Native `web_search` retains DeepSeek's separate credential-dependent cloud search;
-the browser's search action uses an ordinary search-engine page with the local model.
+Native `web_fetch` reads anonymous public text/HTML. Native `web_search` defaults
+to Qode's Bing RSS provider without a key or extra model request. The browser's
+explicit search action still opens an ordinary search-engine page in a tab.
 
 Agent clicks, typing, key presses, tab closing and browser shutdown request a native
 one-time approval unless the conversation has Full access. Reject/unavailable

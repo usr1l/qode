@@ -40,6 +40,7 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes('BROWSER_WEB_DONE'), {timeout: 15000})
     .catch(async error => { console.log(JSON.stringify({text: await page.evaluate(() => document.body.innerText), errors})); throw error; });
   await page.waitForSelector('style[data-plugin-css="@qode/interface-presentation"]');
+  console.log('Native web: direct search and page fetch returned sources before browser tools were loaded.');
   const hierarchy = await page.evaluate(() => [...document.querySelectorAll('[data-chat-flow-kind]')].map(element => ({
     kind: element.dataset.chatFlowKind, label: getComputedStyle(element, '::before').content,
     size: getComputedStyle(element).fontSize, border: getComputedStyle(element).borderTopWidth,

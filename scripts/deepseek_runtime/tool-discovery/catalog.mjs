@@ -1,7 +1,7 @@
 // Defer only known optional capabilities. Custom tools remain visible.
 export const GROUPS = {
-  browsing: {description: 'Browse websites, search the web and fetch pages.',
-    tools: ['web_fetch', 'web_search'], sections: ['tool:web_fetch', 'tool:web_search']},
+  browsing: {description: 'Interact with websites using clicks, forms, sign-in and screenshots. Ordinary research uses web_search and web_fetch without this group.',
+    tools: ['browser'], sections: ['qode-browser']},
   goals: {description: 'Create, inspect and update persistent task goals.',
     tools: ['create_goal', 'get_goal', 'update_goal'], sections: ['tool:goal']},
   delegation: {description: 'Delegate work to agents, control agents and run workflows.',

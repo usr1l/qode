@@ -5,6 +5,8 @@ export function retrievalKey(name, args = {}) {
   if (!args || typeof args !== 'object') return null;
   let target;
   if (name === 'browser' && ['search', 'open'].includes(args.action)) target = args.query || args.url;
+  else if (name === 'web_search' && Array.isArray(args.queries))
+    target = JSON.stringify([...new Set(args.queries.filter(query => typeof query === 'string').map(query => query.trim()))].sort());
   else if (['web_fetch', 'web_search'].includes(name)) target = args.url || args.query;
   else if (name === 'bash' && typeof args.command === 'string'
       && /https?:\/\//i.test(args.command)

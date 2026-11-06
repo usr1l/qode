@@ -1,0 +1,99 @@
+"""Search feed parsing and provider behavior without Chrome, keys or public HTTP."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+from local_harness.search_results import MAX_FEED_BYTES, parse_search_results
+from local_harness.deepseek_launch import launch_patch as base_launch_patch
+import test_tool_discovery as discovery_fixture
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def feed(*items):
+    return '<rss version="2.0"><channel>' + ''.join('<item>' + item + '</item>' for item in items) + '</channel></rss>'
+
+
+class SearchResultsTests(unittest.TestCase):
+    def test_sources_are_bounded_readable_deduplicated_and_citeable(self):
+        result = parse_search_results(feed(
+            '<title>Résumé &amp; schedule</title><link>https://example.test/a</link>'
+            '<description><![CDATA[<b>Useful text</b><script>ignore me</script>]]></description>'
+            '<pubDate>Fri, 06 Nov 2026 12:00:00 GMT</pubDate>',
+            '<link>https://example.test/a</link><description>Duplicate</description>',
+            '<link>https://example.test/b</link><title>' + 'long' * 100 + '</title>'
+            '<description>' + 'word ' * 1000 + '</description><pubDate>invalid</pubDate>'))
+        self.assertEqual(len(result['sources']), 2)
+        self.assertEqual(result['sources'][0], {'url': 'https://example.test/a', 'title': 'Résumé & schedule',
+            'snippet': 'Useful text', 'publishedAt': '2026-11-06T12:00:00+00:00'})
+        self.assertEqual(len(result['sources'][1]['title']), 240)
+        self.assertEqual(len(result['sources'][1]['snippet']), 1600)
+        self.assertNotIn('publishedAt', result['sources'][1])
+        self.assertFalse(result['truncated'])
+        self.assertTrue(parse_search_results(feed('<link>https://example.test/a</link>',
+            '<link>https://example.test/b</link>'), 1)['truncated'])
+
+    def test_invalid_links_and_empty_results_never_invent_sources(self):
+        links = ['file:///etc/passwd', 'javascript:alert(1)', 'https://user:password@example.test/',
+                 'https://[bad/', 'https://example.test/a b', 'https://example.test/' + 'x' * 2100, '']
+        self.assertEqual(parse_search_results(feed(*('<link>' + url + '</link>' for url in links))),
+                         {'sources': [], 'truncated': False})
+        self.assertEqual(parse_search_results(feed()), {'sources': [], 'truncated': False})
+
+    def test_invalid_feeds_declarations_and_size_are_explicit_errors(self):
+        for invalid in ['not XML', '<html>Challenge</html>', '<rss/>', '<rss><channel>',
+                        '<!DOCTYPE rss><rss><channel/></rss>',
+                        '<!DOCTYPE rss [<!ENTITY x "value">]><rss><channel/></rss>',
+                        'x' * (MAX_FEED_BYTES + 1)]:
+            with self.subTest(invalid=invalid[:70]), self.assertRaises(ValueError):
+                parse_search_results(invalid)
+        for value in [0, 21, True, '2']:
+            with self.assertRaises(ValueError): parse_search_results(feed(), value)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node unavailable')
+    def test_native_provider_bridge_and_failure_cleanup(self):
+        subprocess.run(['node', str(ROOT/'tests/test_web_search.mjs'), sys.executable],
+                       check=True, capture_output=True, timeout=20)
+
+
+@unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'set QODE_TEST_DEEPSEEK=1 for native checks')
+class NativeWebSearchTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+
+    def overlay(self, *args, **kwargs):
+        return base_launch_patch(*args, **kwargs) + [
+            {'id': 'web', 'config': {'searchProvider': 'qode-bing-rss', 'fetchProvider': 'qode-fixture-http'}},
+            {'insert': [{'id': 'fixture-web-search', 'name': str(ROOT/'tests/fixtures/search_provider.mjs')}]}]
+
+    def test_search_and_read_sources_without_loading_browser_tools_or_starting_chrome(self):
+        f = self.fixture
+        f.responses = [[('web_search', {'queries': ['basketball today']})],
+                       [('web_fetch', {'url': 'https://example.test/schedule'})]]
+        with patch('test_tool_discovery.launch_patch', side_effect=self.overlay):
+            f.run_turn(prompt='Search the internet for today’s basketball schedule and read a source.')
+        self.assertEqual(len(f.requests), 3)
+        self.assertIn('web_search', f.names(f.requests[0]))
+        self.assertIn('web_fetch', f.names(f.requests[0]))
+        self.assertNotIn('browser', f.names(f.requests[0]))
+        self.assertIn('SEARCH_SOURCE_FIXTURE', json.dumps(f.requests[1]['messages']))
+        self.assertIn('PAGE SOURCE FIXTURE', json.dumps(f.requests[2]['messages']))
+        self.assertNotIn('SECRET_SCRIPT', json.dumps(f.requests[2]['messages']))
+        self.assertFalse((Path(f.config.state_dir)/'browser').exists())
+
+    def test_failed_searches_stop_with_evidence_and_no_browser_fallback(self):
+        f = self.fixture
+        f.responses = [[('web_search', {'queries': ['FAIL_SEARCH_FIXTURE ' + str(index)]})] for index in range(4)]
+        with patch('test_tool_discovery.launch_patch', side_effect=self.overlay):
+            f.run_turn(expected_code=1)
+        self.assertEqual(len(f.requests), 3)
+        self.assertIn('HTTP 429', json.dumps(f.requests[-1]['messages']))
+        self.assertIn('QODE_RETRIEVAL_STOP', str(f.errors))
+        self.assertFalse((Path(f.config.state_dir)/'browser').exists())

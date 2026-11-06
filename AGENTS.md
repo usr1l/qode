@@ -38,6 +38,9 @@ behavior; document discrepancies rather than assuming historical plans still app
   Chrome lifecycle, private worker transport and pinned Puppeteer dependency.
 - `scripts/deepseek_runtime/browser/`: shared native browser tool and authenticated
   web sidebar panel. Browser state stays outside per-turn harness processes.
+- `search_results.py`, `scripts/search_results.py`: bounded, network-free RSS source
+  parsing. `scripts/deepseek_runtime/web-search/` registers anonymous HTTP search
+  through DeepSeek's native web service for both interfaces.
 - `scripts/deepseek_runtime/`: locked npm dependency manifests and Node preload.
 - `model_relay.py`, `http_relay.py`: coordinated fixed-upstream HTTP forwarding.
 - `models.py`, `model_catalog.py`, `model_operations.py`, `model_transport.py`, `model_profile.py`,

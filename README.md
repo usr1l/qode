@@ -179,9 +179,9 @@ its settings; switching the shared model preserves them. New chats start from th
 model defaults. Existing chats keep their saved values when defaults change.
 
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
-The model starts with coding, image reading, the `browser` tool and essential
+The model starts with coding, image reading, `web_search`, `web_fetch` and essential
 controls, plus a short capability index. It calls `load_tools` to add optional
-web fetch/search providers, goals, delegation,
+interactive browsing, goals, delegation,
 workflows or scheduling when available. Each chat retains its own loaded groups
 across resume and compaction. Choose **All tools** in chat settings to expose the
 full catalog on the next turn. PTC, Minimal, Creator, custom presets and subagents
@@ -189,7 +189,14 @@ retain their existing catalogs in this release. Custom tools remain visible.
 Discovery preserves native permissions and context limits. It can add a model
 request; reduced schema size does not guarantee lower task latency.
 
-Qode directs internet lookups to the browser's search action. Both interfaces stop a
+Qode uses text search and page fetching for ordinary internet lookups. Search
+defaults to Bing RSS without an account or API key and opens no browser tabs.
+Interactive browsing remains available for clicks, forms, sign-in, screenshots
+and pages that need JavaScript. Search feeds can fail or return limited results;
+Qode reports that without automatically switching providers or opening a browser.
+See [web research](docs/WEB_RESEARCH.md) for the provider, limits and verification.
+
+Both interfaces stop a
 local-model turn after three consecutive failed or empty retrievals, reject a
 third identical retrieval, and allow at most 12 retrieval attempts per turn.
 The stop message explains the reason; a follow-up starts a new budget and retains
@@ -362,10 +369,9 @@ to submit, and the scroll/history controls to navigate. The native pane's fullsc
 control gives the page more space. This browser has its own persistent profile;
 you can sign into sites there without importing your regular browser's cookies.
 
-Both interfaces can use it when you ask, for example: “Open https://pptr.dev and
-find the headless-mode documentation.” Browser search uses ordinary Bing pages
-by default and needs no API key. The native `web_fetch` tool also reads public text
-pages; native `web_search` uses DeepSeek's separate optional cloud search credential.
+Both interfaces can use the browser for interactive tasks. An ordinary request
+such as “Find today's basketball games” uses search results and source text.
+Explicit browser search still opens an ordinary Bing page in a tab by default.
 Search providers can challenge or block requests; Qode reports that outcome.
 
 Headless mode is the default and works without a desktop display. Terminal `/browser`

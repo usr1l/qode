@@ -97,34 +97,37 @@ class NativeToolDiscoveryTests(unittest.TestCase):
 
     def test_discovery_denies_premature_calls_and_survives_resume_model_switch_and_isolation(self):
         self.responses = [[('load_tools', {'groups': ['invalid']})],
-            [('load_tools', {'groups': ['browsing']}), ('web_fetch', {'url': 'http://example.invalid'})],
+            [('load_tools', {'groups': ['browsing']}), ('browser', {'action': 'status'})],
             [('browser', {'action': 'status'})]]
         session = self.run_turn()
         self.assertIn('load_tools', self.names(self.requests[0]))
         self.assertIn('fixture_echo', self.names(self.requests[0]))
-        self.assertIn('browser', self.names(self.requests[0]))
-        self.assertNotIn('web_fetch', self.names(self.requests[0]))
-        self.assertNotIn('web_fetch', self.names(self.requests[1]))
-        self.assertIn('web_fetch', self.names(self.requests[2]))
+        self.assertNotIn('browser', self.names(self.requests[0]))
+        self.assertIn('web_search', self.names(self.requests[0]))
+        self.assertIn('web_fetch', self.names(self.requests[0]))
+        self.assertNotIn('browser', self.names(self.requests[1]))
+        self.assertIn('browser', self.names(self.requests[2]))
         self.assertIn('TOOL_NOT_LOADED', json.dumps(self.requests[2]['messages']))
         self.assertIn('"running":false', json.dumps(self.requests[3]['messages']).replace(' ', '').replace('\\"', '"'))
         self.assertNotIn('workflow', self.names(self.requests[-1]))
         self.assertEqual(len(self.requests), 4)
         for _ in range(3):
             self.run_turn()
-            self.assertNotIn('web_fetch', self.names(self.requests[-1]))
+            self.assertNotIn('browser', self.names(self.requests[-1]))
         self.manager.backend.models[0]['loaded_instances'] = []
         self.manager.backend.models[1]['loaded_instances'] = [instance('switched-instance')]
         self.run_turn(session)
-        self.assertIn('web_fetch', self.names(self.requests[-1]))
+        self.assertIn('browser', self.names(self.requests[-1]))
         self.assertEqual(self.requests[-1]['model'], 'switched-instance')
         for index in range(3):
             self.run_turn(session, prompt=f'Remember LAZY_MARKER {index}. ' + 'details ' * 4500)
         record = view_thread(self.config, session)
-        save_thread(self.config, session, {**record['settings'], 'context_tokens': 16384,
+        # Leave room for the current message and core search/fetch schemas while
+        # verifying that a previously compacted conversation keeps its selection.
+        save_thread(self.config, session, {**record['settings'], 'context_tokens': 24576,
                     'max_output_tokens': 512}, record['revision'])
         self.run_turn(session)
-        self.assertIn('web_fetch', self.names(self.requests[-1]))
+        self.assertIn('browser', self.names(self.requests[-1]))
 
         self.assertIn('<compacted-summary>', json.dumps(self.requests[-1]['messages']))
 
