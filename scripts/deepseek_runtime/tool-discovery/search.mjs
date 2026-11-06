@@ -25,16 +25,16 @@ export function searchCatalog(tools, query, available = availableGroups(tools)) 
     sum + (labels.has(token) ? 4 : descriptions.has(token) ? 1 : 0), 0);
   const grouped = new Set(available.flatMap(name => GROUPS[name].tools));
   const named = new Set(words(normalized));
-  const nameBonus = members => members.some(tool => named.has(tool.name.toLowerCase())) ? 8 : 0;
+  const nameBonus = members => members.some(tool => named.has(tool.name.toLowerCase())) ? 4 : 0;
   const visible = tools.filter(tool => !grouped.has(tool.name) && ![LOADER, SEARCHER].includes(tool.name)).map(tool => ({
-    members: [tool], score: scoreOf(terms(tool.name.replaceAll('_', ' ') + ' ' + (TOOL_ALIASES[tool.name] ?? '')),
+    members: [tool], score: scoreOf(terms(tool.name + ' ' + tool.name.replaceAll('_', ' ') + ' ' + (TOOL_ALIASES[tool.name] ?? '')),
       terms(tool.description ?? '')) + nameBonus([tool]),
   }));
   const ranked = [...visible, ...available.map(name => {
     const group = GROUPS[name];
     const members = tools.filter(tool => group.tools.includes(tool.name));
     const labels = terms([name, group.description, group.keywords,
-      ...members.map(tool => tool.name.replaceAll('_', ' ') + ' ' + (TOOL_ALIASES[tool.name] ?? ''))].join(' '));
+      ...members.map(tool => tool.name + ' ' + tool.name.replaceAll('_', ' ') + ' ' + (TOOL_ALIASES[tool.name] ?? ''))].join(' '));
     const descriptions = terms(members.map(tool => tool.description ?? '').join(' '));
     const required = group.requiredKeywords && terms(group.requiredKeywords);
     const score = required && !tokens.some(token => required.has(token)) ? 0 : scoreOf(labels, descriptions) + nameBonus(members);
