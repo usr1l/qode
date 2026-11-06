@@ -65,6 +65,7 @@ class TerminalScreen:
         self.details = startup_details(config)
         self.workspace_line = 'Workspace  ' + self.details['workspace']
         self.session_id = None
+        self.shared_state = None
         self.entries = []
         self.characters = 0
         self.show_details = False
@@ -465,6 +466,19 @@ class TerminalScreen:
         return self.picker.choose('Allow this action?', [('rejected', 'Reject'),
                                   ('allowed-once', 'Allow once')], 'rejected', expanded=True,
                                   details=details, approval=True, cancelled=cancelled)
+
+    def shared_model(self, state):
+        def update():
+            self.shared_state = state
+            model = state.get('model')
+            self.details['model'] = terminal_text(model['name'] if model else state['message'])
+            self.details['instance'] = model['id'] if model else ''
+            if model:
+                self.details['context'] = model['contextWindow']
+                self.details['max_output_tokens'] = model['maxTokens']
+                self.details['temperature'] = model['settings']['temperature']
+            self.app.invalidate()
+        self._on_ui(update)
 
     def edit_value(self, title, current, hint, parse):
         return self.field.edit(title, current, hint, parse)

@@ -1,7 +1,7 @@
 // Native Connection supplies browser authentication, Host/Origin checks and owner-only access.
 import {spawn} from 'node:child_process';
 
-export const inject = ['connection'];
+export const inject = ['connection', 'qodeSharedModel'];
 
 export function apply(ctx, config) {
   const keys = new Set(config.models.map(model => model.key));
@@ -43,6 +43,12 @@ export function apply(ctx, config) {
       child.stdin.end(JSON.stringify(input));
     });
   }
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: '/api/qode/model-state', methods: ['GET'], requestBody: 'buffered',
+    async fetch() {
+      return Response.json(await ctx.qodeSharedModel.refresh(), {headers: {'Cache-Control': 'no-store'}});
+    },
+  }));
   ctx.effect(() => ctx.connection.fetch.register({
     path: '/api/qode/model-settings', methods: ['POST'], requestBody: 'buffered',
     async fetch(request) {

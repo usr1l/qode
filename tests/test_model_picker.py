@@ -69,12 +69,11 @@ class ModelPickerTests(unittest.TestCase):
             manager.assert_not_called()
         self.assertEqual(list(Path(self.directory.name).iterdir()), [original])
 
-    def test_loaded_model_is_verified_and_selected_only_for_this_client(self):
+    def test_extra_loaded_instances_block_selection(self):
         self.backend.models[1]['loaded_instances'] = [instance('second-instance')]
-        selected = self.pick(View(['second-instance']))
-        self.assertEqual(selected[:2], ('second-instance', 'Qwen 3.5 9B (Q8_0)'))
-        self.assertEqual(selected[2], self.manager.settings('second'))
-        self.assertEqual([call[0] for call in self.adapter.calls], ['snapshot'])
+        with self.assertRaisesRegex(ModelError, 'Unload extra'):
+            self.pick(View(['second-instance']))
+        self.assertEqual(self.adapter.calls, [])
         self.assertIsNone(read_active_selection(self.config))
 
     def test_unloaded_model_requires_explicit_load_choice(self):

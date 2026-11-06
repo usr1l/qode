@@ -20,6 +20,8 @@ def _command_arguments(arguments):
         elif value in ("--no-open", "--no-web", "--json", "--plain", "--details") or value.startswith(("--config=", "--image=")):
             index += 1
         else:
+            if value == '/resume':
+                return 'resume', arguments[:index] + arguments[index + 1:]
             if value in ("chat", "web", "browser", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model"):
                 return value, arguments[:index] + arguments[index + 1:]
             break
@@ -143,6 +145,18 @@ def main(argv=None):
                            stop=args.stop, foreground=args.foreground)
         if args.image:
             raise ValueError("Attach images in DeepSeek's web composer; CLI attachments are not supported.")
+        if command == 'resume':
+            if args.last:
+                raise ValueError('Use qode resume to choose a conversation, or qode resume ID')
+            if args.prompt and not args.session_id:
+                raise ValueError('Headless resume requires a DeepSeek session ID')
+            if args.prompt is None:
+                if args.json:
+                    raise ValueError('--json requires a task: qode resume ID --prompt TEXT')
+                from local_harness.deepseek_launch import validate_session_id
+                from local_harness.terminal_chat import run_terminal
+                initial = '/resume ' + validate_session_id(args.session_id) if args.session_id else '/chats'
+                return run_terminal(config, plain=args.plain, start_browser=not args.no_web, initial_command=initial)
         if command is None and args.prompt is None:
             if args.json:
                 raise ValueError('--json requires a task: qode chat --json "your task"')
@@ -154,16 +168,6 @@ def main(argv=None):
             raise ValueError('--plain applies only to interactive qode without a task prompt')
         if command == "chat" and (args.prompt is None or not args.prompt.strip()):
             raise ValueError('qode chat needs a task; use qode for interactive terminal chat')
-        if command == "resume":
-            if args.last:
-                raise ValueError("Select the conversation in DeepSeek web, or use qode resume ID --prompt TEXT")
-            if args.session_id and not args.prompt:
-                raise ValueError("Use qode resume ID --prompt TEXT, or select the session in DeepSeek web. Codex history cannot be resumed by DeepSeek.")
-            if args.prompt and not args.session_id:
-                raise ValueError("Headless resume requires a DeepSeek session ID")
-            if args.prompt is None:
-                from local_harness.web_commands import run_web
-                return run_web(config, no_open=args.no_open)
         return launch(config, prompt=args.prompt, session_id=getattr(args, "session_id", None),
                       web=args.prompt is None, no_open=args.no_open, json_events=args.json)
     except FrontendBusyError as exc:

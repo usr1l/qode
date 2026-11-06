@@ -3,6 +3,59 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
   const h = React.createElement;
   const models = globalThis.__QODE_MODEL_SETTINGS__?.models || [];
   const valueAt = (settings, path) => path.reduce((value, key) => value?.[key], settings);
+  function useSharedModel() {
+    const [state, setState] = React.useState({status: 'checking', model: null, models: [], message: 'Checking loaded model'});
+    React.useEffect(() => {
+      const controller = new AbortController();
+      let timer;
+      async function update() {
+        try {
+          const response = await fetch('/api/qode/model-state', {credentials: 'same-origin',
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)])});
+          if (!response.ok) throw new Error('Loaded model status unavailable');
+          const next = await response.json();
+          if (!controller.signal.aborted) setState(next);
+        } catch (error) {
+          if (!controller.signal.aborted) setState({status: 'unavailable', model: null, models: [], message: error.message});
+        } finally { if (!controller.signal.aborted) timer = setTimeout(update, 2000); }
+      }
+      void update();
+      return () => { controller.abort(); clearTimeout(timer); };
+    }, []);
+    return state;
+  }
+  function SharedModel({sessionId, select}) {
+    const state = useSharedModel();
+    const selector = React.useRef(select);
+    selector.current = select;
+    React.useEffect(() => {
+      if (state.model && sessionId) void selector.current(state.model.id).catch(() => {});
+    }, [sessionId, state.model?.id]);
+    return h('details', {style: {position: 'relative', fontSize: '14px'}},
+      h('summary', {style: {cursor: 'pointer'}, title: 'One model shared by all conversations'},
+        state.model ? state.model.name + ' (loaded)' : state.message),
+      h('div', {style: {position: 'absolute', right: 0, bottom: '30px', zIndex: 30, width: '300px',
+        maxWidth: '80vw', padding: '16px', borderRadius: '12px', background: 'var(--dsw-alias-bg-base, #252525)',
+        border: '1px solid #777', boxShadow: '0 8px 24px #0004'}},
+        h('p', {role: 'status'}, state.model ? 'This model serves every terminal and browser chat.' : state.message),
+        state.models.map(model => h('p', {key: model.key}, model.name + (model.loaded ? ' (loaded)' : ' (not loaded)'))),
+        h('p', null, 'To switch the shared model, use /models in the Qode terminal.')));
+  }
+  function NumberField({field, value, busy, style, edit}) {
+    const presets = field.presets || [];
+    const [custom, setCustom] = React.useState(!presets.some(item => item.value === value));
+    return h(React.Fragment, null,
+      h('select', {value: custom ? 'custom' : String(value), disabled: busy, style,
+        'aria-label': field.label + ' preset', onChange: event => {
+          const isCustom = event.target.value === 'custom'; setCustom(isCustom);
+          if (!isCustom) edit(field, Number(event.target.value));
+        }}, presets.map(item => h('option', {key: item.value, value: String(item.value)}, item.label)),
+        h('option', {value: 'custom'}, 'Custom value...')),
+      custom && h('input', {type: 'number', value: value ?? '', required: field.path.length === 1,
+        disabled: busy, min: field.min, max: field.max, step: field.type === 'int' ? 1 : 'any',
+        'aria-label': 'Custom ' + field.label, placeholder: 'LM Studio default', style,
+        onChange: event => edit(field, event.target.value === '' ? null : Number(event.target.value))}));
+  }
   async function request(input) {
     const response = await fetch('/api/qode/model-settings', {
       method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
@@ -43,7 +96,7 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
       try {
         const data = await request({action: 'save', key, settings: draft, revision: record.revision});
         setRecord(data); setDraft(data.settings); setDirty(false);
-        setMessage('Saved for this model. Reload the model to apply load settings, then restart this web interface to refresh its settings.');
+        setMessage('Saved for this model. Reload the model to apply changed load settings. All chats share the loaded model.');
       } catch (error) { setMessage(error.message); }
       finally { setBusy(false); }
     }
@@ -70,15 +123,17 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
                 onChange: event => edit(field, event.target.value === 'true')},
                 value === undefined && h('option', {value: '', disabled: true}, 'LM Studio default'),
                 h('option', {value: 'true'}, 'On'), h('option', {value: 'false'}, 'Off')) :
-              h('input', {type: 'number', value: value ?? '', required: field.path.length === 1, disabled: busy,
-                min: field.min, max: field.max, step: field.type === 'int' ? 1 : 'any', placeholder: 'LM Studio default', style: controlStyle,
-                onChange: event => edit(field, event.target.value === '' ? null : Number(event.target.value))}));
+              h(NumberField, {key: key + field.path.join('.'), field, value, busy, style: controlStyle, edit}));
           })),
-        h('p', null, 'Context is shared across slots when unified cache is enabled. GPU ratio 0.08 means 8% offload.'),
+        h('p', null, 'Presets are common values, not memory-fit guarantees. Context is shared across slots when unified cache is enabled.'),
         h('button', {type: 'submit', disabled: busy || !dirty, style: controlStyle}, busy ? 'Saving…' : 'Save model defaults')),
       h('p', {role: 'status', 'aria-live': 'polite'}, message));
   }
-  return {inject: ['slots'], apply(ctx) {
+  return {inject: ['slots', 'remote', 'remote.session'], apply(ctx) {
+    ctx.slots.inject('conversation.input.model', () => ctx.slots.register({
+      name: 'conversation.input.model', id: 'qode-shared-model',
+      inject: sessionId => ({sessionId, select: model => ctx.remote.session.selectModel({sessionId, provider: 'qode-local', model})}),
+    }, SharedModel));
     ctx.slots.inject('settings.section', () => ctx.slots.register({
       name: 'settings.section', id: 'qode-model-defaults', order: 11, label: () => 'Local model defaults',
     }, ModelSettings));

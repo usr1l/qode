@@ -40,20 +40,29 @@ settings before inference. All downloaded language models remain discoverable,
 including ones that cannot serve the configured context yet. A failed inventory
 read fails launch explicitly, rather than silently supplying a one-model list.
 
-Loaded entries retain their exact instance identifiers and expected weight keys.
-Unloaded entries use download keys and cannot reach inference or trigger backend
-JIT loading. An unavailable configured selection remains visibly unavailable;
-discovery never chooses a fallback. The relay's `/v1/models` returns this same
-catalog. Native picker changes may select any cataloged loaded instance, with a
-fresh readiness check and an inference reservation for that exact instance.
-Unloaded, removed or reassigned instances fail before forwarding. Terminal `/models`
-refreshes inventory and can explicitly load through `ModelOperations` after a
-confirmation and any memory-warning acknowledgement. A loaded entry whose settings
-do not satisfy its profile offers an explicit reload. A ready entry
-verifies its identity and updates only that terminal's selection. The next turn
-gets a fresh launch catalog without replacing the session ID. The native web still
-uses `qode load MODEL` followed by a restart to refresh its catalog and a selection
-for the session. Catalogs are snapshots, not live inventory subscriptions.
+All local conversations share the sole loaded language-model instance. The relay's
+`/v1/models` returns live provider metadata for that instance plus shared display
+state. Zero or multiple loaded instances block inference. Terminal `/models`
+explicitly loads through `ModelOperations` after confirmation and any memory-warning
+acknowledgement. A loaded entry with incompatible settings offers an explicit reload.
+The browser shows live shared status; loading still uses terminal `/models` or
+`qode load MODEL`. Switching preserves native session IDs and conversation history.
+
+`shared-model/` runs in both native launch modes. It refreshes metadata every two
+seconds and before local requests, using the pinned Loader's validated volatile
+provider-update mechanism. The pi-ai adapter freezes in-flight calls. The plugin
+updates assembled model metadata and the outgoing local route; the relay rechecks
+identity/readiness under shared model access and applies current profile output and
+temperature. A change racing request assembly fails visibly without retry. This
+integration depends on DeepSeek 0.2.1-rc.5's internal volatile-config API and requires
+native tests when upgrading it. No user runtime configuration is rewritten.
+
+The web `ui-model-selection` contribution is replaced by the Qode shared-model
+control. Its authenticated `/api/qode/model-state` route uses native Connection
+authorization. Existing session model metadata follows the loaded instance; all
+local routing remains enforced in shared runtime code, including hidden sessions.
+Terminal polling uses the same shared-state formatter. Neither poller loads weights
+or sends prompts, and unavailable status clears the old loaded-model label.
 
 Model operations retain their shared phase and SDK progress snapshots. Terminal
 loading now renders those in a temporary progress panel, with real percentages
@@ -105,7 +114,8 @@ bounds file access, not generation. Native Models/provider editing remains separ
 Saving preserves user changes for future loads. It never reloads a model or changes
 an existing request's catalog. Terminal `/models` refreshes saved profiles and can
 explicitly reload through the coordinator. For web, use `qode load MODEL` for changed
-load settings and restart the interface to refresh its catalog, output and temperature.
+load settings. Provider metadata and request settings refresh automatically. Numeric
+fields in both interfaces use common presets plus custom entry, with explicit save.
 See [configuration](CONFIGURATION.md#editable-model-defaults) for precedence and fields.
 
 ## Narrow private runtime patches
@@ -228,7 +238,8 @@ for a cookie. Choose a workspace there; terminal tasks use the invoking director
 
 `qode chat "task"` runs one headless task and prints the final answer. Upstream
 streams reasoning diagnostics to stderr. `qode resume ID --prompt "continue"`
-continues a native DeepSeek session; `qode resume` opens the web session picker.
+continues a native DeepSeek session; `qode resume` or `qode /resume` opens terminal
+history. Adding an ID selects that session before the first terminal message.
 Use the web composer for attachments. There is no CLI attachment mapping in
 this integration. Unknown Codex session IDs are not
 converted to DeepSeek sessions. The native headless runner also rejects sessions

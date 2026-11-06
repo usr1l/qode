@@ -1,0 +1,71 @@
+"""Shared loaded-model identity and passive terminal observation."""
+
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+from local_harness.config import RuntimeConfig
+from local_harness.model_monitor import ModelMonitor
+from local_harness.models import ModelManager
+from local_harness.shared_model import shared_model_state, provider_models
+from local_harness.state import prepare_state_directory
+from test_models import Backend, FakeAdapter, model, instance
+
+
+class SharedModelTests(unittest.TestCase):
+    def test_actual_loaded_model_overrides_cached_choice_and_limits_context(self):
+        config = RuntimeConfig(model='stale', context_tokens=65536,
+                               model_profiles={'second': {'temperature': .7, 'max_output_tokens': 1024}})
+        backend = Backend([model('first'), model('second', loaded_instances=[instance('current', 32768)]),
+                           model('embedding', type='embedding', loaded_instances=[instance('embed')])])
+        manager = ModelManager(config, backend, FakeAdapter(backend))
+        state = shared_model_state(config, manager.inventory(config.model))
+        self.assertEqual(state['status'], 'loaded')
+        self.assertEqual(state['model']['id'], 'current')
+        self.assertEqual(state['model']['contextWindow'], 32768)
+        self.assertEqual(state['model']['maxTokens'], 1024)
+        self.assertEqual(state['model']['settings']['temperature'], .7)
+        self.assertEqual(len(state['models']), 2)
+        self.assertNotIn('settings', provider_models(state)[0])
+        for instances, status in [([], 'unloaded'), ([instance('a'), instance('b')], 'conflict')]:
+            backend.models[1]['loaded_instances'] = instances
+            state = shared_model_state(config, manager.inventory(config.model))
+            self.assertEqual(state['status'], status)
+            self.assertIsNone(state['model'])
+            self.assertEqual(provider_models(state), [])
+
+    def test_monitor_initializes_owned_state_before_publishing_and_releases_adapter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(state_dir=directory, model='stale')
+            backend = Backend([model('one', loaded_instances=[instance('current')])])
+            manager = ModelManager(config, backend, FakeAdapter(backend))
+            ready, states = threading.Event(), []
+            def publish(state):
+                states.append(state)
+                ready.set()
+            with patch('local_harness.model_monitor.ModelManager', return_value=manager), patch.object(
+                    manager.adapter, 'close') as close:
+                monitor = ModelMonitor(config, publish)
+                monitor.start()
+                try:
+                    self.assertTrue(ready.wait(3))
+                    prepare_state_directory(directory)  # Startup can safely reuse the owned directory.
+                    self.assertEqual(states[0]['model']['id'], 'current')
+                finally:
+                    monitor.close()
+                self.assertFalse(monitor.thread.is_alive())
+                close.assert_called_once()
+                self.assertTrue(all(action == 'snapshot' for action, _ in manager.adapter.calls))
+
+    def test_initial_resume_command_chooses_chat_without_inference(self):
+        from local_harness.terminal_chat import run_terminal
+        from contextlib import redirect_stdout
+        import io
+        with tempfile.TemporaryDirectory() as directory, patch(
+                'local_harness.conversation_history.choose_chat', return_value=None) as choose, patch(
+                'local_harness.terminal_chat.launch') as launch, redirect_stdout(io.StringIO()):
+            config = RuntimeConfig(state_dir=directory)
+            self.assertEqual(run_terminal(config, ask=lambda _: '/exit', initial_command='/chats'), 0)
+            choose.assert_called_once()
+            launch.assert_not_called()

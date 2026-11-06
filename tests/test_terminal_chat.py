@@ -191,7 +191,15 @@ class TerminalChatTests(unittest.TestCase):
             config = Path(d) / 'config.json'
             save_settings(RuntimeConfig(state_dir=str(Path(d) / 'state')), config)
             master, slave = pty.openpty()
-            process = subprocess.Popen([str(ROOT / 'qode'), '--plain', '--no-web', '--config', str(config)],
+            script = '''import sys
+sys.path[:0] = [sys.argv[1], sys.argv[1] + '/tests']
+import cli
+from test_deepseek import fixture_manager
+import local_harness.model_monitor as monitor
+monitor.ModelManager = fixture_manager
+raise SystemExit(cli.main(['--plain', '--no-web', '--config', sys.argv[2]]))
+'''
+            process = subprocess.Popen([sys.executable, '-c', script, str(ROOT), str(config)],
                                        stdin=slave, stdout=slave, stderr=slave, cwd=d)
             os.close(slave)
             transcript = bytearray()

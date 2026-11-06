@@ -139,6 +139,10 @@ class ModelOperations:
     def _preflight(self, key):
         resolved = self.models.resolve(key)
         target = resolved["target"]
+        loaded = [instance for model in resolved['models'] if model.get('type') == 'llm'
+                  for instance in self.models._instances(model)]
+        if len(loaded) > 1:
+            raise ModelError('Multiple models are loaded. Unload the extra models in LM Studio before loading or reusing one.')
         selected = self.runtime.status()["model"]
         previous = next((m for m in resolved["models"] if any(i["id"] == selected for i in self.models._instances(m))), None)
         result = {"id": str(uuid.uuid4()), "key": key, "target": target["key"],

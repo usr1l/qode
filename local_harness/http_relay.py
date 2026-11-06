@@ -60,7 +60,7 @@ class LocalHTTPRelay:
     """
     def __init__(self, endpoint, *, routes, transform=None, before_request=None,
                  request_context=None, reservation_factory=None, upstream_headers=None,
-                 keepalive=None, keepalive_seconds=10, models_response=None):
+                 keepalive=None, keepalive_seconds=10, models_response=None, prepare_request=None):
         self.upstream = urlsplit(endpoint)
         if (self.upstream.scheme not in {"http", "https"} or not self.upstream.hostname
                 or self.upstream.username or self.upstream.password or self.upstream.query
@@ -68,6 +68,7 @@ class LocalHTTPRelay:
             raise ValueError("The local relay requires a configured /v1 HTTP(S) endpoint")
         self.routes = set(routes)
         self.transform = transform
+        self.prepare_request = prepare_request
         self.before_request = before_request
         self.request_context = request_context
         self.reservation_factory = reservation_factory
@@ -175,15 +176,20 @@ class LocalHTTPRelay:
             try:
                 if self.request_context:
                     scope.enter_context(self.request_context(payload or {}))
+                if payload is not None and self.prepare_request:
+                    payload = self.prepare_request(payload)
+                    body = json.dumps(payload, separators=(",", ":")).encode()
                 if payload is not None and self.before_request:
                     self.before_request(payload)
+                model_catalog = (self.models_response() if handler.command == 'GET'
+                                 and target.path == '/v1/models' and self.models_response else None)
             except (ValueError, RuntimeError) as exc:
                 handler.send_error(getattr(exc, "status_code", 400), str(exc))
                 return
             if self._closed.is_set() or handler.client_disconnected():
                 return
             if handler.command == "GET" and target.path == "/v1/models" and self.models_response:
-                body = json.dumps(self.models_response()).encode()
+                body = json.dumps(model_catalog).encode()
                 handler.send_response(200)
                 handler.send_header("Content-Type", "application/json")
                 handler.send_header("Content-Length", str(len(body)))
@@ -212,6 +218,7 @@ class LocalHTTPRelay:
         observation = None
         status = None
         confirmed, headers_sent, submitted = False, False, False
+        reader_owns_connection = False
         try:
             if self.observer is not None and payload is not None:
                 observation = self.observer.start(payload)
@@ -242,6 +249,7 @@ class LocalHTTPRelay:
             handler.end_headers()
             headers_sent = True
             is_sse = response.getheader("Content-Type", "").split(";", 1)[0] == "text/event-stream"
+            reader_owns_connection = True
             completed = self._stream(handler, response, connection, done, is_sse, observation)
             confirmed = completed or (not is_sse and response.status >= 400)
         except (OSError, http.client.HTTPException, ValueError) as exc:
@@ -254,6 +262,8 @@ class LocalHTTPRelay:
             done.set()
             self._disconnect(connection)
             watcher.join(timeout=1)
+            if not reader_owns_connection:
+                connection.close()
             with self._lock:
                 self._connections.discard(connection)
             if reservation:
@@ -300,10 +310,17 @@ class LocalHTTPRelay:
             except (OSError, http.client.HTTPException) as exc:
                 put(exc)
             finally:
+                # HTTPResponse owns a buffered reader. Only its reading thread
+                # may close it; another thread closing it can corrupt chunk cleanup.
+                connection.close()
                 put(None)
 
         reader = threading.Thread(target=read, daemon=True)
-        reader.start()
+        try:
+            reader.start()
+        except RuntimeError:
+            connection.close()
+            raise
         try:
             while not done.is_set():
                 try:
@@ -349,13 +366,14 @@ class LocalHTTPRelay:
 
     @staticmethod
     def _disconnect(connection):
+        # Shutdown interrupts blocking reads without closing HTTPResponse.fp.
+        # The request owner (or its reader) performs the final close.
         active_socket = connection.sock or getattr(connection, "_local_harness_socket", None)
         if active_socket:
             try:
                 active_socket.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
-        connection.close()
 
     def close(self):
         self._closed.set()

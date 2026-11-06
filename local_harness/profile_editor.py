@@ -49,6 +49,17 @@ def edit_model_profile(config, current, view):
             if value is None:
                 continue
         else:
+            current_value = field_value(draft, field['path'])
+            options = [(item['value'], item['label']) for item in field['presets']]
+            if current_value is not None and current_value not in [value for value, _ in options]:
+                options.insert(0, (current_value, str(current_value) + ' (current)'))
+            options.append(('custom', 'Custom value...'))
+            value = view.choose(field['label'], options, current_value)
+            if value is None:
+                continue
+            if value != 'custom':
+                set_field(draft, field['path'], value)
+                continue
             kind = 'a whole number' if field['type'] == 'int' else 'a number'
             hint = f"Enter {kind} from {field['min']} to {field['max']}."
 

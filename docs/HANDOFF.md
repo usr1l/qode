@@ -2,6 +2,55 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Shared models, settings choices and interrupted streams, 2026-11-05
+
+Numeric model settings now offer common presets and a custom editor in both
+terminal and web, using the same field definitions, validation and explicit save.
+Presets do not assert memory fit. The browser was checked with a 64K preset and a
+90,000-token custom value in a private configuration.
+
+Per-client model selection is superseded by the user's single-model requirement.
+All local conversations use the sole loaded language-model instance. Both interfaces
+refresh labels from current inventory. The native shared-model plugin refreshes
+provider metadata and routes each local turn to that instance; the relay verifies
+identity under shared access and applies that model's current profile. Zero or
+multiple loaded instances block inference. An explicit switch unloads old weights
+before loading the new model and retains histories and drafts. A switch racing
+request preparation fails visibly without retry. Terminal and CLI loading keep
+existing confirmation, memory checks, exclusion and uncertain-outcome recovery.
+The browser displays shared state; actual loading still uses terminal `/models`
+or `qode load MODEL`. Its settings model list remains a startup snapshot.
+
+`qode resume` and `qode /resume` open terminal history. An ID selects that session;
+`--prompt` retains headless continuation. Previously `/resume` at the shell became
+a literal model prompt. Cancellation now shuts down the socket without closing a
+response from another thread. The stream reader owns its final close, avoiding the
+reported Python chunked-reader cleanup race. Unconfirmed inference remains unresolved.
+
+Verification uses private state and controlled providers, without changing personal
+models/settings or restarting the user's browser. Browser checks confirmed Q6 to
+Q8 switching within one native conversation, preserved earlier messages in the next
+provider request, and preserved unsent text through unload/reload status updates.
+Native terminal tests cover the same shared switch without reopening `/models`,
+custom/preset saves, resumed history, cancellation, tool execution and real PTYs.
+The new monitor initializes owned state before creating coordination locks, avoiding
+a race with automatic browser startup. The pinned native volatile-config API is
+documented in DEEPSEEK_RUNTIME.md and needs revalidation on runtime upgrades.
+Clipboard/attachment work remains paused. The silent bare-launch exits in the user's
+transcript have not been independently reproduced.
+
+Checks: the combined 257-test Python suite passed with installed DeepSeek checks
+enabled. A subsequent guard against an alias being reassigned between inventory
+and readiness passed all nine relay tests, including its new regression case.
+Model-service JavaScript, changed JavaScript syntax, Python compilation, Bash syntax
+and staged whitespace checks passed. Plain startup/interruption and browser reuse
+also passed twice after correcting startup ordering and background status output.
+This checkpoint lives on `feat/shared-model-settings`, based on the committed
+terminal-permissions implementation. The main checkout has ongoing browser-command
+edits from another session; these changes have not been applied to that checkout or
+its running server. The isolated checkout reuses installed model-service and terminal
+dependencies through local, uncommitted symlinks.
+
 ## Shared dedicated browser and native web panel, 2026-11-05
 
 Both native compositions now expose a `browser` tool, and the web right sidebar's
@@ -134,7 +183,7 @@ uses the actual user config. Browser opening reuses the pinned native platform
 handoff. Startup failure keeps terminal input available; timeout requests cleanup.
 
 This starts the installed native HTTP server, not a source watcher. Source edits
-and stale catalogs still require explicit `qode web --stop` then `qode web`.
+still require explicit `qode web --stop` then `qode web`; loaded-model state now refreshes live.
 No source reload, existing-browser restart, model load or automatic prompt is added.
 The separate untracked nodemon dependency files remain untouched.
 
@@ -310,8 +359,8 @@ undersized windows block acceptance. The plain terminal uses the same workflow
 with the shared terminal/numbered selector. `qode models [--details]` remains the
 diagnostic inventory command.
 
-Loaded choices receive a fresh identity/readiness check and update only that
-terminal's client selection. Unloaded choices require an explicit load confirmation,
+Loaded choices receive a fresh identity/readiness check. All local conversations
+now follow the sole loaded instance, as described in the shared-model checkpoint above. Unloaded choices require an explicit load confirmation,
 defaulting to Cancel, followed by acknowledgement of any memory warnings. Existing
 `ModelOperations` owns loading, coordination, cancellation and recovery. Failed or
 uncertain loads do not become successful selections. Browsing sends no model prompt.
@@ -321,9 +370,8 @@ using it before the first message does not break subsequent launch.
 `terminal_picker.py` owns transient menu presentation and reuses the shared menu
 viewport helper. `model_picker.py` owns the application workflow. Both interfaces
 continue using `HarnessModelCatalog` and the same labels, readiness and coordination
-services. Native web already provides loaded-model selection; its unloaded choices
-still need `qode load MODEL` and a browser restart to refresh the launch catalog.
-The new explicit load dialog is terminal-only.
+services. Native web now displays the live shared model; unloaded choices still
+need terminal `/models` or `qode load MODEL`. The explicit load dialog is terminal-only.
 
 The terminal passes its selection explicitly on every turn, preserving the session
 ID. Source inspection and the controlled native runtime test correct the earlier

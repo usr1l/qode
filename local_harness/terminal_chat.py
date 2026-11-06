@@ -35,6 +35,7 @@ class PlainTerminal:
     def __init__(self, ask=input):
         self.ask = ask
         self.progress_display = None
+        self.shared_state = None
 
     def say(self, value, *, detail=False):
         say(value)
@@ -56,6 +57,11 @@ class PlainTerminal:
 
     def model(self, name, identifier, settings):
         pass
+
+    def shared_model(self, state):
+        # Plain readline owns the terminal while input is pending. The loop
+        # observes this snapshot without printing from the polling thread.
+        self.shared_state = state
 
     def edit_value(self, title, current, hint, parse):
         current_text = 'LM Studio default' if current is None else str(current)
@@ -164,7 +170,7 @@ class TerminalTurn:
             self.final = True
 
 
-def run_terminal(config, *, ask=None, plain=False, start_browser=False):
+def run_terminal(config, *, ask=None, plain=False, start_browser=False, initial_command=None):
     if ask is None:
         if not sys.stdin.isatty():
             raise ValueError('qode needs an interactive terminal; use qode chat "your task" for scripts')
@@ -182,13 +188,17 @@ def run_terminal(config, *, ask=None, plain=False, start_browser=False):
         def terminate(_sig, _frame):
             raise SystemExit(143)
         previous = signal.signal(signal.SIGTERM, terminate)
+        from .model_monitor import ModelMonitor
+        monitor = ModelMonitor(config, view.shared_model)
         try:
             view.start()
+            monitor.start()
             if start_browser:
                 from .web_service import start_for_terminal
                 start_for_terminal(config, view.say)
-            return _chat_loop(config, view.ask, view)
+            return _chat_loop(config, view.ask, view, initial_command)
         finally:
+            monitor.close()
             view.close()
             signal.signal(signal.SIGTERM, previous)
             if view.session_id:
@@ -198,13 +208,22 @@ def run_terminal(config, *, ask=None, plain=False, start_browser=False):
     detail("Startup model", startup_details(config)['model'])
     say("Type /help for commands. Ctrl+C stops a task; Ctrl+D exits.")
     say("Use /permissions for sandbox settings. Attachments currently require qode web.")
-    if start_browser:
-        from .web_service import start_for_terminal
-        start_for_terminal(config, view.say)
-    return _chat_loop(config, ask, view)
+    monitor = None
+    if ask is input:
+        from .model_monitor import ModelMonitor
+        monitor = ModelMonitor(config, view.shared_model)
+        monitor.start()  # Establish state ownership before the browser startup thread.
+    try:
+        if start_browser:
+            from .web_service import start_for_terminal
+            start_for_terminal(config, view.say)
+        return _chat_loop(config, ask, view, initial_command)
+    finally:
+        if monitor:
+            monitor.close()
 
 
-def _chat_loop(config, ask, view):
+def _chat_loop(config, ask, view, initial_command=None):
     say = view.say
     session_id = None
     workspace = str(Path.cwd())
@@ -216,7 +235,10 @@ def _chat_loop(config, ask, view):
     permission_snapshot = None
     while True:
         try:
-            prompt = ask("\nqode> ")
+            if initial_command is not None:
+                prompt, initial_command = initial_command, None
+            else:
+                prompt = ask("\nqode> ")
         except EOFError:
             say("\nQode closed.")
             return 0
@@ -225,6 +247,12 @@ def _chat_loop(config, ask, view):
             continue
         if not prompt.strip():
             continue
+        shared = getattr(view, 'shared_state', None)
+        if shared and shared.get('model'):
+            loaded = shared['model']
+            current_model, current_name = loaded['id'], loaded['name']
+            current_details.update(context=loaded['contextWindow'],
+                                   max_output_tokens=loaded['maxTokens'], temperature=loaded['settings']['temperature'])
         if prompt.startswith("/"):
             try:
                 command, argument = parse_command(prompt)

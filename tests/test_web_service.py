@@ -137,6 +137,9 @@ class NativeWebServiceTests(unittest.TestCase):
                         try: captured.extend(os.read(master, 65536))
                         except OSError: pass
                     if check(): return
+                    if process.poll() is not None:
+                        self.fail(f'Terminal exited before readiness ({process.returncode}): '
+                                  + captured.decode(errors='replace')[-2000:])
                 self.fail('Timed out: ' + captured.decode(errors='replace')[-2000:])
             try:
                 wait_for(lambda: (b'qode>' if plain else b'Your workspace') in captured)

@@ -74,6 +74,23 @@ class TerminalScreenTests(unittest.TestCase):
         self.until(lambda: self.screen.awaiting_input)
         return result
 
+    def test_shared_model_updates_label_and_keeps_draft_and_session(self):
+        self.screen.session('session-shared')
+        result = self.ask()
+        self.pipe.send_text('keep this draft')
+        self.until(lambda: self.screen.composer.text == 'keep this draft')
+        self.screen.shared_model({'status': 'loaded', 'model': {
+            'id': 'new-instance', 'name': 'New model', 'contextWindow': 65536,
+            'maxTokens': 2048, 'settings': {'temperature': .7}}})
+        self.until(lambda: self.screen.details['instance'] == 'new-instance')
+        self.assertEqual(self.screen.session_id, 'session-shared')
+        self.assertEqual(self.screen.composer.text, 'keep this draft')
+        self.screen.shared_model({'status': 'unloaded', 'model': None, 'message': 'No model loaded'})
+        self.until(lambda: self.screen.details['model'] == 'No model loaded')
+        self.assertEqual(self.screen.composer.text, 'keep this draft')
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=3), 'keep this draft')
+
     def test_bracketed_paste_multiline_submission_and_exit(self):
         result = self.ask()
         self.pipe.send_text('\x1b[200~  first\n    second\x1b[201~')
@@ -174,6 +191,9 @@ class TerminalScreenTests(unittest.TestCase):
             threading.Thread(target=edit, daemon=True).start()
             self.until(lambda: self.screen.picker.active)
             self.pipe.send_text('\r')
+            self.until(lambda: self.screen.picker.active and self.screen.picker.title == 'Context tokens')
+            self.assertTrue(any('64K' in text for _, text in self.screen.picker.options))
+            self.pipe.send_text('\x1b[B' * 5 + '\r')
             self.until(lambda: self.screen.field.active)
             self.pipe.send_text('64k\r')
             self.until(lambda: bool(self.screen.field.error))
@@ -185,6 +205,8 @@ class TerminalScreenTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
             self.assertIn('65536', self.screen.picker.options[0][1])
             self.pipe.send_text('\x1b[B\x1b[B\r')
+            self.until(lambda: self.screen.picker.active and self.screen.picker.title == 'Temperature')
+            self.pipe.send_text('\x1b[B' * 5 + '\r')
             self.until(lambda: self.screen.field.active)
             self.pipe.send_text('2.1\r')
             self.until(lambda: bool(self.screen.field.error))
@@ -633,6 +655,8 @@ import local_harness.model_relay as relay
 relay.ModelManager = lambda config: fixture_manager(config)
 import local_harness.model_picker as picker
 picker.ModelManager = relay.ModelManager
+import local_harness.model_monitor as monitor
+monitor.ModelManager = relay.ModelManager
 raise SystemExit(cli.main(['--no-web', '--config', sys.argv[2]]))
 '''
             master, slave = pty.openpty()
@@ -660,7 +684,9 @@ raise SystemExit(cli.main(['--no-web', '--config', sys.argv[2]]))
                 os.write(master, b'/')
                 from local_harness.terminal_commands import COMMANDS
                 until(f'Commands  1/{len(COMMANDS)}'.encode())
-                os.write(master, b's\x1b[B\r')
+                os.write(master, b's\x1b[B')
+                until(b'Commands  2/3')
+                os.write(master, b'\r')
                 until(b'Configured context:', redraw=True)
                 self.assertEqual(requests, [])
                 os.write(master, b'/pla\r')

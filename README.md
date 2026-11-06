@@ -146,8 +146,9 @@ and interface startup remain separate operations.
 Terminal `/models` opens a compact model picker. Use Up/Down and Enter to select;
 Esc cancels. A check marks the current choice. Names retain precision variants
 such as `Q6_K`, `Q8_K_XL` and `BF16`, without memory/context statistics. Selecting
-an already-loaded model applies it to your next message and keeps the conversation.
-An unloaded choice asks you to **Load and select**, replacing the current loaded
+the loaded model keeps the conversation. All terminal and browser chats use the
+same loaded model; switching changes their next turns and preserves their histories.
+An unloaded choice asks you to **Switch model for all terminal and browser chats**, replacing the current loaded
 model through Qode's normal loading workflow. Cancel is the default; memory warnings
 require a separate explicit choice. Browsing never loads a model or sends a prompt.
 The confirmation shows that model's saved context, output, slots and GPU ratio.
@@ -178,8 +179,10 @@ model**). Both interfaces save into `~/.config/local-llm-harness/config.json`, o
 your explicit `--config` file. Each quantization variant keeps its own profile.
 Your saved edits remain in effect; starting recommendations are not reapplied.
 
-In the full-screen terminal, select a setting and press Enter. Numeric fields open
-a separate editor showing the current value and allowed range. Type the full
+In either interface, numeric fields offer common presets and **Custom value...**.
+Context presets include 32K, 64K, 96K and 128K. These are choices, not memory-fit
+guarantees. In the full-screen terminal, select a setting and press Enter, then a
+preset or **Custom value...**. The custom editor shows the current value and allowed range. Type the full
 number, such as `65536` rather than `64k`, and press Enter to update the draft.
 Ctrl+U clears the entry; blank Enter or Esc keeps the current value. Invalid input
 stays open for correction. Select **Save defaults for this model** to persist edits.
@@ -188,8 +191,8 @@ The plain terminal also retries invalid numbers and keeps values on blank Enter.
 You can change context, output, temperature, GPU offload, prediction slots, batch
 sizes and cache options. Saving does not load or interrupt a model. After changing
 load settings, use terminal `/models` to confirm a reload, or `qode load MODEL`.
-Restart `qode web` to refresh its settings after saving. Terminal output/temperature
-edits apply on the next task; context and other load settings require a matching
+Both interfaces refresh model state automatically. Output/temperature edits apply
+on the next request; context and other load settings require a matching
 loaded instance. With unified cache, context is shared across prediction slots;
 eight slots do not mean eight independent full-size context windows. Memory checks
 still run when loading. A larger existing context may be reused; to force a smaller
@@ -214,7 +217,7 @@ details, tool arguments and routine diagnostics. Errors remain visible. You can
 draft your next message while the model works; press Enter once the task settles to send it.
 Small windows show resize guidance and retain the draft. NO_COLOR disables color.
 The header reports configured context, not measured usage; its friendly model
-label starts from the saved selection and updates when you choose a model.
+label updates from LM Studio's actual loaded instance, including changes made in another terminal.
 Drawing the header does not probe availability.
 
 `qode --plain` uses the simple scrollback interface. It is also the fallback for
@@ -296,7 +299,9 @@ qode chat --json "Reply with hello."
 qode resume SESSION_ID --prompt "Continue our previous task."
 ```
 
-`qode resume` opens the web interface for choosing a saved conversation. Use the
+`qode resume` (also `qode /resume`) opens the terminal conversation picker.
+`qode resume SESSION_ID` selects that session for your next terminal message.
+Use `qode web` for browser history. Use the
 web composer for image attachments. CLI image attachment and `resume --last`
 produce explicit errors. Old Codex sessions remain on disk but cannot be resumed
 by DeepSeek; no automatic conversation transfer occurs.
@@ -370,7 +375,7 @@ drafts and restart an existing web server to load the new panel.
 | `qode browser open [URL] [--headless\|--headed]` | Open the dedicated browsing profile |
 | `qode browser status` / `qode browser stop` | Inspect or close the browsing worker |
 | `qode chat "TASK" [--json]` | Run one native headless task |
-| `qode resume [ID] [--prompt TEXT]` | Open web history or continue a headless session |
+| `qode resume [ID] [--prompt TEXT]` | Open terminal history, select a session, or continue a headless task |
 
 `--config PATH` selects a different configuration for any command. No command
 selects a hosted fallback when a local model fails.
@@ -397,29 +402,30 @@ qode model recover --confirm-stopped
 ```
 
 Active requests share access and block model changes. Idle interfaces hold no
-model lease. Explicit loading updates the selection for newly launched clients;
-already-open clients retain their chosen model. Terminal `/models` refreshes the
-inventory and lets you change that client's choice. Restart the browser after
-loading models to refresh its catalog, then select the model for the session.
+model lease. Qode uses one loaded language-model instance across all terminal and
+browser conversations. Use terminal `/models` or `qode load MODEL` to switch it;
+the existing loading workflow unloads old weights before loading the replacement.
+Other chats use the new model on their next turns. Their histories and drafts remain.
+Both interfaces poll actual loaded state every two seconds; the browser needs no
+restart after a model switch. No loaded model, unavailable status or multiple loaded
+instances produce a visible status and block inference until resolved.
 There is no Qode generation deadline, automatic retry, or idle-unload timer.
 
 Both web and headless launches discover all downloaded language models from
-LM Studio. The web model picker shows readable names, quantizations and loaded
+LM Studio. The browser model control shows readable names, quantizations and loaded
 status, rather than only a generated `qode-load-...` identifier. Explicit native
 preset aliases share a model entry; embedding models are not chat models and do
 not appear in this picker. `qode models` lists the same language-model inventory.
 
 Discovery does not load weights. Terminal `/models` offers an explicit loading
-confirmation for unloaded choices. In the browser, run `qode load MODEL` for an
-unloaded choice, then run `qode web --stop` followed by `qode web` to refresh its catalog. Loaded choices
-are checked against Qode's context and load settings before inference. For a
-headless task with a specific already-loaded instance, use
-`LOCAL_LLM_MODEL=INSTANCE qode chat "your task"` (Linux/WSL Bash). This override
-does not change the saved default. The terminal sends its current selection on
-each turn, including resumed sessions; changing it preserves native conversation
-history. The browser owns its native session selection. An unloaded or stale
-selection produces an error, never a silent reload or fallback. New downloads and
-load/unload changes appear on the next launch or when reopening terminal `/models`.
+confirmation for unloaded choices. The browser reports shared state; use `/models`
+or `qode load MODEL` to load a different model. All requests check the actual loaded
+instance and its effective settings before inference. Cached session selections and
+`LOCAL_LLM_MODEL` do not override this shared policy. A switch racing request preparation
+fails visibly; send the message again. No automatic retry, reload or fallback occurs.
+The browser's loaded-model control refreshes inventory live. Its settings model list
+is captured at startup, so newly downloaded models require a server restart to edit
+their defaults in that list.
 Native compaction and image-recovery workflows are separate from provider retries.
 
 ## Troubleshooting and verification limits
