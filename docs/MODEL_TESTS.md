@@ -2,12 +2,28 @@
 
 | Reference | Value |
 | --- | --- |
-| Updated | 2026-10-31; local batches 2026-10-29 and 2026-10-31 (America/New_York) |
+| Updated | 2026-11-06; local batches 2026-10-29, 2026-10-31 and 2026-11-06 (America/New_York) |
 | Test machine | Intel i9-14900HX; 32 GB RAM; RTX 4070 Laptop, 8 GB VRAM |
-| Inference paths | Windows LM Studio; October 29: Qode Runtime.chat and Codex CLI 0.163.0 in WSL. October 31: standalone LM Studio SDK 2.0.0 requests from WSL |
+| Inference paths | Windows LM Studio; October 29: Qode Runtime.chat and Codex CLI 0.163.0 in WSL. October 31: standalone LM Studio SDK 2.0.0 requests from WSL. November 6: direct Chat Completions and native DeepSeek headless tasks through Qode's relay |
 | Editable data | [Profiles](benchmarks/profiles.csv), [individual runs](benchmarks/runs.csv), [concurrency batches](benchmarks/concurrency_batches.csv), [context attempts](benchmarks/context_attempts.csv), [published benchmarks](benchmarks/published_benchmarks.csv) |
 | Adding results | [File format and append instructions](benchmarks/README.md) |
 | Detailed history | [Original test notes and evidence locations](benchmarks/2026-10-29-notes.md) |
+
+## November 6 efficiency audit
+
+The [Qode/Codex efficiency audit](EFFICIENCY_AUDIT.md) records controlled native
+terminal/web composition tests, live Qwen 3.5 9B Q6_K cache and tool probes, and
+request-level thinking controls. It includes a prioritized implementation
+experiment plan. The same loaded 128K, eight-slot, GPU 0.3 instance remained in
+place; no model setting was saved or load/concurrency benchmark rerun.
+
+Three identical 1,874-token requests each reevaluated all input, while several
+native tool continuations reused most previous tokens. Five native smoke turns
+passed, including a two-assertion repair in 139.355 seconds across six model
+requests. Three direct simple tasks completed with thinking disabled; their
+default-thinking counterparts exhausted a 256-token cap without visible answers.
+These are bounded observations, not a general quality ranking or a completed-
+answer speedup against Codex. Earlier measurements below remain historical.
 
 ## Qwen3.5 9B Q6_K: context and concurrency, 2026-10-31
 

@@ -1,5 +1,8 @@
 > Historical design research. Qode now uses DeepSeek Harness; current integration details are in [DEEPSEEK_RUNTIME.md](DEEPSEEK_RUNTIME.md).
 
+The current Qode/Codex efficiency comparison and November 6 measurements are in
+[EFFICIENCY_AUDIT.md](EFFICIENCY_AUDIT.md). The evidence below remains historical.
+
 # Historical Codex and Pi selection evidence
 
 Current direction, 2026-11-01: Codex is the sole supported harness. The comparison
