@@ -219,7 +219,7 @@ class NativeDeepSeekTests(unittest.TestCase):
         finally:
             release.set();worker.join(11);server.shutdown();server.server_close()
 
-    def test_terminal_refuses_write_requiring_unavailable_approval(self):
+    def test_terminal_refuses_write_after_rejected_approval(self):
         from local_harness.terminal_chat import run_terminal
         requests = []
         with tempfile.TemporaryDirectory() as d:
@@ -255,7 +255,7 @@ class NativeDeepSeekTests(unittest.TestCase):
             self.addCleanup(server.shutdown)
             config = RuntimeConfig(state_dir=str(Path(d) / 'state'), executable=default_deepseek_executable(),
                                    model='fixture', endpoint=f'http://127.0.0.1:{server.server_port}/v1')
-            commands = iter(['Try the requested write.', '/exit'])
+            commands = iter(['Try the requested write.', '1', '/exit'])
             with patch.dict(os.environ, {'DSH_PERMISSION_MODE': 'read-only'}), patch(
                     'local_harness.model_relay.ModelManager', return_value=fixture_manager(config)), redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(run_terminal(config, ask=lambda _: next(commands)), 0)

@@ -132,13 +132,14 @@ uses the shared launch/provider path with native JSON events and continues the
 returned session ID on the next turn. `/new` drops only the current session selection;
 `/resume ID` defers native validation until the next message. `/session` reports
 the identity, `/models` selects from shared inventory, `/settings` saves per-model
-defaults, `/status` reports configuration,
+defaults, `/permissions` selects native sandbox/approval presets, `/status` reports configuration,
 and `/help`/`/exit` control the UI.
 The full-screen `/` menu filters supported commands, accepts arrow-key selection,
 uses Enter to run or Tab to fill, and closes with Esc. `/resume` waits for an ID;
 `/quit` aliases `/exit`. Help and input validation use the same command registry
 as the picker. Unknown commands, including `/plan`, never become model requests.
-This terminal control does not change native web controls or runtime permissions.
+Command discovery does not change permissions. Only the explicit `/permissions`
+selection or approval response changes the native permission decision.
 Startup shows the caller's directory and configured selection without starting
 inference. Redirected stdin requires the explicit one-shot `qode chat` command.
 Pinned prompt_toolkit handles the composer, keyboard decoding and resize on a
@@ -163,14 +164,46 @@ headless installs the terminal's explicit model selection into the existing agen
 context, preserving earlier messages and recording the native model-change notice.
 No additional native runtime patch or conversation store is required.
 
-The terminal has no approval/question answerer or attachments. `/chats` and Left
+The terminal has no interactive question answerer or attachments. `/chats` and Left
 Arrow on empty idle input select compatible saved terminal sessions by workspace,
 show a bounded text preview and route the next task to that workspace. The model
 selection stays unchanged. Native persistence remains authoritative; history reads
 never mount user plugins or invoke inference. See [terminal design](TERMINAL_DESIGN.md)
-for read limits and native profile exclusions. Native approval requests
-retain fail-closed behavior. The headless bundle and its user patches still own
-tool policy. The terminal does not change permissions or create blanket approvals.
+for read limits and native profile exclusions.
+
+### Native permissions and terminal approvals
+
+Interactive `/permissions` reads DeepSeek's native catalog, currently Read only,
+Workspace write and Full access. Full access retains explicit confirmation. An
+existing conversation changes through native `/permission` command execution and
+flushes native persistence before reporting success. A choice before the first
+message applies when the conversation is created. `/new` discards that pending
+choice and uses the native default. Reading the menu creates no conversation and
+sends no model request. This does not change the global default or another session.
+Web continues to use its existing native picker and approval service.
+
+The repository's `terminal-control` plugin answers native `approval/request`
+events over a private inherited Unix socket. It reports the native tool name,
+session/call identity, reason and correlated tool arguments. Model stdout and tool
+output cannot generate a control event. The terminal offers Reject (default) or
+Allow once; Esc rejects and Ctrl+C interrupts the task. The native service owns
+grant scope, audit events and execution. Lost/invalid answers never become approval.
+There is no new tool allowlist, prompt filter or network policy.
+
+The main thread owns decisions and signals. A control reader can withdraw a prompt
+while the UI is active; a separate bounded pipe reader keeps stdout/stderr draining.
+Control frames are limited to 256 KiB and pending display output to 4 MiB. Display
+failure reports unavailable approval rather than approving an incomplete action.
+The initial control handshake and idle permission operation each have a 15-second
+bound. Generation and human approval have no total deadline. Cleanup still follows
+the existing owned-process and unresolved-inference rules.
+
+Idle changes use a short native composition with headless startup/runner disabled,
+then acquire the native session writer through resume. They reject incompatible
+web/child sessions, different workspaces and unfinished turns. One-shot CLI tasks
+have no interactive approval answerer and retain native fail-closed behavior.
+
+### Browser and one-shot tasks
 
 Interactive `qode` asynchronously ensures one native browser server is running;
 `--no-web` opts out. `qode web` opens that existing authenticated loopback app or

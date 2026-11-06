@@ -406,6 +406,105 @@ class TerminalScreenTests(unittest.TestCase):
         self.pipe.send_text('\r')
         self.assertEqual(result.get(timeout=5), 'first')
 
+    def approval(self, details='Tool: bash\nReason: Write outside the workspace.\nArguments: touch /fixture', cancelled=None):
+        result = queue.Queue()
+        threading.Thread(target=lambda: result.put(self.screen.approval(details, cancelled=cancelled)),
+                         daemon=True).start()
+        self.until(lambda: self.screen.picker.active)
+        return result
+
+    def test_approval_during_work_preserves_draft_and_rejects_by_default(self):
+        self.screen.status('Working')
+        self.pipe.send_text('unsent draft')
+        self.until(lambda: self.screen.composer.text == 'unsent draft')
+        transcript = self.screen.transcript.text
+        result = self.approval()
+        self.pipe.send_text('ignored\r')
+        self.assertEqual(result.get(timeout=5), 'rejected')
+        self.until(lambda: not self.screen.picker.active)
+        self.assertEqual(self.screen.composer.text, 'unsent draft')
+        self.assertEqual(self.screen.transcript.text, transcript)
+        self.assertTrue(self.screen.pending.empty())
+        self.assertEqual(list(self.screen.composer.buffer.history.get_strings()), [])
+        self.until(lambda: self.screen.state == 'Working')
+        result = self.approval()
+        self.pipe.send_text('\x1b[B\r')
+        self.assertEqual(result.get(timeout=5), 'allowed-once')
+
+    def test_approval_escape_rejects_and_control_c_interrupts_task(self):
+        import signal
+        result = self.approval()
+        self.pipe.send_text('\x1b')
+        self.assertEqual(result.get(timeout=5), 'rejected')
+        result = self.approval()
+        with patch('local_harness.terminal_screen.os.kill') as stop:
+            self.pipe.send_text('\x03')
+            self.assertEqual(result.get(timeout=5), 'cancelled')
+            self.until(lambda: stop.called)
+            stop.assert_called_once_with(os.getpid(), signal.SIGINT)
+
+    def test_withdrawn_approval_closes_without_consuming_next_answer(self):
+        cancelled = threading.Event()
+        result = self.approval(cancelled=cancelled)
+        cancelled.set()
+        self.assertEqual(result.get(timeout=5), 'cancelled')
+        self.until(lambda: not self.screen.picker.active)
+        result = self.approval()
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), 'rejected')
+        result = self.approval()
+        self.screen.close()
+        self.assertIsNone(result.get(timeout=5))
+
+    def test_interrupted_approval_wait_hides_modal_without_changing_the_draft(self):
+        self.pipe.send_text('draft')
+        self.until(lambda: self.screen.composer.text == 'draft')
+        pending = Mock()
+        pending.get.side_effect = KeyboardInterrupt
+        with patch('local_harness.terminal_picker.queue.Queue', return_value=pending):
+            with self.assertRaises(KeyboardInterrupt):
+                self.screen.approval('Tool: bash\nAction: fixture')
+        settled = threading.Event()
+        self.screen._on_ui(settled.set)
+        self.assertTrue(settled.wait(5))
+        self.assertFalse(self.screen.picker.active)
+        self.assertEqual(self.screen.composer.text, 'draft')
+
+    def test_approval_long_action_scrolls_without_clipping_or_sending_a_draft(self):
+        details = '\n'.join(f'Line {index:03}: ' + 'x' * 110 for index in range(60)) + '\nFINAL ACTION'
+        result = self.approval(details)
+        self.assertNotIn('FINAL ACTION', ''.join(text for _, text in self.screen.picker.fragments()))
+        self.pipe.send_text('\x1b[6~')
+        self.until(lambda: self.screen.picker.detail_offset > 0)
+        self.pipe.send_text('\x1b[F')
+        self.until(lambda: 'FINAL ACTION' in ''.join(text for _, text in self.screen.picker.fragments()))
+        self.pipe.send_text('\x1b[H')
+        self.until(lambda: self.screen.picker.detail_offset == 0)
+        self.assertEqual(self.screen.picker.details, details)
+        self.pipe.send_text('\x1b')
+        self.assertEqual(result.get(timeout=5), 'rejected')
+        self.assertTrue(self.screen.pending.empty())
+
+    def test_approval_resize_never_accepts_a_hidden_action(self):
+        from prompt_toolkit.data_structures import Size
+        result = self.approval()
+        self.pipe.send_text('\x1b[B')
+        self.until(lambda: self.screen.picker.index == 1)
+        self.output.size = Size(rows=12, columns=35)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\r')
+        time.sleep(.15)
+        self.assertTrue(result.empty())
+        self.output.size = Size(rows=28, columns=100)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\r')
+        self.assertEqual(result.get(timeout=5), 'allowed-once')
+        result = self.approval()
+        self.output.size = Size(rows=12, columns=35)
+        self.screen.app.invalidate()
+        self.pipe.send_text('\x1b')
+        self.assertEqual(result.get(timeout=5), 'rejected')
+
     def test_model_progress_keeps_draft_and_replaces_percentage_during_verification(self):
         result = self.ask()
         self.pipe.send_text('/models\r')

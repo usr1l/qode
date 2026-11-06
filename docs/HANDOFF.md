@@ -2,6 +2,45 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Native terminal permissions and escalation, 2026-11-05
+
+Interactive `/permissions` now uses DeepSeek's native catalog and effective sandbox/
+approval settings. Existing conversations save changes through the native permission
+command and persistence flush. Before the first message, a selection stays pending
+until session creation; `/new` resets it to the native default. Inspection generates
+no model request or empty conversation. Full access retains explicit confirmation.
+The native web picker and approval service remain unchanged.
+
+A repository plugin connects native approval requests to terminal controls over a
+private inherited socket. Approvals show tool, session/call identity, reason and
+arguments. Reject is the initial choice; Allow once grants only the requested action.
+Esc rejects and Ctrl+C interrupts. Full-screen details scroll, narrow windows cannot
+confirm hidden choices, and drafts survive prompts. Plain and numbered fallbacks
+also withdraw stale prompts and discard their buffered input. Native services retain
+tool execution, policy and audit ownership; model/tool stdout is never approval input.
+
+Child pipes drain while the user decides. Signal-safe withdrawal, owner-exit checks,
+bounded frames/output and normal process-group cleanup prevent a stale or malformed
+request from becoming a grant. Native idle inspection/settings have a 15-second
+timeout; generation and human approval do not. One-shot tasks still lack interactive
+approval input. Native interactive questions, attachments and cross-profile web
+session adoption remain outside the terminal integration.
+
+Verification: all 249 Python tests passed with installed DeepSeek 0.2.1-rc.5 checks
+enabled and simulated providers. New native checks cover empty inspection, saved
+policy/resume, unchanged new-session defaults, approved writes, subsequent unapproved
+write refusal, rejection/cancellation/unavailable answers and invalid changes. Control
+checks cover fragmented/replayed/oversized frames, concurrent requests, forged stdout,
+pipe drainage, signal reentry and owner exit with a descendant retaining the socket.
+Actual PTYs exercised Allow once, Reject, Esc, Ctrl+C and resize at 100x28, 80x24
+and 60x22; Enter at 35x12 could not confirm a hidden action. Terminal settings and
+drafts were preserved. Python compilation, model-service JavaScript, Bash syntax
+and whitespace checks passed. An earlier full run hit the already documented setup
+PTY interrupt timeout; it also reproduced with unmodified HEAD prompt code, and the
+final full run passed. No live LM Studio inference, personal settings/model changes
+or existing browser restarts were performed. The untracked dev-runtime files remain
+separate.
+
 ## Terminal model-settings input repair, 2026-11-05
 
 Numeric `/settings` fields now use a dedicated editor. Previously they reused the

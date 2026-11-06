@@ -18,7 +18,7 @@ from .model_selection import selected_config
 from .model_profiles import apply_request_settings
 from .models import validate_model_key
 from .executables import linux_node
-from .process_output import ProcessOutput
+from .process_output import BufferedProcessOutput, ProcessOutput
 from .terminal_text import terminal_text
 from .state import atomic_write, browser_server_lease, prepare_state_directory
 
@@ -52,30 +52,59 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None):
     return entries
 
 
-def run_child(arguments, environment, *, output=None, workspace=None):
+def runtime_environment(home, runtime, node):
+    return {**os.environ, 'DSH_HOME': str(home), 'DSH_TELEMETRY_DISABLED': '1',
+            'QODE_RELAY_TOKEN': 'local-only',
+            'QODE_DSH_PACKAGE': str(runtime / '@deepseek-ai/dsh/package.json'),
+            'PATH': str(Path(node).parent) + os.pathsep + os.environ.get('PATH', '')}
+
+
+def run_child(arguments, environment, *, output=None, workspace=None, control=None, timeout=None):
     """Own a child process group, forward interruption, and wait before relay cleanup."""
     pipes = {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
              "stderr": subprocess.PIPE} if output is not None else {}
-    child = subprocess.Popen(arguments, env=environment, cwd=workspace, start_new_session=True, **pipes)
+    if control is not None:
+        environment = {**environment, 'QODE_TERMINAL_CONTROL_FD': str(control.child.fileno())}
+        pipes['pass_fds'] = (control.child.fileno(),)
+    try:
+        child = subprocess.Popen(arguments, env=environment, cwd=workspace, start_new_session=True, **pipes)
+    except BaseException:
+        if control is not None:
+            control.close()
+        raise
     reader = None
     handlers = {}
     stopped = []
+    started = time.monotonic()
     def forward(sig, _frame):
         if not stopped:
             stopped.append((sig, time.monotonic()))
+        if control is not None:
+            control.cancel()
         if child.poll() is None:
             try:
                 os.killpg(child.pid, sig)
             except ProcessLookupError:
                 pass
+        if control is not None and control.prompting:
+            raise KeyboardInterrupt
     try:
+        if control is not None:
+            control.start(child)
         if output is not None:
-            reader = ProcessOutput(child, output)
+            reader = (BufferedProcessOutput(child, output, control.fail) if control is not None
+                      else ProcessOutput(child, output))
         for sig in (signal.SIGINT, signal.SIGTERM):
             handlers[sig] = signal.signal(sig, forward)
         while child.poll() is None:
+            if timeout is not None and time.monotonic() - started > timeout:
+                raise ValueError('DeepSeek permission operation timed out')
+            if control is not None and not control.ready and time.monotonic() - started > 15:
+                raise ValueError('DeepSeek terminal permission controls did not start')
             if reader is not None:
                 reader.poll()
+            if control is not None:
+                control.poll()
             try:
                 child.wait(timeout=.2)
             except subprocess.TimeoutExpired:
@@ -83,6 +112,8 @@ def run_child(arguments, environment, *, output=None, workspace=None):
                     os.killpg(child.pid, signal.SIGKILL)
         if reader is not None:
             reader.finish()
+        if control is not None:
+            control.finish()
         return 128 + stopped[0][0] if stopped else child.returncode
     finally:
         try:
@@ -101,6 +132,8 @@ def run_child(arguments, environment, *, output=None, workspace=None):
         finally:
             if reader is not None:
                 reader.close()
+            if control is not None:
+                control.close()
             for sig, handler in handlers.items():
                 signal.signal(sig, handler)
 
@@ -113,7 +146,8 @@ def validate_session_id(session_id):
 
 
 def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False,
-           json_events=False, output=None, model_override=None, workspace=None, web_output=None):
+           json_events=False, output=None, model_override=None, workspace=None, web_output=None,
+           terminal_control=None, permission_preset=None):
     from .profile_store import source_path
     settings_path = source_path(config)
     if web and json_events:
@@ -122,6 +156,10 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
         raise ValueError("Terminal event output requires a headless JSON task")
     if web_output is not None and not web:
         raise ValueError('Browser diagnostics require a web launch')
+    if terminal_control is not None and (web or not json_events or output is None):
+        raise ValueError('Terminal approval controls require an interactive headless JSON task')
+    if permission_preset is not None and terminal_control is None:
+        raise ValueError('A permission selection requires interactive terminal controls')
     if not web and (not isinstance(prompt, str) or not prompt.strip()):
         raise ValueError('A terminal task needs a prompt: qode chat "your task"')
     if prompt is not None and len(prompt) > 100000:
@@ -155,10 +193,17 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
         try:
             with tempfile.TemporaryDirectory(prefix="launch-", dir=home) as temporary:
                 patch = Path(temporary) / "qode.json"
-                atomic_write(patch, json.dumps(launch_patch(config, relay.endpoint, web=web, catalog=relay.catalog, settings_path=settings_path)))
-                env = {**os.environ, "DSH_HOME": str(home), "DSH_TELEMETRY_DISABLED": "1",
-                       "QODE_RELAY_TOKEN": "local-only",
-                       "QODE_DSH_PACKAGE": str(runtime / "@deepseek-ai/dsh/package.json"), "PATH": str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")}
+                rows = launch_patch(config, relay.endpoint, web=web, catalog=relay.catalog, settings_path=settings_path)
+                if terminal_control is not None:
+                    from .terminal_control import control_overlay
+                    settings = {'initialPreset': permission_preset} if permission_preset is not None else {}
+                    if session_id is not None:
+                        if permission_preset is not None:
+                            raise ValueError('Use /permissions to change a saved conversation\'s permissions')
+                        settings['sessionId'] = session_id
+                    rows.extend(control_overlay(**settings))
+                atomic_write(patch, json.dumps(rows))
+                env = runtime_environment(home, runtime, node)
                 preload = Path(__file__).resolve().parents[1] / "scripts/deepseek_runtime/network.mjs"
                 args = [node, "--import", str(preload), str(Path(executable).resolve()), "--profile", "web" if web else "headless", "--patch", str(patch)]
                 if web:
@@ -175,6 +220,9 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
                         args += ["--session-id", session_id]
                     args += ["--", prompt]
                 options = {'output': output} if output is not None else {}
+                if terminal_control is not None:
+                    from .terminal_control import TerminalControl
+                    options['control'] = TerminalControl(terminal_control)
                 if web_output is not None:
                     options['output'] = web_output
                 if workspace is not None:

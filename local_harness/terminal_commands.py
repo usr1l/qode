@@ -24,6 +24,7 @@ COMMANDS = (
     TerminalCommand('/status', 'Workspace and model status'),
     TerminalCommand('/models', 'Choose a model'),
     TerminalCommand('/settings', 'Edit and save this model\'s defaults'),
+    TerminalCommand('/permissions', 'Choose sandbox and approval permissions'),
     TerminalCommand('/exit', 'Exit Qode', aliases=('/quit',)),
 )
 

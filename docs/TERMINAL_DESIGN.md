@@ -153,7 +153,28 @@ supported UI extension. This does not claim browser/terminal visual parity today
 ## Expansion points
 
 The transcript, header, composer and status row can evolve independently of the
-agent loop. Native approval/question controls, full rich-history rendering,
+agent loop. Native interactive questions, full rich-history rendering,
 Markdown/code rendering and token-level streaming need their own runtime/UI work.
 Do not add decorative controls for capabilities that are not implemented. Keep
 native web/headless session compatibility limits explicit.
+
+## Permissions and approval interaction
+
+`/permissions` presents the native preset catalog through the existing picker.
+`terminal_control.py` reads or saves native session policy without invoking a
+model; `terminal_permissions.py` owns labels, confirmation and approval display.
+The current conversation keeps its saved policy on resume. An unstarted selection
+is temporary until the first message, and `/new` restores the native default.
+
+During a native escalation, the full-screen picker expands to show the complete
+action details with scrolling. Reject is selected initially. Up/Down changes the
+answer, Enter confirms, Esc rejects, and Ctrl+C uses the existing task interruption
+path. Page Up/Down and Home/End navigate long details. A terminal too small to
+show the controls cannot accept a hidden choice. Closing or withdrawing the prompt
+cannot grant the request, and the unsent chat draft survives the modal.
+
+Plain terminals use the same action details and native outcomes, with keyboard or
+numbered choices. Withdrawal also clears buffered approval input so it cannot
+become a later chat message. Approval transport stays separate from ordinary child
+stdout/stderr; the UI never executes the action itself. Native web controls and
+sandbox enforcement remain owned by DeepSeek.

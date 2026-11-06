@@ -21,7 +21,8 @@ Left Arrow with empty input, or /chats, opens saved conversations grouped by wor
 /new preserves existing history. /quit is an alias for /exit.
 Ctrl+C stops the current task, or clears the input while idle.
 Ctrl+D exits with empty input. Ctrl+J or Alt+Enter adds a line in full-screen mode.
-Use qode web for the browser, attachments and interactive approval controls."""
+/permissions uses DeepSeek's native presets. Esc rejects an approval; Ctrl+C stops the task.
+Use qode web for browser conversations and attachments."""
 
 
 def say(value):
@@ -196,7 +197,7 @@ def run_terminal(config, *, ask=None, plain=False, start_browser=False):
     detail("Workspace", Path.cwd())
     detail("Startup model", startup_details(config)['model'])
     say("Type /help for commands. Ctrl+C stops a task; Ctrl+D exits.")
-    say("Approval dialogs and attachments currently require qode web.")
+    say("Use /permissions for sandbox settings. Attachments currently require qode web.")
     if start_browser:
         from .web_service import start_for_terminal
         start_for_terminal(config, view.say)
@@ -211,6 +212,8 @@ def _chat_loop(config, ask, view):
     from .terminal_screen import startup_details
     current_details = startup_details(config)
     current_name = current_details['model']
+    pending_preset = None
+    permission_snapshot = None
     while True:
         try:
             prompt = ask("\nqode> ")
@@ -234,6 +237,7 @@ def _chat_loop(config, ask, view):
                 say(HELP)
             elif command == "/new":
                 session_id = None
+                pending_preset, permission_snapshot = None, None
                 view.conversation({'id': None, 'cwd': workspace, 'messages': [], 'truncated': False})
                 say("New conversation. History is preserved.")
             elif command == '/chats':
@@ -242,6 +246,7 @@ def _chat_loop(config, ask, view):
                     chat = choose_chat(config, session_id, workspace, view)
                     if chat is not None:
                         session_id, workspace = chat['id'], chat['cwd']
+                        pending_preset, permission_snapshot = None, None
                         view.conversation(chat)
                         say('Opened: ' + chat['title'] + '. Your next message continues here.')
                 except KeyboardInterrupt:
@@ -255,10 +260,13 @@ def _chat_loop(config, ask, view):
                     f"Instance: {current_model}\nConfigured context: {current_details['context']:,} tokens\n"
                     f"Maximum output: {current_details['max_output_tokens']:,} tokens | Temperature: {current_details['temperature']}\n"
                     "This is configuration, not measured context usage.\n"
-                    "Runtime: DeepSeek Harness. Approval dialogs and attachments: qode web.")
+                    "Runtime: DeepSeek Harness. Attachments: qode web.\n"
+                    "Permissions: " + (permission_snapshot['current'] if permission_snapshot else
+                                       'native saved session/default; /permissions shows the effective mode'))
             elif command == "/resume":
                 try:
                     session_id = validate_session_id(argument)
+                    pending_preset, permission_snapshot = None, None
                     view.session(session_id)
                     say("Will resume " + session_id + " on your next message; DeepSeek will verify it then.")
                 except ValueError as exc:
@@ -296,14 +304,55 @@ def _chat_loop(config, ask, view):
                     say('Model settings edit cancelled.')
                 except (HarnessError, OSError, ValueError) as exc:
                     say('Error: ' + str(exc))
+            elif command == '/permissions':
+                from .terminal_control import permissions_request
+                from .terminal_permissions import choose_permission, LABELS
+                try:
+                    view.status('Reading native permissions')
+                    state = permissions_request(config, workspace=workspace, session_id=session_id)
+                    if session_id is None and pending_preset is not None:
+                        option = next((row for row in state['options'] if row['value'] == pending_preset), None)
+                        if option is None:
+                            raise ValueError('The pending permission preset is no longer available')
+                        state = {**state, 'current': pending_preset,
+                                 'sandbox': option['sandbox'], 'approval': option['approval']}
+                    permission_snapshot = state
+                    selected = choose_permission(view, state)
+                    if selected is not None and selected != state['current']:
+                        if session_id is None:
+                            pending_preset = selected
+                            option = next(row for row in state['options'] if row['value'] == selected)
+                            permission_snapshot = {**state, 'current': selected,
+                                                   'sandbox': option['sandbox'], 'approval': option['approval']}
+                        else:
+                            view.status('Saving native conversation permissions')
+                            permission_snapshot = permissions_request(config, workspace=workspace,
+                                                                      session_id=session_id, preset=selected)
+                        say('Permissions: ' + LABELS.get(selected, selected) +
+                            ('; saved for this conversation.' if session_id else '; applies to the next conversation.'))
+                except KeyboardInterrupt:
+                    say('Permission selection cancelled.')
+                except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                    say('Error: ' + str(exc))
             else:
                 say("Unknown command or arguments. Type /help.")
             continue
         turn = TerminalTurn(session_id, view)
+        def control_event(event, cancelled):
+            nonlocal permission_snapshot
+            if event['type'] == 'permissions':
+                permission_snapshot = event
+                turn.output('stdout', json.dumps({'type': 'session', 'sessionId': event['sessionId']}))
+            elif event['type'] == 'approval':
+                from .terminal_permissions import request_approval
+                outcome = request_approval(view, event, cancelled)
+                view.status('Working' if outcome == 'allowed-once' else 'Approval ' + outcome)
+                return outcome
         view.status("Starting task; Ctrl+C stops it")
         try:
             result = launch(config, web=False, prompt=prompt, session_id=session_id,
-                            json_events=True, output=turn.output, model_override=current_model, workspace=workspace)
+                            json_events=True, output=turn.output, model_override=current_model, workspace=workspace,
+                            terminal_control=control_event, permission_preset=pending_preset)
             if result == 130:
                 say("Task interrupted. Provider cleanup may still require qode model recover.")
             elif result == 143:
@@ -319,4 +368,5 @@ def _chat_loop(config, ask, view):
         finally:
             session_id = turn.session_id
             if session_id:
+                pending_preset = None
                 say("Session: " + session_id + "  (/resume " + session_id + " in a later terminal)", detail=True)

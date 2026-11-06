@@ -212,10 +212,33 @@ class TerminalScreen:
             self.picker.finish()
 
         @keys.add('escape', filter=Condition(lambda: self.picker.active))
-        @keys.add('c-c', filter=Condition(lambda: self.picker.active))
         @keys.add('c-d', filter=Condition(lambda: self.picker.active))
         def picker_cancel(event):
-            self.picker.finish(cancel=True)
+            self.picker.finish(cancel=True, outcome='rejected' if self.picker.approval else None)
+
+        @keys.add('c-c', filter=Condition(lambda: self.picker.active))
+        def picker_interrupt(event):
+            approval = self.picker.approval
+            self.picker.finish(cancel=True, outcome='cancelled' if approval else None)
+            if approval:
+                self.state = 'Stopping; waiting for cleanup'
+                os.kill(os.getpid(), signal.SIGINT)
+
+        @keys.add('pageup', filter=Condition(lambda: self.picker.active and bool(self.picker.details)))
+        def approval_page_up(event):
+            self.picker.scroll_details(-1)
+
+        @keys.add('pagedown', filter=Condition(lambda: self.picker.active and bool(self.picker.details)))
+        def approval_page_down(event):
+            self.picker.scroll_details(1)
+
+        @keys.add('home', filter=Condition(lambda: self.picker.active and bool(self.picker.details)))
+        def approval_first(event):
+            self.picker.scroll_details('first')
+
+        @keys.add('end', filter=Condition(lambda: self.picker.active and bool(self.picker.details)))
+        def approval_last(event):
+            self.picker.scroll_details('last')
 
         def text_row(text, **kwargs):
             return Window(FormattedTextControl(text), **kwargs)
@@ -246,6 +269,7 @@ class TerminalScreen:
         normal = VSplit([Window(width=2), body, Window(width=2)])
         small = text_row(lambda: 'Qode: enlarge this window to show the editor.\n' +
                          ('Value preserved. Esc cancels.' if self.field.active else
+                          'Approval pending. Esc rejects; Ctrl+C stops work.' if self.picker.approval else
                           'Draft preserved. Ctrl+C stops work; Ctrl+D exits when empty.'), wrap_lines=True)
         root = HSplit([
             ConditionalContainer(normal, Condition(lambda: not self.small())),
@@ -273,6 +297,8 @@ class TerminalScreen:
     def minimum_height(self):
         if self.field.active:
             return max(14, self.startup_height() + self.row_height(self.workspace_line) + self.field.height() + 5)
+        if self.picker.active and self.picker.details:
+            return max(18, self.startup_height() + self.row_height(self.workspace_line) + 17)
         editor_rows = min(6, max(2, self.composer.buffer.document.line_count + 1))
         return max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 9
                    + self.model_activity.height())
@@ -434,6 +460,11 @@ class TerminalScreen:
 
     def choose(self, title, options, default=None):
         return self.picker.choose(title, options, default)
+
+    def approval(self, details, *, cancelled=None):
+        return self.picker.choose('Allow this action?', [('rejected', 'Reject'),
+                                  ('allowed-once', 'Allow once')], 'rejected', expanded=True,
+                                  details=details, approval=True, cancelled=cancelled)
 
     def edit_value(self, title, current, hint, parse):
         return self.field.edit(title, current, hint, parse)

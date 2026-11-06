@@ -11,11 +11,29 @@ from .terminal_text import terminal_text
 from .terminal_ui import fit_text as _fit, styled, text_width, wrap_lines
 
 
+class ChoiceCancelled(KeyboardInterrupt):
+    """Escape cancels a menu without implying a task interruption."""
+
+
+class ChoiceWithdrawn(Exception):
+    """The owner withdrew a pending menu before the user answered."""
+
+
+def _check_cancelled(cancelled):
+    if cancelled is not None and cancelled.is_set():
+        raise ChoiceWithdrawn()
+
+
 def _plain(value):
     return terminal_text(value).replace("\n", " ").replace("\t", " ")
 
 
-def _key(descriptor):
+def _key(descriptor, cancelled=None):
+    if cancelled is not None:
+        while True:
+            _check_cancelled(cancelled)
+            if select.select([descriptor], [], [], .1)[0]:
+                break
     value = os.read(descriptor, 1)
     if not value or value == b"\x04":
         raise EOFError()
@@ -30,11 +48,11 @@ def _key(descriptor):
             if len(value) >= 3 and (65 <= value[-1] <= 90 or 97 <= value[-1] <= 122 or value[-1] == 126):
                 break
         if value == b"\x1b":
-            raise KeyboardInterrupt()
+            raise ChoiceCancelled()
     return value
 
 
-def _terminal_choice(title, options, index, groups):
+def _terminal_choice(title, options, index, groups, cancelled=None):
     import termios
     import tty
 
@@ -52,7 +70,7 @@ def _terminal_choice(title, options, index, groups):
             output.write(f"\x1b[{rows}A\r\x1b[J")
 
     try:
-        if threading.current_thread() is threading.main_thread():
+        if cancelled is None and threading.current_thread() is threading.main_thread():
             previous_terminate = signal.signal(signal.SIGTERM, terminate)
         tty.setcbreak(descriptor, termios.TCSANOW)
         output.write("\x1b[?25l")
@@ -65,7 +83,8 @@ def _terminal_choice(title, options, index, groups):
                 output.write((styled(text, role) if role else text) + "\n")
             output.flush()
             rows = len(lines)
-            key = _key(descriptor)
+            key = _key(descriptor, cancelled)
+            _check_cancelled(cancelled)
             if count == 0:
                 continue  # Resize before accepting a choice the user cannot see.
             if key in (b"\r", b"\n"):
@@ -84,7 +103,11 @@ def _terminal_choice(title, options, index, groups):
                 index = min(len(options) - 1, index + count)
     finally:
         try:
-            termios.tcsetattr(descriptor, termios.TCSANOW, attributes)
+            try:
+                if cancelled is not None and cancelled.is_set():
+                    termios.tcflush(descriptor, termios.TCIFLUSH)
+            finally:
+                termios.tcsetattr(descriptor, termios.TCSANOW, attributes)
         finally:
             if previous_terminate is not None:
                 signal.signal(signal.SIGTERM, previous_terminate)
@@ -139,7 +162,7 @@ def _menu_lines(title, options, index, groups, columns, height):
     return heading + selected[:available] + footer, 1
 
 
-def select_option(title, options, default=None, *, ask=input, aliases=None, groups=None):
+def select_option(title, options, default=None, *, ask=input, aliases=None, groups=None, cancelled=None):
     """Return the chosen value only after confirmation; never infer approval."""
     options = [(value, _plain(label)) for value, label in options]
     if not options:
@@ -147,9 +170,10 @@ def select_option(title, options, default=None, *, ask=input, aliases=None, grou
     title = _plain(title)
     groups = {value: _plain(label) for value, label in (groups or {}).items()}
     index = next((i for i, (value, _) in enumerate(options) if value == default), 0)
+    _check_cancelled(cancelled)
     print()
     if ask is input and sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
-        value, label = _terminal_choice(title, options, index, groups)
+        value, label = _terminal_choice(title, options, index, groups, cancelled)
         print(styled(f"{title}: {label}") + "\n")
         return value
     print(styled(title))
@@ -163,7 +187,29 @@ def select_option(title, options, default=None, *, ask=input, aliases=None, grou
         previous_group = group
         print(f"  {number}. {label}")
     print()
-    reply = ask(f"Selection [{index + 1}]: ").strip()
+    prompt = f"Selection [{index + 1}]: "
+    if cancelled is not None and ask is input:
+        # Dumb terminals keep numbered input, but a withdrawn request cannot hang.
+        print(prompt, end='', flush=True)
+        try:
+            while True:
+                _check_cancelled(cancelled)
+                if select.select([sys.stdin], [], [], .1)[0]:
+                    reply = sys.stdin.readline()
+                    if not reply:
+                        raise EOFError()
+                    break
+        except ChoiceWithdrawn:
+            if sys.stdin.isatty():
+                import termios
+                termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+            raise
+        reply = reply.strip()
+    else:
+        reply = ask(prompt).strip()
+    _check_cancelled(cancelled)
+    if reply == '\x1b':
+        raise ChoiceCancelled()
     if not reply:
         return options[index][0]
     if aliases and reply.casefold() in aliases:

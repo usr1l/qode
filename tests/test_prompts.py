@@ -9,11 +9,12 @@ import signal
 import subprocess
 import sys
 import termios
+import threading
 import time
 import unittest
 from unittest.mock import patch
 
-from local_harness.prompts import confirm, select_option
+from local_harness.prompts import ChoiceCancelled, ChoiceWithdrawn, _key, confirm, select_option
 
 
 class PromptTests(unittest.TestCase):
@@ -33,21 +34,28 @@ class PromptTests(unittest.TestCase):
             self.assertEqual(select_option("Host", choices, "linux"), "wsl-windows")
         self.assertNotIn("\x1b", redirected.getvalue())
 
-    def terminal(self, expression, *, keys=b"", interrupt=None, fragmented=False, columns=80, lines=24, no_color=None):
-        program = """from local_harness.prompts import select_option,confirm
+    def terminal(self, expression, *, keys=b"", interrupt=None, fragmented=False, columns=80, lines=24,
+                 no_color=None, withdraw_after=None, term='xterm-256color', verify_empty_input=False):
+        program = """from local_harness.prompts import select_option,confirm,ChoiceWithdrawn
 from local_harness.setup_workflow import _choose_context, _choose_output
 from local_harness.config import RuntimeConfig
+import threading
+cancelled = threading.Event()
+TIMER
 try:
  result = EXPRESSION
  print('RESULT=' + str(result),flush=True)
+except ChoiceWithdrawn:
+ print('WITHDRAWN',flush=True)
 except KeyboardInterrupt:
  print('CANCELLED',flush=True)
 except EOFError:
  print('END_OF_INPUT',flush=True)
-""".replace("EXPRESSION", expression)
+""".replace("EXPRESSION", expression).replace('TIMER',
+            '' if withdraw_after is None else f'threading.Timer({withdraw_after!r}, cancelled.set).start()')
         master, slave = pty.openpty()
         original = termios.tcgetattr(slave)
-        environment = {**os.environ, "TERM": "xterm-256color", "COLUMNS": str(columns), "LINES": str(lines)}
+        environment = {**os.environ, "TERM": term, "COLUMNS": str(columns), "LINES": str(lines)}
         if no_color is False:
             environment.pop("NO_COLOR", None)
         elif no_color:
@@ -63,7 +71,8 @@ except EOFError:
                     output += os.read(master, 65536)
             self.assertIn(marker, output, output.decode(errors="replace"))
         try:
-            read_until(b"Resize" if columns < 20 or lines < 8 else b"Enter: confirm" if columns >= 50 else b"Up/Down:")
+            read_until(b'Selection [' if term == 'dumb' else b"Resize" if columns < 20 or lines < 8
+                       else b"Enter: confirm" if columns >= 50 else b"Up/Down:")
             if interrupt:
                 process.send_signal(interrupt)
             elif fragmented:
@@ -72,14 +81,19 @@ except EOFError:
                     time.sleep(.01)
             else:
                 os.write(master, keys)
-            expected = b"CANCELLED" if interrupt == signal.SIGINT or keys.endswith(b"\x1b") else b"END_OF_INPUT" if keys == b"\x04" else b"RESULT="
+            expected = b'WITHDRAWN' if withdraw_after is not None else b"CANCELLED" if interrupt == signal.SIGINT or keys.endswith(b"\x1b") else b"END_OF_INPUT" if keys == b"\x04" else b"RESULT="
             if interrupt != signal.SIGTERM:
                 read_until(expected)
             self.assertEqual(process.wait(timeout=5), 143 if interrupt == signal.SIGTERM else 0)
             while select.select([master], [], [], 0)[0]:
                 output += os.read(master, 65536)
             self.assertEqual(termios.tcgetattr(slave), original, "Restore echo/canonical input for the shell")
-            self.assertIn(b"\x1b[?25h", output, "Restore the cursor on every exit")
+            if verify_empty_input:
+                os.write(master, b'\n')
+                self.assertTrue(select.select([slave], [], [], 1)[0])
+                self.assertEqual(os.read(slave, 100), b'\n', 'Do not pass withdrawn approval input to chat')
+            if term != 'dumb':
+                self.assertIn(b"\x1b[?25h", output, "Restore the cursor on every exit")
             return output
         finally:
             if process.poll() is None:
@@ -94,6 +108,36 @@ except EOFError:
         self.assertIn(b"RESULT=wsl-windows", output)
         output = self.terminal(expression, keys=b"\x1bOA\r")
         self.assertIn(b"RESULT=wsl-windows", output)
+
+    def test_withdrawal_unblocks_keyboard_and_numbered_prompts_without_input(self):
+        expression = "select_option('Allow?', [('reject','Reject'),('allow','Allow once')], 'reject', cancelled=cancelled)"
+        for term in ('xterm-256color', 'dumb'):
+            with self.subTest(term=term):
+                output = self.terminal(expression, keys=b'2', withdraw_after=.5, term=term, verify_empty_input=True)
+                self.assertNotIn(b'RESULT=', output)
+
+    def test_escape_and_control_c_have_distinct_cancellation_semantics(self):
+        reader, writer = os.pipe()
+        try:
+            os.write(writer, b'\x1b')
+            with self.assertRaises(ChoiceCancelled):
+                _key(reader)
+            os.write(writer, b'\x03')
+            with self.assertRaises(KeyboardInterrupt) as caught:
+                _key(reader)
+            self.assertNotIsInstance(caught.exception, ChoiceCancelled)
+        finally:
+            os.close(reader)
+            os.close(writer)
+
+    def test_withdrawal_during_injected_plain_answer_cannot_confirm(self):
+        cancelled = threading.Event()
+        def ask(_):
+            cancelled.set()
+            return '2'
+        with redirect_stdout(io.StringIO()), self.assertRaises(ChoiceWithdrawn):
+            select_option('Allow?', [('reject', 'Reject'), ('allow', 'Allow once')],
+                          'reject', ask=ask, cancelled=cancelled)
 
     def test_group_headers_are_not_selectable_in_terminal_or_plain_input(self):
         choices = [("qode", "Qode"), ("codex", "Codex CLI"), ("custom", "Custom...")]

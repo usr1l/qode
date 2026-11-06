@@ -198,7 +198,7 @@ The terminal has a compact model/workspace header, a scrollable conversation,
 status row and persistent message box. Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
-`/session`, `/status`, `/models`, `/settings`, and `/exit`. Type `/` to open the command menu;
+`/session`, `/status`, `/models`, `/settings`, `/permissions`, and `/exit`. Type `/` to open the command menu;
 keep typing to filter it. Up/Down selects, Enter runs the selected command,
 Tab fills it without running, and Esc closes the menu while preserving input.
 Selecting `/resume` fills `/resume ` so you can enter the session ID before sending.
@@ -222,10 +222,25 @@ never downloads them or changes global Python packages. Run `./setup.sh --no-set
 after updating an older checkout to install dependencies. Input history stays in
 memory; DeepSeek persists conversations. See the [design reference](docs/TERMINAL_DESIGN.md).
 
+Use `/permissions` to choose DeepSeek's native **Read only**, **Workspace write**
+or **Full access** preset. The menu shows the effective sandbox and approval policy.
+Full access requires confirmation. Changes apply to the current conversation and
+survive resume. Before your first message, the choice applies when the conversation
+starts; `/new` uses the native default. Opening this menu does not send a prompt.
+
+When the agent requests additional access, the terminal displays the action and
+offers **Reject** or **Allow once**, using the same native approval service as the
+web app. A one-time grant leaves the conversation's permission preset unchanged.
+Up/Down selects, Enter confirms, Esc rejects, and Ctrl+C stops the task. Page Up/Down
+and Home/End scroll long action details in full-screen mode. The plain terminal
+supports the same decisions. Interrupted or disconnected approval requests do not
+grant access. The web app retains its own native permission controls.
+
 The terminal displays completed assistant steps and tool activity. It starts a
 headless process for each message, so there is startup overhead and no per-token
-text display. Approval dialogs, interactive questions and attachments are not implemented. Native actions requiring an unavailable answerer fail closed;
-no approval policy is relaxed. `/resume ID` selects a terminal session for the
+text display. Interactive questions and attachments still require the web app.
+One-shot `qode chat "TASK"` has no interactive approval input; actions that need an
+answer remain blocked. `/resume ID` selects a terminal session for the
 next message; DeepSeek then verifies its identity and working directory. It does
 not replay the transcript. `/new` preserves existing history.
 

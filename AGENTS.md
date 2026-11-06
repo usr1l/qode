@@ -17,6 +17,8 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `conversation_history.py`, `scripts/deepseek_runtime/history.mjs`: bounded, read-only
   native terminal history discovery and previews. No separate conversation database.
 - `terminal_commands.py`: command registry for terminal discovery, help and validation.
+- `terminal_control.py`, `terminal_permissions.py`, `scripts/deepseek_runtime/terminal-control/`:
+  private native permission/approval transport and terminal presentation.
 - `terminal_screen.py`: full-screen layout, input and rendering, with plain fallback.
 - `terminal_picker.py`: transient keyboard choices over shared menu layout helpers.
 - `terminal_field.py`: temporary value entry, validation feedback and focus separate from chat input.
@@ -73,7 +75,12 @@ on resize and never submit hidden input or automatically queue a draft during wo
 Retain `qode --plain`, NO_COLOR and unsupported-terminal fallback. Install pinned
 UI dependencies only during explicit setup, outside global Python packages.
 A quoted CLI task remains one-shot. Native web owns attachments and interactive
-approval/question controls. Unsupported terminal features must be explicit; never
+questions. Interactive terminal `/permissions` uses the native preset catalog and
+saved session commands. Terminal escalation answers the native approval service;
+the private inherited socket is separate from model/tool output. Keep approval
+decisions scoped to their request, preserve cancellation and drain both child pipes
+while the user decides. Never persist a one-time grant as a wider session policy.
+Unsupported terminal features must be explicit; never
 approve an action simply because the terminal has no answerer. Headless sessions
 cannot adopt web presets; shared storage does not imply cross-interface resume.
 Do not reintroduce Codex RPC, branding patches, or the retired custom browser.
@@ -176,6 +183,8 @@ git diff --check
 
 Installed DeepSeek checks: `QODE_TEST_DEEPSEEK=1 python3 -m unittest discover -s
 tests -p test_deepseek.py -v`. These use simulated providers, not real inference.
+Run the same command with `-p test_terminal_permissions.py` for native preset
+persistence and approval checks. Full opt-in discovery includes both suites.
 Test generation, tools, cancellation, resume and model switching separately with
 LM Studio. Record tested versions and distinguish simulations, HTTP startup,
 visual UI checks and real inference. Do not claim native Linux GPU support from
