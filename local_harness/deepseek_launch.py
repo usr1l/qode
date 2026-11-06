@@ -39,11 +39,11 @@ def launch_patch(config, endpoint, *, web, catalog):
     return entries
 
 
-def run_child(arguments, environment, *, output=None):
+def run_child(arguments, environment, *, output=None, workspace=None):
     """Own a child process group, forward interruption, and wait before relay cleanup."""
     pipes = {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
              "stderr": subprocess.PIPE} if output is not None else {}
-    child = subprocess.Popen(arguments, env=environment, start_new_session=True, **pipes)
+    child = subprocess.Popen(arguments, env=environment, cwd=workspace, start_new_session=True, **pipes)
     reader = None
     handlers = {}
     stopped = []
@@ -100,7 +100,7 @@ def validate_session_id(session_id):
 
 
 def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False,
-           json_events=False, output=None, model_override=None):
+           json_events=False, output=None, model_override=None, workspace=None):
     if web and json_events:
         raise ValueError("--json requires a headless task prompt")
     if output is not None and (web or not json_events):
@@ -111,6 +111,9 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
         raise ValueError("Prompt exceeds 100000 characters")
     if session_id is not None:
         validate_session_id(session_id)
+    if workspace is not None:
+        if web or not isinstance(workspace, str) or not Path(workspace).is_absolute() or not Path(workspace).is_dir():
+            raise ValueError('Choose an existing absolute directory for a terminal workspace.')
     if not isinstance(port, int) or not 1 <= port <= 65535:
         raise ValueError("Port must be between 1 and 65535")
     executable, _ = executable_version(config.executable)
@@ -154,6 +157,9 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
                     if session_id:
                         args += ["--session-id", session_id]
                     args += ["--", prompt]
-                return run_child(args, env, output=output) if output is not None else run_child(args, env)
+                options = {'output': output} if output is not None else {}
+                if workspace is not None:
+                    options['workspace'] = workspace
+                return run_child(args, env, **options)
         finally:
             relay.close()

@@ -118,7 +118,7 @@ def _menu_lines(title, options, index, groups, columns, height):
             if group and group != previous_group:
                 if previous_group is not None:
                     lines.append(("", None))
-                lines.append(("  " + group, "label"))
+                lines.extend(("  " + line, "label") for line in wrap_lines(group, width - 2, break_words=True))
             previous_group = group
             for offset, line in enumerate(wrap_lines(options[number][1], max(1, width - 2),
                                                      break_words=True, max_lines=3)):
@@ -129,9 +129,14 @@ def _menu_lines(title, options, index, groups, columns, height):
         if len(lines) + len(footer) <= max(1, height - 1):
             return lines + footer, count
     # Keep the choice and Enter/Esc visible in short windows before extra spacing.
-    available = max(1, height - len(footer) - 2)
+    heading = [(_fit(title, width), "label")]
+    if groups.get(options[index][0]):
+        heading.extend(("  " + line, "label") for line in wrap_lines(groups[options[index][0]], width - 2, break_words=True))
+    available = height - len(footer) - len(heading) - 1
+    if available < 1:
+        return [("Enlarge terminal", "label"), ("Esc: cancel", None)], 0
     selected = [(line, role) for line, role in lines if role == "selected"]
-    return [(_fit(title, width), "label")] + selected[:available] + footer, 1
+    return heading + selected[:available] + footer, 1
 
 
 def select_option(title, options, default=None, *, ask=input, aliases=None, groups=None):

@@ -78,6 +78,28 @@ operation must succeed before the header changes. Cancellation keeps its indicat
 through the existing bounded cleanup. Drafts remain editable, while submission stays
 blocked until the operation settles. Resize includes the panel in required height.
 
+## Saved chats
+
+Left Arrow with empty idle input, or `/chats`, opens an expanded grouped picker.
+Current-workspace chats appear first; each group shows its complete workspace path.
+Up/Down and Enter open a chat, Esc preserves the current conversation, and New
+conversation clears only the current view/selection. Normal Left Arrow editing
+continues when a draft exists. Short viewports cannot accept a hidden workspace.
+
+Opening displays recent user/assistant text and changes the explicit child workspace
+for the next task. The current model remains selected. This reads DeepSeek history
+through its pinned persistence API without mounting an agent or user plugins. It
+uses existing cached titles as optional hints and never repairs or rewrites them.
+It does not invent task-status counts. Web-preset, child and forked sessions are
+excluded because the native headless runner rejects them. Native web retains its
+own picker over the same storage and its own compatibility rules.
+
+The adapter bounds list results to 200 recently created compatible sessions, log
+files to 8 MiB, previews to 60 messages/100,000 characters, and subprocess time to
+eight seconds. The native adapter uses a 128 MiB JS heap limit and six-second abort
+signal. These are display/read limits, not limits on native continuation. Custom
+history roots or encodings, attachment and tool replay are outside this picker.
+
 ## Implementation boundary
 
 `terminal_screen.py` owns layout, editing and rendering through pinned
@@ -115,7 +137,7 @@ supported UI extension. This does not claim browser/terminal visual parity today
 ## Expansion points
 
 The transcript, header, composer and status row can evolve independently of the
-agent loop. Native approval/question controls, transcript browsing,
+agent loop. Native approval/question controls, full rich-history rendering,
 Markdown/code rendering and token-level streaming need their own runtime/UI work.
 Do not add decorative controls for capabilities that are not implemented. Keep
 native web/headless session compatibility limits explicit.

@@ -102,6 +102,20 @@ class TerminalChatTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'interactive terminal'):
                 run_terminal(RuntimeConfig())
 
+    def test_chat_selection_routes_followup_and_cancel_preserves_selection(self):
+        chosen = {'id': 'saved-session', 'cwd': '/saved/workspace', 'title': 'Saved title',
+                  'messages': [{'role': 'assistant', 'text': 'Prior answer'}], 'truncated': False}
+        with patch('local_harness.conversation_history.choose_chat', side_effect=[chosen, None, ValueError('unavailable')]):
+            result, output, calls = self.run_chat(
+                ['/chats', '/chats', '/chats', 'Continue', '/exit'], self.successful_turn)
+        self.assertEqual(result, 0)
+        calls.assert_called_once()
+        self.assertEqual(calls.call_args.kwargs['session_id'], 'saved-session')
+        self.assertEqual(calls.call_args.kwargs['workspace'], '/saved/workspace')
+        self.assertEqual(calls.call_args.kwargs['model_override'], RuntimeConfig().model)
+        self.assertIn('Prior answer', output)
+        self.assertIn('unavailable', output)
+
     def test_multiline_message_keeps_indentation(self):
         prompt = '    first line\n        second line\n'
         _, _, launch = self.run_chat([prompt, '/exit'], self.successful_turn)

@@ -136,8 +136,12 @@ headless installs the terminal's explicit model selection into the existing agen
 context, preserving earlier messages and recording the native model-change notice.
 No additional native runtime patch or conversation store is required.
 
-This initial terminal has no approval/question answerer, attachments, persisted
-transcript picker/replay. Native approval requests
+The terminal has no approval/question answerer or attachments. `/chats` and Left
+Arrow on empty idle input select compatible saved terminal sessions by workspace,
+show a bounded text preview and route the next task to that workspace. The model
+selection stays unchanged. Native persistence remains authoritative; history reads
+never mount user plugins or invoke inference. See [terminal design](TERMINAL_DESIGN.md)
+for read limits and native profile exclusions. Native approval requests
 retain fail-closed behavior. The headless bundle and its user patches still own
 tool policy. The terminal does not change permissions or create blanket approvals.
 

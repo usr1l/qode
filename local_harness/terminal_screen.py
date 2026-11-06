@@ -126,6 +126,12 @@ class TerminalScreen:
         def newline(event):
             self.composer.buffer.insert_text('\n')
 
+        @keys.add('left', filter=Condition(lambda: self.awaiting_input and not self.composer.text
+                                          and not self.picker.active and not self.small()))
+        def open_chats(event):
+            self.awaiting_input = False
+            self.pending.put_nowait('/chats')
+
         @keys.add('c-c')
         def interrupt(event):
             if self.awaiting_input:
@@ -219,8 +225,8 @@ class TerminalScreen:
         ])
         body = HSplit([
             header,
-            self.transcript,
-            text_row(self.status_fragments, height=1),
+            ConditionalContainer(self.transcript, Condition(lambda: not self.chats_visible())),
+            ConditionalContainer(text_row(self.status_fragments, height=1), Condition(lambda: not self.chats_visible())),
             ConditionalContainer(text_row(self.model_activity.fragments, height=self.model_activity.height,
                                           dont_extend_height=True), Condition(lambda: self.model_activity.job is not None)),
             ConditionalContainer(text_row(self.picker.fragments, height=self.picker.height,
@@ -267,6 +273,9 @@ class TerminalScreen:
         return (not self.picker.active and not self.commands_dismissed and not self.small()
                 and document.is_cursor_at_the_end and document.text.startswith('/')
                 and not any(char.isspace() for char in document.text))
+
+    def chats_visible(self):
+        return self.picker.active and self.picker.expanded
 
     def command_options(self):
         return command_matches(self.composer.text)
@@ -329,9 +338,9 @@ class TerminalScreen:
         elif not self.awaiting_input:
             value = 'Ctrl+C stop   |   Draft stays here   |   F2 details'
         elif self.app.output.get_size().columns < 85:
-            value = 'Enter send | Ctrl+J newline | /help | F2 details'
+            value = 'Enter send | Left chats | Ctrl+J newline | /help'
         else:
-            value = 'Enter send   Ctrl+J newline   / commands   PgUp scroll   F2 details   Ctrl+D exit'
+            value = 'Enter send   Left chats   Ctrl+J newline   / commands   PgUp scroll   F2 details   Ctrl+D exit'
         return [('class:subtle', value)]
 
     def status_fragments(self):
@@ -411,6 +420,22 @@ class TerminalScreen:
 
     def choose(self, title, options, default=None):
         return self.picker.choose(title, options, default)
+
+    def choose_chat(self, title, options, default, groups):
+        return self.picker.choose(title, options, default, groups=groups, expanded=True)
+
+    def conversation(self, chat):
+        def update():
+            self.session_id = chat['id']
+            self.details['workspace'] = terminal_text(chat['cwd']).replace('\n', '\\n').replace('\t', '\\t')
+            self.workspace_line = 'Workspace  ' + self.details['workspace']
+            self.entries, self.characters, self.follow = [], 0, True
+            if chat['truncated']:
+                self._append('Showing recent text only; the full conversation remains in native history.')
+            for message in chat['messages']:
+                self._append(('You' if message['role'] == 'user' else 'Assistant') + '\n' + message['text'])
+            self._refresh_transcript()
+        self._on_ui(update)
 
     def model_operation(self, job, name=''):
         def update():

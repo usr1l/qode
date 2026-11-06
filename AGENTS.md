@@ -14,6 +14,8 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `harnesses.py`, `deepseek_launch.py`, `deepseek_runtime.py`: private runtime
   installation, native web/headless lifecycle, and narrowly scoped runtime patches.
 - `terminal_chat.py`: interactive prompt loop and presentation of native events.
+- `conversation_history.py`, `scripts/deepseek_runtime/history.mjs`: bounded, read-only
+  native terminal history discovery and previews. No separate conversation database.
 - `terminal_commands.py`: command registry for terminal discovery, help and validation.
 - `terminal_screen.py`: full-screen layout, input and rendering, with plain fallback.
 - `terminal_picker.py`: transient keyboard choices over shared menu layout helpers.
@@ -72,7 +74,10 @@ Keep configuration/protocol integration separate from tool capabilities. Plugin
 configuration is trusted executable configuration; never interpolate model/user
 strings into shell or JavaScript. Generated overlays contain data only, remain
 private and transient, and do not overwrite user profiles. The caller's directory
-is the headless workspace; web workspace selection belongs to its native UI.
+is the initial headless workspace. Explicit chat selection may use that saved
+workspace for the child without changing the parent process directory. Web workspace
+selection belongs to its native UI. History browsing must never mount user plugins,
+generate a prompt, follow attachment paths, or rewrite native logs.
 
 Pin the tested private DeepSeek distribution and dependency lock. Source patches
 must match expected text/version, be idempotent, and never touch a user's global
