@@ -13,6 +13,7 @@ import stat
 from .config import saved_settings
 from .model_profiles import settings_for_model
 from .profile_store import PROFILE_FIELDS, validate_editable_fields
+from .session_identity import validate_session_id
 from .state import atomic_write, prepare_state_directory
 
 
@@ -51,8 +52,6 @@ def thread_defaults(config, model_key=None):
 
 
 def _identifier(session_id):
-    # The launch layer also imports consumers of this module.
-    from .deepseek_launch import validate_session_id
     identifier = validate_session_id(session_id)
     if len(identifier) > 250:
         raise ValueError('DeepSeek session ID is too long for thread settings')

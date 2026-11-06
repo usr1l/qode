@@ -18,6 +18,7 @@ from .model_selection import selected_config
 from .models import validate_model_key
 from .executables import linux_node
 from .process_output import BufferedProcessOutput, ProcessOutput
+from .session_identity import validate_session_id
 from .terminal_text import terminal_text
 from .state import atomic_write, browser_server_lease, prepare_state_directory
 
@@ -180,13 +181,6 @@ def run_child(arguments, environment, *, output=None, workspace=None, control=No
                 control.close()
             for sig, handler in handlers.items():
                 signal.signal(sig, handler)
-
-
-def validate_session_id(session_id):
-    if not isinstance(session_id, str) or not session_id or len(session_id) > 256 or any(
-            c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in session_id):
-        raise ValueError("Invalid DeepSeek session ID")
-    return session_id
 
 
 def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False,

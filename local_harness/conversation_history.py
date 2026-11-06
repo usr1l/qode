@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from .deepseek_launch import validate_session_id
+from .session_identity import validate_session_id
 from .deepseek_runtime import patch_runtime
 from .executables import linux_node
 from .terminal_text import terminal_text
