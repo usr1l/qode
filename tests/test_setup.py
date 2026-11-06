@@ -222,6 +222,35 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(result.model_load_options, {})
 
 
+    def test_setup_updates_selected_profile_without_replacing_global_or_other_defaults(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'config.json'
+            config = RuntimeConfig(state_dir=str(Path(directory) / 'state'), default_model_key='a',
+                model_profiles={'a': {'context_tokens': 65536, 'max_output_tokens': 2048,
+                                      'model_load_options': {'gpu': {'ratio': .08}, 'maxParallelPredictions': 8}},
+                                'b': {'context_tokens': 131072}})
+            save_settings(config, path)
+            with patch('local_harness.setup_workflow.ModelManager') as manager, \
+                 patch('local_harness.setup_workflow.linux_node', return_value='/linux/node'), \
+                 patch('local_harness.setup_workflow.discover_executable', return_value=''), \
+                 patch('local_harness.setup_workflow.shutil.which', return_value=None), \
+                 patch('local_harness.setup_workflow._choose_context', return_value=98304) as context, \
+                 patch('local_harness.setup_workflow._choose_output', return_value=1024), \
+                 patch.dict(os.environ, {'LOCAL_LLM_CONTEXT_TOKENS': '16384'}), \
+                 redirect_stdout(io.StringIO()):
+                manager.return_value._catalog.return_value = [{'key': 'a', 'type': 'llm', 'max_context_length': 262144}]
+                self.assertEqual(guided_setup(path, ask=lambda _: '', register_path=False), 0)
+            self.assertEqual(context.call_args.args[0].context_tokens, 65536)
+            saved = saved_settings(path)
+            self.assertEqual(saved.context_tokens, config.context_tokens)
+            self.assertEqual(saved.max_output_tokens, config.max_output_tokens)
+            self.assertEqual(saved.model_profiles['a']['context_tokens'], 98304)
+            self.assertEqual(saved.model_profiles['a']['max_output_tokens'], 1024)
+            self.assertEqual(saved.model_profiles['a']['model_load_options'], config.model_profiles['a']['model_load_options'])
+            self.assertEqual(saved.model_profiles['b'], config.model_profiles['b'])
+            manager.return_value.adapter.begin.assert_not_called()
+
+
 class ContextSelectionTests(unittest.TestCase):
     def test_common_presets_and_default_starting_suggestion(self):
         with redirect_stdout(io.StringIO()) as output:

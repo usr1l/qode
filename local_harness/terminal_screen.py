@@ -17,6 +17,7 @@ from .terminal_ui import text_width
 
 
 def startup_details(config):
+    from .model_profiles import settings_for_model
     selected = selected_config(config)
     active = read_active_selection(config)
     key = active['model_key'] if active and active['identifier'] == selected.model else selected.model
@@ -24,8 +25,10 @@ def startup_details(config):
     name = (model_label(key).name if key != selected.model or '@' in key or key.lower().endswith('.gguf')
             else terminal_text(key))
     workspace = terminal_text(Path.cwd()).replace('\n', '\\n').replace('\t', '\\t')
+    settings = settings_for_model(config, key)
     return {'model': terminal_text(name), 'instance': selected.model,
-            'workspace': workspace, 'context': config.context_tokens}
+            'workspace': workspace, 'context': settings['context_tokens'],
+            'max_output_tokens': settings['max_output_tokens'], 'temperature': settings['temperature']}
 
 
 def screen_available():
@@ -445,9 +448,11 @@ class TerminalScreen:
             self.app.invalidate()
         self._on_ui(update)
 
-    def model(self, name, identifier):
+    def model(self, name, identifier, settings):
         def update():
-            self.details.update(model=terminal_text(name), instance=identifier)
+            self.details.update(model=terminal_text(name), instance=identifier,
+                                context=settings['context_tokens'], max_output_tokens=settings['max_output_tokens'],
+                                temperature=settings['temperature'])
             self.app.invalidate()
         self._on_ui(update)
 

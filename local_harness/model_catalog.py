@@ -4,6 +4,7 @@ import shlex
 
 from .models import ModelError, validate_model_key
 from .model_display import inventory_label, ordered_models
+from .model_profiles import settings_for_model
 
 
 class HarnessModelCatalog:
@@ -43,13 +44,15 @@ class HarnessModelCatalog:
         validate_model_key(identifier)
         if identifier in self.bindings:
             raise ModelError("Ambiguous model identifier in LM Studio inventory: " + identifier)
+        settings = settings_for_model(self.config, key)
         if type(context) is not int or context <= 0:
-            context = self.config.context_tokens
-        context = min(context, self.config.context_tokens)
+            context = settings["context_tokens"]
+        context = min(context, settings["context_tokens"])
         self.entries.append({"id": identifier, "name": name, "contextWindow": context,
-                             "maxTokens": min(self.config.max_output_tokens, context),
+                             "maxTokens": min(settings["max_output_tokens"], context),
                              "input": modalities})
-        self.bindings[identifier] = {"key": key, "loaded": loaded, "name": choice_name or name}
+        self.bindings[identifier] = {"key": key, "loaded": loaded, "name": choice_name or name,
+                                    "settings": settings}
 
     def require_loaded(self, identifier):
         if not isinstance(identifier, str) or identifier not in self.bindings:

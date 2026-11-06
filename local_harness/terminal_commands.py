@@ -23,6 +23,7 @@ COMMANDS = (
     TerminalCommand('/session', 'Current session ID'),
     TerminalCommand('/status', 'Workspace and model status'),
     TerminalCommand('/models', 'Choose a model'),
+    TerminalCommand('/settings', 'Edit and save this model\'s defaults'),
     TerminalCommand('/exit', 'Exit Qode', aliases=('/quit',)),
 )
 

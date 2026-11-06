@@ -5,6 +5,11 @@ source, saved configuration and live Windows LM Studio. This is an observation,
 not a settings change. The live model was Qwen3.5 9B Q6_K, loaded by ordinary
 `qode load` after the temporary benchmarks had been unloaded.
 
+This snapshot predates editable per-model profiles and later GPU/default changes.
+Its machine values are historical. See [editable defaults](CONFIGURATION.md#editable-model-defaults)
+for current precedence and [the latest handoff](HANDOFF.md) for saved model profiles.
+The native compaction-headroom finding below remains unresolved.
+
 ## Where four prediction slots came from
 
 Qode's portable `model_load_options` default is `{}`. This installation saves

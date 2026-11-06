@@ -53,7 +53,7 @@ class PlainTerminal:
             options = options + [(None, 'Cancel')]
         return select_option(title, options, default, ask=self.ask)
 
-    def model(self, name, identifier):
+    def model(self, name, identifier, settings):
         pass
 
     def choose_chat(self, title, options, default, groups):
@@ -191,7 +191,8 @@ def _chat_loop(config, ask, view):
     workspace = str(Path.cwd())
     current_model = selected_config(config).model
     from .terminal_screen import startup_details
-    current_name = startup_details(config)['model']
+    current_details = startup_details(config)
+    current_name = current_details['model']
     while True:
         try:
             prompt = ask("\nqode> ")
@@ -232,10 +233,9 @@ def _chat_loop(config, ask, view):
             elif command == "/session":
                 say("Session: " + session_id if session_id else "No session yet. Send a message first.")
             elif command == "/status":
-                from .terminal_screen import startup_details
-                values = startup_details(config)
                 say(f"Workspace: {workspace}\nModel: {current_name}\n"
-                    f"Instance: {current_model}\nConfigured context: {values['context']:,} tokens\n"
+                    f"Instance: {current_model}\nConfigured context: {current_details['context']:,} tokens\n"
+                    f"Maximum output: {current_details['max_output_tokens']:,} tokens | Temperature: {current_details['temperature']}\n"
                     "This is configuration, not measured context usage.\n"
                     "Runtime: DeepSeek Harness. Approval dialogs and attachments: qode web.")
             elif command == "/resume":
@@ -248,15 +248,36 @@ def _chat_loop(config, ask, view):
             elif command == "/models":
                 from .model_picker import choose_model
                 try:
+                    from .profile_store import refresh_profiles
+                    config = refresh_profiles(config)
                     chosen = choose_model(config, current_model, view)
                     if chosen is not None:
-                        current_model, current_name = chosen
-                        view.model(current_name, current_model)
+                        current_model, current_name, settings = chosen
+                        current_details.update(context=settings['context_tokens'],
+                                               max_output_tokens=settings['max_output_tokens'], temperature=settings['temperature'])
+                        view.model(current_name, current_model, settings)
                         say('Model: ' + current_name)
                 except KeyboardInterrupt:
                     say('Model change interrupted. Check qode model recover if cleanup is unresolved.')
                 except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
                     say("Error: " + str(exc))
+            elif command == "/settings":
+                from .profile_editor import edit_model_profile
+                from .profile_store import refresh_profiles
+                try:
+                    config = refresh_profiles(config)
+                    saved = edit_model_profile(config, current_model, view, ask)
+                    config = refresh_profiles(config)
+                    if saved:
+                        from .model_profiles import settings_for_model
+                        settings = settings_for_model(config, saved['key'])
+                        current_details.update(context=settings['context_tokens'], max_output_tokens=settings['max_output_tokens'],
+                                               temperature=settings['temperature'])
+                        view.model(current_name, current_model, settings)
+                except KeyboardInterrupt:
+                    say('Model settings edit cancelled.')
+                except (HarnessError, OSError, ValueError) as exc:
+                    say('Error: ' + str(exc))
             else:
                 say("Unknown command or arguments. Type /help.")
             continue

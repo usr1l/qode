@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import time
 import uuid
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 from .permissions import validate_mode
@@ -34,6 +35,7 @@ class RuntimeConfig:
     lms_executable: str = "lms"
     lms_server_bind: str = ""
     model_load_options: dict = field(default_factory=dict)
+    model_profiles: dict = field(default_factory=dict)
     state_dir: str = "~/.local/state/local-llm-harness/runtime"
     context_tokens: int = 32768
     reasoning_effort: str = "medium"
@@ -80,6 +82,8 @@ class RuntimeConfig:
             raise ValueError("Invalid model_load_options") from exc
         if len(options) > 16384 or "contextLength" in self.model_load_options:
             raise ValueError("Set context_tokens separately from model_load_options")
+        if "gpu" in self.model_load_options and not isinstance(self.model_load_options["gpu"], dict):
+            raise ValueError("model_load_options.gpu must be an object")
         from .harness_profiles import validate_profiles
         validate_profiles(self.terminal_harness, self.harnesses)
         for name in ("executable", "endpoint", "model", "state_dir", "reasoning_effort", "network_mode"):
@@ -154,6 +158,8 @@ class RuntimeConfig:
             raise ValueError("temperature must be a finite number from 0 through 2")
         object.__setattr__(self, "state_dir", str(Path(self.state_dir).expanduser().absolute()))
         object.__setattr__(self, "endpoint", self.endpoint.rstrip("/"))
+        from .model_profiles import validate_model_profiles
+        validate_model_profiles(self)
 
     @classmethod
     def from_env(cls, config_path=None):
@@ -186,7 +192,9 @@ class RuntimeConfig:
                     raise ValueError(f"Invalid {env_name}") from exc
         if "executable" not in values:
             values["executable"] = default_deepseek_executable()
-        return cls(**values)
+        config = cls(**values)
+        object.__setattr__(config, "_source_path", str(path.absolute()))
+        return config
 
 
 def configuration_path(path=None):
@@ -237,37 +245,51 @@ def migrate_values(values):
     return values
 
 
-def save_settings(config, path=None):
-    """Validate, back up original bytes, then atomically replace saved settings.
-
-    Setup callers load the saved file without session environment overrides.
-    Failed replacement leaves the previous file and its backup intact.
-    """
-    from .state import atomic_write
+@contextmanager
+def settings_lock(path=None):
+    import fcntl
     target = configuration_path(path)
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (target.parent / (target.name + ".lock")).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield target
+
+
+def _write_settings(config, target):
+    from .state import atomic_write
     validated = RuntimeConfig(**asdict(config))
     text = json.dumps(asdict(validated), indent=2, allow_nan=False) + "\n"
     if len(text.encode()) > 65536:
         raise ValueError("Configuration exceeds 64 KiB")
-    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    import fcntl
-    with (target.parent / (target.name + ".lock")).open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if target.exists() or target.is_symlink():
-            read_values(target)
-            previous = target.read_bytes()
-            if previous == text.encode():
-                return None
-            backup = target.with_name(target.name + ".before-setup-" + time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
-            descriptor = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(descriptor, "wb") as output:
-                output.write(previous)
-                output.flush()
-                os.fsync(output.fileno())
-        else:
-            backup = None
-        atomic_write(target, text)
-        return backup
+    if target.exists() or target.is_symlink():
+        read_values(target)
+        previous = target.read_bytes()
+        if previous == text.encode():
+            return None
+        backup = target.with_name(target.name + ".before-setup-" + time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
+        descriptor = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as output:
+            output.write(previous)
+            output.flush()
+            os.fsync(output.fileno())
+    else:
+        backup = None
+    atomic_write(target, text)
+    return backup
+
+
+def save_settings(config, path=None):
+    """Validate, back up original bytes, then atomically replace saved settings."""
+    with settings_lock(path) as target:
+        return _write_settings(config, target)
+
+
+def update_settings(edit, path=None):
+    """Read, edit and atomically save while holding the shared configuration lock."""
+    with settings_lock(path) as target:
+        config = edit(saved_settings(target))
+        backup = _write_settings(config, target)
+        return config, backup
 
 
 def saved_settings(path=None):

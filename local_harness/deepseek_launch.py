@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -14,6 +15,7 @@ from .deepseek_runtime import patch_runtime
 from .harnesses import executable_version
 from .model_relay import ModelRelay
 from .model_selection import selected_config
+from .model_profiles import apply_request_settings
 from .models import validate_model_key
 from .executables import linux_node
 from .process_output import ProcessOutput
@@ -21,7 +23,7 @@ from .terminal_text import terminal_text
 from .state import atomic_write, browser_server_lease, prepare_state_directory
 
 
-def launch_patch(config, endpoint, *, web, catalog):
+def launch_patch(config, endpoint, *, web, catalog, settings_path=None):
     # JSON is a YAML subset. Values are data, never interpolated JS or shell code.
     entries = [
         {"id": "agent-default-model", "config": {"provider": "qode-local", "model": catalog.selected}},
@@ -36,6 +38,17 @@ def launch_patch(config, endpoint, *, web, catalog):
         # Background title generation has a hard deadline upstream. Use local fallback titles.
         {"id": "session-title-llm", "disabled": True},
     ]
+    if web:
+        from .profile_store import source_path
+        root = Path(__file__).resolve().parents[1]
+        models = {}
+        for binding in catalog.bindings.values():
+            if binding['key'] is not None:
+                key = config.model_aliases.get(binding['key'], binding['key'])
+                models[key] = {'key': key, 'name': binding['name']}
+        entries.append({'insert': [{'id': 'qode-model-settings', 'name': str(root / 'scripts/deepseek_runtime/model-settings/index.mjs'),
+                        'config': {'python': sys.executable, 'helper': str(root / 'scripts/model_settings.py'),
+                                   'path': str(settings_path or source_path(config)), 'models': list(models.values())}}]})
     return entries
 
 
@@ -101,6 +114,8 @@ def validate_session_id(session_id):
 
 def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False,
            json_events=False, output=None, model_override=None, workspace=None):
+    from .profile_store import source_path
+    settings_path = source_path(config)
     if web and json_events:
         raise ValueError("--json requires a headless task prompt")
     if output is not None and (web or not json_events):
@@ -131,14 +146,14 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
     with browser_server_lease(config.state_dir) if web else nullcontext():
         def transform(payload):
             # A provider's catalog maxTokens is metadata, not an enforced request cap.
-            payload["max_tokens"] = min(payload.get("max_tokens", config.max_output_tokens), config.max_output_tokens)
-            payload["temperature"] = config.temperature
-            return payload
+            identifier = payload.get("model")
+            relay.catalog.require_loaded(identifier)
+            return apply_request_settings(payload, relay.catalog.bindings[identifier]["settings"])
         relay = ModelRelay(config, transform=transform)
         try:
             with tempfile.TemporaryDirectory(prefix="launch-", dir=home) as temporary:
                 patch = Path(temporary) / "qode.json"
-                atomic_write(patch, json.dumps(launch_patch(config, relay.endpoint, web=web, catalog=relay.catalog)))
+                atomic_write(patch, json.dumps(launch_patch(config, relay.endpoint, web=web, catalog=relay.catalog, settings_path=settings_path)))
                 env = {**os.environ, "DSH_HOME": str(home), "DSH_TELEMETRY_DISABLED": "1",
                        "QODE_RELAY_TOKEN": "local-only",
                        "QODE_DSH_PACKAGE": str(runtime / "@deepseek-ai/dsh/package.json"), "PATH": str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")}

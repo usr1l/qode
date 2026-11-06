@@ -31,7 +31,8 @@ class TerminalChatTests(unittest.TestCase):
                 raise entry
             return entry
         with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()) as output, patch(
-                'local_harness.terminal_chat.launch', side_effect=launch) as mocked:
+                'local_harness.terminal_chat.launch', side_effect=launch) as mocked, patch.dict(
+                os.environ, {'LOCAL_HARNESS_CONFIG': str(Path(d) / 'config.json')}):
             result = run_terminal(RuntimeConfig(state_dir=d), ask=ask)
         return result, output.getvalue(), mocked
 
@@ -122,12 +123,15 @@ class TerminalChatTests(unittest.TestCase):
         self.assertEqual(launch.call_args.kwargs['prompt'], prompt)
 
     def test_model_picker_switches_next_request_and_preserves_session_identity(self):
-        with patch('local_harness.model_picker.choose_model', return_value=('second-instance', 'Second model')):
+        settings = {'context_tokens': 65536, 'max_output_tokens': 2048, 'temperature': .2, 'model_load_options': {}}
+        with patch('local_harness.model_picker.choose_model', return_value=('second-instance', 'Second model', settings)):
             result, output, launch = self.run_chat(['first', '/models', 'second', '/status', '/exit'], self.successful_turn)
         self.assertEqual(result, 0)
         self.assertEqual(launch.call_args.kwargs['model_override'], 'second-instance')
         self.assertEqual(launch.call_args.kwargs['session_id'], 'session-fixture')
         self.assertIn('Model: Second model', output)
+        self.assertIn('Configured context: 65,536 tokens', output)
+        self.assertIn('Maximum output: 2,048 tokens | Temperature: 0.2', output)
         self.assertNotIn('GiB', output)
 
     def test_sigterm_exits_loop_and_incomplete_success_is_not_claimed(self):

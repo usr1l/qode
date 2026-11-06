@@ -212,9 +212,18 @@ def guided_setup(path=None, *, ask=input, register_path=True):
     section("Model and generation")
     selected = _choose_model(config, manager, catalog, ask=ask)
     if selected:
-        context = _choose_context(config, selected.get("max_context_length"), ask=ask)
-        output = _choose_output(config, context, ask=ask)
-        config = replace(config, default_model_key=selected["key"], context_tokens=context, max_output_tokens=output)
+        from .model_profiles import settings_for_model
+        key = config.model_aliases.get(selected["key"], selected["key"])
+        defaults = replace(config, model_profiles={}, **settings_for_model(config, key, session=False))
+        context = _choose_context(defaults, selected.get("max_context_length"), ask=ask)
+        output = _choose_output(defaults, context, ask=ask)
+        if key in config.model_profiles:
+            profiles = {**config.model_profiles, key: {**config.model_profiles[key],
+                        "context_tokens": context, "max_output_tokens": output}}
+            config = replace(config, default_model_key=selected["key"], model_profiles=profiles)
+            note("Saved context and output apply to this model's profile. Other model profiles are preserved.")
+        else:
+            config = replace(config, default_model_key=selected["key"], context_tokens=context, max_output_tokens=output)
     else:
         note("Download a model in LM Studio on the inference host when ready, then rerun qode setup and qode load.")
     section("Agent interface")

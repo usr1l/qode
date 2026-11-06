@@ -34,8 +34,8 @@ route requests. Terminal `/models` presents names and selection controls without
 statistics. `qode models` separates model capacity from reported loaded context;
 `qode models --details` exposes identifiers and raw load settings. Loaded
 settings come from the same inventory snapshot, not a second REST catalog read.
-Context metadata is capped by Qode's configured
-window and the advertised loaded/model capacity; readiness still verifies SDK
+Context metadata is capped by the selected model's effective saved profile
+and the advertised loaded/model capacity; readiness still verifies SDK
 settings before inference. All downloaded language models remain discoverable,
 including ones that cannot serve the configured context yet. A failed inventory
 read fails launch explicitly, rather than silently supplying a one-model list.
@@ -48,7 +48,8 @@ catalog. Native picker changes may select any cataloged loaded instance, with a
 fresh readiness check and an inference reservation for that exact instance.
 Unloaded, removed or reassigned instances fail before forwarding. Terminal `/models`
 refreshes inventory and can explicitly load through `ModelOperations` after a
-confirmation and any memory-warning acknowledgement. Selecting a loaded entry
+confirmation and any memory-warning acknowledgement. A loaded entry whose settings
+do not satisfy its profile offers an explicit reload. A ready entry
 verifies its identity and updates only that terminal's selection. The next turn
 gets a fresh launch catalog without replacing the session ID. The native web still
 uses `qode load MODEL` followed by a restart to refresh its catalog and a selection
@@ -64,7 +65,7 @@ not alter model ownership, cancellation deadlines or uncertain-outcome recovery.
 The web `standard` preset and headless base mount separate tool/compaction trees.
 Shared edits must cover both. The [2026-11-05 defaults audit](DEFAULTS_AUDIT.md)
 found that native compaction headroom defaults to 65,536 tokens, incompatible
-with Qode's current 64K/2K and fresh 32K/4K profiles. The pressure handler warns
+with profiles at 64K or below, including fresh 32K/4K settings. The pressure handler warns
 and continues without compaction; no correction is implemented yet. LM Studio's
 base prediction settings also report thinking enabled and `truncateMiddle`,
 neither explicitly overridden by Qode's HTTP path. Long-context behavior remains
@@ -72,7 +73,8 @@ unverified. Provider retry count zero does not disable native compaction/image
 recovery workflows that can rebuild and repeat a request.
 
 `model_relay.py` reuses `http_relay.py`. It holds shared access before readiness
-checks until request cleanup, caps output, applies Qode temperature, and keeps
+checks until request cleanup, caps output and applies temperature from the requested
+model's profile rather than the startup model, and keeps
 the upstream fixed. Incoming cloud credentials are discarded. Optional
 `QODE_MODEL_API_KEY` authenticates only to the local server. The relay forwards
 tool schemas/results without an allowlist. A lost final response retains an
@@ -81,6 +83,30 @@ uncertain inference record, even if DeepSeek says the local task was interrupted
 The web process alone holds the browser lease. Headless tasks hold no lifetime
 lease and can run concurrently. The parent owns the child process group, forwards
 signals, waits for exit, and closes all relay workers. Startup does not load models.
+
+## Shared model settings editor
+
+`model_profiles.py` resolves canonical per-model defaults for inventory, loading,
+readiness and provider metadata. `profile_store.py` validates and transactionally
+saves user edits with backups and per-model revision checks. Terminal `/settings`
+uses `profile_editor.py`; native web Settings has a **Local model defaults** page
+provided by `scripts/deepseek_runtime/model-settings/`. This local extension is
+inserted through the native launch overlay and uses the installed React/slot API.
+It has no additional npm dependencies and does not replace the native settings UI.
+
+The web extension registers `/api/qode/model-settings` through native Connection,
+which supplies authentication, owner access and Host/Origin checks. Only cataloged
+model keys and read/save actions are accepted. A bounded structured-argument Python
+bridge calls the same store as terminal. The helper inherits only basic process
+environment values; no model request, shell evaluation or permission change occurs.
+Helpers are tracked and stopped during disposal. The ten-second helper timeout
+bounds file access, not generation. Native Models/provider editing remains separate.
+
+Saving preserves user changes for future loads. It never reloads a model or changes
+an existing request's catalog. Terminal `/models` refreshes saved profiles and can
+explicitly reload through the coordinator. For web, use `qode load MODEL` for changed
+load settings and restart the interface to refresh its catalog, output and temperature.
+See [configuration](CONFIGURATION.md#editable-model-defaults) for precedence and fields.
 
 ## Narrow private runtime patches
 
@@ -105,7 +131,8 @@ permissions. Telemetry is disabled with DeepSeek's supported environment switch.
 uses the shared launch/provider path with native JSON events and continues the
 returned session ID on the next turn. `/new` drops only the current session selection;
 `/resume ID` defers native validation until the next message. `/session` reports
-the identity, `/models` selects from shared inventory, `/status` reports configuration,
+the identity, `/models` selects from shared inventory, `/settings` saves per-model
+defaults, `/status` reports configuration,
 and `/help`/`/exit` control the UI.
 The full-screen `/` menu filters supported commands, accepts arrow-key selection,
 uses Enter to run or Tab to fill, and closes with Esc. `/resume` waits for an ID;

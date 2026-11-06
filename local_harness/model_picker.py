@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from .coordination import model_access
 from .model_catalog import HarnessModelCatalog
+from .model_display import profile_summary
 from .model_commands import operation_updates
 from .model_operations import ModelOperations
 from .model_selection import ModelSelection
@@ -40,13 +41,19 @@ def choose_model(config, current, view):
         if identifier not in dict(choices):
             raise ValueError('Choose a displayed model.')
         binding = catalog.bindings[identifier]
+        reload_needed = False
         if binding['loaded']:
             with model_access(config.state_dir):
                 state = manager.state(identifier, refresh=True)
-                if not state.get('ready') or state.get('identifier') != identifier or state.get('key') != binding['key']:
+                if not state.get('verified') or state.get('identifier') != identifier or state.get('key') != binding['key']:
                     raise ModelError('Model is no longer ready. ' + state.get('message', 'Open /models to refresh.'))
-            return identifier, binding['name']
-        if not view.choose('Load ' + binding['name'] + '?', [
+            if state.get('ready'):
+                return identifier, binding['name'], binding['settings']
+            reload_needed = True
+        canonical = config.model_aliases.get(binding['key'], binding['key'])
+        label = 'Model profile' if canonical in config.model_profiles else 'Global defaults (no model profile)'
+        title = ('Reload ' if reload_needed else 'Load ') + binding['name'] + '?\n' + label + ': ' + profile_summary(binding['settings'])
+        if not view.choose(title, [
                 (False, 'Cancel'), (True, 'Load and select (replaces the current loaded model)')], False):
             return None
         selection = ModelSelection(config)
@@ -67,7 +74,7 @@ def choose_model(config, current, view):
                 operations.cancel(job['id'])
                 raise ModelError('Memory conditions changed. Open /models to review the load again.')
             raise ModelError(job.get('message', 'Model change did not complete.'))
-        return selection.status()['model'], binding['name']
+        return selection.status()['model'], binding['name'], binding['settings']
     except KeyboardInterrupt:
         if operations is not None:
             job = operations.snapshot()

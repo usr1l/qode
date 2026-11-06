@@ -33,7 +33,11 @@ it with a backup. Old `harnesses` profiles remain inert compatibility data.
   strictly less than context. Relay caps requests to this output limit.
 - `temperature` / `LOCAL_LLM_TEMPERATURE`: default 0.1; 0 through 2.
 - `model_load_options`: global SDK load options such as GPU ratio, slot count,
-  and cache format. Default empty; not a per-model profile. Context is separate.
+  and cache format. Default empty; used as fallback for per-model profiles.
+  Context is separate.
+- `model_profiles`: default empty. Maps canonical downloaded model keys to saved
+  `context_tokens`, `max_output_tokens`, `temperature` and `model_load_options`.
+  Partial profiles inherit missing fields from global settings.
 - `model_aliases`, `model_load_presets`: optional machine-specific alias groups
   and native LM Studio presets, retained unchanged.
 - `model_service_node`: Linux Node executable. `model_host_probe`: optional
@@ -50,6 +54,58 @@ Legacy `reasoning_effort`, `instruction_policy`, `permission_mode`, and
 native permissions, network policy, or thinking controls. Configure those through
 DeepSeek's own interface/profile. Qode does not promise process-wide offline
 isolation. `CODEX_EXECUTABLE` no longer selects a Qode runtime.
+
+## Editable model defaults
+
+Terminal `/settings` edits the current model. Native web **Settings > Local model
+defaults** edits any cataloged model. Both save into this same configuration file;
+native DeepSeek's separate Models/provider editor does not own these Qode settings.
+The editors offer context, output, temperature, GPU ratio, prediction slots, batch
+sizes, context checkpoints, unified cache, flash attention, GPU KV offload and K/V
+cache precision. Changes require **Save**; cancelling preserves previous values.
+They do not change the saved default model or another model's profile.
+
+Precedence is explicit session environment settings, then the selected model's
+saved profile, then saved globals, then built-in defaults. Load option objects merge
+one level deep, including GPU fields. Quantization variants have separate canonical
+keys; configured native aliases share their canonical model's profile. Unknown
+models inherit globals. Fresh installations have no machine-specific profiles.
+Recommended starting values are never reapplied over saved user edits.
+
+For example, this optional profile would override only the listed settings:
+
+```json
+{
+  "model_profiles": {
+    "example-model@q6_k": {
+      "context_tokens": 131072,
+      "max_output_tokens": 2048,
+      "temperature": 0.1,
+      "model_load_options": {"gpu": {"ratio": 0.08}, "maxParallelPredictions": 8}
+    }
+  }
+}
+```
+
+This is a format example, not a portable memory-fit recommendation. Setup reruns
+use the selected profile's saved context/output and update only that profile;
+unprofiled models retain the global setup behavior. Editors always read saved
+values rather than persisting temporary environment overrides.
+
+Profile saves hold the configuration lock across read, validation, merge, backup
+and atomic write. Edits to another model survive. A revision check rejects a stale
+same-model form rather than overwriting a newer save. Invalid edits and failed writes
+preserve the previous file. `--config PATH` applies to both editors.
+
+Saving does not load a model, interrupt inference or redirect another client.
+Use terminal `/models` to confirm reloading changed load settings, or run
+`qode load MODEL`. Terminal controls refresh profiles explicitly; the next task
+uses a fresh catalog. Restart `qode web` after saving to refresh its provider
+metadata and request settings. Restart alone does not reload the model. Web model
+loading still uses the explicit CLI workflow. Readiness checks reject loaded
+instances that do not satisfy the effective profile.
+An existing larger context can satisfy a smaller requested window and be reused.
+To reduce its allocated memory, explicitly unload it before loading again.
 
 ## Windows server preparation
 
@@ -73,7 +129,7 @@ Managed startup supports HTTP; HTTPS/proxy deployments need host-side startup.
 ## Model state, coordination, and recovery
 
 `active-model.json` records a verified loaded identifier, its download key,
-endpoint, and effort after an explicit load/reuse. New clients read it once;
+endpoint, effort and effective settings after an explicit load/reuse. New clients read it once;
 already-open clients keep their own selection. Unload clears only a matching
 verified pointer. Neither operation changes `default_model_key` or redirects
 another client's active conversation.
@@ -84,6 +140,8 @@ under lock; observers cannot replace cached active or unresolved state. CLI and
 browser cancellation target only their own operation. Unknown outcomes survive
 crashes. Standalone unload verifies the target instance is absent and preserves
 unresolved state after lost results. Only explicit recovery bypasses the journal.
+Load operations retain their effective settings in the journal. Progress and
+recovery verify that snapshot even if the user edits defaults during loading.
 
 Predictions hold shared access before readiness checking through worker cleanup.
 Idle terminals hold no lease. Per-request records in `inference-requests/` reserve

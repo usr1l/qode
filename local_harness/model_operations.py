@@ -143,6 +143,7 @@ class ModelOperations:
         previous = next((m for m in resolved["models"] if any(i["id"] == selected for i in self.models._instances(m))), None)
         result = {"id": str(uuid.uuid4()), "key": key, "target": target["key"],
                   "selected": selected, "created": time.time(), "estimate": None, "host": None,
+                  "settings": self.models.settings(target["key"]),
                   "warnings": [], "warning_codes": [], "previous_key": previous.get("key") if previous else None}
         def warn(code, text):
             result["warning_codes"].append(code)
@@ -163,7 +164,7 @@ class ModelOperations:
                         if instance["id"] != selected and instance["id"] != self._cleanup_identifier():
                             raise ModelError("Another model is loaded in LM Studio. Unload it there before starting this load.")
             try:
-                load_config = self.models.load_config(target["key"])
+                load_config = self.models.load_config(target["key"], settings=result["settings"])
                 result["estimate"] = self.models.adapter.call("estimate", key=target["key"],
                                                               **({"config": load_config} if load_config else {}))
             except AdapterSetupError:
@@ -200,6 +201,7 @@ class ModelOperations:
         validate_model_key(key)
         if not isinstance(accept_warnings, bool):
             raise ValueError("accept_warnings must be a boolean")
+        settings = self.models.settings(key)
         with self._lock:
             if self.busy:
                 raise BusyError(self._busy_message())
@@ -223,6 +225,7 @@ class ModelOperations:
             self._cancel = threading.Event()
             self._job = {"id": str(uuid.uuid4()), "key": key, "phase": "preparing", "started": time.time(),
                          "endpoint": self.config.endpoint,
+                         "settings": settings,
                          "previous_model": self.runtime.status()["model"], "previous_key": previous_key, "cleanup_identifier": cleanup,
                          "identifier": "qode-load-" + uuid.uuid4().hex, "cancel_requested": False,
                           "action": "load", "owner_pid": os.getpid(), "owner_client": self.owner,
@@ -364,7 +367,7 @@ class ModelOperations:
         return assessment
 
     def _apply(self, identifier, target, message):
-        verified = self.models.verify_instance(identifier, target)
+        verified = self.models.verify_instance(identifier, target, settings=self._job.get("settings"))
         if self._cancel.is_set():
             return False
         if verified["mismatches"]:
@@ -377,7 +380,7 @@ class ModelOperations:
             # A cancellation accepted during provider verification must win before adoption.
             if self._cancel.is_set():
                 return False
-            save_active_selection(self.config, identifier, target, effort)
+            save_active_selection(self.config, identifier, target, effort, settings=self._job.get("settings"))
             self.runtime.set_model(identifier, reasoning_effort=effort)
             self.models._state_cache = None
             self._update(phase="succeeded", message=message)
@@ -444,7 +447,7 @@ class ModelOperations:
             with self._lock:
                 if self._job["id"] == owner_id:
                     self._update(progress=value, persist=False)
-        load_config = self.models.load_config(self._job["target"])
+        load_config = self.models.load_config(self._job["target"], settings=self._job.get("settings"))
         rpc_id, result = self.models.adapter.begin("load", key=self._job["target"], identifier=self._job["identifier"], progress=progress,
                                                   **({"config": load_config} if load_config else {}))
         started, cancelled_at, next_probe = time.monotonic(), None, 0

@@ -7,6 +7,7 @@ from pathlib import Path
 import time
 
 from .state import atomic_write
+from .model_profiles import settings_for_model, validate_settings
 
 
 def _selection_path(config):
@@ -18,7 +19,7 @@ def read_active_selection(config):
     if not path.exists():
         return None
     try:
-        if path.stat().st_size > 16384:
+        if path.stat().st_size > 65536:
             raise ValueError("Active model state is too large")
         value = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(value, dict) or value.get("version") != 1:
@@ -30,6 +31,8 @@ def read_active_selection(config):
         effort = value.get("reasoning_effort")
         if effort is not None and effort not in ("none", "minimal", "low", "medium", "high", "xhigh"):
             raise ValueError("Invalid active model reasoning effort")
+        if "settings" in value:
+            validate_settings(config, value["settings"])
     except (OSError, ValueError) as exc:
         raise ValueError("Cannot read active model selection; inspect active-model.json before continuing.") from exc
     return value if value["endpoint"].rstrip("/") == config.endpoint.rstrip("/") else None
@@ -48,12 +51,14 @@ def selected_config(config):
     return replace(config, **changes)
 
 
-def save_active_selection(config, identifier, model_key, reasoning_effort=None):
+def save_active_selection(config, identifier, model_key, reasoning_effort=None, *, settings=None):
     """Caller owns exclusive model access and has verified this instance."""
     path = _selection_path(config)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     value = {"version": 1, "endpoint": config.endpoint, "identifier": identifier,
              "model_key": model_key, "reasoning_effort": reasoning_effort, "updated": time.time()}
+    value["settings"] = (settings_for_model(config, model_key) if settings is None
+                         else validate_settings(config, settings))
     atomic_write(path, json.dumps(value, indent=2) + "\n")
     path.chmod(0o600)
 

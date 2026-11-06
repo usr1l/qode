@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from .errors import HarnessError
 from .model_transport import ModelAdapter, host_memory
 from .model_profile import profile_mismatches
+from .model_profiles import settings_for_model, validate_settings
 import time
 
 MAX_RESPONSE = 2 * 1024 * 1024
@@ -83,6 +84,9 @@ class ModelManager:
             raise ModelError("Invalid LM Studio model inventory.")
         return models
 
+    def settings(self, model_key):
+        return settings_for_model(self.config, model_key)
+
     @staticmethod
     def _instances(model):
         instances = model.get("loaded_instances", [])
@@ -128,7 +132,8 @@ class ModelManager:
                                           "input_modalities": ["text", "image"] if (m.get("capabilities") or {}).get("vision") is True else ["text"]}
                                          for m in members for i in self._instances(m)],
                            "reasoning": reasoning_options(preferred),
-                           "available": isinstance(maximum, int) and maximum >= self.config.context_tokens,
+                           "available": isinstance(maximum, int) and maximum >= self.settings(key)["context_tokens"],
+                           "settings": self.settings(key),
                            "max_context_tokens": maximum})
         return {"models": result, "selected": selected, "context_tokens": self.config.context_tokens}
 
@@ -155,11 +160,11 @@ class ModelManager:
         if target is None:
             raise ValueError("The configured native preset is unavailable in LM Studio.")
         maximum = target.get("max_context_length", 0)
-        if not isinstance(maximum, int) or maximum < self.config.context_tokens:
+        if not isinstance(maximum, int) or maximum < self.settings(canonical)["context_tokens"]:
             raise ValueError("This model cannot support Qode's configured context window.")
         return {"key": canonical, "target": target, "members": members, "models": models}
 
-    def verify_instance(self, identifier, model_key=None):
+    def verify_instance(self, identifier, model_key=None, *, settings=None):
         snapshots = self.adapter.call("snapshot")
         snapshot = next((s for s in snapshots if s["info"].get("identifier") == identifier), None)
         if snapshot is None:
@@ -170,11 +175,12 @@ class ModelManager:
             raise ModelError("Loaded instance does not match the requested native preset.")
         context = config.get("contextLength")
         mismatches = []
-        overrides = getattr(self.config, "model_load_options", {})
-        if not isinstance(context, int) or context < self.config.context_tokens:
+        settings = self.settings(model_key or actual_key) if settings is None else validate_settings(self.config, settings)
+        overrides = settings["model_load_options"]
+        if not isinstance(context, int) or context < settings["context_tokens"]:
             mismatches.append("contextLength")
         if (model_key or actual_key) in self.config.model_load_presets.values():
-            legacy = profile_mismatches(config, self.config.context_tokens)
+            legacy = profile_mismatches(config, settings["context_tokens"])
             mismatches.extend(key for key in legacy if key not in overrides
                               and not (key == "gpu.ratio" and "ratio" in (overrides.get("gpu") or {})))
         for key, value in overrides.items():
@@ -189,14 +195,15 @@ class ModelManager:
                 mismatches.append(key)
         return {"identifier": identifier, "config": config, "mismatches": sorted(set(mismatches))}
 
-    def load_config(self, target):
+    def load_config(self, target, *, settings=None):
         """Portable explicit settings; legacy descriptor profiles remain opt-in."""
-        options = dict(getattr(self.config, "model_load_options", {}))
+        settings = self.settings(target) if settings is None else validate_settings(self.config, settings)
+        options = settings["model_load_options"]
         if "gpu" in options and not isinstance(options["gpu"], dict):
             raise ModelError("model_load_options.gpu must be an object.")
         if target in self.config.model_load_presets.values() and not options:
             return {}
-        return {**options, "contextLength": self.config.context_tokens}
+        return {**options, "contextLength": settings["context_tokens"]}
 
     def state(self, selected, *, refresh=False):
         if not refresh and self._state_cache and self._state_cache[0] == selected and time.monotonic() - self._state_cache[1] < 2:

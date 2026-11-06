@@ -112,8 +112,9 @@ finish without a model and explain the remaining step.
 
 The portable starting values are 32K context and 4K output where supported.
 GPU offload, slot counts and native presets are optional machine-specific settings;
-there is no laptop-specific offload default in a fresh configuration. These load
-settings are global, not independent saved profiles for every model.
+there is no laptop-specific offload default in a fresh configuration. Models can
+have their own saved defaults; otherwise they inherit the global settings.
+Setup preserves existing profiles and edits the selected model's context/output.
 
 Setup optionally creates `~/.local/bin/qode`. If that directory is already on
 PATH, no shell edit is needed. Otherwise it shows the exact PATH change and asks
@@ -147,6 +148,9 @@ an already-loaded model applies it to your next message and keeps the conversati
 An unloaded choice asks you to **Load and select**, replacing the current loaded
 model through Qode's normal loading workflow. Cancel is the default; memory warnings
 require a separate explicit choice. Browsing never loads a model or sends a prompt.
+The confirmation shows that model's saved context, output, slots and GPU ratio.
+If an existing instance does not satisfy those settings, Qode offers an explicit
+reload before selecting it.
 The plain terminal offers the same choices through its shared selection menu.
 
 While switching, a panel shows the target model, current stage and elapsed time.
@@ -165,11 +169,29 @@ reported loaded context. `qode models --details` includes exact keys, instance I
 and all reported settings. The browser picker uses the same readable labels and
 variant ordering; loading from the browser still uses the separate CLI command.
 
+Model defaults are editable. In the terminal, use `/settings` for the current model.
+In the web app, open **Settings > Local model defaults** and choose a model. Edit
+the values and select **Save model defaults** (terminal: **Save defaults for this
+model**). Both interfaces save into `~/.config/local-llm-harness/config.json`, or
+your explicit `--config` file. Each quantization variant keeps its own profile.
+Your saved edits remain in effect; starting recommendations are not reapplied.
+
+You can change context, output, temperature, GPU offload, prediction slots, batch
+sizes and cache options. Saving does not load or interrupt a model. After changing
+load settings, use terminal `/models` to confirm a reload, or `qode load MODEL`.
+Restart `qode web` to refresh its settings after saving. Terminal output/temperature
+edits apply on the next task; context and other load settings require a matching
+loaded instance. With unified cache, context is shared across prediction slots;
+eight slots do not mean eight independent full-size context windows. Memory checks
+still run when loading. A larger existing context may be reused; to force a smaller
+allocation, run `qode unload` before `qode load`. See [configuration](docs/CONFIGURATION.md#editable-model-defaults)
+for precedence, backups and concurrent-edit handling.
+
 The terminal has a compact model/workspace header, a scrollable conversation,
 status row and persistent message box. Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
-`/session`, `/status`, `/models`, and `/exit`. Type `/` to open the command menu;
+`/session`, `/status`, `/models`, `/settings`, and `/exit`. Type `/` to open the command menu;
 keep typing to filter it. Up/Down selects, Enter runs the selected command,
 Tab fills it without running, and Esc closes the menu while preserving input.
 Selecting `/resume` fills `/resume ` so you can enter the session ID before sending.

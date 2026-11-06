@@ -57,7 +57,7 @@ class DeepSeekTests(unittest.TestCase):
     def test_profile_has_fixed_local_model_no_retry_or_deadline(self):
         config=RuntimeConfig(model='model"\\name')
         catalog=HarnessModelCatalog(config, fixture_manager(config).inventory(config.model))
-        rows={r['id']:r for r in launch_patch(config,'http://127.0.0.1:123/v1',web=True,catalog=catalog)}
+        rows={r['id']:r for r in launch_patch(config,'http://127.0.0.1:123/v1',web=True,catalog=catalog) if 'id' in r}
         provider=rows['llm-pi-ai']['config']['providers']['qode-local']
         self.assertIn(config.model, [m['id'] for m in provider['models']])
         self.assertEqual(provider['timeoutMs'],0)
@@ -113,8 +113,13 @@ class NativeDeepSeekTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         with tempfile.TemporaryDirectory() as d:
-            config = RuntimeConfig(state_dir=d, executable=default_deepseek_executable(), model='fixture',
-                                   endpoint=f'http://127.0.0.1:{server.server_port}/v1')
+            config = RuntimeConfig(state_dir=str(Path(d) / 'state'), executable=default_deepseek_executable(), model='fixture',
+                                   endpoint=f'http://127.0.0.1:{server.server_port}/v1',
+                                   model_profiles={'fixture': {'max_output_tokens': 2048, 'temperature': .2},
+                                                   'other': {'max_output_tokens': 1024, 'temperature': .3}})
+            from local_harness.config import save_settings
+            save_settings(config, Path(d) / 'config.json')
+            config = RuntimeConfig.from_env(Path(d) / 'config.json')
             manager = fixture_manager(config)
             manager.backend.models[1]['loaded_instances'] = [instance('other-instance')]
             commands = iter(['Remember TERMINAL_ALPHA. Reply TERMINAL_OK.', '/models', '2', 'Repeat the marker.', '/exit'])
@@ -123,10 +128,12 @@ class NativeDeepSeekTests(unittest.TestCase):
                 self.assertEqual(run_terminal(config, ask=lambda _: next(commands)), 0)
             self.assertEqual(len(requests), 2, output.getvalue())
             self.assertEqual([request['model'] for request in requests], ['fixture', 'other-instance'])
+            self.assertEqual([request['max_tokens'] for request in requests], [2048, 1024])
+            self.assertEqual([request['temperature'] for request in requests], [.2, .3])
             self.assertIn('TERMINAL_ALPHA', json.dumps(requests[-1]['messages']))
             self.assertEqual(output.getvalue().count('TERMINAL_OK'), 2)
-            self.assertEqual(len(list((Path(d) / 'deepseek/sessions').rglob('session.v*.jsonl*'))), 1)
-            self.assertEqual(_records(d), [])
+            self.assertEqual(len(list((Path(config.state_dir) / 'deepseek/sessions').rglob('session.v*.jsonl*'))), 1)
+            self.assertEqual(_records(config.state_dir), [])
 
     def test_streaming_and_resume_through_real_headless(self):
         requests=[]
@@ -294,7 +301,38 @@ class NativeDeepSeekTests(unittest.TestCase):
                                 self.assertIn(b'<html',response.read().lower())
                             break
                         time.sleep(.1)
-                    else:self.fail('DeepSeek web did not announce readiness')
+                    else:self.fail('DeepSeek web did not announce readiness: ' + (root/'web.log').read_text()[-4000:])
+                    api = f'http://127.0.0.1:{port}/api/qode/model-settings'
+                    def settings_request(data, client=opener, origin=None):
+                        headers = {'Content-Type': 'application/json'}
+                        if origin:
+                            headers['Origin'] = origin
+                        request = urllib.request.Request(api, data=json.dumps(data).encode(), headers=headers)
+                        try:
+                            with client.open(request, timeout=5) as response:
+                                return json.load(response)
+                        except urllib.error.HTTPError as error:
+                            if error.code == 404:
+                                self.fail('Settings route missing: ' + (root/'web.log').read_text()[-5000:])
+                            raise
+                    from urllib.error import HTTPError
+                    with self.assertRaises(HTTPError) as unauthenticated:
+                        settings_request({'action': 'read', 'key': 'fixture'}, urllib.request.build_opener())
+                    self.assertIn(unauthenticated.exception.code, (401, 403))
+                    with self.assertRaises(HTTPError) as cross_origin:
+                        settings_request({'action': 'read', 'key': 'fixture'}, origin='http://untrusted.example')
+                    self.assertEqual(cross_origin.exception.code, 403)
+                    record = settings_request({'action': 'read', 'key': 'fixture'})
+                    self.assertEqual(record['settings']['context_tokens'], 32768)
+                    record['settings']['context_tokens'] = 65536
+                    record['settings']['model_load_options'] = {'gpu': {'ratio': .08}, 'maxParallelPredictions': 4}
+                    saved = settings_request({'action': 'save', 'key': 'fixture', 'settings': record['settings'], 'revision': record['revision']})
+                    self.assertEqual(saved['settings']['context_tokens'], 65536)
+                    from local_harness.config import saved_settings
+                    self.assertEqual(saved_settings(root/'config.json').model_profiles['fixture']['context_tokens'], 65536)
+                    with self.assertRaises(HTTPError) as stale:
+                        settings_request({'action': 'save', 'key': 'fixture', 'settings': record['settings'], 'revision': record['revision']})
+                    self.assertEqual(stale.exception.code, 400)
                     from local_harness.coordination import model_access
                     with model_access(config.state_dir,exclusive=True): pass
                 finally:

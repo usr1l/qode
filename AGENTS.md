@@ -20,6 +20,9 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `terminal_screen.py`: full-screen layout, input and rendering, with plain fallback.
 - `terminal_picker.py`: transient keyboard choices over shared menu layout helpers.
 - `model_picker.py`: explicit client selection and confirmed loading through shared model services.
+- `model_profiles.py`, `profile_store.py`: canonical per-model defaults, validation,
+  atomic user edits and stale-write detection. `profile_editor.py` owns terminal editing;
+  `scripts/deepseek_runtime/model-settings/` owns the authenticated native web editor.
 - `model_progress.py`, `terminal_progress.py`: shared progress formatting and terminal activity panel.
 - `terminal_dependencies.py`, `scripts/terminal_runtime/`: pinned private UI dependencies.
 - `process_output.py`: bounded child pipe reads for the terminal event transport.
@@ -121,6 +124,15 @@ and built-in defaults; setup must not persist temporary overrides. Validate befo
 use; fail on damaged config rather than silently repairing it. Migration is read-only
 until explicit atomic save with an exact-byte backup. Preserve data on save failure.
 Keep credentials, personal configuration, histories and model weights out of Git.
+
+Saved model profiles override global defaults and follow canonical downloaded keys,
+including quantization. Explicit session overrides still win. Keep fresh profiles
+empty; machine-tested starting values are user data. Both settings editors use the
+same transactional store, preserve other models and reject stale same-model edits.
+Saving never loads or interrupts a model. Loading snapshots effective settings into
+the operation journal so later edits cannot change recovery criteria. Native web
+settings routes must use its authenticated owner connection, never a separate open
+HTTP endpoint. Catalog snapshots need a new launch to adopt saved changes.
 
 ## Platforms and setup
 

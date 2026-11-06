@@ -2,6 +2,64 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Editable per-model defaults in terminal and native web, 2026-11-05
+
+`model_profiles` now stores user-owned defaults by canonical downloaded model key.
+Both interfaces, inventory, loading, readiness and request output/temperature resolve
+the same settings. Explicit environment settings override profiles; profiles override
+global fallback values. Fresh installations retain an empty profile map. No startup
+or setup process reapplies machine recommendations over user edits.
+
+Terminal `/settings` edits and saves the current model. Native web **Settings >
+Local model defaults** provides the same fields through a local settings extension,
+using native owner authentication and Host/Origin checks. The shared store holds
+the config lock across read/merge/save, makes an exact-byte backup, preserves other
+models and rejects stale same-model edits. Setup context/output edits respect an
+existing selected profile. Request caps and temperature follow the requested model,
+including native terminal model changes within one conversation.
+
+Saving never loads, unloads or interrupts inference. `/models` shows effective
+defaults before an explicit load, and offers reload when an existing instance
+does not satisfy them. Native web still loads through `qode load MODEL`; restart
+the web interface to refresh its catalog and request settings. Operation journals
+retain a settings snapshot so edits during loading cannot change recovery criteria.
+
+Saved these initial machine-specific profiles only where no user profile existed:
+
+| Model | Context | Slots | GPU offload | Output | Evidence for this combination |
+| --- | --- | --- | --- | --- | --- |
+| Qwen3.5 9B Q6_K | 128K | 8 | 8% | 2K | Requested; exact combination not inference-tested |
+| Qwen3.5 9B Q8_K_XL | 128K | 8 | 8% | 2K | Earlier short SDK eight-request check passed |
+| Qwen3.5 9B BF16 | 32K | 1 | 8% | 2K | Earlier short SDK one-request check passed |
+| Qwen3.8 27B Q4_K_M | 64K | 4 | 8% | 2K | Latest short SDK four-request check passed |
+| Qwen3.8 27B Q5_K_M | Global 64K | Backend default | Global 8% | Global 2K | No saved profile; fit unverified |
+
+The four saved profiles share temperature 0.1, unified Q8_0 K/V cache, eval/physical
+batch 512/128, zero checkpoints, flash attention and GPU KV offload. Prior short
+tests used small prompts, temperature zero and 128-token caps; they establish
+limited allocation/concurrency evidence, not full-window, 2K-output or sustained
+agent behavior. Machine values belong in private configuration, not built-ins.
+
+The explicit save backed up config.json to
+config.json.before-setup-20261105-200213-706f7aa4. Global settings and model state
+files stayed unchanged. Read-only SDK snapshots before and after matched exactly:
+Q6 remains loaded at 65,536 context/four slots under
+qode-load-f6c6dd5b302740b9be409e14118cd29d. Its new 128K/eight-slot profile needs
+an explicit reload. No live load, unload or generation ran for this implementation.
+
+Verification: all 197 Python checks passed with installed DeepSeek 0.2.1-rc.5 checks
+enabled, using simulated providers. They cover profile selection, journal recovery,
+stale/failed saves, setup preservation, distinct request limits after native model
+switching, and authenticated native web saves/conflicts. Unauthenticated and hostile
+Origin web writes were rejected. Model-service JavaScript, Python compilation,
+Bash syntax and whitespace checks passed. A real terminal keyboard check saved
+64K to 96K in a private fixture. An isolated browser checked the native settings
+page, saved the same change and recovered it after switching models; no console
+errors. Owned preview processes were stopped. No user web process was restarted.
+The previously reported combined-checkout fixture/menu failures are resolved by
+this run. Native compaction headroom and long-context behavior remain the separate,
+unresolved limitations recorded below and in DEFAULTS_AUDIT.md.
+
 ## Saved terminal chat picker, 2026-11-05
 
 Left Arrow on empty idle input, or `/chats`, opens compatible saved terminal chats
@@ -28,7 +86,8 @@ Terminal tests cover empty/busy/draft Left Arrow, cancellation, failure preserva
 preview replacement and resize. Real 80x28 and 60x20 PTY previews exercised the
 picker and opening saved text. Model-service JavaScript, compilation, Bash syntax
 and whitespace checks passed. No real inference, personal history writes or user
-browser restart ran. Paused per-model settings remain a separate working-tree draft.
+browser restart ran. Per-model settings were a separate draft at that checkpoint;
+their completed verification is recorded above.
 
 ## Model-switch progress display, 2026-11-05
 
@@ -53,11 +112,8 @@ timed out waiting five seconds for cancellation, also on a targeted rerun; this
 remains unresolved. The earlier 177-test run passed before the final CLI stale-percent
 regression was added, and that regression passed in its targeted CLI suite.
 At application time, the combined checkout passed 167 checks, skipped eight native
-checks and retained the same three profile-related failures observed beforehand:
-two picker tests expected the former two-value return and one terminal fixture
-supplied it. All new progress checks passed there. Subsequent profile edits remain
-outside this checkpoint; the measured combined result is not a claim about that
-moving draft. Those changes remain unstaged. Model-service
+checks and retained three profile-related fixture failures. The combined profile
+verification above now passes those checks and the setup PTY test. Model-service
 JavaScript, Python compilation, Bash syntax and whitespace checks passed. A real
 60x20 PTY preview in both checkouts exercised unloading, loading, verification and
 successful header updates with a controlled adapter. No real model operation,
@@ -87,11 +143,10 @@ comparison: SDK settings already matched the initial snapshot. A private overrid
 containing only the original GPU ratio let the coordinator verify and adopt the
 same instance. Evidence retains the initial mismatch and final verification.
 
-The user requested Q6 128K/eight slots as a draft daily profile. That exact
-combination was not tested in this run; the earlier 256K/four result remains
-separate. Per-model profile implementation remains paused pending default
-decisions. This test used immutable model-service source 83685bc and SDK 2.0.0,
-independent of the unfinished working-tree profile edits.
+The user requested Q6 128K/eight slots as a daily profile. That exact combination
+was not tested in this run; the earlier 256K/four result remains separate. The
+saved editable defaults are recorded above. This test used immutable model-service
+source 83685bc and SDK 2.0.0, independent of the profile implementation.
 
 Evidence: ~/outputs/qode-q4-64k-four-2026-11-05/REPORT.md, summary.json,
 q4-64k-four/threads-4.json, telemetry-4.json, loaded.json, outcome.json,

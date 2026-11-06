@@ -72,7 +72,8 @@ class ModelPickerTests(unittest.TestCase):
     def test_loaded_model_is_verified_and_selected_only_for_this_client(self):
         self.backend.models[1]['loaded_instances'] = [instance('second-instance')]
         selected = self.pick(View(['second-instance']))
-        self.assertEqual(selected, ('second-instance', 'Qwen 3.5 9B (Q8_0)'))
+        self.assertEqual(selected[:2], ('second-instance', 'Qwen 3.5 9B (Q8_0)'))
+        self.assertEqual(selected[2], self.manager.settings('second'))
         self.assertEqual([call[0] for call in self.adapter.calls], ['snapshot'])
         self.assertIsNone(read_active_selection(self.config))
 
@@ -82,7 +83,8 @@ class ModelPickerTests(unittest.TestCase):
         self.assertEqual(self.backend.models[0]['loaded_instances'][0]['id'], 'first-instance')
 
     def test_explicit_load_uses_existing_operation_and_returns_verified_instance(self):
-        identifier, name = self.pick(View(['second', True]))
+        identifier, name, settings = self.pick(View(['second', True]))
+        self.assertEqual(settings, self.manager.settings('second'))
         self.assertEqual(name, 'Qwen 3.5 9B (Q8_0)')
         self.assertEqual(read_active_selection(self.config)['identifier'], identifier)
         self.assertEqual(self.backend.models[0]['loaded_instances'], [])

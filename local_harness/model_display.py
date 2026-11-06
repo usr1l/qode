@@ -64,6 +64,20 @@ def _tokens(value):
     return f'{value:,} tokens' if type(value) is int and value > 0 else 'not reported'
 
 
+def profile_summary(settings):
+    def tokens(value):
+        return f'{value // 1024}K' if value % 1024 == 0 else f'{value:,}'
+    parts = [tokens(settings['context_tokens']) + ' context', tokens(settings['max_output_tokens']) + ' output']
+    options = settings['model_load_options']
+    slots = options.get('maxParallelPredictions')
+    if type(slots) is int:
+        parts.append(f'{slots} slots')
+    ratio = (options.get('gpu') or {}).get('ratio')
+    if type(ratio) in (int, float):
+        parts.append(f'{ratio:.0%} GPU')
+    return ' | '.join(parts)
+
+
 def inventory_lines(inventory):
     """Yield (text, detail-only) sections for CLI and interactive terminal views."""
     rows = ordered_models(inventory['models'])
@@ -87,6 +101,11 @@ def inventory_lines(inventory):
             if not shared_limit:
                 yield '    Model limit: ' + _tokens(row.get('max_context_tokens')), False
             yield '    Key: ' + _line(row['key']), True
+            profile = row.get('settings')
+            if profile:
+                yield (f"    Load defaults: {_tokens(profile['context_tokens'])} context | "
+                       f"{_tokens(profile['max_output_tokens'])} output | Temperature: {profile['temperature']}"), True
+                yield '    Load options: ' + _line(json.dumps(profile['model_load_options'], sort_keys=True)), True
     loaded = [(row, instance) for row in rows for instance in row['instances']]
     if loaded:
         yield '\nLoaded models (reported settings)', False
