@@ -203,7 +203,12 @@ Final restoration still uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope
 checks, source checks and completion/cancellation classification passed controlled
-providers; no real held-out case has run. The same explicit file-tool scope is
+providers; no real held-out case has run. A later private worker extension adds
+explicit shared-session state and narrowly scoped one-time approval controls.
+Its source is archived and new tests are prepared, but only syntax was checked.
+Run the affected installed controlled checks after timed inference ends and
+before using this extension; see e24/session-extension-plan.json.
+The same explicit file-tool scope is
 appended to both arms, original graders remain unchanged, and attempted forbidden
 calls fail the scope grade. This is private verification, not production policy.
 Freeze the combined candidate after remaining decisions, run paired held-out
