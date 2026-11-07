@@ -79,7 +79,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E00 | Stage-level request and turn measurements; reproducible quality suite | Correlate native turn, relay, inference, tools and cleanup without payload changes or material overhead; both interfaces; grade full tasks | accepted |
 | E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | measuring |
 | E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | rejected |
-| E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | measuring |
+| E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | default changes rejected |
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | rejected |
 | E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | accepted |
 | E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | guidance accepted; empty-loader filter rejected |
@@ -819,10 +819,18 @@ settings, idle/zero queue and no reservations. The backend log rotated, so
 missing old-path timing rows are unavailable, while relay timing/usage survived.
 See [the sampling report](benchmarks/efficiency-sampling.md) for every pair and
 limitations. This small, mixed gain does not yet justify a default change.
-The next gate is the frozen temperature-only direct quality plan: three pairs
-each of arithmetic, multi-step math and extraction, then three tool-call pairs.
-The quality matrix is active under e03/publisher-temperature-quality-a; saved
-configuration remains unchanged.
+The frozen direct gate subsequently passed all eighteen arithmetic, multi-step
+math and extraction requests and all six tool-call declarations. The latter
+also passed the predeclared no-ordinary-answer-text contract. Total quality time
+fell from 707.248 to 622.425 s (12.0%), but the per-task changes were 6.1% faster
+arithmetic, 11.5% slower multi-step math and 35.1% faster extraction. Both
+matrices ended idle with unchanged saved configuration. Evidence and per-task
+results are in the sampling report and e03/publisher-temperature-{quality,tools}-a.
+Decision: retain 0.1 and the existing output allowance; reject an automatic 0.6
+replacement in this pass. The modest native gain and task-dependent direct
+results do not establish a broad benefit. No accuracy failure was observed in
+this 0.6 screen, and the existing per-chat control already supports an explicit
+choice. No untested publisher sampler combination is adopted.
 
 Root next started catalog_trials/coding32k-checkpoint1-a, the original E05
 AB/BA comparison with editing/shell tools explicitly available at the first

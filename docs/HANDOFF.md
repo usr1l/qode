@@ -1,6 +1,6 @@
 # Qode: current handoff
 
-Updated 2026-11-06. Verify Git and live service state before relying on observations.
+Updated 2026-11-07. Verify Git and live service state before relying on observations.
 
 ## Response-efficiency experiments in progress, 2026-11-06
 
@@ -203,12 +203,23 @@ an explicit candidate temperature of 0.6 while preserving its old zero default;
 prior run snapshots remain archived. The predeclared broader gates contain
 18 quality requests and six tool-call requests, all with original strict grades.
 
-The current active inference controller is e03/publisher-temperature-quality-a,
-comparing 0.1/0.6 on arithmetic, multi-step math and extraction. Physical settings
-remain 32K, one checkpoint, GPU 0.3, eight slots and unified KV. Inspect it before
-other inference or model mutation. The active backend log is now
-2026-11-06.3.log. This tests temperature alone, not the full publisher sampling
-configuration. All saved configuration bytes remain unchanged.
+The eighteen direct 0.1/0.6 quality requests and six tool-call declarations have
+now passed their original grades. The declarations also passed the predeclared
+no-ordinary-answer-text requirement. Quality-suite time fell 12.0%, but multi-step
+math regressed 11.5% and the native coding gain was only 6.3%. E03 is closed without
+a default change: retain 0.1 and 2048 output tokens. No accuracy failure is inferred
+from this decision. The existing per-chat control permits an explicit alternative.
+Evidence is under e03/publisher-temperature-{quality,tools}-a and their review JSON.
+Cleanup verified the same idle model, zero queue/reservations and unchanged saved
+bytes. Only temperature was varied, not the publisher's full sampler combination.
+
+The current active inference controller is
+harness_guidance_trials/live32k-baseline-r1, the first actual native-web E09 arm.
+Physical settings remain 32K, one checkpoint, GPU 0.3, eight slots and unified KV.
+Inspect this controller before another inference or model mutation. The active
+backend log is now 2026-11-07.1.log. User memory remains shared with other programs;
+free RAM measured 3.53 GiB after the tool trials despite the earlier 6.69 GiB
+snapshot. The private browser runner retains its monitored 3 GiB RAM reserve.
 
 Three installed-terminal
 keyboard/layout/settings checks additionally passed after reusing the primary

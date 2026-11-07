@@ -1,6 +1,6 @@
 # Sampling and completed-task time
 
-Measured 2026-11-06 with Qwen3.5-9B Q6_K and DeepSeek Harness 0.2.1-rc.5.
+Measured 2026-11-06 and 2026-11-07 with Qwen3.5-9B Q6_K and DeepSeek Harness 0.2.1-rc.5.
 Private evidence is under `~/outputs/qode-response-efficiency/`.
 
 ## Temperature 0.1 versus 0.6: native coding screen
@@ -51,12 +51,9 @@ this block; other host activity remained uncontrolled. Final cleanup verified
 the same instance idle, queue zero, no reservations and the original saved
 configuration hash.
 
-Decision at this checkpoint: the native coding screen passed, but no default
-has changed. The observed gain is below the preferred 20% task-time target and
-comes from two repeated tasks. Arithmetic, multi-step calculation, extraction
-and tool-call accuracy must pass before considering a broader sampling change.
-Combined held-out verification also remains open. No finite suite guarantees
-unchanged accuracy across arbitrary tasks.
+The native coding screen passed. The broader direct screen below also passed,
+but the small, mixed native gain does not justify replacing the default. No
+finite suite guarantees unchanged accuracy across arbitrary tasks.
 
 Evidence: `sampling_native/temperature06-coding32k-a/`, including its original
 plan, runner hashes, every native trace, resource samples and cleanup record;
@@ -64,3 +61,43 @@ plan, runner hashes, every native trace, resource samples and cleanup record;
 calculations. The broader direct quality and tool plans are
 `e03/publisher-temperature-{quality,tools}-plan.json`. They retain three paired
 repetitions per case and the original strict graders, with no retries.
+
+## Completed direct quality and tool-call screen
+
+The eighteen direct quality requests retained default reasoning, 2048 output
+tokens and the same physical configuration. Three counterbalanced pairs per
+fixture compared only temperature. Every original strict grade passed, with
+no retry, truncation or resource stop.
+
+| Fixture | Passed at 0.1 / 0.6 | Total seconds at 0.1 | Total seconds at 0.6 | Time reduction at 0.6 |
+| --- | ---: | ---: | ---: | ---: |
+| Arithmetic | 3/3 / 3/3 | 230.766 | 216.794 | 6.1% |
+| Multi-step math | 3/3 / 3/3 | 207.171 | 230.935 | -11.5% |
+| Extraction | 3/3 / 3/3 | 269.311 | 174.696 | 35.1% |
+| Total | 9/9 / 9/9 | 707.248 | 622.425 | 12.0% |
+
+All six subsequent tool-call requests passed the original exact name, typed
+arguments, call-count and finish-reason checks. They also met the prompt's
+predeclared requirement to produce no ordinary answer text. Reasoning-channel
+content does not violate that requirement. These direct requests test declaration
+shape only; actual execution was verified in the native coding screen. Both
+matrices ended with the same model idle, no queued predictions or reservations,
+and unchanged saved configuration bytes. The quality run crossed backend log
+rotation at midnight; relay timing and usage remained intact.
+
+Decision: retain temperature 0.1 and the 2048 output allowance. Reject an
+automatic temperature-0.6 replacement for this optimization pass. Its direct
+gain depends heavily on extraction; multi-step math regressed, and native coding
+improved only 6.3% with two slower pairs. This decision does not identify an
+accuracy failure or establish 0.1 as universally optimal. The existing per-chat
+temperature control already permits an explicit 0.6 choice without adding code.
+The separately tested zero-temperature candidate was rejected after a native
+stall. Earlier output-cap analysis found no binding 2048 cap and a correct
+direct answer requiring more than 1024 tokens, so a blanket reduction lacks
+support. Other publisher sampler settings were not tested as a combined profile.
+
+Evidence: `e03/publisher-temperature-quality-a/`,
+`e03/publisher-temperature-quality-review.json`,
+`e03/publisher-temperature-tools-a/`,
+`e03/publisher-temperature-tools-review.json` and the predeclared additional
+tool-output contract in `e03/publisher-temperature-tool-contract.json`.
