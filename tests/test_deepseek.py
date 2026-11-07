@@ -523,6 +523,9 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertIn('web_fetch', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertEqual({tool['function']['name'] for tool in browser_model_requests[0]['tools']},
                                          {'read', 'skill', 'web_search', 'web_fetch', 'load_tools', 'search_tools'})
+                        initial_prompt = browser_model_requests[0]['messages'][0]['content']
+                        self.assertIn('For edits, discover missing edit/write tools with search_tools', initial_prompt)
+                        self.assertIn('For commands, discover missing bash with search_tools', initial_prompt)
                         self.assertNotIn('Use present when', browser_model_requests[0]['messages'][0]['content'])
                         self.assertIn('SEARCH_SOURCE_FIXTURE', json.dumps(browser_model_requests[1]['messages']))
                         self.assertIn('PAGE SOURCE FIXTURE', json.dumps(browser_model_requests[2]['messages']))

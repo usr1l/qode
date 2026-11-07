@@ -113,6 +113,9 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         session = self.run_turn()
         core = self.names(self.requests[0])
         self.assertEqual(core, {'read', 'skill', 'web_search', 'web_fetch', 'search_tools', 'load_tools', 'fixture_echo'})
+        initial_prompt = self.requests[0]['messages'][0]['content']
+        self.assertIn('For edits, discover missing edit/write tools with search_tools', initial_prompt)
+        self.assertIn('For commands, discover missing bash with search_tools', initial_prompt)
         self.assertNotIn('Track every background job', self.requests[0]['messages'][0]['content'])
         self.assertIn('TOOL_NOT_LOADED', json.dumps(self.requests[1]['messages']))
         self.assertNotIn('PREMATURE', ''.join(m['content'] for m in self.requests[1]['messages'] if m['role'] == 'tool'))
@@ -245,6 +248,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.assertIn('workflow', self.names(self.requests[-1]))
         self.assertNotIn('load_tools', self.names(self.requests[-1]))
         self.assertNotIn('search_tools', self.names(self.requests[-1]))
+        self.assertNotIn('For edits, discover missing', self.requests[-1]['messages'][0]['content'])
         eager_bytes = len(json.dumps(self.requests[-1]['tools']))
         record = view_thread(self.config, session)
         save_thread(self.config, session, {**record['settings'], 'tool_loading': 'lazy'}, record['revision'])
