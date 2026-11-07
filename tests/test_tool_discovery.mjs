@@ -69,8 +69,3 @@ failures.settle(bad); failures.settle(bad); failures.settle(good);
 assert.equal(failures.failures, 0);
 failures.settle(bad); failures.settle(bad); failures.settle(bad);
 assert.match(failures.reason, /Three consecutive/);
-
-// Explicit action hints do not change catalog admission or native permissions.
-const actionHints = discoveryText(assembly.tools, []);
-assert.match(actionHints, /For edits, discover missing edit\/write tools with search_tools/);
-assert.match(actionHints, /For commands, discover missing bash with search_tools/);

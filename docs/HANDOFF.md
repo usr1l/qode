@@ -24,13 +24,16 @@ Retained candidates, still subject to E24:
 - E05: explicit per-chat Coding catalog, merge 1473599. Six live candidates
   passed; three passing pairs saved 67.8%, 58.8% and 40.3%. General is default.
   Earlier terminal/web/settings/draft/permission checks passed. See the catalog report.
-- E06: minimal discovery guidance a3dad65/a4578de. Earlier passing pairs saved
-  3.9% and 9.0%, but the current combined JSON gate found a candidate failure.
-  Do not claim final acceptance; evaluate the complete held-out comparison.
 - E19: shared legacy compatibility-probe lock 28fc915/22f4476 fixes concurrent
   admission. Legacy owners and model mutations still require exclusive access.
 - E01: one checkpoint is the measured cache option. Four/eight added no clear
   short replay advantage; saved machine defaults remain unchanged.
+
+E06 guidance is now withdrawn after the combined held-out JSON failure and slower
+passing pairs. Earlier repair savings are archived, not final acceptance. The
+already-started old-matrix child finished normally with verified cleanup; its
+controller then stopped. No further withdrawn-candidate cases should be submitted. Preserve the old frozen
+worktree and evidence; freeze a revised candidate for final verification.
 
 Other candidates were rejected, unsupported, or closed without a default change.
 Keep their evidence and isolated histories; do not merge rejected ancestries.

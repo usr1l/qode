@@ -1,5 +1,12 @@
 # Discovery instructions and ranking
 
+Final status, superseding the initial acceptance below: the generic action-guidance
+sentences were withdrawn during E24. Combined terminal JSON passed 2/3 versus
+baseline 3/3 and both passing pairs were slower. Earlier repair savings remain
+valid observations, not sufficient final retention evidence. No grader changed;
+see [combined verification](efficiency-combined.md). The empty-skill filter and
+search-ranking candidates also remain rejected.
+
 Measured 2026-11-06 using DeepSeek Harness 0.2.1-rc.5 and Qwen3.5-9B Q6_K.
 Private evidence remains under `~/outputs/qode-response-efficiency/`.
 

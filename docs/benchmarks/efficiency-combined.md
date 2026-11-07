@@ -25,14 +25,23 @@ failure. The normalized initial wire payloads differed only in the two added
 discovery-guidance sentences. This identifies the content difference but does
 not establish a deterministic causal explanation for one sampled output.
 The smaller preparation changes do not compensate for a failed quality grade.
-No combined retention decision has been made at this checkpoint.
+Decision: withdraw the two general action-guidance sentences under the conservative
+retention gate. Preserve their earlier repair gains as historical observations.
+No output parser, prompt rewrite or grader relaxation is added. Explicit Coding
+is a separate candidate. Root stopped only the old matrix controller before its
+next submission; the current child completed normally and cleanup verified. Remaining fixed-candidate
+cases are superseded by verification of the revised candidate.
 
 The first baseline repair completed in 222.771 seconds and nine requests. The
 independent file assertions passed, but its invalid skill lookup violated the
 unchanged private scope, so the full task failed. It repeated reads, looked for
 an editing skill, then discovered the tool bundle. Preserve the successful code
-assertions separately from the failed full-task grade. Later repair and web
-comparisons remain underway.
+assertions separately from the failed full-task grade. The candidate's first repair passed in 236.388 seconds and seven requests. The
+second repair pair passed both arms: baseline 208.717 seconds and candidate
+167.857 seconds, each seven requests, a 19.6% candidate gain. The withdrawn
+candidate therefore has both favorable repair evidence and an unfavorable JSON
+gate. The old matrix stopped after trial 16; its third repair pair and web cases
+were not run. They are not reported as passes or failures.
 
 ## Lifecycle and permission gates
 

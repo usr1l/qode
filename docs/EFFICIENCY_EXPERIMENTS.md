@@ -82,7 +82,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | default changes rejected |
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | rejected |
 | E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | accepted |
-| E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | guidance accepted; empty-loader filter rejected |
+| E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | guidance withdrawn at E24; empty-loader filter rejected |
 | E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | rejected |
 | E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | rejected |
 | E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | rejected |
@@ -1417,6 +1417,27 @@ reserve. BF16/Q5 loads and conditional 27B MTP were not attempted afterward.
 The guarded stops establish limited feasibility, not universal impossibility.
 See [the model report](benchmarks/efficiency-models.md) for settings, warnings,
 quality grades, memory minima and evidence. No saved model defaults changed.
+
+### E24 withdrawal: general action guidance
+
+Withdraw the two action-guidance sentences and their implementation-specific
+assertions from the integration candidate. Earlier isolated repair pairs retained
+3.9% and 9.0% savings. In the combined held-out terminal JSON gate, baseline
+passed three of three and candidate passed two of three, with fences in the
+failed answer. Both fully passing pairs were 17-18% slower. Arithmetic passed
+three of three in both arms, with mixed timing. This does not establish a
+universal causal quality regression, but fails the conservative retention gate.
+No prompt rewrite or grader relaxation is attempted. Explicit Coding remains
+an independent candidate and General returns to its original discovery text.
+
+After the decision, root stopped only the old matrix controller at its current
+child boundary. The already-started trial finished normally and retains its
+original result; no later trials of the withdrawn candidate will start. This is
+an experimental rejection, not a generation timeout. Preserve the fixed candidate
+846fc06 and all earlier results. Verify the revised candidate on both surfaces,
+including General wire equivalence and held-out Coding repairs. See the combined
+report and e24/combined-general-c/root-{hold,stop}-controller.json. Fourteen
+affected native discovery checks passed in 46.579 seconds after the exact revert.
 
 ## Completion checklist
 
