@@ -59,9 +59,12 @@ The private hardware load/probe runners have thirteen offline/controlled checks;
 their hardware experiments have not started. The action-guidance matrix stopped
 after twelve completed turns and an explicitly cancelled baseline that repeatedly
 searched the web during a local repair. Cleanup verified idle and no reservations.
-Its twelve completed turns establish no acceptance yet. Root then started the
-E10 cache diagnostic under e10-ordering/cache-checkpoint1-a. Check its process
-and durable progress before starting another inference batch.
+Its twelve completed turns establish no acceptance yet. E10 is now rejected:
+the longer shared tool prefix did not reach a reusable checkpoint, and all three
+measured post-discovery requests still evaluated 6,173 tokens. A RAM guard stopped
+the partial matrix before its next request; cleanup was verified idle. Root then
+started the E16 preview matrix under e16/live/preview32k-checkpoint1-a. Check its
+process and durable progress before starting another inference batch.
 
 ## Efficiency audit and experiment plan, 2026-11-06
 

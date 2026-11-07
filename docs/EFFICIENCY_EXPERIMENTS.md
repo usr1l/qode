@@ -86,7 +86,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | implemented-for-test |
 | E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | rejected |
 | E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
-| E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | implemented-for-test |
+| E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | rejected |
 | E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | rejected |
 | E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | rejected |
 | E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | measuring |
@@ -440,7 +440,7 @@ argument overrides; those modes require a separate capability/test check rather
 than assuming all speculation needs another model. Evidence:
 `e23/installed-capabilities.json` and the per-artifact metadata reports.
 
-### E10: longer rendered prefix, cache benefit unverified
+### E10: stable tool order rejected for this recurrent backend
 
 Candidate `0456c95` on `exp/efficiency-stable-tool-order` is based on
 `7c8d14e`. It reuses the native request header's order for still-admitted tools,
@@ -451,13 +451,29 @@ switching, eager mode and isolation. No separate order/history store is added.
 Read-only SDK rendering/tokenization of four captured discovery transitions
 increased their shared prefix from 32 to 639 tokens with identical total counts
 and schema sets. Evidence: `e10-ordering/tokenized-prefixes-a.json`. This does
-not establish cache reuse: the recurrent backend must retain a checkpoint inside
-that prefix. Actual checkpoint boundaries and matched quality/latency trials
-remain open. The pinned backend source skips ordinary mid-prompt checkpoints,
-which predicts no reuse for a changed tool preamble before the first user
-boundary. That prediction still requires installed-engine evidence. A three-pair
-prefill-only probe is prepared; deliberately capped output is not quality or
-completed-task evidence. This candidate is not on the integration branch.
+not alone establish cache reuse: the recurrent backend must retain a checkpoint
+inside that prefix. The pinned backend source skips ordinary mid-prompt
+checkpoints, predicting no reuse for this changed tool preamble before the first
+user boundary. The installed engine then confirmed full evaluation of all 6,173
+post-discovery tokens for the baseline and both measured candidate requests.
+Increasing the shared prefix did not reach a reusable recurrent checkpoint.
+
+The capped prefill diagnostic completed six of twelve planned requests. Its one
+complete paired transition took 41.0755 s baseline and 40.1438 s candidate; the
+next unpaired candidate took 41.8751 s. Identical before-request reuse evaluated
+only four tokens in 0.3606 s, demonstrating that actual reusable state behaves
+very differently. The three post-discovery requests all evaluated 6,173 tokens.
+These deliberately one-token outputs are not quality or completed-task evidence.
+
+The predeclared 3 GiB guard stopped before request seven after available RAM
+fell to 2.78 GiB. No in-flight request was interrupted. Subsequent SDK checks
+verified idle, queue zero and no reservations. Evidence is in
+e10-ordering/cache-checkpoint1-a/review.json, including metadata recovered from
+the rotated backend log. The partial matrix does not establish a statistical
+latency difference. The observed checkpoint mechanism supplies no retained-work
+benefit, so 0456c95 remains outside integration. Reconsider only if the backend
+can reuse state inside the changed preamble; do not rewrite native history to
+manufacture that condition.
 
 ### E15: exact-admission prototype remains isolated
 
