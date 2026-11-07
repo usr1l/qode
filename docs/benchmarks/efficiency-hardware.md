@@ -6,6 +6,14 @@ repeated file reads without completing the repair. Neither is accepted, and no
 saved setting or production default changed. These results do not establish
 faster completed agent tasks generally.
 
+E21 closes without a load-default change. Higher offload supplied smaller mixed
+task gains and a narrow VRAM reserve; cache precision/placement and physical
+context screens supplied no clear uncached latency improvement. The matched
+flash-off load crossed the reserve before inference. No interaction profile is
+retained because its individual hardware candidates did not pass their gates.
+Checkpoint policy, alternative models and speculation remain separate E01/E22/E23
+decisions. The user's saved GPU ratio and other profile bytes stay unchanged.
+
 ## Batch screen
 
 All rows used Qwen3.5 9B Q6_K, physical context 32768, GPU ratio 0.4, one

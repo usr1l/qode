@@ -166,7 +166,7 @@ native permissions/sandbox remain unchanged. See e18/scoped-v3-contract.json.
 A completed failing selective candidate stops later arms without retry. Live
 screens subsequently rejected this candidate; see benchmarks/selective-ptc-experiments.md.
 E01 checkpoint memory/cancellation/
-resume/capacity, E21 hardware factors, E22 installed
+resume/capacity, E22 installed
 model feasibility and E23 speculation remain unfinished. The detached background
 compaction proposal lacks a supported native transaction seam. All installed
 9B GGUFs lack MTP heads; conditional 27B MTP depends on actual memory feasibility.
@@ -227,8 +227,16 @@ after observing four identical calls; six requests had started by cleanup. Exit
 bytes were verified. Physical 256 is not accepted; no completed repair timing
 exists. The later control did not run. See the hardware report and
 e24/physical256-task-plan.json; preserve all failed evidence and saved bytes.
-The explicit four-checkpoint load from the original GPU0.4/32K/512-128 anchor
-is now in progress. No real inference is currently active.
+E21 closes without a hardware-default change. The explicit four-checkpoint load
+from the original GPU0.4/32K/512-128 anchor passed six short probes at
+20.618/0.869-second distinct/replay medians, with matching control request hashes.
+The private integration session then passed begin, explicit admitted cancellation
+and recall. It retained the same session ID, temperature 0.1 and output limit
+2048; the cancelled worker exited 130 with no forced cleanup and the resume returned the
+original code. Evidence is e24/native-lifecycle-a. This does not establish model
+switch or final combined acceptance. Eight checkpoints are now loaded and exactly
+verified; gpu04-checkpoints8-prefill-a is running. The private session remains
+available for subsequent reload and alternate-model recall checks.
 Final restoration still uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope
