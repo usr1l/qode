@@ -207,6 +207,29 @@ helper now persists evidence before applying that guard. Other applications shar
 the host, so this memory drop is not attributed to checkpoint allocation.
 Evidence: `e01/checkpoint0-b/` and `zero-return-memory-stop.json`.
 
+The later GPU-0.4 follow-up used physical 32768, eight slots, unified Q8 GPU
+cache, flash attention and 512/128 batches. Four and eight checkpoints each
+loaded with exact verification and passed all six short diagnostic probes.
+Distinct/replay medians were 20.618/0.869 seconds at four and 21.431/0.834 at
+eight, versus 21.230/0.829 in the one-checkpoint control. All request hashes
+matched. Minimum free RAM/VRAM were 6.990/1.991 and 6.824/1.991 GiB; changing
+host activity prevents using those snapshots to infer incremental allocation.
+These probes do not fill every checkpoint across eight busy slots. No extra
+checkpoint count is accepted from the similar replay times. The earlier
+four-checkpoint rollback benefit remains a separate observed case.
+
+Integration's private native session passed remembering a code, explicit
+cancellation after provider admission, and same-session recall at four
+checkpoints. The cancelled worker exited 130 without forced cleanup, and the
+resume returned RIVER-724. All requests retained temperature 0.1 and output
+limit 2048. Reloading Q6 with eight checkpoints also preserved the session and
+returned the same code. Cleanup after every step verified idle, zero queued
+work/reservations and unchanged saved bytes. Switching to a different model and
+final combined verification remain open. Evidence: hardware_trials/
+gpu04-checkpoints{4,8}-{load,prefill}-a and e24/native-lifecycle-a, including
+initial-review.json. These are real terminal lifecycle checks, separate from
+the controlled terminal/web permission and session-runner checks.
+
 ### E13: accepted import and redundant-polling reductions
 
 Accepted `25f8fe1`, merged as `ce2dd2e`. Extracting the unchanged session-ID
@@ -444,6 +467,24 @@ The backend also declares n-gram speculative modes and the SDK exposes trusted
 argument overrides; those modes require a separate capability/test check rather
 than assuming all speculation needs another model. Evidence:
 `e23/installed-capabilities.json` and the per-artifact metadata reports.
+
+The same-model ngram-simple screen subsequently loaded through trusted static
+argument overrides at the GPU0.4/32K/checkpoint1/eight-slot/512-128 control.
+Exact SDK verification passed, and a read-only host process probe confirmed
+--spec-type ngram-simple. No separate draft model loaded. Native math and repair
+both passed the original grades and private file scope, taking 32.013 and
+160.120 seconds versus the earlier control's 30.619 and 156.833. Repair used six
+requests instead of five. Those ordered results supply no complete-task gain.
+
+The initial math log window contained no draft counter. After the repair, six
+timestamped backend counters showed 71 accepted of 93 drafted tokens (76.3%),
+across 1052 generated repair tokens. These counters verify active drafting;
+acceptance is not an accuracy score or a task-speed guarantee. Minimum free
+RAM/VRAM were 7.141/1.991 GiB. Cleanup verified idle, zero queue/reservations and
+unchanged saved bytes. Reject ngram-simple adoption from this screen. Conditional
+27B MTP remains open. Evidence: hardware_trials/gpu04-ngram-load-a,
+ngram-task-a-{math,repair}, ngram-task-a-{review,draft-review}.json and
+gpu04-ngram-process-flags-a.json. Only selected host flags were recorded.
 
 ### E09: deferred web instructions rejected after native discovery stall
 

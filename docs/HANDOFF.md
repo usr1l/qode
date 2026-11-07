@@ -234,9 +234,25 @@ The private integration session then passed begin, explicit admitted cancellatio
 and recall. It retained the same session ID, temperature 0.1 and output limit
 2048; the cancelled worker exited 130 with no forced cleanup and the resume returned the
 original code. Evidence is e24/native-lifecycle-a. This does not establish model
-switch or final combined acceptance. Eight checkpoints are now loaded and exactly
-verified; gpu04-checkpoints8-prefill-a is running. The private session remains
-available for subsequent reload and alternate-model recall checks.
+switch or final combined acceptance. Eight checkpoints passed all six probes at
+21.431/0.834-second distinct/replay medians, and same-session recall also passed
+after that reload. Neither larger count supplies a clear replay advantage over
+one. The private session remains available for alternate-model recall checks.
+N-gram-simple is now loaded from the original GPU0.4/32K/checkpoint1/512-128
+anchor, with no separate draft model. Its native math/repair passed in
+32.013/160.120 seconds, without an observed task-time gain. The repair's six
+backend counters accepted 71 of 93 drafted tokens; process metadata confirmed
+the actual ngram-simple flag. Do not confuse 76.3% draft acceptance with model
+accuracy. This option is rejected; conditional 27B MTP remains open.
+The first Q8 GPU0.3 attempt crossed the VRAM guard at 0.447 GiB with 3.697 GiB
+RAM still free. Cleanup verified exact absence and unchanged saved bytes. The
+explicit reviewed GPU0.2 adaptation changed only offload relative to that Q8
+profile; eight offline loader checks passed. Its load completed and exactly
+verified at 32K/eight slots/checkpoint1/unifiedQ8GPU/flash/512-128, leaving
+3.794 GiB RAM and 1.248 GiB VRAM free. Q8 is now loaded, with no inference yet.
+No target template was copied from Q6. The private session is ready for actual
+alternate-model recall before quality/latency screening. Evidence is under
+hardware_trials/q8-*, including both reviewed attempts and warning records.
 Final restoration still uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope
