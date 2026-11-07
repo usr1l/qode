@@ -239,7 +239,7 @@ class NativeTerminalPermissionTests(unittest.TestCase):
         return permissions_request(self.config, workspace=str(self.workspace),
                                    session_id=session_id, preset=preset)
 
-    def run_turn(self, *, outcome='rejected', tool_loading='eager', **kwargs):
+    def run_turn(self, *, outcome='rejected', tool_loading='eager', tool_catalog=None, **kwargs):
         self.events = []
         self.controls = []
         diagnostics = []
@@ -267,6 +267,8 @@ class NativeTerminalPermissionTests(unittest.TestCase):
         try:
             from local_harness.thread_settings import thread_defaults
             settings = {**thread_defaults(self.config), 'tool_loading': tool_loading}
+            if tool_catalog is not None:
+                settings['tool_catalog'] = tool_catalog
             result = launch(self.config, web=False, prompt='Perform the fixture task.',
                             json_events=True, output=output, workspace=str(self.workspace),
                             terminal_control=control, thread_settings=settings, **kwargs)
@@ -342,6 +344,23 @@ class NativeTerminalPermissionTests(unittest.TestCase):
                 self.assertFalse(target.exists())
                 self.assertEqual(len([event for event in self.controls if event['type'] == 'approval']), 1)
                 self.assertEqual(self.permissions(session_id)['current'], 'read-only')
+
+    def test_coding_catalog_preserves_denial_and_one_time_approval_scope(self):
+        for outcome in ('rejected', 'allowed-once'):
+            with self.subTest(outcome=outcome):
+                target = self.workspace / (outcome + '.txt')
+                later = self.workspace / (outcome + '-later.txt')
+                self.responses = [self.write(target), self.write(target, escalate=True), self.write(later)]
+                first_request = len(self.requests)
+                session = self.run_turn(permission_preset='read-only', outcome=outcome,
+                                        tool_loading='lazy', tool_catalog='coding')
+                self.assertIn('write', {tool['function']['name'] for tool in self.requests[first_request]['tools']})
+                self.assertEqual(target.exists(), outcome == 'allowed-once')
+                if target.exists():
+                    self.assertEqual(target.read_text(), 'APPROVED_FIXTURE')
+                self.assertFalse(later.exists())
+                self.assertEqual(len([event for event in self.controls if event['type'] == 'approval']), 1)
+                self.assertEqual(self.permissions(session)['current'], 'read-only')
 
     def test_invalid_permission_and_missing_session_do_not_change_saved_policy(self):
         session_id = self.run_turn(permission_preset='read-only')
