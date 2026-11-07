@@ -705,6 +705,35 @@ completion, resource stop, interruption and failed telemetry. This is private
 experiment infrastructure, not a production generation deadline or permission
 change. The matrix is running; do not infer acceptance from its launch.
 
+### E20: detached background compaction is unsupported by the native API
+
+The installed 0.2.1-rc.5 service exposes complete compactIfNeeded/compactNow
+operations. Manual compactNow runs through runMaintenance, which requires idle
+state and reserves the session until settlement. The basic engine writes the
+native compaction/start event before awaiting the summary, validates source
+stability and commits within that owned operation. Its internal prepare, summarize
+and commit helpers are not public module exports. There is no supported detached
+prepare-summary/later-commit transaction that allows the same session to continue
+foreground work in between.
+
+All four recorded service/type/implementation hashes were rechecked against the
+installed private runtime and matched. The existing controlled native approval
+fixture verifies that manual compaction is rejected while an approval is pending
+and preserves the permission policy and denial. The source inspection adds no
+runtime patch, permission grant, alternate history store or speculative request.
+
+Decision for this subpoint: unsupported-with-evidence. A raw background model
+request would not provide a supported native commit mechanism. Revisit only with
+a native extension or upstream API preserving transaction, cancellation and stale
+source handling. Earlier short concurrent requests also slowed foreground latency;
+those measurements do not establish a beneficial background-summary configuration.
+Logical-budget timing and retention trials remain open under E20.
+
+Evidence: e20/background-feasibility.txt and e20/public-api-evidence.json, covering
+@deepseek-ai/dsh-compaction/lib/types/index.d.ts, dsh-compaction-basic public types
+and implementation, and dsh-agent-loop runMaintenance. Controlled ownership test:
+[tests/test_compaction_safety.py](../tests/test_compaction_safety.py).
+
 ### E19: first concurrency batches and intentional pause
 
 Additional capacity verification: selective read-only Windows process inspection
