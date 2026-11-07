@@ -80,7 +80,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | measuring |
 | E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | rejected |
 | E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | measuring |
-| E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | measuring |
+| E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | rejected |
 | E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | accepted |
 | E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | implemented-for-test |
 | E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | implemented-for-test |
@@ -816,24 +816,35 @@ Full measurements, limitations, commits and evidence are in
 [the Coding catalog report](benchmarks/efficiency-catalog.md). E24 still gates
 the final combined release, dev merge and push.
 
-### E04: initial compact-group quality and stopped controls
+### E04: compact file/shell bundles rejected
 
-The twelve-turn compact32k-checkpoint1 plan uses the same model settings and
-original graders as E05, comparing baseline 7c8d14e with compact candidate
-00a9602. Its first two candidates passed repair_bounds in 249.222 and 231.718 s,
-both with eight model requests. The candidate still made repeated reads before
-discovering editing tools. Its smaller post-discovery catalog therefore has not
-yet established a completed-task speed advantage.
+The original twelve-turn plan compared 7c8d14e against 00a9602 under unchanged
+model settings. Eleven turns started and eight completed before root stopped
+the experiment. The two fully passing pairs showed a 16.7% repair improvement
+and an 88.5% read/edit/test regression. Another completed candidate left an
+unauthorized test_result.txt, violating the existing instruction to modify only
+calc.py. It later ran the actual test, but the extra artifact fails instruction
+adherence. The original grader reported a pass because it did not check extra
+files; raw grades remain unchanged and the supplementary audit records this gap.
 
-The first baseline was explicitly interrupted after repeated irrelevant web
-searches without editing, at 261.201 s. The second baseline similarly stalled
-and was interrupted at 298.604 s and twelve requests. Neither duration is a
-completed-task latency sample. Each cleanup verified the pinned SDK instance
-idle, zero queue/reservations and unchanged saved configuration bytes. Root
-continued the original plan at the next distinct arm after each review; no
-interrupted attempt was retried. The active continuation starts at trial five
-under catalog_trials/compact32k-checkpoint1-c. Earlier evidence is retained in
-the -a and -b directories, including root-stop and root-cleanup records.
+Future private trials include a pinned independent file-scope check, verified
+with six offline cases. The same audit found no extra authored files in any
+completed E05 read/edit/test workspace, preserving its accepted outcomes.
+The already-started eleventh turn was interrupted after rejection; the final
+baseline was not started. That interruption and two earlier stalled baselines
+are cancellation outcomes, excluded from completed-task timing comparisons.
+All cleanup checks verified the same idle model, queue zero, no reservations
+and unchanged saved configuration. No attempt was retried.
+
+Decision: reject the compact bundle implementation; it was never integrated.
+The full table, original grader limitation, memory observations and evidence
+paths are in [the catalog report](benchmarks/efficiency-catalog.md).
+Private evidence is catalog_trials/compact32k-checkpoint1-{a,b,c}, its combined
+review and file-scope-audit.json. After cleanup, root started the separately
+predeclared guidance-read-edit-gpu03-a matrix: three fresh matched pairs on
+read/edit/test with existing bundles, comparing only the two discovery-guidance
+sentences in bc65425 against baseline 3e3f955. Earlier exploratory timings are
+not pooled with this load block. No sampling, model or permission setting changed.
 
 ### E03: output allowance is not binding in the initial native suite
 

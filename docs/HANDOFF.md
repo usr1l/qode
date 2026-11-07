@@ -14,6 +14,7 @@ unchanged session-ID validator extraction removing launch imports from settings
 helpers (25f8fe1, merge ce2dd2e), and synchronous token-pressure measurement reuse
 (d975822), and redundant native background status-poll removal (65ca9a3). The
 polling change retains initial/request refreshes and visible interface polling.
+The explicit per-chat Coding catalog is also accepted and integrated (1473599).
 The measurement change retains remeasurement after awaited compaction. Test
 and documentation commits preserve tokenizer, preview and PTC findings without
 activating their pending runtime candidates.
@@ -117,17 +118,27 @@ passed without skips. Default discovery found 384 tests, with 294 passing and
 The model was verified idle after the last trial, with no queued request or
 reservation and the same original saved configuration hash. E05 was merged into
 the integration branch as 1473599; dev remains unchanged. E24 combined
-verification remains unfinished. E04 has now started its separate twelve-turn
-compact-group comparison. Its first baseline was interrupted at 261.201 s after
-repeated web searches without editing, then verified idle with the original
-saved hash. Root explicitly continued the next planned arm under
-catalog_trials/compact32k-checkpoint1-b with its reviewed signature. Its first
-two compact candidates passed, taking 249.222/231.718 s and eight requests each.
-The second baseline stalled on web searches without edits and was explicitly
-interrupted at 298.604 s. Cleanup again verified idle, no queue/reservations and
-unchanged saved bytes. Root continued at the next distinct planned trial (five)
-under compact32k-checkpoint1-c. No completed passing pair is available yet.
-Inspect that active run before any other inference or model action. Three installed-terminal
+verification remains unfinished. E04's compact bundle is now rejected: one
+passing pair improved by 16.7%, but the read/edit/test pair regressed by 88.5%.
+A further completed candidate left an unauthorized test_result.txt. Its original
+assertion/test-execution grader passed; a supplementary audit of the existing
+file-scope instruction correctly rejects it. Raw grades remain intact. Future
+private coding trials pin that scope check, which passed six offline cases;
+the accepted E05 outcomes also passed the retrospective audit unchanged.
+After the rejection, root interrupted the already-started eleventh turn and did
+not start the twelfth. Two earlier baseline stalls were also interrupted.
+Cancelled durations do not enter completed-task latency pairs. Final cleanup
+verified the same idle instance, queue zero, no reservations and unchanged saved
+configuration. Evidence: catalog_trials/compact32k-checkpoint1-{a,b,c}, its
+combined review and file-scope-audit.json. See the catalog report for every row.
+
+Root next started discovery_trials/guidance-read-edit-gpu03-a, a fresh six-turn
+comparison of only bc65425's two action-guidance sentences against 3e3f955.
+Both retain existing bundles; all three pairs use the read/edit/test task and
+the added scope check. Earlier exploratory timings are not pooled with this
+load block. Inspect that active run before any other inference or model action.
+
+Three installed-terminal
 keyboard/layout/settings checks additionally passed after reusing the primary
 checkout's pinned UI library through an owned temporary symlink; the link was
 removed afterward and no package was installed.
