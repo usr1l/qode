@@ -805,10 +805,24 @@ to the same immutable a19d9c8 checkout, use the same 16384 logical context and
 2048 output allowance, and retain the original repair/assertion and actual
 test-execution graders. This isolates sampling from the General catalog's
 observed discovery detours. Its predeclared plan has three AB/BA pairs each for
-repair_bounds and read_edit_shell. Only its dry plan has run so far. This is
+repair_bounds and read_edit_shell. The native matrix has now completed. This is
 not a test of the publisher's entire sampler combination and changes no saved
 configuration. Explicit reviewed continuation reuses the catalog controller's
 signature check; it never retries an earlier interrupted trial automatically.
+
+The completed temperature-0.6 Coding screen passed all twelve native turns.
+Across six pairs, 0.6 was faster four times and slower twice; both arms used
+25 requests. Total time was 645.485 s at 0.1 and 604.510 s at 0.6, a 6.3%
+reduction. All six read/edit/test turns executed the real tests and preserved
+file scope. No resource guard stopped a turn; final cleanup verified unchanged
+settings, idle/zero queue and no reservations. The backend log rotated, so
+missing old-path timing rows are unavailable, while relay timing/usage survived.
+See [the sampling report](benchmarks/efficiency-sampling.md) for every pair and
+limitations. This small, mixed gain does not yet justify a default change.
+The next gate is the frozen temperature-only direct quality plan: three pairs
+each of arithmetic, multi-step math and extraction, then three tool-call pairs.
+The quality matrix is active under e03/publisher-temperature-quality-a; saved
+configuration remains unchanged.
 
 Root next started catalog_trials/coding32k-checkpoint1-a, the original E05
 AB/BA comparison with editing/shell tools explicitly available at the first

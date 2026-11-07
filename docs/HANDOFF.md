@@ -186,16 +186,29 @@ The private E09 browser runner now waits for a native turn/end event instead of
 treating an individual model stop as a completed agent turn. Both controlled
 arms passed all three stage and protocol checks (three baseline requests, four
 candidate requests), with no owned browser/server process left. Evidence:
-harness_guidance_trials/controlled-turn-end-{baseline,candidate}-a. The private
-E24 plan is prepared at e24/predeclared-plan.json; its reserved fixtures have
+harness_guidance_trials/controlled-turn-end-{baseline,candidate}-a. Subsequent
+model-signature/configuration pinning and native/client timing fields passed
+both final controlled arms again under controlled-final-{baseline,candidate}-a,
+with no owned browser/server process left. These were simulated providers.
+The private E24 plan is prepared at e24/predeclared-plan.json; its reserved fixtures have
 not been executed for tuning.
 
-The current active inference controller is sampling_native/temperature06-coding32k-a:
-three paired repairs and three paired read/edit/test tasks, comparing 0.1 versus
-0.6 on the identical Coding revision a19d9c8. Physical model settings remain
-32K, one checkpoint, GPU 0.3, eight slots and unified KV. Inspect that controller
-before any other inference or model mutation. This tests temperature alone,
-not the full publisher sampling configuration. No new sampling default is saved.
+The temperature-0.6 native Coding screen completed under
+sampling_native/temperature06-coding32k-a. All twelve turns passed; four pairs
+favored 0.6 and two favored 0.1. Total time decreased by 6.3%, with 25 requests
+per arm. No resource stop occurred, and cleanup verified unchanged idle state.
+The paired review JSON and benchmarks/efficiency-sampling.md retain full data.
+No new default is saved. The private paired_sampling.py helper now accepts
+an explicit candidate temperature of 0.6 while preserving its old zero default;
+prior run snapshots remain archived. The predeclared broader gates contain
+18 quality requests and six tool-call requests, all with original strict grades.
+
+The current active inference controller is e03/publisher-temperature-quality-a,
+comparing 0.1/0.6 on arithmetic, multi-step math and extraction. Physical settings
+remain 32K, one checkpoint, GPU 0.3, eight slots and unified KV. Inspect it before
+other inference or model mutation. The active backend log is now
+2026-11-06.3.log. This tests temperature alone, not the full publisher sampling
+configuration. All saved configuration bytes remain unchanged.
 
 Three installed-terminal
 keyboard/layout/settings checks additionally passed after reusing the primary
