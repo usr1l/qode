@@ -442,7 +442,7 @@ than assuming all speculation needs another model. Evidence:
 
 ### E10: longer rendered prefix, cache benefit unverified
 
-The uncommitted `exp/efficiency-stable-tool-order` candidate is based on
+Candidate `0456c95` on `exp/efficiency-stable-tool-order` is based on
 `7c8d14e`. It reuses the native request header's order for still-admitted tools,
 preserving current schemas and appending newly admitted tools. Controlled native
 terminal and Standard web checks passed, including discovery, resume, model
@@ -453,11 +453,15 @@ increased their shared prefix from 32 to 639 tokens with identical total counts
 and schema sets. Evidence: `e10-ordering/tokenized-prefixes-a.json`. This does
 not establish cache reuse: the recurrent backend must retain a checkpoint inside
 that prefix. Actual checkpoint boundaries and matched quality/latency trials
-remain open. This candidate is not on the integration branch.
+remain open. The pinned backend source skips ordinary mid-prompt checkpoints,
+which predicts no reuse for a changed tool preamble before the first user
+boundary. That prediction still requires installed-engine evidence. A three-pair
+prefill-only probe is prepared; deliberately capped output is not quality or
+completed-task evidence. This candidate is not on the integration branch.
 
 ### E15: exact-admission prototype remains isolated
 
-The dirty `exp/efficiency-exact-admission` checkout, based on `e9ebd91`, adds a
+Candidate `6728f82` on `exp/efficiency-exact-admission`, based on `e9ebd91`, adds a
 private authenticated SDK counter and a final-payload admission experiment.
 Its adapter changes apply only to an isolated copy of the pinned native adapter;
 the installed runtime is unchanged. Unknown templates/fields, unsupported image
@@ -467,11 +471,82 @@ The candidate never rewrites the output cap or request payload to make it fit.
 Controlled tests cover exact-fit admission, pre-HTTP overflow rejection, native
 compaction/rebuild/recount, unchanged tools/history, Standard web forwarding,
 missing-hook fallback and pending native approval/denial. These are simulated
-counts, not proof of real SDK cancellation, count overhead or long tool-trace
-retention. Those reviews and a final complete targeted suite remain required.
+counts, not proof of real SDK overhead or live boundary quality.
 Earlier read-only projection matched all 29 checked captured requests, including
 reasoning history, through approximately 6,600 input tokens. Larger contexts and
 the later full capture corpus remain separate validation work.
+
+Resume review added cancellation checks after every awaited SDK boundary, a real
+stdio-service test with a controlled SDK, invalid-authentication coverage and a
+long tool-trace regression. It removed the prototype's excessive retained-tail
+rule, allowing native pruning and balanced compaction within a long turn. Native
+headroom remains an integer. The ten-test installed-runtime suite passed without
+skips, including Standard web and approval denial; two affected compaction checks
+passed again after the final headroom adjustment. Default discovery passed 396
+tests with 97 explicit skips, and model-service/projection checks passed.
+
+The first long-trace assertion expected a summary even though native pruning had
+already reduced the surface. The corrected fixture verifies reduced serialized
+size, the pruning marker, latest evidence and balanced tool pairs. That failed
+assertion remains in private evidence. No live quality grader changed. The live
+counter result below supplies the captured-corpus and route-overhead checks.
+Native live boundary/compaction comparisons remain open.
+
+### E06/E07: minimal action guidance, first live matrix incomplete
+
+The fixed discovery baseline and action-guidance candidate bc65425 ran the
+predeclared alternating-order matrix at physical 32K, one checkpoint, GPU 0.3,
+eight slots, unified KV, logical 16K, output 2048 and default reasoning. Both
+arms completed three local-evidence trials in two calls each. All six failed
+the original strict JSON requirement because of Markdown fences. Baseline
+times were 40.21/44.75/46.31 s; candidate 46.09/48.63/44.42 s.
+
+All six single-file repairs passed independent assertions. Baseline took
+256.36/296.72/217.07 s with 7/10/7 calls; candidate 189.76/243.60/234.75 s with
+7/9/8 calls. The next baseline read/edit/test case performed twelve successive
+web searches instead of making the local edit, then compacted. Root explicitly
+cancelled its sixteenth request at 501.12 s. Exit 130, partial usage and the
+unconfirmed final stream remain cancellation evidence, not completed latency
+or a missing-token quality failure. Subsequent SDK checks verified idle, zero
+queued requests and no reservations. No planned successor trial ran.
+
+Private evidence: discovery_trials/guidance32k-checkpoint1-a. Some controlled
+CPU/native checks ran alongside this exploratory matrix; small timing differences
+need quiet confirmation. The guidance change remains unaccepted. Its one faster
+repair median cannot establish a benefit across the unfinished task suite.
+
+### E15: live counter accuracy and route overhead
+
+The isolated 6728f82 counter used an authenticated private route and copied SDK
+adapter against the already loaded model, without generation or configuration
+changes. Fifty-one captured wire requests supplied independent server usage;
+three further shortest/longest pairs measured repeat overhead. All 56 supported
+counts matched server input usage exactly. One unsupported request used the
+explicit fallback. Cold route time was 171.8 ms; warm median 75.8 ms, range
+53.1-134.5 ms. These include Python HTTP, coordination and SDK overhead, so the
+earlier standalone SDK timings are not the cost of production admission.
+
+Evidence: e15/counter-live-a/result.json. Final SDK processing was idle with no
+queue or reservations and saved configuration hashes were unchanged. This
+validates the supported projection and measures cost. It does not establish
+better live compaction timing or retained-state quality; those gates remain.
+
+### E21-E23: hardware runner preparation
+
+The private `hardware_trials/` runner now has eight passing offline lifecycle
+checks and five controlled-provider probe checks. These cover unload-before-load,
+reviewed warnings, restoration from verified absence, unknown outcomes, resource
+cancellation, model-specific template isolation, exact same-model verification,
+actual HTTP completion and strict tool/output grading. A failed initial fixture
+omitted the fake processing-state API; its corrected run passed and both logs
+are retained. No hardware variant was executed during this preparation.
+
+The probe pins stable model identity/configuration while ignoring `lastUsedTime`,
+which legitimately changes after a request. It uses normal coordination and
+explicit memory cancellation, with no generation deadline or retry. The short
+non-thinking prefill case is a diagnostic only; arithmetic, extraction and tool
+shape retain default reasoning. Live measurements and quality gates remain
+required before accepting any hardware settings.
 
 ### E19: first concurrency batches and intentional pause
 

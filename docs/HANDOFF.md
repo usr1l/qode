@@ -49,6 +49,20 @@ cancelled for the pause and width four remains unrun. E19 evidence and unfinishe
 E10/E15 prototypes are now recorded in the ledger. Their results do not imply
 acceptance. Private live runners and raw evidence remain outside Git.
 
+The formerly dirty E10 and E15 prototypes now have isolated experiment commits:
+0456c95 (native tool order) and 6728f82 (exact admission). Neither is integrated.
+E15 passed its controlled native terminal/web/permission suite and long-trace
+pruning regression. Its live counter matched 56/56 supported measurements;
+one unsupported request fell back. Warm route median was 75.8 ms. Actual
+boundary quality and compaction savings remain open.
+The private hardware load/probe runners have thirteen offline/controlled checks;
+their hardware experiments have not started. The action-guidance matrix stopped
+after twelve completed turns and an explicitly cancelled baseline that repeatedly
+searched the web during a local repair. Cleanup verified idle and no reservations.
+Its twelve completed turns establish no acceptance yet. Root then started the
+E10 cache diagnostic under e10-ordering/cache-checkpoint1-a. Check its process
+and durable progress before starting another inference batch.
+
 ## Efficiency audit and experiment plan, 2026-11-06
 
 Audited dev 491fa3c in audit/efficiency-comparison, isolated from concurrent
