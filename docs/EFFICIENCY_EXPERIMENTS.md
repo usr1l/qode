@@ -445,7 +445,7 @@ argument overrides; those modes require a separate capability/test check rather
 than assuming all speculation needs another model. Evidence:
 `e23/installed-capabilities.json` and the per-artifact metadata reports.
 
-### E10: stable tool order rejected for this recurrent backend
+### E10: stable tool order rejected at one checkpoint
 
 Candidate `0456c95` on `exp/efficiency-stable-tool-order` is based on
 `7c8d14e`. It reuses the native request header's order for still-admitted tools,
@@ -732,9 +732,9 @@ and its full-file hash. This research changed no active trial parameters.
 ### E03: temperature-zero adoption rejected after native stall
 
 The native-gpu03-sampling-a repair_bounds screen completed five graded turns.
-All three temperature-0.1 controls passed, taking 265.025, 218.292 and 269.169 s
+All three temperature-0.1 controls passed, taking 265.025, 218.292 and 269.165 s
 with 11, 8 and 10 model requests. The first two zero-temperature candidates also
-passed, taking 163.201 and 303.479 s with 7 and 8 requests. The first pair favored
+passed, taking 163.201 and 303.482 s with 7 and 8 requests. The first pair favored
 zero; the second favored 0.1. Those complete pairs establish no consistent gain.
 
 The third zero-temperature turn entered eight irrelevant web searches after
