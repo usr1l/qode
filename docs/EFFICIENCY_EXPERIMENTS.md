@@ -1054,6 +1054,50 @@ Evidence: e20/background-feasibility.txt and e20/public-api-evidence.json, cover
 and implementation, and dsh-agent-loop runMaintenance. Controlled ownership test:
 [tests/test_compaction_safety.py](../tests/test_compaction_safety.py).
 
+### E19: four-slot follow-up exposed a compatibility-lock race
+
+A fresh GPU-0.4 anchor and an exactly verified same-model load changed only
+maxParallelPredictions from eight to four. Physical context remained 32768,
+checkpoint count one, unified Q8 KV and batches 512/128. No preflight warnings
+or saved-setting edits occurred. Six fixed prefill probes passed; all three cold
+requests evaluated 3499 tokens and each repeat evaluated four. Cold/replay
+medians were 21.981/0.835 seconds, compared with the preceding eight-slot
+20.724/0.831 seconds. The approximately 6.1% cold slowdown in this ordered screen
+does not establish a slot-count effect. Minimum free RAM/VRAM were 4.820/1.990
+GiB; reload and host activity confound a memory comparison. Evidence:
+hardware_trials/gpu04-four-slots-{load,prefill}-a.
+
+Read-only native calibration measured 1432-token short inputs and 4096-token
+padded inputs. The first short width-one batch completed in 42.228 seconds with
+all four expected field values inside Markdown fences, failing strict JSON.
+The width-two batch ended in 43.475 seconds, with only one request reaching the
+model. Its other worker failed during startup with the legacy-interface warning.
+It is an incomplete concurrency trial, not a two-chat performance result. Later
+batches did not start. Memory stayed above 4.789 GiB during these attempts.
+Normal cleanup verified the same idle model, zero queue/reservations and unchanged
+saved bytes. Preserve e19/gpu04-slots4-live-a and its root-cleanup.json.
+
+The shared compatibility check took a transient exclusive lock on an existing
+.frontend.lock file. Two current clients could therefore reject each other as
+legacy interfaces despite both legitimately holding shared model access. A
+deterministic cross-process regression reproduced the failure while the first
+compatibility probe was held. The candidate changes that inspection to a shared
+lock; actual legacy owners hold exclusive locks and remain rejected. The separate
+model-mutation lock and recovery checks are unchanged. Both terminal and web use
+this shared admission path. A fresh live matrix must verify the correction before
+continuing the slot comparison; do not pool its times with this incomplete block.
+
+The fix is isolated as 28fc915 and cherry-picked onto the immutable measurement
+baseline as 7a84fda. All six coordination checks and twelve installed DeepSeek
+checks passed, including actual headless streaming/resume/cancellation/denial
+and native web startup. Default discovery passed 295 tests with 90 optional
+skips on a serial rerun. The first broad run had one unrelated setup-terminal
+cancellation timeout; its isolated rerun also passed. Model-service JavaScript,
+Python compilation, Bash syntax and whitespace checks passed. Preserve the
+e19/legacy-lock-*.log files and the original failed live block. Both slot arms
+will use the corrected measurement revision so code remains fixed within that
+comparison.
+
 ### E19: first concurrency batches and intentional pause
 
 Additional capacity verification: selective read-only Windows process inspection

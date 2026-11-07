@@ -2,296 +2,128 @@
 
 Updated 2026-11-07. Verify Git and live service state before relying on observations.
 
-## Response-efficiency experiments in progress, 2026-11-06
+## Response-efficiency experiments in progress, 2026-11-07
 
-The active integration branch is feat/response-efficiency, initially based on
-verified dev/origin-dev e58bcf1. EFFICIENCY_EXPERIMENTS.md tracks every E00-E24
-decision and gate. The complete optimization goal remains unfinished. Dev has
-not received these experiments; unrelated scripts/dev_runtime is preserved.
+The active integration branch is feat/response-efficiency, based on verified
+initial dev/origin-dev e58bcf1. The optimization goal remains active and unfinished.
+Nothing from this branch has merged into dev or been pushed. Preserve unrelated
+scripts/dev_runtime in the primary checkout. EFFICIENCY_EXPERIMENTS.md owns the
+full decision ledger; detailed reports and private evidence retain chronology.
 
-Accepted so far: opt-in measurement/graded fixtures (1ca2cc9, merge d266625),
-unchanged session-ID validator extraction removing launch imports from settings
-helpers (25f8fe1, merge ce2dd2e), and synchronous token-pressure measurement reuse
-(d975822), and redundant native background status-poll removal (65ca9a3). The
-polling change retains initial/request refreshes and visible interface polling.
-The explicit per-chat Coding catalog is also accepted and integrated (1473599).
-Minimal action guidance is retained as a3dad65 with native composition checks
-in a4578de; its paired task-time gains were modest (3.9% and 9.0%).
-The measurement change retains remeasurement after awaited compaction. Test
-and documentation commits preserve tokenizer, preview and PTC findings without
-activating their pending runtime candidates.
+Accepted integration changes:
 
-Rejected: general non-thinking optimization failed real arithmetic/format grades;
-persistent native ACP ownership failed resume after model switching; connection
-pooling showed no reproducible local HTTP benefit. Existing native parallel I/O
-already supplies the bounded scheduler, and the installed tool catalog does not
-justify generic lazy custom/MCP machinery. Unaccepted branches and private
-archives preserve evidence; their existence does not imply production approval.
+- E00: opt-in measurement and independent graders, 1ca2cc9/merge d266625. Ordinary
+  launches remain uninstrumented; measurement alone is not a speed improvement.
+- E13: unchanged session-ID validator extraction, 25f8fe1/merge ce2dd2e; redundant
+  native background model polling removed, 65ca9a3. Initial, request and visible
+  interface refresh paths remain. Unchanged synchronous context-pressure
+  measurement reuse is d975822; remeasure after awaited compaction.
+- E05: explicit per-chat Coding catalog, merge 1473599. All six live candidates
+  passed; three completed passing pairs saved 67.8%, 58.8% and 40.3%. General
+  remains the default. Actual terminal and Standard-web composition, settings,
+  drafts and native permission checks passed. See benchmarks/efficiency-catalog.md.
+- E06: minimal capability-search guidance, a3dad65/a4578de, with modest 3.9% and
+  9.0% savings in two completed passing pairs. See benchmarks/efficiency-discovery.md.
 
-Root-owned live tests temporarily reload Q6 with checkpoints 0/1/4 and physical
-context variants including 32768, plus GPU ratios 0.3/0.4/0.5. These are experimental loaded settings, not
-saved user defaults. Check actual state and operation journals before requests
-or mutations. Saved configuration remains unchanged; original snapshots, scripts
-and all attempted results are under ~/outputs/qode-response-efficiency. No extra
-model, automatic generation retry, user web restart or personal-history edit was
-introduced. A RAM guard stopped an earlier batch before its queued native cases.
+These changes still require E24 combined held-out and lifecycle verification.
+The latest affected default suite found 384 tests, 294 passing and 90 explicit
+skips. Forty-two affected native checks passed, as did model-service, compilation,
+Bash and whitespace checks. These are earlier checkpoints, not verification of
+future changes. Three terminal UI checks used the primary checkout's pinned
+library through an owned temporary symlink that was removed afterward.
 
-Checkpoints reduced repeated synthetic prompt evaluation substantially, but
-native repair still wastes calls on missing skills and redundant reads. The
-ledger distinguishes direct cache gains, native task measurements, memory costs,
-failed verification attempts and remaining correctness/cancellation gates.
-Integration into dev and the authorized push occur only after all experiments
-receive evidence-backed decisions and combined verification completes.
+Closed without retaining their candidates: E02 non-thinking (accuracy failures),
+E03 sampling/default-output changes (mixed task-time results), E04 compact catalog
+(regression and file-scope violation), E06 empty skill loader (no passing completed
+latency pairs), E07 ranking (identical results for observed searches), E08 generic
+MCP machinery (no benefiting installed catalog), E09 deferred web guidance
+(discovery stall), E10 tool ordering (no observed checkpoint reuse), E11 stateful
+transport (no matched-cache latency benefit), E12 persistent ACP (resume failure
+after model switching), E14 pooling (no reproducible local benefit), E16 structured
+previews (format/scope failures), and E17 extra scheduler (native bounded I/O
+already exists). Preserve evidence and isolated branches; do not merge rejected
+experiment ancestries. E03 retains temperature 0.1 and output limit 2048. Its
+0.6 screen passed all grades but produced only 6.3% native Coding savings and
+mixed direct-task timing, including an 11.5% math regression.
 
-The user resumed after an explicit pause. At resume, the same Q6 instance was
-idle at 32768 physical context, one checkpoint, GPU ratio 0.3, eight slots and
-unified KV enabled. Saved configuration bytes were unchanged. Short and 4K
-width-1/2/4 trials completed with correct field contents but failed strict JSON
-formatting. The 16K width-one trial completed; width two was intentionally
-cancelled for the pause and width four remains unrun. E19 evidence and unfinished
-E10/E15 prototypes are now recorded in the ledger. Their results do not imply
-acceptance. Private live runners and raw evidence remain outside Git.
+Live model and resource ownership:
 
-The formerly dirty E10 and E15 prototypes now have isolated experiment commits:
-0456c95 (native tool order) and 6728f82 (exact admission). Neither is integrated.
-E15 passed its controlled native terminal/web/permission suite and long-trace
-pruning regression. Its live counter matched 56/56 supported measurements;
-one unsupported request fell back. Warm route median was 75.8 ms. Actual
-boundary quality and compaction savings remain open.
-The private hardware load/probe runners have thirteen offline/controlled checks;
-their hardware experiments are now in progress. The action-guidance matrix stopped
-after twelve completed turns and an explicitly cancelled baseline that repeatedly
-searched the web during a local repair. Cleanup verified idle and no reservations.
-Its twelve completed turns establish no acceptance yet. E10 is now rejected:
-the longer shared tool prefix did not reach a reusable checkpoint, and all three
-measured post-discovery requests still evaluated 6,173 tokens. A RAM guard stopped
-the partial matrix before its next request; cleanup was verified idle. E16's first
-baseline was cancelled after it inspected unrelated benchmark evidence. Its
-original result is retained; no candidate ran. A new private scoped-report fixture
-blocks external evidence before tool execution and passed controlled native checks.
-It is not a production permission or retrieval change.
+Root owns real inference and temporary model changes. Normal exclusive/shared
+coordination, one loaded model, owner cancellation and unresolved-state checks
+remain mandatory. Preserve user browser servers, drafts, histories and saved
+configuration. No automatic generation retry or deadline was added. Private load
+and inference guards use 2/2.25 GiB host RAM and 0.5 GiB VRAM reserves; wider
+concurrency gates can require more. SDK estimates do not guarantee free memory.
 
-The current verified temporary load is Q6 at 32768 context, one checkpoint,
-GPU 0.3, eight slots and unified KV. Saved configuration bytes remain unchanged.
-Initial cold prefill at GPU 0.3/0.4/0.5 took 24.15/20.53/16.11 s; all nine
-cold/warm outputs passed. These ordered loads do not establish a complete-task
-or repeated cold-load advantage. GPU 0.5 left about 0.72 GiB minimum observed
-VRAM during that prefill screen, and about 0.55 GiB in subsequent tool trials.
+The latest verified temporary Q6 load has physical context 32768, GPU ratio 0.4,
+one checkpoint, four prediction slots, unified Q8 KV, flash attention and batches
+512/128. The preceding GPU-0.4 eight-slot load was captured at
+hardware_trials/gpu04-eight-slots-anchor-a/anchor.json. Only slot count changed.
+The four-slot load passed exact verification with no warnings; all six diagnostic
+prefill/replay probes passed, with at least 4.820 GiB RAM and 1.990 GiB VRAM free.
+Cold/replay medians were 21.981/0.835 seconds, versus 20.724/0.831 at eight slots.
+These ordered short diagnostics establish no complete-task benefit. Evidence is
+under hardware_trials/gpu04-four-slots-{load,prefill}-a. Saved defaults remain
+unchanged. Final restoration uses e01/original.json (131072 context, zero
+checkpoints, GPU 0.3, eight slots), not the temporary GPU-0.4 anchor.
 
-The E03 direct sampling matrix completed all eighteen quality requests and six
-tool-shape checks. Both temperatures passed their original graders. Temperature
-zero reduced summed quality-suite time by 16.8%, with worse arithmetic timing;
-no sampling default has been saved. Native and combined acceptance remain open.
-A return to GPU 0.3 first stopped at a conservative RAM warning after verified
-unload. A second invocation failed the clean-checkout check before any mutation.
-The reviewed third load used the immutable baseline checkout, passed exact
-verification and retained the saved configuration hash. Its evidence is under
-hardware_trials/gpu03-return-load-c. The matched GPU-0.3 control under hardware_trials/gpu03-control-a completed all
-twelve requests with original grades passing, idle cleanup and unchanged settings.
-Its nine quality requests took 650.153 s versus 622.274 s for earlier GPU-0.5
-cases, a 4.3% observed task-time change despite about 30% higher decode throughput.
-The load blocks were ordered and output counts varied; this is not acceptance.
-The native temperature screen completed five passing repairs, then root stopped
-its third zero-temperature candidate after eight irrelevant web searches with
-no edit progress. Native exit 130 cleaned up normally; SDK state was idle with
-zero reservations and the original saved hash. Temperature-zero adoption is
-rejected; the cancelled duration is not a completed-task result. Six subsequent
-planned turns did not run. A separate temperature-0.6 hypothesis follows the
-publisher's model card and remains untested.
-Its private sampling_native runner is now prepared to compare 0.1/0.6 on the
-same immutable Coding checkout a19d9c8. Both arms select Coding, retaining the
-original graders and three paired repetitions per coding fixture. Only the dry
-plan ran; do not treat preparation as a live result. The discovery_trials
-controller also now supports explicit reviewed continuation with a required
-model signature, and its backend-log pointer was updated before any new run.
-E05's complete twelve-turn Coding catalog comparison is now accepted as an
-explicit per-chat option, with General remaining the default. All six Coding
-trials passed; three baseline trials passed, two stalled baseline attempts were
-explicitly interrupted, and one baseline stopped at the existing retrieval-loop
-guard. The three fully completed pairs improved task time by 67.8%, 58.8% and
-40.3%. Stopped durations are excluded from those comparisons. Actual native
-terminal and Standard-web checks passed, including saved settings, drafts,
-next-turn catalogs, native denial and one-time grant scope. See
-benchmarks/efficiency-catalog.md for the complete table, source revisions,
-limitations and private evidence. The source candidate is a19d9c8; additional
-browser/permission tests are ca8fd28 and 497486b. Forty-two affected native checks
-passed without skips. Default discovery found 384 tests, with 294 passing and
-90 explicit skips; model-service, compilation, Bash and whitespace checks passed.
-The model was verified idle after the last trial, with no queued request or
-reservation and the same original saved configuration hash. E05 was merged into
-the integration branch as 1473599; dev remains unchanged. E24 combined
-verification remains unfinished. E04's compact bundle is now rejected: one
-passing pair improved by 16.7%, but the read/edit/test pair regressed by 88.5%.
-A further completed candidate left an unauthorized test_result.txt. Its original
-assertion/test-execution grader passed; a supplementary audit of the existing
-file-scope instruction correctly rejects it. Raw grades remain intact. Future
-private coding trials pin that scope check, which passed six offline cases;
-the accepted E05 outcomes also passed the retrospective audit unchanged.
-After the rejection, root interrupted the already-started eleventh turn and did
-not start the twelfth. Two earlier baseline stalls were also interrupted.
-Cancelled durations do not enter completed-task latency pairs. Final cleanup
-verified the same idle instance, queue zero, no reservations and unchanged saved
-configuration. Evidence: catalog_trials/compact32k-checkpoint1-{a,b,c}, its
-combined review and file-scope-audit.json. See the catalog report for every row.
+The first four-slot concurrency block, e19/gpu04-slots4-live-a, stopped after
+one of two simultaneous clients failed before forwarding. A transient exclusive
+legacy-lock probe falsely rejected another current client. Fix 28fc915 uses a
+shared compatibility probe, preserving real legacy-owner rejection and exclusive
+model mutation. The deterministic regression failed before and passed afterward.
+All 12 installed DeepSeek checks passed. Default discovery passed 295 tests with
+90 optional skips on a serial rerun; the first run hit an unrelated setup-terminal
+cancellation timeout, which also passed independently. A new immutable baseline
+checkout, efficiency-live-concurrency-fixed, carries only this fix over 7c8d14e.
+The next live block is e19/gpu04-slots4-fixed-live-a, using fresh calibration and
+the same loaded model. Check its state before other inference or mutation. The
+backend log used is 2026-11-07.1.log; verify rotation for later trials. Unified
+32K is one shared pool, not four or eight independent 32K allocations. Four
+16K inputs plus output reserve require a larger verified physical pool.
 
-Root next started discovery_trials/guidance-read-edit-gpu03-a, a fresh six-turn
-comparison of only bc65425's two action-guidance sentences against 3e3f955.
-Both retain existing bundles; all three pairs use the read/edit/test task and
-the added scope check. Earlier exploratory timings are not pooled with this
-load block.
+Latest rejected E16 evidence, e16/live/scoped32k-gpu04-a: two completed candidates
+recovered all five facts but failed the original format requirement; one also
+attempted a prohibited web_fetch call, blocked by the private fixture guard.
+The completed baseline missed two fields. A later baseline was resource-stopped
+at 1.728 GiB free RAM, with no completed quality result. Cleanup verified idle,
+zero queue/reservations and unchanged saved bytes. See
+benchmarks/tool-preview-experiments.md. Do not regrade embedded JSON as a pass.
 
-That matrix's first baseline stopped at the native repeated-retrieval guard
-after 152.724 s and six requests, with no edit or test execution. Cleanup verified
-the same idle model, zero queue/reservations and unchanged saved bytes. Root
-continued the next planned arm under guidance-read-edit-gpu03-b using the reviewed
-signature. All three guidance candidates passed in 136.996/150.695/143.706 s,
-including actual tests and file-scope adherence. Complete pairs saved 6.049 and
-14.264 s; the stopped baseline is excluded. Thirteen native discovery checks,
-one policy check and the actual Standard-web fixture passed. Default discovery
-found 384 tests, with 294 passing and 90 skipped; model-service, compilation,
-Bash and whitespace checks passed. The source and composition checks are now
-on the integration branch as a3dad65/a4578de, still subject to E24's combined
-gate. See benchmarks/efficiency-discovery.md for limitations and evidence.
+Remaining candidates and gates:
 
-E07's aliases/typo candidate is not retained. A 25-tool native metadata capture
-and deterministic replay reproduced all seventeen actual searches (four unique
-queries), and the proposed ranking returned identical results. Curated recall
-improved but established no task-time gain. Evidence is under
-discovery_trials/ranking-replay. The original combined skill/search branch
-contains two changes; empty-skill filtering is now isolated at 92ff703 in the
-clean efficiency-live-empty-skills worktree, separate from b67ca22's ranking.
+E15 exact admission is isolated at 6728f82 in efficiency-counting, not integrated
+or installed. Controlled terminal/web/cancellation/drain/fallback/long-trace
+checks passed. Initial counting matched 56/56 supported measurements, with one
+unsupported fallback; warm route median was 75.8 ms. The estimated and exact
+16K retention attempts both stopped before their final grade: root interrupted
+a control discovery detour; the exact arm hit the RAM guard. Exact counting
+moved first compaction from turn three to four, and all five completed counted
+requests matched backend usage, but no complete paired retention/latency benefit
+exists. Preserve e15/retention16k-{estimate,exact}-r1 and their review JSON. Use a
+new feasible matched block; do not compare incomplete totals as completed tasks.
 
-The empty-skill matrix compared only 3e3f955 versus 92ff703 and is now closed
-without retaining the filter. Its three repair candidates passed in
-245.486/287.293/240.722 s, but all three baselines were incomplete: two owner
-stops for repeated reads/web searches and one RAM-guard stop. The first
-read/edit/test candidate then stopped at the native retrieval guard after
-192.669 s and nine requests, with seven web searches and no edit/test execution.
-The remaining five planned arms did not run. No completed passing latency pair
-exists; the 1395-to-1304 initial-token reduction alone does not meet retention.
-See benchmarks/efficiency-discovery.md and private
-discovery_trials/empty-skills32k-checkpoint1-{a,b,c,d}, its review and decision JSON.
-Every stop received exact idle/queue/reservation/saved-byte verification, and
-no stopped attempt was retried. The user freed RAM near arm seven; the snapshot
-rose to 6.688 GiB RAM / 2.591 GiB VRAM, with physical settings unchanged.
-Cleanup verified all owned real-model trials idle before the next matrix.
-The private file-scope checker now ignores only recognized calc bytecode caches;
-three further boundary checks passed and retrospective grades stayed unchanged.
-Original checker source and both audits remain archived in catalog_trials.
-The remaining E18 private runner now applies the same narrow bytecode-cache
-exception and requires both requested reads. Three controlled native/grader
-checks passed in 8.313 s while real inference was idle. Evidence:
-e18/controlled-scope-v2.log. No E18 live result exists yet.
-The private E09 browser runner now waits for a native turn/end event instead of
-treating an individual model stop as a completed agent turn. Both controlled
-arms passed all three stage and protocol checks (three baseline requests, four
-candidate requests), with no owned browser/server process left. Evidence:
-harness_guidance_trials/controlled-turn-end-{baseline,candidate}-a. Subsequent
-model-signature/configuration pinning and native/client timing fields passed
-both final controlled arms again under controlled-final-{baseline,candidate}-a,
-with no owned browser/server process left. These were simulated providers.
-The private E24 plan is prepared at e24/predeclared-plan.json; its reserved fixtures have
-not been executed for tuning.
+E18 selective PTC remains isolated at 0fca812/e164a67 in efficiency-thinking.
+Its private direct/full/selective runner and scope grader passed controlled
+checks; no real-model E18 trial exists yet. E01 checkpoint memory/cancellation/
+resume/capacity, E19 concurrency, E20 retention, E21 hardware factors, E22 installed
+model feasibility and E23 speculation remain unfinished. The detached background
+compaction proposal lacks a supported native transaction seam. All installed
+9B GGUFs lack MTP heads; conditional 27B MTP depends on actual memory feasibility.
+Hardware scripts and staged plans are under hardware_trials. Do not automatically
+accept load warnings or copy a different model's prompt template.
 
-The temperature-0.6 native Coding screen completed under
-sampling_native/temperature06-coding32k-a. All twelve turns passed; four pairs
-favored 0.6 and two favored 0.1. Total time decreased by 6.3%, with 25 requests
-per arm. No resource stop occurred, and cleanup verified unchanged idle state.
-The paired review JSON and benchmarks/efficiency-sampling.md retain full data.
-No new default is saved. The private paired_sampling.py helper now accepts
-an explicit candidate temperature of 0.6 while preserving its old zero default;
-prior run snapshots remain archived. The predeclared broader gates contain
-18 quality requests and six tool-call requests, all with original strict grades.
-
-The eighteen direct 0.1/0.6 quality requests and six tool-call declarations have
-now passed their original grades. The declarations also passed the predeclared
-no-ordinary-answer-text requirement. Quality-suite time fell 12.0%, but multi-step
-math regressed 11.5% and the native coding gain was only 6.3%. E03 is closed without
-a default change: retain 0.1 and 2048 output tokens. No accuracy failure is inferred
-from this decision. The existing per-chat control permits an explicit alternative.
-Evidence is under e03/publisher-temperature-{quality,tools}-a and their review JSON.
-Cleanup verified the same idle model, zero queue/reservations and unchanged saved
-bytes. Only temperature was varied, not the publisher's full sampler combination.
-
-E09 is rejected after its first actual native-web pair. Baseline passed all three
-stages. Candidate saved 133 input tokens and 1.859 seconds on the greeting, but
-stalled during development-instruction lookup after successfully loading the
-full procedure. Root stopped its repeated invalid skill/file attempts; the
-incomplete duration is excluded from completed-task comparisons. Four later
-arms were not started. See benchmarks/efficiency-web-guidance.md and private
-harness_guidance_trials/live32k-review.json. Cleanup verified unchanged idle
-model state, zero queue/reservations and no owned server/browser process. No
-user server or draft was disturbed, and candidate 79a211f stays unmerged.
-
-The estimated-admission control e15/retention16k-estimate-r1 was interrupted by
-root after a post-compaction detour on acknowledgement-only turn seven. Six
-turns completed with exact ACK; the case started sixteen requests, including
-three summaries. The incomplete total was 815.961 seconds. Native cancellation
-exited 130 and the worker exited 1, with no forced cleanup. Final retention was
-not reached and has no grade. Cleanup verified the same idle model, zero queue/
-reservations and unchanged saved bytes. Original evidence and the reviewed
-classification remain under e15/retention16k-estimate-review.json.
-
-The private E24 runner now has controlled native terminal/web scope checks,
-completion/failure classification and source-hash checks. Four new checks and
-thirteen existing discovery checks passed in 51.897 seconds; separate path,
-symlink and glob-boundary checks also passed. The broad test import was narrowed
-after that invocation to avoid rediscovering the thirteen existing tests. The
-runner appends the same explicit file-tools-only scope to both arms and uses
-opaque workspace directories outside evidence. Original fixture graders remain
-unchanged. This is private verification scaffolding, with no live held-out run
-or production policy change. See e24/runner-contract.json and controlled-native-a.log.
-Final candidate freezing, actual paired trials and all lifecycle gates remain.
-
-The exact arm e15/retention16k-exact-r1 was resource-stopped on turn six when a
-sample reached 1.693 GiB free RAM. Five exact-ACK turns completed. Seven counts
-took 531.1 ms total, with all five completed agent counts matching backend usage.
-Compaction moved from turn three to four; full latency/retention is still
-unverified. Cancellation cleaned up without force, preserving idle model state
-and saved bytes. Free RAM recovered to 2.539 GiB. The reviewed result explicitly
-separates resource cancellation from accuracy failure; E15 remains unaccepted.
-
-The GPU-0.4 follow-up load succeeded with no preflight warnings and exact
-configuration verification. It retains physical context 32K, one checkpoint,
-eight slots, unified Q8 KV and batches 512/128. Initial idle free RAM/VRAM were
-4.399/1.959 GiB; after six passing prefill probes they were 3.529/1.918 GiB.
-Three cold prompts took 19.816-20.724 seconds; exact repeats took 0.819-0.871
-seconds. Backend windows showed 3499 versus four evaluated tokens. This is
-temporary diagnostic configuration, not an accepted profile or a saved default.
-Evidence: hardware_trials/gpu04-memory-followup-{load,prefill}-a.
-
-E16's e16/live/scoped32k-gpu04-a controller is finished. Reject 76f93de:
-both completed candidates recovered all five facts but failed the original
-format requirement, and the second attempted a prohibited web_fetch call that
-the guard denied. The completed baseline missed two fields. The next baseline
-was resource-cancelled, leaving no passing completed latency pair. Cleanup
-confirmed the same idle instance, zero queue/reservations and unchanged saved
-bytes. Free RAM/VRAM were 1.644/1.918 GiB; inference remained stopped below the
-reserve. See benchmarks/tool-preview-experiments.md. The next one-factor hardware
-trial captures the GPU-0.4 configuration and compares four against eight slots
-under normal exclusive coordination. E15 retention needs a new feasible matched
-block rather than comparing its two interrupted arms.
-
-Three installed-terminal
-keyboard/layout/settings checks additionally passed after reusing the primary
-checkout's pinned UI library through an owned temporary symlink; the link was
-removed afterward and no package was installed.
-
-The revised E09 guarded browser runner passed both controlled-provider arms:
-baseline three model requests, deferred candidate four, all three stage grades
-and protocol checks passing. Each private native server exited normally on its
-requested SIGTERM. Evidence: harness_guidance_trials/controlled-guard-*-a.
-No E09 live quality or latency acceptance follows from these scripted checks.
-
-Candidate provenance correction: the E06/E07 skill-search branch needs both
-92ff703 (hide an empty native skill loader) and b67ca22 (search aliases/name
-correction). Its parent 3e3f955 contains neither change. Retain both isolated
-commits if this candidate passes; do not cherry-pick only its final commit.
-
-Selective host process inspection confirmed --ctx-size 32768 --parallel 8 with
-unified KV. This is a shared 32K pool, so the remaining four-by-16K capacity test
-needs a larger verified physical pool plus output reserve. Do not interpret the
-per-slot maximum as eight independently allocated 32K contexts.
+E24's private predeclared plan and runner are under e24. Native terminal/web scope
+checks, source checks and completion/cancellation classification passed controlled
+providers; no real held-out case has run. The same explicit file-tool scope is
+appended to both arms, original graders remain unchanged, and attempted forbidden
+calls fail the scope grade. This is private verification, not production policy.
+Freeze the combined candidate after remaining decisions, run paired held-out
+terminal/web cases and separate permissions/cancellation/resume/model-switch/
+four-chat/cache gates, then update documentation and review actual staged changes.
+Only after all experiment decisions and combined gates complete, merge into dev
+and push using the user's existing authorization. Do not mark the goal complete
+earlier or replace unknown results with preparation success.
 
 ## Efficiency audit and experiment plan, 2026-11-06
 
