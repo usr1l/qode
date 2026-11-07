@@ -1,9 +1,10 @@
 # Physical serving settings, 2026-11-07
 
-Physical batch 256 remains in complete-task testing. Physical 512 improved
-prefill, but its second native repair failed the instruction-scope gate; it is
-not accepted. No saved setting or production default has changed. These results
-do not establish faster completed agent tasks generally.
+Physical batches 256 and 512 improved prefill, but neither passed the complete
+native task gates. Physical 512 failed an instruction-scope check; physical 256
+repeated file reads without completing the repair. Neither is accepted, and no
+saved setting or production default changed. These results do not establish
+faster completed agent tasks generally.
 
 ## Batch screen
 
@@ -88,12 +89,26 @@ control; there is no complete reversed passing pair. Do not attribute this one
 instruction-following failure causally to batch size or weaken the scope grade.
 Physical 512 is not accepted under the predeclared quality gate.
 
-The independently identified physical-256 candidate now uses the same math and
-repair fixtures, software and controls. If it passes, a fresh physical-128 block
-will supply the adjacent reversed control. The earlier 128-a result remains an
-exploratory comparison, not a newly completed adjacent pair. Evidence:
+The independently identified physical-256 candidate used the same math and
+repair fixtures, software and controls. Math passed in 34.563 seconds. The repair
+repeated identical reads of unchanged ranges.py without discovering an editing
+tool or modifying the file. After observing four such calls, the owner explicitly
+interrupted the trial. Six provider requests had started by cleanup; the worker
+exited 130 without forced cleanup or a resource stop. The code remained incorrect.
+There is no completed repair latency or passing paired task result. Cleanup
+confirmed idle, zero queue/reservations, unchanged saved bytes and 7.485 GiB free
+RAM. This behavioral stop is not an automatic generation deadline or a memory
+failure. Physical 256 is also not accepted. The planned later control did not run.
+
+The earlier 128-a result remains an exploratory comparison, not a newly
+completed adjacent pair. Neither failed sequence establishes that a hardware
+batch setting caused the model's instruction-following behavior. Preserve the
+prefill improvement as a serving diagnostic, with no saved-default change.
+Evidence:
 e24/physical256-task-plan.json, hardware_trials/batch-tasks-512-b-{math,repair}
 and the candidate's source-pinned load/worker records. No failed trial is retried.
+The physical-256 evidence is batch-tasks-256-a-{math,repair}, including
+root-stop.json and root-cleanup.json.
 
 ## Cache precision and flash-attention screen
 

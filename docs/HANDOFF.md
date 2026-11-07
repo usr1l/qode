@@ -220,9 +220,15 @@ and passed code assertions but attempted prohibited bash. The guard denied it,
 so the full scope grade failed. Do not accept 512 or claim it caused that one
 failure. The candidate sequence stopped before its second control. Physical 256
 is now loaded and exactly verified at GPU0.4/32K/checkpoint1/eight slots/unifiedQ8/
-flash/evaluation512. Its private math/repair controller is active under
-hardware_trials/batch-tasks-256-a-controller.log. See the hardware report and
+flash/evaluation512. Its math passed in 34.563 seconds, but its repair repeated
+unchanged reads without editing or discovering the required tool. Root interrupted
+after observing four identical calls; six requests had started by cleanup. Exit
+130, no forced/resource cleanup, idle/zero queue/reservations and unchanged saved
+bytes were verified. Physical 256 is not accepted; no completed repair timing
+exists. The later control did not run. See the hardware report and
 e24/physical256-task-plan.json; preserve all failed evidence and saved bytes.
+The explicit four-checkpoint load from the original GPU0.4/32K/512-128 anchor
+is now in progress. No real inference is currently active.
 Final restoration still uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope
