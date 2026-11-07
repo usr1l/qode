@@ -63,7 +63,7 @@ isolation. `CODEX_EXECUTABLE` no longer selects a Qode runtime.
 ## Conversation settings
 
 Terminal `/settings` and the web composer **Chat settings** edit only the selected
-conversation's `context_tokens`, `max_output_tokens`, `temperature` and tool loading. New chats
+conversation's context, output, temperature, tool loading and task tools. New chats
 snapshot model defaults. Saved conversation settings survive resume, model switches
 and subsequent edits to model defaults. Explicit environment overrides apply during
 execution without replacing the saved choices. Changing a setting applies on the
@@ -76,7 +76,18 @@ for local headless tasks and Standard web agents. Other presets, PTC transports
 and subagents retain native full catalogs. An existing custom `load_tools` or `search_tools` tool
 also retains the full catalog rather than being shadowed by Qode.
 
-On demand starts with `read`, `skill`, `web_search`, `web_fetch`, `search_tools`
+`tool_catalog` is an optional per-chat preference: `general` or `coding`.
+**Task tools: Coding** includes file editing, search, commands and job controls
+from the first on-demand request. **General** keeps the smaller initial catalog
+and already includes text web research. General is represented by an absent
+field; explicitly saving General removes the optional key. Reading an older
+record does not rewrite it. Both editors expose this choice. It applies to local
+headless tasks and Standard web agents with on-demand loading; eager loading and
+other modes retain their native catalogs. Switching back to General preserves
+previously discovered groups and native conversation history. Selecting a catalog
+does not load a model or grant permission.
+
+General on-demand chats start with `read`, `skill`, `web_search`, `web_fetch`, `search_tools`
 and `load_tools`, plus any unknown custom tools. Coding and job controls form one
 bundle so shell users retain job cleanup capabilities. Planning, local image
 reading, structured questions, file presentation, browsing, goals, delegation and

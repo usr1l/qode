@@ -62,9 +62,17 @@ fixture passed without a production change. Default discovery found 384 tests:
 compilation, Bash syntax and whitespace checks passed. Scripted provider checks establish behavior;
 the twelve trials above establish the reported real-model outcomes.
 
+Three subsequent installed-terminal keyboard/layout/settings checks passed in
+0.853 s after the terminal help description was updated. An initial invocation
+named a nonexistent test module; the next attempt skipped because the isolated
+checkout lacked its vendor directory. Reusing the primary checkout's existing
+pinned library enabled the three real checks. The owned temporary link was
+removed afterward; no installation or user state change occurred.
+
 Private evidence: `~/outputs/qode-response-efficiency/catalog_trials/`, including
 `coding32k-checkpoint1-{a,b,c,d}`, `coding32k-checkpoint1-review.json`,
 `coding-web-controlled-{a,b}.log`, `coding-native-controlled-a.log`,
 `coding-permissions-controlled-a.log`, `coding-affected-native-a.log` and
-`coding-default-suite-a.log`. Raw prompts, histories and model identity stay
+`coding-default-suite-a.log`, plus `coding-command-help-{a,b,c}.log`.
+Raw prompts, histories and model identity stay
 outside Git. Browser and permission coverage commits are `ca8fd28` and `497486b`.

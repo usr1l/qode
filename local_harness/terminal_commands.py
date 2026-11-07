@@ -23,7 +23,7 @@ COMMANDS = (
     TerminalCommand('/session', 'Current session ID'),
     TerminalCommand('/status', 'Workspace and model status'),
     TerminalCommand('/models', 'Choose a model'),
-    TerminalCommand('/settings', 'Edit this chat\'s context, output and temperature'),
+    TerminalCommand('/settings', 'Edit context, response settings and tools for this chat'),
     TerminalCommand('/model-settings', 'Edit model loading and new-chat defaults'),
     TerminalCommand('/permissions', 'Choose sandbox and approval permissions'),
     TerminalCommand('/browser', 'Open the dedicated Qode browser'),

@@ -109,8 +109,17 @@ browser/permission tests are ca8fd28 and 497486b. Forty-two affected native chec
 passed without skips. Default discovery found 384 tests, with 294 passing and
 90 explicit skips; model-service, compilation, Bash and whitespace checks passed.
 The model was verified idle after the last trial, with no queued request or
-reservation and the same original saved configuration hash. No live experiment
-is running at this checkpoint. E24 combined verification remains unfinished.
+reservation and the same original saved configuration hash. E05 was merged into
+the integration branch as 1473599; dev remains unchanged. E24 combined
+verification remains unfinished. E04 has now started its separate twelve-turn
+compact-group comparison. Its first baseline was interrupted at 261.201 s after
+repeated web searches without editing, then verified idle with the original
+saved hash. Root explicitly continued the next planned arm under
+catalog_trials/compact32k-checkpoint1-b with its reviewed signature. Inspect that
+active run before any other inference or model action. Three installed-terminal
+keyboard/layout/settings checks additionally passed after reusing the primary
+checkout's pinned UI library through an owned temporary symlink; the link was
+removed afterward and no package was installed.
 
 The revised E09 guarded browser runner passed both controlled-provider arms:
 baseline three model requests, deferred candidate four, all three stage grades
