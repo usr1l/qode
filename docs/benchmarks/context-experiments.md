@@ -194,3 +194,11 @@ minimum-tail retention, so the entire large first message remained protected.
 The corrected controlled fixture supplies enough later history for a real
 summary region. This fixture preparation did not alter the live nine-turn task,
 its original grading, or native retention policy. Live follow-up remains pending.
+
+The first summary-aware live attempt was resource-cancelled during its first
+turn, so it supplies no final grade. Investigation found an owned Chrome left
+behind when the earlier individual-keystroke fixture timed out. It was stopped
+and its absence verified. The fixture driver now owns a separate process group
+and stops the group on timeout or interruption. A descendant-listener regression
+verifies that cleanup actually releases the port; normal nonzero exit/output
+behavior is preserved. This is test infrastructure, not a generation deadline.

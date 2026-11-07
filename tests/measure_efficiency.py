@@ -31,6 +31,26 @@ from test_tool_discovery import NativeToolDiscoveryTests
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def browser_driver(command, options, *, timeout=45):
+    # Allow Puppeteer's SIGTERM handler to close its detached Chrome before
+    # forcing the private driver group down. SIGKILL alone skips that cleanup.
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True, start_new_session=True) as child:
+        try:
+            stdout, stderr = child.communicate(json.dumps(options), timeout=timeout)
+        except BaseException:
+            try: os.killpg(child.pid, signal.SIGTERM)
+            except ProcessLookupError: pass
+            try: child.communicate(timeout=5)
+            except subprocess.TimeoutExpired: pass
+            finally:
+                try: os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError: pass
+                child.communicate()
+            raise
+        return subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
+
+
 def overlay(path):
     def apply(*args, **kwargs):
         return launch_patch(*args, **kwargs) + [{'insert': [{'id': 'fixture-efficiency-metrics',
@@ -79,8 +99,7 @@ def run_web(fixture, enabled, *, worker_script=None, prompt=None, prompts=None):
                 if not enabled:
                     raise ValueError('Multi-turn fixture requires native completion observations')
                 options.update(prompts=prompts, nativeEvents=str(result.with_suffix('.jsonl')))
-            completed = subprocess.run([linux_node(), str(ROOT / 'tests/measure_efficiency_ui.mjs')],
-                                       input=json.dumps(options), text=True, capture_output=True, timeout=45)
+            completed = browser_driver([linux_node(), str(ROOT / 'tests/measure_efficiency_ui.mjs')], options)
             if completed.returncode:
                 raise RuntimeError('Private web fixture failed: ' + completed.stderr[-1500:])
             timing = json.loads(completed.stdout)
