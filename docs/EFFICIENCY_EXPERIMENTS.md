@@ -705,6 +705,30 @@ completion, resource stop, interruption and failed telemetry. This is private
 experiment infrastructure, not a production generation deadline or permission
 change. The matrix is running; do not infer acceptance from its launch.
 
+### E03: publisher sampling guidance and observed backend defaults
+
+A read-only SDK 2.0.0 getBasePredictionConfig call on the loaded Q6 instance
+reported temperature 0.1, topKSampling 40, repeatPenalty 1.1, disabled presence
+penalty, minPSampling 0.05, topPSampling 0.95 and unlimited base output length.
+These are base settings; the captured HTTP requests separately override
+max_tokens to 2048 and temperature to the trial value. The SDK snapshot does not
+prove every HTTP-side sampler mapping or describe all internal server defaults.
+No model load, inference, saved configuration edit or profile mutation occurred.
+
+The publisher's [Qwen3.5-9B model card](https://huggingface.co/Qwen/Qwen3.5-9B/blob/c202236235762e1c871ad0ccb60c8ee5ba337b9a/README.md)
+recommends a coding-thinking combination of temperature 0.6, top_p 0.95,
+top_k 20, min_p 0, presence penalty 0 and repetition penalty 1. This supplies
+another test hypothesis, not evidence that it improves Qode or that temperature
+zero is generally safe. A subsequent 0.6-versus-0.1 temperature-only screen is
+recorded separately from the already-running fixed 0.1/0.0 matrix. It would not
+constitute a test of the full publisher sampler combination. Additional sampler
+experiments require verified provider support and separately controlled changes.
+
+Evidence: e03/base-prediction-gpu03-a.json, the explicit read-only
+base_prediction.py helper, and e03/official-sampling-source.json. The archived
+model card records upstream revision c202236235762e1c871ad0ccb60c8ee5ba337b9a
+and its full-file hash. This research changed no active trial parameters.
+
 ### E20: detached background compaction is unsupported by the native API
 
 The installed 0.2.1-rc.5 service exposes complete compactIfNeeded/compactNow
