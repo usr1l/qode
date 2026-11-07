@@ -456,3 +456,10 @@ the per-chat choice. Eager, PTC and unsupported presets retain native behavior.
 General already has text web search/fetch, so a Research choice adds no capability.
 Native headless and Standard-web verification and the measured acceptance are
 recorded in [the Coding catalog report](benchmarks/efficiency-catalog.md).
+
+The shared lazy-discovery prompt also directs missing editing capabilities to
+`search_tools` with `edit files`, and missing command execution to `search_tools`
+with `bash`.
+These instructions preserve native tool admission and permissions. Their modest
+measured effect and terminal/Standard-web checks are recorded in
+[the discovery report](benchmarks/efficiency-discovery.md).

@@ -82,8 +82,8 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | measuring |
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | rejected |
 | E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | accepted |
-| E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | implemented-for-test |
-| E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | implemented-for-test |
+| E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | measuring |
+| E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | rejected |
 | E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | rejected |
 | E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
 | E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | rejected |
@@ -533,8 +533,27 @@ queued requests and no reservations. No planned successor trial ran.
 
 Private evidence: discovery_trials/guidance32k-checkpoint1-a. Some controlled
 CPU/native checks ran alongside this exploratory matrix; small timing differences
-need quiet confirmation. The guidance change remains unaccepted. Its one faster
+need quiet confirmation. At that checkpoint the guidance remained unaccepted. Its faster
 repair median cannot establish a benefit across the unfinished task suite.
+
+The subsequent quiet six-turn read/edit/test block completed all three guidance
+candidates correctly. Two baselines passed and one stopped at the native repeated
+retrieval guard. Complete passing pairs saved 6.049/14.264 s (3.9%/9.0%). Retain
+the two sentences as a modest prompt clarification after thirteen native
+discovery checks, a policy check, actual Standard-web coverage and default
+verification passed. Isolated source a3dad65 and composition checks a4578de are
+integrated; the larger E24 gate remains. The original stopped baseline is not
+part of a speed ratio, and the earlier noisy timings are not pooled.
+
+E07 is now rejected for this measured workload. A controlled capture supplied
+the 25-tool search inventory. Replaying seventeen executed searches, with four
+distinct queries, reproduced every original native result; b67ca22's ranking
+also returned identical results throughout. Its curated recall improvement
+(validation 22/25 versus 13/25) does not establish faster real tasks, and that
+validation corpus was consulted during development. No BM25 runtime was added.
+See [the discovery report](benchmarks/efficiency-discovery.md) for full data and
+limitations. Empty-skill filtering is isolated next as 3e3f955 versus 92ff703;
+the combined b67ca22 branch must not be mistaken for that single change.
 
 ### E15: live counter accuracy and route overhead
 

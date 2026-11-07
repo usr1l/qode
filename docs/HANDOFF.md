@@ -15,6 +15,8 @@ helpers (25f8fe1, merge ce2dd2e), and synchronous token-pressure measurement reu
 (d975822), and redundant native background status-poll removal (65ca9a3). The
 polling change retains initial/request refreshes and visible interface polling.
 The explicit per-chat Coding catalog is also accepted and integrated (1473599).
+Minimal action guidance is retained as a3dad65 with native composition checks
+in a4578de; its paired task-time gains were modest (3.9% and 9.0%).
 The measurement change retains remeasurement after awaited compaction. Test
 and documentation commits preserve tokenizer, preview and PTC findings without
 activating their pending runtime candidates.
@@ -136,7 +138,35 @@ Root next started discovery_trials/guidance-read-edit-gpu03-a, a fresh six-turn
 comparison of only bc65425's two action-guidance sentences against 3e3f955.
 Both retain existing bundles; all three pairs use the read/edit/test task and
 the added scope check. Earlier exploratory timings are not pooled with this
-load block. Inspect that active run before any other inference or model action.
+load block.
+
+That matrix's first baseline stopped at the native repeated-retrieval guard
+after 152.724 s and six requests, with no edit or test execution. Cleanup verified
+the same idle model, zero queue/reservations and unchanged saved bytes. Root
+continued the next planned arm under guidance-read-edit-gpu03-b using the reviewed
+signature. All three guidance candidates passed in 136.996/150.695/143.706 s,
+including actual tests and file-scope adherence. Complete pairs saved 6.049 and
+14.264 s; the stopped baseline is excluded. Thirteen native discovery checks,
+one policy check and the actual Standard-web fixture passed. Default discovery
+found 384 tests, with 294 passing and 90 skipped; model-service, compilation,
+Bash and whitespace checks passed. The source and composition checks are now
+on the integration branch as a3dad65/a4578de, still subject to E24's combined
+gate. See benchmarks/efficiency-discovery.md for limitations and evidence.
+
+E07's aliases/typo candidate is not retained. A 25-tool native metadata capture
+and deterministic replay reproduced all seventeen actual searches (four unique
+queries), and the proposed ranking returned identical results. Curated recall
+improved but established no task-time gain. Evidence is under
+discovery_trials/ranking-replay. The original combined skill/search branch
+contains two changes; empty-skill filtering is now isolated at 92ff703 in the
+clean efficiency-live-empty-skills worktree, separate from b67ca22's ranking.
+
+The active real-model controller is discovery_trials/empty-skills32k-checkpoint1-a:
+three paired repairs and three paired read/edit/test tasks, comparing only
+3e3f955 versus 92ff703. Inspect it before any other inference or model mutation.
+The private file-scope checker now ignores only recognized calc bytecode caches;
+three further boundary checks passed and retrospective grades stayed unchanged.
+Original checker source and both audits remain archived in catalog_trials.
 
 Three installed-terminal
 keyboard/layout/settings checks additionally passed after reusing the primary
