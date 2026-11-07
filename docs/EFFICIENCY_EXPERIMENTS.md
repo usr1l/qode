@@ -695,6 +695,41 @@ operation. The failed driver attempts remain evidence and do not count as model
 trials. The predeclared revised live arm is e15/retention32k-cap-exact-r1; its
 original final grade and count-versus-usage checks remain required.
 
+The 7738bfe live arm completed six exact ACK turns and restored the full output
+allowance at the previously failing fifth turn. All six counted agent requests
+matched backend input usage, from 5252 through 24654 tokens. Seven counts cost
+584.976 ms total, median 75.537 ms. It then failed at turn seven: the native
+summary request also received max_tokens=1. That request contained 21195 actual
+input tokens and ended with finish_reason=length, without usable summary text.
+The first candidate deliberately excluded summary requests, so this separate
+dispatch path still used Pi's estimate clamp. The native surface was not replaced
+by an empty summary. Elapsed time was 364.849 seconds, including 130.251 seconds
+on the failed summary turn. This remains an incomplete retention result, not a
+completed-task speedup. No automatic next turn or retry ran.
+
+Cleanup confirmed idle, zero queue/reservations and unchanged saved bytes.
+Evidence: e15/retention32k-cap-exact-r1 and retention32k-cap-exact-review.json.
+A follow-up isolated branch, exp/efficiency-counting-summary, extends exact
+admission to native summaries using their own bounded output allowance. It never
+starts recursive compaction while admitting a summary. Unsupported or missing
+chat snapshots retain explicit native fallback. Its unit boundary failed before
+the change and passed after it. The candidate is committed as 3ed792a. Native
+headless and four-turn Standard-web checks each verified one summary, its full
+allowance and a rebuilt conversation. The native fixture initially retained its
+entire oversized first message because later history did not reach the minimum
+retained-tail budget; adding enough later synthetic history exercised a valid
+summary region. The live fixture and native retention policy remain unchanged.
+The normal relay adds default temperature after summary counting; private
+observations now retain a separately labelled hash excluding that sampling field.
+
+All twenty unique affected native/counter checks passed across the main run and
+the corrected focused summary checks. Default discovery passed 299 tests with
+101 optional skips when run serially. An earlier concurrent run hit the existing
+setup-terminal cancellation timeout; preserve both logs. Model-service behavior,
+compilation, Bash and whitespace checks passed. The fresh revised live arm is
+e15/retention32k-summary-exact-r1, predeclared in retention32k-summary-plan.json.
+No E15 production code or installed-runtime mutation is accepted yet.
+
 ### E21-E23: hardware runner preparation
 
 The private `hardware_trials/` runner now has eight passing offline lifecycle

@@ -105,9 +105,18 @@ only a reduced known cap after exact input-plus-output admission. A controlled
 terminal regression failed before and passed after the change. The candidate
 is committed as 7738bfe, with 16 affected native/counter checks and two Standard
 web checks passing; default discovery passed 299 with 99 optional skips.
-The active real controller is e15/retention32k-cap-exact-r1, declared separately
-in retention32k-cap-plan.json. It keeps the original fixture and grades at the
-same physical settings. Inspect it before any new inference or mutation. The backend
+The revised live arm, e15/retention32k-cap-exact-r1, completed six exact ACK turns
+and all six input counts matched backend usage. It failed on turn seven because
+the native summary dispatch still received a one-token allowance despite 21195
+actual input tokens. No final retention grade exists. Cleanup confirmed idle,
+zero queue/reservations and unchanged saved bytes. The new isolated candidate
+3ed792a in efficiency-counting-summary counts native summaries without recursive
+compaction. Controlled native and four-turn Standard-web transactions passed;
+default discovery passed 299 with 101 optional skips on a serial run. The active
+real controller is e15/retention32k-summary-exact-r1, with a separate predeclared
+plan. It uses the original nine-turn fixture and unchanged physical settings.
+Inspect it before another inference or mutation. Preserve prior candidates and
+all incomplete evidence. The backend
 log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
 16K inputs plus output reserve require a larger verified physical pool.
