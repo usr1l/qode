@@ -61,6 +61,56 @@ Evidence: `discovery_trials/guidance-read-edit-gpu03-{a,b}`,
 `guidance-read-edit-gpu03-review.json`, and
 `guidance-{native-controls,web-controls,default-suite}-a.log`.
 
+## E06: empty skill loader filtering, not retained
+
+The isolated candidate `92ff703`, compared with `3e3f955`, omits the recognized
+native skill loader when native scoped discovery completes with no model-invocable
+skills. Nonempty catalogs receive an exact-name description; incomplete discovery,
+custom loaders, eager mode and unsupported compositions keep existing behavior.
+The live screen used the same physical/logical settings listed above. Each
+attempt used a fresh synthetic workspace and private native session.
+
+| Planned arm | Task / variant | Seconds | Requests | Outcome |
+| ---: | --- | ---: | ---: | --- |
+| 1 | Repair / baseline | 285.356 | 9 | Owner stopped repeated complete-file reads without editing |
+| 2 | Repair / filter | 245.486 | 8 | Passed |
+| 3 | Repair / filter | 287.293 | 10 | Passed |
+| 4 | Repair / baseline | 185.051 | 6 | RAM guard stopped at 2.243 GiB free |
+| 5 | Repair / baseline | 240.110 | 11 | Owner stopped six successive web searches without editing |
+| 6 | Repair / filter | 240.722 | 9 | Passed |
+| 7 | Read/edit/test / filter | 192.669 | 9 | Native repeated-retrieval guard stopped; no edit or test execution |
+| 8–12 | Remaining read/edit/test arms | Unavailable | Unavailable | Not started after rejection |
+
+All seven initial native schemas matched their intended arm. First repair input
+decreased from 1395 to 1304 tokens. All three candidate repairs passed, although
+they still repeated reads before obtaining editing capability. All three paired
+baselines were incomplete. Thus no completed passing latency pair exists; stopped
+durations must not become speed ratios or completed-answer quality scores.
+
+In the read/edit/test candidate, both files were read, but seven subsequent web
+searches left the function unchanged. The existing retrieval guard stopped the
+third identical query. No edit or shell execution occurred. The candidate did
+not meet the task-efficiency retention gate, so the filter is not integrated.
+The remaining five arms were not run after that decision. This partial screen
+does not establish a reliable latency difference or show that empty-catalog
+filtering can never help another workload.
+
+Outgoing request inspection confirmed that repeated reads already had complete
+file results, including the end-of-file marker, and retained reasoning fields
+between tool calls. Missing tool-result history does not explain those traces.
+
+The user freed host memory near arm seven. The contemporaneous sample was
+6.688 GiB free RAM and 2.591 GiB free VRAM; model settings did not change. Keep
+that host-condition change distinct from the candidate. After every stop, root
+verified the exact unchanged instance idle, queue zero, no reservations and
+the original saved-configuration hash. Continuations advanced to the next
+planned arm, with no automatic or manual retry of a stopped arm.
+
+Evidence: `discovery_trials/empty-skills32k-checkpoint1-{a,b,c,d}`,
+`empty-skills32k-checkpoint1-review.json`, `empty-skills-decision.json` and
+the fourth block's `host-memory-change.json`. The isolated candidate remains
+outside the integration branch. E06 retains only its measured action guidance.
+
 ## E07: aliases and typo correction, not retained
 
 The ranking candidate `b67ca22` adds aliases and conservative unambiguous
@@ -99,7 +149,7 @@ actual query replay supplies no task-level improvement, and additional live
 repetitions with identical deterministic search results would mainly measure
 generation variation. This does not establish that aliases never help broader
 queries. No BM25 runtime was added; the observed searches already found their
-intended groups. The empty-skill change remains a separate E06 experiment.
+intended groups. The separate E06 empty-skill screen is recorded above.
 
 Evidence: `discovery_trials/ranking-replay/`, including `capture.json`,
 `native-catalog.json`, `observed-queries.json`, `results.json`,

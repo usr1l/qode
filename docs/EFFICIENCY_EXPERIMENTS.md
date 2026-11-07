@@ -82,7 +82,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | measuring |
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | rejected |
 | E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | accepted |
-| E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | measuring |
+| E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | guidance accepted; empty-loader filter rejected |
 | E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | rejected |
 | E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | rejected |
 | E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
@@ -513,7 +513,7 @@ assertion remains in private evidence. No live quality grader changed. The live
 counter result below supplies the captured-corpus and route-overhead checks.
 Native live boundary/compaction comparisons remain open.
 
-### E06/E07: minimal action guidance, first live matrix incomplete
+### E06/E07: action guidance retained; empty-loader filtering and ranking not retained
 
 The fixed discovery baseline and action-guidance candidate bc65425 ran the
 predeclared alternating-order matrix at physical 32K, one checkpoint, GPU 0.3,
@@ -552,20 +552,33 @@ also returned identical results throughout. Its curated recall improvement
 (validation 22/25 versus 13/25) does not establish faster real tasks, and that
 validation corpus was consulted during development. No BM25 runtime was added.
 See [the discovery report](benchmarks/efficiency-discovery.md) for full data and
-limitations. Empty-skill filtering is isolated next as 3e3f955 versus 92ff703;
+limitations. Empty-skill filtering was isolated as 3e3f955 versus 92ff703;
 the combined b67ca22 branch must not be mistaken for that single change.
 
-That isolated twelve-turn matrix is now in progress under
+The isolated twelve-turn matrix stopped after seven attempted turns under
 discovery_trials/empty-skills32k-checkpoint1-{a,b,c,d}. Removing the empty loader
-reduced first repair input from 1395 to 1304 tokens. Its first two candidates
-passed in 245.486/287.293 s with eight/ten requests, but still repeated reads.
+reduced first repair input from 1395 to 1304 tokens. Its three repair candidates
+passed in 245.486/287.293/240.722 s with eight/ten/nine requests, but still
+repeated reads.
 The first and third repair baselines stalled and were explicitly stopped at
 285.356/240.110 s (nine/eleven requests). The second baseline reached the RAM
 guard at 185.051 s and six requests, with 2.243 GiB free. These are incomplete
 attempts, not latency pairs or model quality failures. Every stop was followed
 by exact idle-instance, queue, reservation and saved-configuration checks;
 continuations started the next planned arm without retrying a stopped arm.
-No complete passing pair or retention decision exists yet.
+The first read/edit/test candidate then reached the native retrieval-loop guard
+at 192.669 s and nine requests. It had read both supplied files, but made seven
+web searches without editing or running tests. Root did not start the remaining
+five planned arms. No complete passing latency pair exists. Do not retain the
+filter: schema reduction alone does not meet the task-efficiency gate, and the
+candidate still stalled on the requested workflow. This partial screen does not
+estimate a reliable speed difference or prove the filter can never help.
+The user freed RAM near trial seven; its fresh snapshot was 6.688 GiB RAM and
+2.591 GiB VRAM. This host-condition change is retained in the evidence. Final
+cleanup again verified the same idle instance, no queued work/reservations and
+unchanged saved bytes. All seven first-request schemas matched the intended
+arms. See [the discovery report](benchmarks/efficiency-discovery.md), private
+empty-skills32k-checkpoint1-review.json and empty-skills-decision.json.
 
 ### E15: live counter accuracy and route overhead
 

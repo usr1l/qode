@@ -161,30 +161,20 @@ discovery_trials/ranking-replay. The original combined skill/search branch
 contains two changes; empty-skill filtering is now isolated at 92ff703 in the
 clean efficiency-live-empty-skills worktree, separate from b67ca22's ranking.
 
-The empty-skill matrix compares only 3e3f955 versus 92ff703, with three paired
-repairs and three paired read/edit/test tasks. Its first baseline under
-discovery_trials/empty-skills32k-checkpoint1-a was explicitly interrupted after
-285.356 s and nine requests because it kept reading the same complete two-line
-file without an edit. Cleanup verified the same idle instance, zero queue and
-reservations, and unchanged saved configuration. Root continued the next planned
-arm under empty-skills32k-checkpoint1-b with that exact model signature. Its first
-two candidates passed in 245.486/287.293 s with eight/ten requests, respectively;
-both still spent several calls rereading before discovering editing capability.
-These are incomplete paired results, not acceptance. Inspect the active controller
-before any other inference or model mutation.
-The fourth trial (baseline) was then stopped by the existing RAM guard at
-185.051 s and six requests, when free host RAM sampled 2.243 GiB. Its final
-stream is cancellation evidence, not a model quality failure. Cleanup again
-verified the same idle instance, zero queue/reservations and unchanged saved
-bytes. After controlled runner checks and a fresh 3.022 GiB RAM / 1.924 GiB VRAM
-snapshot, root explicitly continued planned arm five under
-empty-skills32k-checkpoint1-c. Neither stopped arm was retried.
-Arm five then made six successive web searches about Python range behavior
-without discovering editing tools or changing the function. Root stopped it at
-240.110 s and eleven requests. Normal cleanup again verified idle, zero queue
-and reservations, unchanged settings and 3.559 GiB free RAM. Planned arm six
-continues under empty-skills32k-checkpoint1-d. All three repair baselines are
-incomplete, so none supplies a completed passing latency pair.
+The empty-skill matrix compared only 3e3f955 versus 92ff703 and is now closed
+without retaining the filter. Its three repair candidates passed in
+245.486/287.293/240.722 s, but all three baselines were incomplete: two owner
+stops for repeated reads/web searches and one RAM-guard stop. The first
+read/edit/test candidate then stopped at the native retrieval guard after
+192.669 s and nine requests, with seven web searches and no edit/test execution.
+The remaining five planned arms did not run. No completed passing latency pair
+exists; the 1395-to-1304 initial-token reduction alone does not meet retention.
+See benchmarks/efficiency-discovery.md and private
+discovery_trials/empty-skills32k-checkpoint1-{a,b,c,d}, its review and decision JSON.
+Every stop received exact idle/queue/reservation/saved-byte verification, and
+no stopped attempt was retried. The user freed RAM near arm seven; the snapshot
+rose to 6.688 GiB RAM / 2.591 GiB VRAM, with physical settings unchanged.
+Cleanup verified all owned real-model trials idle before the next matrix.
 The private file-scope checker now ignores only recognized calc bytecode caches;
 three further boundary checks passed and retrospective grades stayed unchanged.
 Original checker source and both audits remain archived in catalog_trials.
@@ -192,6 +182,20 @@ The remaining E18 private runner now applies the same narrow bytecode-cache
 exception and requires both requested reads. Three controlled native/grader
 checks passed in 8.313 s while real inference was idle. Evidence:
 e18/controlled-scope-v2.log. No E18 live result exists yet.
+The private E09 browser runner now waits for a native turn/end event instead of
+treating an individual model stop as a completed agent turn. Both controlled
+arms passed all three stage and protocol checks (three baseline requests, four
+candidate requests), with no owned browser/server process left. Evidence:
+harness_guidance_trials/controlled-turn-end-{baseline,candidate}-a. The private
+E24 plan is prepared at e24/predeclared-plan.json; its reserved fixtures have
+not been executed for tuning.
+
+The current active inference controller is sampling_native/temperature06-coding32k-a:
+three paired repairs and three paired read/edit/test tasks, comparing 0.1 versus
+0.6 on the identical Coding revision a19d9c8. Physical model settings remain
+32K, one checkpoint, GPU 0.3, eight slots and unified KV. Inspect that controller
+before any other inference or model mutation. This tests temperature alone,
+not the full publisher sampling configuration. No new sampling default is saved.
 
 Three installed-terminal
 keyboard/layout/settings checks additionally passed after reusing the primary
