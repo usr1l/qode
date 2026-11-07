@@ -555,6 +555,18 @@ See [the discovery report](benchmarks/efficiency-discovery.md) for full data and
 limitations. Empty-skill filtering is isolated next as 3e3f955 versus 92ff703;
 the combined b67ca22 branch must not be mistaken for that single change.
 
+That isolated twelve-turn matrix is now in progress under
+discovery_trials/empty-skills32k-checkpoint1-{a,b,c,d}. Removing the empty loader
+reduced first repair input from 1395 to 1304 tokens. Its first two candidates
+passed in 245.486/287.293 s with eight/ten requests, but still repeated reads.
+The first and third repair baselines stalled and were explicitly stopped at
+285.356/240.110 s (nine/eleven requests). The second baseline reached the RAM
+guard at 185.051 s and six requests, with 2.243 GiB free. These are incomplete
+attempts, not latency pairs or model quality failures. Every stop was followed
+by exact idle-instance, queue, reservation and saved-configuration checks;
+continuations started the next planned arm without retrying a stopped arm.
+No complete passing pair or retention decision exists yet.
+
 ### E15: live counter accuracy and route overhead
 
 The isolated 6728f82 counter used an authenticated private route and copied SDK

@@ -161,12 +161,37 @@ discovery_trials/ranking-replay. The original combined skill/search branch
 contains two changes; empty-skill filtering is now isolated at 92ff703 in the
 clean efficiency-live-empty-skills worktree, separate from b67ca22's ranking.
 
-The active real-model controller is discovery_trials/empty-skills32k-checkpoint1-a:
-three paired repairs and three paired read/edit/test tasks, comparing only
-3e3f955 versus 92ff703. Inspect it before any other inference or model mutation.
+The empty-skill matrix compares only 3e3f955 versus 92ff703, with three paired
+repairs and three paired read/edit/test tasks. Its first baseline under
+discovery_trials/empty-skills32k-checkpoint1-a was explicitly interrupted after
+285.356 s and nine requests because it kept reading the same complete two-line
+file without an edit. Cleanup verified the same idle instance, zero queue and
+reservations, and unchanged saved configuration. Root continued the next planned
+arm under empty-skills32k-checkpoint1-b with that exact model signature. Its first
+two candidates passed in 245.486/287.293 s with eight/ten requests, respectively;
+both still spent several calls rereading before discovering editing capability.
+These are incomplete paired results, not acceptance. Inspect the active controller
+before any other inference or model mutation.
+The fourth trial (baseline) was then stopped by the existing RAM guard at
+185.051 s and six requests, when free host RAM sampled 2.243 GiB. Its final
+stream is cancellation evidence, not a model quality failure. Cleanup again
+verified the same idle instance, zero queue/reservations and unchanged saved
+bytes. After controlled runner checks and a fresh 3.022 GiB RAM / 1.924 GiB VRAM
+snapshot, root explicitly continued planned arm five under
+empty-skills32k-checkpoint1-c. Neither stopped arm was retried.
+Arm five then made six successive web searches about Python range behavior
+without discovering editing tools or changing the function. Root stopped it at
+240.110 s and eleven requests. Normal cleanup again verified idle, zero queue
+and reservations, unchanged settings and 3.559 GiB free RAM. Planned arm six
+continues under empty-skills32k-checkpoint1-d. All three repair baselines are
+incomplete, so none supplies a completed passing latency pair.
 The private file-scope checker now ignores only recognized calc bytecode caches;
 three further boundary checks passed and retrospective grades stayed unchanged.
 Original checker source and both audits remain archived in catalog_trials.
+The remaining E18 private runner now applies the same narrow bytecode-cache
+exception and requires both requested reads. Three controlled native/grader
+checks passed in 8.313 s while real inference was idle. Evidence:
+e18/controlled-scope-v2.log. No E18 live result exists yet.
 
 Three installed-terminal
 keyboard/layout/settings checks additionally passed after reusing the primary
