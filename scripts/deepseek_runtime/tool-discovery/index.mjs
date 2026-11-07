@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {availableGroups, discoveryText, GROUPS, GROUP_NAMES, LOADER, SEARCHER, selectCatalog} from './catalog.mjs';
 import {searchCatalog} from './search.mjs';
+import {stableToolOrder} from './order.mjs';
 
 export const inject = ['tools', 'systemPrompt', 'sessionProjections', 'qodeThreadSettings'];
 const RECORD = 'plugin:qode/tool-selection';
@@ -107,7 +108,8 @@ export async function apply(ctx, config = {}) {
     catalogs.set(agent, {tools, available});
     const groups = selections(agent);
     const selected = selectCatalog({...assembly, tools: [...tools, ...schemas]}, groups);
-    return {...selected, sections: [...selected.sections,
+    return {...selected, tools: stableToolOrder(selected.tools, agent.session.requestHeader()?.tools),
+      sections: [...selected.sections,
       {name: 'qode-tool-discovery', text: discoveryText(tools, groups)}]};
   }, {prepend: true});
   ctx.tools.guard(exec => {

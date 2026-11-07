@@ -266,6 +266,18 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.assertIn('workflow', self.names(self.requests[-1]))
         loader = next(tool for tool in self.requests[-1]['tools'] if tool['function']['name'] == 'load_tools')
         self.assertEqual(loader['function']['description'], 'An existing custom loader.')
+    def test_discovery_appends_definitions_and_retains_order_on_resume(self):
+        self.responses = [[('search_tools', {'query': 'run tests'})],
+                          [('bash', {'command': 'printf ORDER_DONE', 'description': 'Controlled test'})]]
+        session = self.run_turn()
+        original = self.requests[0]['tools']
+        enlarged = self.requests[1]['tools']
+        self.assertEqual(enlarged[:len(original)], original)
+        self.assertGreater(len(enlarged), len(original))
+        self.assertEqual(self.requests[2]['tools'], enlarged)
+        self.assertIn('ORDER_DONE', json.dumps(self.requests[2]['messages']))
+        self.run_turn(session)
+        self.assertEqual(self.requests[-1]['tools'], enlarged)
 
 
 if __name__ == '__main__':

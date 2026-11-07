@@ -69,3 +69,15 @@ failures.settle(bad); failures.settle(bad); failures.settle(good);
 assert.equal(failures.failures, 0);
 failures.settle(bad); failures.settle(bad); failures.settle(bad);
 assert.match(failures.reason, /Three consecutive/);
+
+const {stableToolOrder} = await import('../scripts/deepseek_runtime/tool-discovery/order.mjs');
+const initialOrder = [{name: 'read', description: 'old'}, {name: 'search_tools'}];
+const currentOrder = [{name: 'bash'}, {name: 'read', description: 'current'}, {name: 'search_tools'}];
+assert.equal(stableToolOrder(initialOrder), initialOrder);
+const stable = stableToolOrder(currentOrder, initialOrder);
+assert.deepEqual(stable.map(tool => tool.name), ['read', 'search_tools', 'bash']);
+assert.equal(stable[0], currentOrder[1], 'Use fresh definitions, not prior metadata');
+assert.deepEqual(currentOrder.map(tool => tool.name), ['bash', 'read', 'search_tools']);
+assert.deepEqual(stableToolOrder([{name: 'custom'}, {name: 'read'}], currentOrder).map(tool => tool.name), ['read', 'custom']);
+assert.deepEqual(stableToolOrder([], initialOrder), []);
+assert.deepEqual(stableToolOrder(currentOrder, [{name: 'missing'}, ...initialOrder, {name: 'read'}]), stable);

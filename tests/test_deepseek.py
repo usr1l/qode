@@ -521,6 +521,8 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertIn('SEARCH_SOURCE_FIXTURE', json.dumps(browser_model_requests[1]['messages']))
                         self.assertIn('PAGE SOURCE FIXTURE', json.dumps(browser_model_requests[2]['messages']))
                         self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[3]['tools']])
+                        self.assertEqual(browser_model_requests[3]['tools'][:len(browser_model_requests[0]['tools'])],
+                                         browser_model_requests[0]['tools'], 'Discovery retains the native initial schema prefix')
                         self.assertIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])
                         self.assertNotIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])
                         self.assertNotIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-1]['tools']])
