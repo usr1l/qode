@@ -670,6 +670,41 @@ zero-temperature setting remains a candidate for native/combined verification;
 no user default changed. The matched GPU-0.3 control and native task behavior
 are still required before accepting an offload or general sampling change.
 
+### E21/E03: completed GPU-0.3 control and native sampling gate
+
+The reviewed return load gpu03-return-load-c verified the same Q6/32K/one-checkpoint
+configuration at GPU 0.3, with eight slots, unified KV and unchanged saved bytes.
+The first return attempt had stopped after verified unload at a conservative RAM
+warning; the second failed a clean-checkout precondition without mutation. The
+third explicitly reviewed that warning and used the fixed baseline checkout.
+
+All twelve requests in hardware_trials/gpu03-control-a completed correctly: three
+prefill probes and three repetitions each of arithmetic, multi-step math and strict
+JSON extraction. Cold prefill took 25.201 s; identical replays took 0.929/1.221 s.
+The nine quality requests took 650.153 s and generated 5,000 output tokens. Their
+minimum sampled free memory was within the guards; across the entire control,
+RAM stayed at or above 5.168 GiB and VRAM at or above 1.896 GiB. Every request
+finished with verified idle/empty reservations and unchanged saved configuration.
+
+The corresponding temperature-0.1 cases in the earlier GPU-0.5 sampling block took
+622.274 s and generated 6,242 tokens. Backend decode throughput, computed from
+backend token counts and its own clock, was 7.532 versus 9.811 tokens/s. Thus the
+observed throughput increased about 30%, while summed task time decreased only
+4.3%. Stochastic output lengths, ordered load blocks and temperature interleaving
+in the 0.5 run prevent treating this as a counterbalanced offload acceptance test.
+The 0.5 block reached 0.555 GiB free VRAM. No offload default changed. Source data
+and the calculation are in hardware_trials/gpu03-control-a/comparison-review.json.
+
+E03's next gate is native-gpu03-sampling-a: three AB/BA pairs on each of
+repair_bounds and read_edit_shell, with identical baseline revision and only
+per-chat temperature changed between 0.1 and 0.0. The original hidden assertions,
+required test-execution evidence and 2048 output allowance remain unchanged.
+Its private controller now monitors RAM/VRAM continuously and uses normal owned
+worker cancellation and SDK cleanup. Four controlled monitor tests cover normal
+completion, resource stop, interruption and failed telemetry. This is private
+experiment infrastructure, not a production generation deadline or permission
+change. The matrix is running; do not infer acceptance from its launch.
+
 ### E19: first concurrency batches and intentional pause
 
 Additional capacity verification: selective read-only Windows process inspection

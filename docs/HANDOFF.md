@@ -83,9 +83,14 @@ A return to GPU 0.3 first stopped at a conservative RAM warning after verified
 unload. A second invocation failed the clean-checkout check before any mutation.
 The reviewed third load used the immutable baseline checkout, passed exact
 verification and retained the saved configuration hash. Its evidence is under
-hardware_trials/gpu03-return-load-c. Root started the matched GPU-0.3 control at
-hardware_trials/gpu03-control-a. Inspect its process and durable progress before
-any other inference or mutation.
+hardware_trials/gpu03-return-load-c. The matched GPU-0.3 control under hardware_trials/gpu03-control-a completed all
+twelve requests with original grades passing, idle cleanup and unchanged settings.
+Its nine quality requests took 650.153 s versus 622.274 s for earlier GPU-0.5
+cases, a 4.3% observed task-time change despite about 30% higher decode throughput.
+The load blocks were ordered and output counts varied; this is not acceptance.
+Root is now running e03/native-gpu03-sampling-a: twelve native turns comparing
+0.1/0.0 temperature on two repair fixtures. Inspect its process and durable
+progress before any other inference or mutation.
 
 Selective host process inspection confirmed --ctx-size 32768 --parallel 8 with
 unified KV. This is a shared 32K pool, so the remaining four-by-16K capacity test
