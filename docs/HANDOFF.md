@@ -108,10 +108,31 @@ the two completed paired baseline trials passed in 330.222 and 247.915 s.
 The first Coding read/edit/test trial passed in 94.687 s, including actual test
 execution and an unchanged test file. The rest of this matrix remains active;
 these partial results do not establish acceptance. A separate test-only checkout,
-efficiency-coding-web on test/efficiency-coding-web, holds uncommitted browser
+efficiency-coding-web on test/efficiency-coding-web, holds browser
 coverage for visible Task tools selection, draft preservation and next-turn
-Coding/General schemas. Syntax checks passed; actual browser execution is pending
-until the live timing matrix releases the host.
+Coding/General schemas. This coverage is now committed as ca8fd28 and passed
+the actual Standard-web controlled test in 24.982 s. The first test attempt had
+a scripted-provider marker-selection bug; it was corrected without changing
+production behavior. Two native terminal/settings checks passed in 8.548 s.
+Commit 497486b additionally verifies native denied writes and one-time grant
+scope with Coding selected; that controlled check passed in 5.718 s.
+The test checkout is clean and none of these E05 commits is integrated yet.
+
+Baseline trial 008 was explicitly interrupted after seven consecutive web
+searches without an edit, at 276.994 s. Trial 009 ended itself at the existing
+QODE_RETRIEVAL_STOP guard after repeated searches, exit 1 at 176.253 s.
+Both retained their unchanged fixture/test files and cleaned up to idle, zero
+queue/reservations and the same saved hash. Neither is a completed-task latency.
+Root explicitly continued at trial 010 under coding32k-checkpoint1-d with the
+reviewed unchanged model signature; this is the active run to inspect.
+Trial 010 Coding passed in 96.452 s with real test execution. The third Coding
+and baseline read/edit/test trials remain to finish.
+
+The revised E09 guarded browser runner passed both controlled-provider arms:
+baseline three model requests, deferred candidate four, all three stage grades
+and protocol checks passing. Each private native server exited normally on its
+requested SIGTERM. Evidence: harness_guidance_trials/controlled-guard-*-a.
+No E09 live quality or latency acceptance follows from these scripted checks.
 
 Candidate provenance correction: the E06/E07 skill-search branch needs both
 92ff703 (hide an empty native skill loader) and b67ca22 (search aliases/name
