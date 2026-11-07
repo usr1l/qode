@@ -1,11 +1,20 @@
-# Combined efficiency verification, in progress
+# Combined efficiency verification, 2026-11-07
 
-The frozen software comparison uses original dev e58bcf1 against integration
-846fc06, with Q6 at physical 131072, GPU0.3, eight slots, one checkpoint,
-unified Q8 GPU cache, flash attention and 512/128 batches. Logical context is
-16384, output limit 2048, temperature 0.1 and native default reasoning. Saved
-configuration bytes remain unchanged. These are interim results, not release
-acceptance or a measured overall speedup.
+Retain explicit per-chat Coding tools, the measured preparation/polling/context
+work reductions, the concurrent-admission lock fix and opt-in measurements.
+Withdraw generic action guidance. General remains the default; the original
+loaded model profile and saved configuration were preserved. Coding passed six
+repetitions of one held-out repair, with 46.6% and 29.4% savings in the two fully
+passing terminal pairs. No browser or overall-agent speedup is claimed.
+
+The original comparison used dev e58bcf1 against withdrawn candidate 846fc06.
+Revised live checks used 90dafb5. Final repository verification used be1f1ef,
+whose runtime code is identical; it corrects only a stale test readiness literal
+and adds reports. Software comparisons used Q6 at physical 131072, GPU0.3, eight
+slots, one checkpoint, unified Q8 GPU cache, flash attention and 512/128 batches.
+Logical context was 16384, output limit 2048, temperature 0.1 and native default
+reasoning, except the separately documented concurrency budget. The sections
+below retain historical attempts and failures alongside final decisions.
 
 The original held-out graders and private file scope remain unchanged. Three
 baseline/candidate pairs are planned per case and interface, with AB/BA/AB order
@@ -80,8 +89,8 @@ native-lifecycle-a retains the six shared-session steps. web-approvals-a/b and
 their logs retain both browser verification attempts. The private browser
 scripts query only the isolated controlled service and owned synthetic files.
 User browser servers, drafts, histories, weights and saved profiles are preserved.
-Combined concurrency, remaining held-out pairs, required final checks, release
-decision, dev merge and push are still outstanding.
+Later sections record the remaining comparisons, concurrency, restoration and
+final checks. Git remains authoritative for the merged and published revision.
 
 ## Revised candidate after guidance withdrawal
 
@@ -131,8 +140,8 @@ prompt changed. Earlier E09 live web prompts were single-line and unaffected.
 Evidence: revised-general-live-a/b/c, root-review-003.json, root-review-004.json,
 controlled-web-multiline-a/b/c.log and archived private driver revisions. The
 corrected case is a separately recorded explicit verification attempt, not an
-automatic provider retry. Remaining work is the predeclared secondary Coding
-comparison, combined concurrency, final serial checks and release decision.
+automatic provider retry. Subsequent sections record the secondary Coding
+comparison, combined concurrency and final serial checks.
 
 ## Revised Coding comparison
 
@@ -233,5 +242,34 @@ test expected "Browser interface ready." while unchanged production code display
 live terminal and actual displayed text before normal owned cleanup. Correcting
 only that test literal made both focused checks pass in 2.703 seconds. No timeout,
 production behavior, model fixture or quality grader changed. Evidence:
-final-checks-a, final-targeted-a/b and readiness-diagnosis-a. Full native/browser
-discovery will run again after this verification correction.
+final-checks-a, final-targeted-a/b and readiness-diagnosis-a.
+
+The final full native/browser run on be1f1ef ran 388 tests in 223.461 seconds;
+386 passed and two errored. Readiness now passed. The remaining errors were the
+same setup-cancellation timeout and a browser snapshot taken during navigation
+that received a JavaScript-world mismatch from Chrome. Both paths and their tests
+are byte-identical to original dev. A fixed five repetitions of both checks per
+revision then reproduced each error in baseline: eight of ten baseline checks
+passed, versus ten of ten candidate checks. Every result is retained in
+final-checks-b and final-isolation-a. These checks use controlled providers and
+temporary browser profiles, not LM Studio. Both final-suite runners removed only
+their owned dependency links afterward.
+
+Tested environment: Python 3.13.1, Linux Node 22.20.0, private DeepSeek
+0.2.1-rc.5, LM Studio SDK 2.0.0 and Puppeteer 25.16.0. Live inference ran on
+Windows LM Studio from WSL2; these results do not establish native Linux GPU support.
+
+## Release decision and remaining limits
+
+Close E24 with the retained subset above. All change-specific controlled and live
+Coding gates passed; baseline General instructions and the original physical
+profile remain intact. The full repository suite is not green: the two confirmed
+pre-existing intermittent setup/browser errors remain follow-up work. Do not
+convert their isolated passes into a claim that either full run passed. The
+stale readiness assertion is the only final verification correction.
+
+General can still choose invalid tools or repeat reads. Exact JSON formatting
+remains unreliable in the concurrent extraction fixture. Six repetitions of one
+repair and small earlier task sets establish limited measured gains, not universal
+accuracy, tail latency, four full context windows, or equivalence to hosted Codex.
+No rejected runtime prototype or experimental machine default is enabled.

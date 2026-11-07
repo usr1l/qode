@@ -1,7 +1,7 @@
 # Response-time experiment ledger
 
 Started 2026-11-06 from `dev` at `e58bcf1`, after fetching and verifying
-`origin/dev`. Integration branch: `feat/response-efficiency`. This is the working
+`origin/dev`. Integration branch: `feat/response-efficiency`. This is the completed
 execution record for [the efficiency audit](EFFICIENCY_AUDIT.md), including its
 failed/capped attempts and the preceding conversation. The objective is shorter
 agent response and completed-task times without losing task correctness,
@@ -100,7 +100,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E21 | Physical context, offload, batches and KV precision affect serving speed | Serving diagnostics improved, but batch task gates failed; offload/cache/context results supplied no accepted complete-task default | closed; defaults retained |
 | E22 | Alternative installed models/quantizations may finish work sooner | Feasible Q8 passed both tasks but was slower; 27B Q4 hit the RAM reserve; BF16/Q5 deferred under current headroom | closed; retain Q6 |
 | E23 | Speculative decoding or same-model MTP may improve generation | N-gram drafting active but no task-time gain; 9B MTP heads absent; 27B MTP untested without a viable control allocation | closed; no adoption |
-| E24 | Combined changes may interact and lose isolated benefits | Counterbalanced baseline/candidate held-out suite, terminal/web, four chats, cache boundaries, approvals/cancel/resume; remove regressions | combined verification |
+| E24 | Combined changes may interact and lose isolated benefits | Retained Coding passed six held-out repetitions; two passing pairs saved 29.4/46.6%; lifecycle and capacity verified; baseline model/test failures retained | retained subset accepted; known limits documented |
 
 All inventory rows derive from the audit's prioritized experiments and measured
 findings. E03, E06, E08, E09, E13, E14, E18 and E23 make previously grouped subpoints
@@ -1476,9 +1476,22 @@ unchanged. One post-restoration native exact-output request passed in 19.674
 seconds, and cleanup verified idle/zero queue/reservations. One checkpoint remains
 a documented measured option; no experimental machine default was saved.
 
-See [the combined report](benchmarks/efficiency-combined.md) for every attempt,
-settings, interrupted outcomes, evidence and limitations. Final serial regression
-checks and the authorized release remain the outstanding E24 steps.
+Final default discovery ran 388 tests with 50 expected opt-in skips; all active
+checks passed. Compilation, model-service behavior, shell syntax and whitespace
+passed. The first full native/browser run exposed a stale readiness text assertion
+and intermittent setup cancellation. Correcting only the assertion passed its
+focused check. The final full run passed 386 of 388 tests, with setup cancellation
+and a browser snapshot/navigation race still failing. Both reproduced on original
+dev in fixed repetitions: eight of ten baseline checks passed, versus ten of ten
+candidate checks. These unchanged paths remain explicit follow-up issues; neither
+full native run is reported as passing.
+
+Accept the retained efficiency subset with these confirmed baseline limitations.
+All change-specific gates passed; no failed model answer or interrupted trial
+received speed credit, and no failing grader was relaxed. E00-E24 now each have
+a supported decision. See [the combined report](benchmarks/efficiency-combined.md)
+for every attempt, settings, failed checks and evidence. Git records the final
+integration and publication state.
 
 ## Completion checklist
 
@@ -1487,8 +1500,10 @@ checks and the authorized release remain the outstanding E24 steps.
 - Rejected/unsupported experiments leave no active runtime change behind.
 - Accepted experiments have concrete latency/quality comparisons and both
   required interface checks; machine profiles and portable defaults remain distinct.
-- Combined held-out and regression checks pass; user histories, drafts,
-  permissions and cancellation/recovery behavior remain intact.
+- Combined change-specific held-out and regression checks pass; the release
+  review above explicitly retains two reproduced baseline test failures and
+  existing model limitations. User histories, drafts, permissions and
+  cancellation/recovery behavior remain intact.
 - Final loaded state, idle/queue state and unresolved reservations are checked;
   any adopted machine settings and remaining limitations are documented.
 - Review staged changes for unrelated work/private data, update current docs and

@@ -2,12 +2,13 @@
 
 Updated 2026-11-07. Verify Git and live service state before relying on observations.
 
-## Response-efficiency release verification, 2026-11-07
+## Response-efficiency verification complete, 2026-11-07
 
-Integration remains feat/response-efficiency in the response-efficiency worktree.
-Original dev/origin-dev was e58bcf1. No dev merge or push has occurred. Preserve
-unrelated scripts/dev_runtime in the primary checkout. E00-E23 have decisions;
-E24 live verification is finished and final serial checks are running.
+Accepted implementation is recorded on feat/response-efficiency, based on
+original dev e58bcf1. Every E00-E24 point now has a supported decision. This
+checkpoint records verification and known limits; inspect Git for the current
+integration and remote revision. Preserve unrelated scripts/dev_runtime in the
+primary checkout and all isolated rejected experiment worktrees.
 
 Read EFFICIENCY_EXPERIMENTS.md for the full ledger and
 benchmarks/efficiency-combined.md for the final live results. The retained subset
@@ -47,26 +48,33 @@ drafts, histories, profiles and weights were preserved.
 
 Frozen verification worktrees: efficiency-final-baseline at e58bcf1; withdrawn
 efficiency-final-candidate at 846fc06; revised efficiency-final-revised at
-90dafb5. Keep them immutable. Private evidence is under
+90dafb5; final repository checks use efficiency-final-verified at be1f1ef.
+The last revision changes only reports and a stale test label from 90dafb5.
+Keep these worktrees immutable. Private evidence is under
 ~/outputs/qode-response-efficiency/e24, including revised-coding-live-a/b/c/d,
 final-concurrency-a, final-original-restoration-a and final-restoration-smoke-a.
 The full-suite runner final_checks.py uses owned temporary links to existing
 pinned dependencies and removes them afterward. It installs nothing and uses
 controlled providers. Default discovery passed 388 tests with 50 expected opt-in
 skips; compilation, model-service behavior, shell syntax and whitespace passed.
-The first full native/browser run passed 386 of 388 checks. A stale readiness
-assertion failed on both baseline and candidate; production already displays
-"Web interface ready." Correct only that test literal. Setup cancellation passed
-in isolation on both revisions and again with the corrected readiness check.
-Full native/browser discovery remains to rerun; preserve all original failures
-and the ready-service diagnostic in final-checks-a, final-targeted-a/b and
-readiness-diagnosis-a.
+The first native/browser run found stale readiness text and setup cancellation.
+Correcting only the stale test literal verified the already-ready interface.
+The final full run passed 386 of 388 tests. Setup cancellation and a browser
+snapshot/navigation race remain intermittent failures; both reproduced on
+original dev in fixed repetitions. Baseline passed eight of ten focused checks,
+and candidate passed ten of ten. Neither full native run is reported as passing.
+Preserve final-checks-a/b, final-targeted-a/b, readiness-diagnosis-a and
+final-isolation-a. Runtime/browser tests use controlled providers. Tested versions:
+Python 3.13.1, Linux Node 22.20.0, private DeepSeek 0.2.1-rc.5, LM Studio SDK 2.0.0
+and Puppeteer 25.16.0, on WSL2 with Windows-hosted inference.
 
-Next: inspect every final check, record the release decision and any limitations,
-review staged scope/private data, refresh dev/origin-dev, merge and verify the
-already-authorized push. Code/tests in the release must match the verified frozen
-candidate unless a change justifies relevant new checks. Keep all stopped and
-failed attempts in the evidence. Do not claim completion before those steps.
+Release decision: retain the measured subset, with General's known tool/format
+limitations and the two reproduced baseline test failures explicitly recorded.
+No rejected prototype or experimental model default is enabled. Accepted
+change-specific behavior, permissions and lifecycle checks passed. Existing
+interfaces were not restarted; save drafts before restarting them to adopt new
+plugins/settings. The broader README refresh requested by the user is subsequent
+work. The two unchanged setup/browser failures are separately recorded follow-ups.
 
 ## Efficiency audit and experiment plan, 2026-11-06
 
