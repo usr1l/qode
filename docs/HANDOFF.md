@@ -95,9 +95,14 @@ zero reservations and the original saved hash. Temperature-zero adoption is
 rejected; the cancelled duration is not a completed-task result. Six subsequent
 planned turns did not run. A separate temperature-0.6 hypothesis follows the
 publisher's model card and remains untested.
-Root is now running catalog_trials/coding32k-checkpoint1-a, twelve E05 native
-turns with temperature 0.1 and unchanged physical settings. Inspect its process
-and durable progress before any other inference or mutation.
+E05's first baseline in catalog_trials/coding32k-checkpoint1-a also stalled in
+ten irrelevant web searches. Root stopped it at 412.953 s, native exit 130,
+and verified idle/zero queue/reservations with unchanged saved configuration.
+This baseline is incomplete, not a completed latency result. Root then explicitly
+continued from the next distinct planned arm under coding32k-checkpoint1-b,
+using --start-at 2 and the reviewed model signature. It does not retry the failed
+baseline. Temperature remains 0.1 and physical settings remain unchanged.
+Inspect its process and durable progress before any other inference or mutation.
 
 Selective host process inspection confirmed --ctx-size 32768 --parallel 8 with
 unified KV. This is a shared 32K pool, so the remaining four-by-16K capacity test

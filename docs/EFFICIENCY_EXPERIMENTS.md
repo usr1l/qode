@@ -760,6 +760,30 @@ AB/BA comparison with editing/shell tools explicitly available at the first
 request. It retains temperature 0.1 and the same loaded configuration. This
 addresses the observed discovery detours without adopting the rejected sampler.
 
+### E05: baseline stall and reviewed continuation
+
+The first coding32k-checkpoint1-a baseline, at the unchanged temperature 0.1,
+also entered a web-search loop instead of editing its local two-line fixture.
+Root stopped it after ten web calls and sixteen provider requests, at 412.953 s.
+Native exit was 130, normal cleanup needed no forced termination, and SDK state
+verified the same instance idle with zero queue/reservations and unchanged saved
+configuration. This confirms the observed stall is not exclusive to temperature
+zero. The incomplete baseline supplies no completed-task latency result.
+
+After inspecting its traces and cleanup, root explicitly continued the next
+distinct planned arm under coding32k-checkpoint1-b. The private controller now
+supports an explicit start index, preserves the original full plan and skipped
+prefix, and requires the reviewed model signature when resuming execution later
+in that plan. The next arm is 002-repair_bounds-r1-coding; the interrupted
+baseline is not retried. The remaining original order and graders are unchanged.
+Its offline plan check verified that only the completed/interrupted prefix is
+skipped. Any later unverified outcome still stops execution for root review.
+
+Evidence: catalog_trials/coding32k-checkpoint1-a/root-stop.json,
+root-cleanup.json and continuation-signature.json; coding32k-checkpoint1-b records
+the continuation's original plan, selected start, source hashes and results.
+No E05 acceptance decision or production catalog change has been made yet.
+
 ### E20: detached background compaction is unsupported by the native API
 
 The installed 0.2.1-rc.5 service exposes complete compactIfNeeded/compactNow
