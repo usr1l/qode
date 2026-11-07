@@ -197,6 +197,8 @@ loaded groups across resume and compaction. Choose **All tools** in chat setting
 to expose the full catalog on the next turn. PTC, Minimal, Creator, custom presets
 and subagents retain their existing catalogs. Unknown custom tools remain visible.
 Discovery can add a model request; fewer schemas do not guarantee lower latency.
+See the [efficiency results](docs/benchmarks/efficiency-combined.md) for measured
+Coding repairs, concurrency limits and rejected changes.
 
 This repository's `AGENTS.md` keeps essential rules and directs repository tasks
 to the full [agent workflows](docs/AGENT_WORKFLOWS.md). Ordinary chat does not

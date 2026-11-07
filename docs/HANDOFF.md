@@ -2,98 +2,71 @@
 
 Updated 2026-11-07. Verify Git and live service state before relying on observations.
 
-## Response-efficiency experiments in progress, 2026-11-07
+## Response-efficiency release verification, 2026-11-07
 
-Integration: feat/response-efficiency in the response-efficiency worktree.
-Initial dev/origin-dev was e58bcf1. Nothing from this work has merged into dev or
-been pushed. Preserve unrelated scripts/dev_runtime in the primary checkout.
-The goal remains active. E00-E23 have recorded decisions; E24 is unfinished.
-Read EFFICIENCY_EXPERIMENTS.md for the complete ledger and
-benchmarks/efficiency-combined.md for current combined verification. Historical details remain in the
-benchmark reports and private evidence, rather than duplicated live-state notes.
+Integration remains feat/response-efficiency in the response-efficiency worktree.
+Original dev/origin-dev was e58bcf1. No dev merge or push has occurred. Preserve
+unrelated scripts/dev_runtime in the primary checkout. E00-E23 have decisions;
+E24 live verification is finished and final serial checks are running.
 
-Retained candidates, still subject to E24:
+Read EFFICIENCY_EXPERIMENTS.md for the full ledger and
+benchmarks/efficiency-combined.md for the final live results. The retained subset
+contains opt-in request measurements and independent fixtures, the session-ID
+helper extraction, removal of redundant background polling, reuse of unchanged
+synchronous context measurements, explicit per-chat Coding tools, and the shared
+legacy-lock probe that permits concurrent current clients. General remains the
+default. Native permissions, histories, per-chat preferences and drafts remain
+under their existing owners. No new agent loop or generation retry/deadline exists.
 
-- E00: opt-in measurements and independent graders, 1ca2cc9/merge d266625.
-  Ordinary launches remain uninstrumented. Owned test-browser timeout cleanup
-  is 71c0c18; no generation deadline was added.
-- E13: session-ID helper extraction 25f8fe1/ce2dd2e, redundant native background
-  polling removal 65ca9a3, and unchanged synchronous measurement reuse d975822.
-  Initial, request and visible interface refresh paths remain; awaited compaction
-  remeasures. See efficiency-preparation.md and efficiency-polling.md.
-- E05: explicit per-chat Coding catalog, merge 1473599. Six live candidates
-  passed; three passing pairs saved 67.8%, 58.8% and 40.3%. General is default.
-  Earlier terminal/web/settings/draft/permission checks passed. See the catalog report.
-- E19: shared legacy compatibility-probe lock 28fc915/22f4476 fixes concurrent
-  admission. Legacy owners and model mutations still require exclusive access.
-- E01: one checkpoint is the measured cache option. Four/eight added no clear
-  short replay advantage; saved machine defaults remain unchanged.
+Coding passed all six repetitions of the held-out repair, three per interface.
+Two fully passing terminal pairs saved 46.6% and 29.4%. Baselines had two passes,
+one completed scope violation and three owner-stopped repetitions. Interrupted
+attempts have no completion-time credit; no browser baseline fully passed, so no
+browser speed ratio is claimed. This is one held-out repair, not six different
+tasks or a general accuracy guarantee. Earlier Coding acceptance used separate
+fixtures. General's controlled wire payloads match original dev, except private
+web origin/time. Its invalid skill lookup and strict-format failures remain known
+model limitations. Generic E06 action guidance was withdrawn after the combined
+quality gate. Preserve rejected experiment evidence and isolated branches.
 
-E06 guidance is now withdrawn after the combined held-out JSON failure and slower
-passing pairs. Earlier repair savings are archived, not final acceptance. The
-already-started old-matrix child finished normally with verified cleanup; its
-controller then stopped. No further withdrawn-candidate cases should be submitted. Preserve the old frozen
-worktree and evidence; freeze a revised candidate for final verification.
+Final four-chat short and approximately 16K-input batches completed operationally
+in 106.538 and 537.933 seconds. All eight answers retained their own four values;
+all failed strict JSON through Markdown fences. Minimum sampled free RAM/VRAM was
+4.014/1.223 GiB. No coordination error, resource stop or forced cleanup occurred.
+This does not establish four full 128K windows or native web concurrency.
 
-Other candidates were rejected, unsupported, or closed without a default change.
-Keep their evidence and isolated histories; do not merge rejected ancestries.
-E15 exact-admission branches remain isolated, including 6728f826, 7738bfe and
-09eea2a. E18 selective PTC remains unmerged. E21 retains hardware defaults after
-mixed or failed complete-task gates. E22 retains Q6: feasible Q8 was slower;
-27B Q4 hit the RAM reserve and BF16/Q5 were deferred. E23 retains no speculation;
-9B lacks bundled MTP heads, and no viable 27B control was established. The model
-report records warnings, guarded stops, estimates and their limits.
+The original Q6 profile is now restored exactly: physical context 131072, GPU0.3,
+eight slots, unified Q8 GPU cache, flash attention, 512/128 batches and ZERO
+checkpoints. Saved configuration bytes remain unchanged. The one-checkpoint cache
+option is measured and documented; no experimental machine default was adopted.
+A post-restoration native exact-output request passed in 19.674 seconds and ended
+idle with zero queue/reservations. One private session earlier passed admitted
+cancellation/resume, checkpoint reload and Q6-to-Q8-to-Q6 recall. Controlled web
+allow-once/second-denial checks passed in General and Coding. Existing user servers,
+drafts, histories, profiles and weights were preserved.
 
-Root owns real inference and temporary model changes. Use normal coordination,
-one loaded model, owner cancellation and exact SDK cleanup checks. Never blindly
-clear uncertain reservations. Preserve user servers, drafts, histories, profiles
-and weights. No automatic generation retry or deadline exists. Load/inference
-RAM guards use 2/2.25 GiB and VRAM 0.5 GiB; wider concurrency raises RAM reserves.
-These reactive guards do not guarantee allocations or prevent between-sample overshoot.
-
-Current load: Q6 physical 131072, GPU0.3, eight slots, unified Q8 GPU cache,
-flash attention, 512/128 batches, and one temporary checkpoint. This reconstructs
-the original profile except checkpoints 0 to 1. Saved bytes remain unchanged.
-Final original restoration uses e01/original.json, not any GPU0.4 experiment anchor.
-One private session passed cancellation/resume, checkpoint reload, Q6-to-Q8 and
-Q8-to-Q6 recall. Each cleanup verified idle and zero queue/reservations.
-
-Frozen E24 variants: efficiency-final-baseline at e58bcf1; withdrawn
+Frozen verification worktrees: efficiency-final-baseline at e58bcf1; withdrawn
 efficiency-final-candidate at 846fc06; revised efficiency-final-revised at
-90dafb5. Keep them immutable. Private plan/controllers/evidence are under
-~/outputs/qode-response-efficiency/e24. The withdrawn matrix stopped normally
-after trial 16; JSON showed 3/3 baseline versus 2/3 candidate, while its completed
-repair pair favored candidate by 19.6%. Preserve all results and the rejection.
+90dafb5. Keep them immutable. Private evidence is under
+~/outputs/qode-response-efficiency/e24, including revised-coding-live-a/b/c/d,
+final-concurrency-a, final-original-restoration-a and final-restoration-smoke-a.
+The full-suite runner final_checks.py uses owned temporary links to existing
+pinned dependencies and removes them afterward. It installs nothing and uses
+controlled providers. Default discovery passed 388 tests with 50 expected opt-in
+skips; compilation, model-service behavior, shell syntax and whitespace passed.
+The first full native/browser run passed 386 of 388 checks. A stale readiness
+assertion failed on both baseline and candidate; production already displays
+"Web interface ready." Correct only that test literal. Setup cancellation passed
+in isolation on both revisions and again with the corrected readiness check.
+Full native/browser discovery remains to rerun; preserve all original failures
+and the ready-service diagnostic in final-checks-a, final-targeted-a/b and
+readiness-diagnosis-a.
 
-After removing guidance, 14 native discovery checks passed. Controlled General
-terminal payloads matched baseline exactly across five read/discover/edit/read
-requests. Web differed only in its private origin and sampled timestamp; other
-fields matched. Revised live General passed JSON/math in both interfaces. Both
-repairs passed file assertions; terminal still failed scope on the same invalid
-skill lookup observed in baseline. Web repair passed. No quality grade changed.
-
-The first live web attempt was invalid because the private driver typed newlines
-as Enter, producing two separate turns. A controlled correction using pinned
-Puppeteer sendCharacter passed exact multiline/one-turn and scope checks. Old
-single-line web experiments were unaffected. Keep the invalid attempt and private
-API-name failures; the corrected live case has separate evidence. Native web
-allow-once/second-denial controls passed both General and Coding catalogs.
-
-Current live block: revised-coding-live-a, using combined-manifest-b.json and
-run_coding_matrix.py. Three General-baseline/Coding-candidate repair pairs per
-interface use the original counterbalanced order and graders. No automatic retry.
-Keep CPU-heavy checks separate from inference. Final check runner final_checks.py
-borrows existing pinned dependencies through owned temporary links and removes
-them afterward; it does not install anything or run real inference.
-
-Next: finish the paired Coding repair comparison, decide any further regression
-removal, verify the resulting candidate,
-run combined four-chat short/16K-input capacity and required serial checks, restore
-or explicitly adopt a fully verified physical profile, consolidate docs, review
-staged scope, merge dev and push under existing authorization. Tests must not
-compete with timed inference. Existing native and default checks are historical
-checkpoints until rerun on the final accepted code. No completion claim is valid
-before the release decision, final model cleanup and verified merge/push.
+Next: inspect every final check, record the release decision and any limitations,
+review staged scope/private data, refresh dev/origin-dev, merge and verify the
+already-authorized push. Code/tests in the release must match the verified frozen
+candidate unless a change justifies relevant new checks. Keep all stopped and
+failed attempts in the evidence. Do not claim completion before those steps.
 
 ## Efficiency audit and experiment plan, 2026-11-06
 

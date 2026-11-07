@@ -151,3 +151,14 @@ Private evidence: `catalog_trials/compact32k-checkpoint1-{a,b,c}`,
 private evidence root. Original captures and the stop/cleanup records remain
 intact. The separate action-guidance comparison retains the existing bundles
 and tests whether clearer discovery instructions reduce the wasted steps.
+
+## Final combined Coding gate, 2026-11-07
+
+The revised combined candidate retains Coding after all six repeated held-out
+repair attempts passed, three each in terminal and Standard web. The two fully
+passing terminal pairs saved 46.6% and 29.4%. No browser baseline passed its full
+scope gate, so no browser speed ratio is reported. Three baseline attempts were
+explicitly stopped for repetition; they are incomplete, not completed slow tasks.
+General remains the default. The general action-guidance candidate was withdrawn
+after its separate combined quality gate. See the [combined report](efficiency-combined.md)
+for every attempt, fixed settings, memory, original grades and limitations.

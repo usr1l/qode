@@ -133,3 +133,105 @@ controlled-web-multiline-a/b/c.log and archived private driver revisions. The
 corrected case is a separately recorded explicit verification attempt, not an
 automatic provider retry. Remaining work is the predeclared secondary Coding
 comparison, combined concurrency, final serial checks and release decision.
+
+## Revised Coding comparison
+
+All twelve planned attempts ran against the fixed revisions and model above.
+Each interface repeated the same held-out repair three times, with the original
+counterbalanced order, independent file assertions and unchanged private scope.
+Coding passed all six attempts. These are six repetitions of one task, not six
+distinct repairs or a general accuracy guarantee.
+
+| Surface / repetition | General baseline seconds / requests | Baseline outcome | Coding seconds / requests | Passing-pair savings |
+| --- | --- | --- | --- | --- |
+| Terminal 1 | 235.815 / 7 | pass | 125.895 / 5 | 46.6% |
+| Terminal 2 | unavailable / 12 | owner-stopped repetition | 119.848 / 5 | unavailable |
+| Terminal 3 | 148.027 / 5 | pass | 104.521 / 4 | 29.4% |
+| Standard web 1 | unavailable / 8 | owner-stopped denied web attempts | 97.150 / 4 | unavailable |
+| Standard web 2 | unavailable / 6 | owner-stopped repeated reads | 108.218 / 4 | unavailable |
+| Standard web 3 | 222.672 / 7 | file assertions pass; invalid skill lookup fails scope | 95.663 / 4 | unavailable |
+
+The three stopped baselines retain incomplete grades and no completion time.
+Root interrupted only the exact owned trial controller after observing nine
+unchanged reads plus an out-of-scope web attempt in terminal, repeated denied web
+access in the first browser baseline, and five unchanged reads in the second.
+These were explicit behavioral stops, not elapsed deadlines or automatic retries.
+Each continuation advanced to the next predeclared attempt. The last browser
+baseline completed normally; its correct file does not erase its scope violation.
+There is no fully passing browser pair and therefore no browser speedup claim.
+
+All twelve attempts verified unchanged physical settings and saved configuration,
+idle/zero queue/reservations and no forced cleanup or resource stop. Minimum sampled
+free RAM/VRAM across the comparison were 4.708/1.225 GiB. Host RAM varied between
+attempts; identical settings do not imply identical machine load. The two passing
+terminal pairs saved 109.920 and 43.505 seconds. Their summed provider input/output
+tokens were 22892/1414 versus 18855/723, and 16435/812 versus 15098/585. These are
+reported logical token totals, not newly evaluated or cached-token measurements.
+
+Retain E05 as the explicit per-chat Coding option, with General unchanged as the
+default. The separate controlled terminal/web checks cover persistence, drafts,
+discovery and native permissions. Do not extrapolate these repair timings to
+other tasks, different hardware profiles or hosted Codex.
+
+Evidence: e24/revised-coding-live-a/b/c/d and revised-coding-review.json. Original
+grades, interrupted outputs, owner-stop/review records and cleanup observations
+remain private alongside the fixed baseline and candidate worktrees.
+
+## Final four-chat capacity check
+
+Frozen revised candidate 90dafb5 used the same physical profile, General catalog,
+native default reasoning and temperature 0.1. Each chat had a separate native
+session, logical context 32768 and output limit 2048. Read-only native capture and
+SDK tokenization calibrated short/long inputs to 1425/16467 tokens before execution.
+The unchanged fixtures contain a unique chat ID and values near the beginning,
+middle and end. The live monitor retained a 3.5 GiB RAM and 0.5 GiB VRAM reserve.
+
+| Four simultaneous chats | Actual input tokens per chat | Batch seconds | All four values correct in each chat | Strict JSON passes | Minimum free RAM / VRAM GiB |
+| --- | --- | ---: | --- | ---: | --- |
+| Short | 1436-1440 | 106.538 | 4/4 chats | 0/4 | 4.256 / 1.223 |
+| Approximately 16K | 16454-16475 | 537.933 | 4/4 chats | 0/4 | 4.014 / 1.223 |
+
+Both batches completed operationally with four overlapping admitted requests,
+no foreign chat identity, resource stop, coordination error or forced cleanup.
+Each response contained its own four correct values but added Markdown fences;
+the original strict JSON grades therefore remain failures. This reproduces the
+earlier model-format limitation and does not justify changing the grader.
+
+Final SDK state was idle with zero queue/reservations, identical load settings
+and unchanged saved configuration. The shared physical pool is 131072 tokens;
+these inputs do not prove four independently full 128K windows, arbitrary-output
+capacity, native web concurrency, or a latency gain over another hardware profile.
+Reactive sampled reserves are not allocation guarantees. Evidence:
+e24/final-concurrency-calibration-a and final-concurrency-a, including review.json.
+
+## Original model restoration
+
+The final original restoration changed only contextCheckpoints from one back to
+zero. After explicit unload, the original Q6 profile passed preflight without
+warnings and loaded through normal exclusive coordination. Exact SDK comparison
+against e01/original.json found no differences. Saved configuration bytes remained
+unchanged. No experimental machine default was adopted.
+
+A subsequent native terminal exact-output fixture passed in one request, 19.674
+seconds, with the original profile and verified idle/zero queue/reservations after
+cleanup. It is a post-restoration generation check, not another paired speed trial.
+Evidence: e24/final-original-restoration-a and final-restoration-smoke-a.
+
+## Final regression checks
+
+The first serial run passed Python compilation, default discovery (388 tests,
+50 expected opt-in skips), model-service JavaScript behavior, both shell syntax
+checks and whitespace. Full native/browser discovery ran 388 tests in 251.155
+seconds with two failures: an intermittent setup-cancellation timeout and an
+outdated full-screen readiness assertion. All other 386 checks passed. Preserve
+the failed full-suite log rather than replacing it with later results.
+
+Both targeted tests were then run on original dev and the revised candidate.
+Setup cancellation passed in each. Readiness failed identically because the
+test expected "Browser interface ready." while unchanged production code displays
+"Web interface ready." A private diagnostic captured the ready service state,
+live terminal and actual displayed text before normal owned cleanup. Correcting
+only that test literal made both focused checks pass in 2.703 seconds. No timeout,
+production behavior, model fixture or quality grader changed. Evidence:
+final-checks-a, final-targeted-a/b and readiness-diagnosis-a. Full native/browser
+discovery will run again after this verification correction.

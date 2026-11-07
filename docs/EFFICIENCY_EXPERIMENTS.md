@@ -108,6 +108,10 @@ explicit so they cannot disappear under a broad completed heading.
 
 ## Experiment records
 
+The records below preserve the sequence of experiments. Earlier pending labels
+and live-state descriptions are historical checkpoints; the inventory above and
+the final dated decisions take precedence.
+
 ### Baseline and branch establishment
 
 `dev` and `origin/dev` both resolved to `e58bcf1` on 2026-11-06 before creating the
@@ -1438,6 +1442,43 @@ an experimental rejection, not a generation timeout. Preserve the fixed candidat
 including General wire equivalence and held-out Coding repairs. See the combined
 report and e24/combined-general-c/root-{hold,stop}-controller.json. Fourteen
 affected native discovery checks passed in 46.579 seconds after the exact revert.
+
+### E24: revised Coding, capacity and original restoration
+
+Frozen revised candidate 90dafb5 restored General's model inputs. Five controlled
+terminal payloads matched original dev exactly; web payloads differed only in
+their private origin and sampled time. Revised live General passed JSON/math in
+both interfaces and both repair file assertions. Its terminal repair still failed
+scope through an invalid skill lookup also seen in baseline. This is a retained
+model limitation, not a claim that every General task passes.
+
+The predeclared secondary Coding comparison completed all twelve attempts.
+Coding passed six repetitions of the held-out repair, three in each interface.
+The two fully passing terminal pairs saved 46.6% and 29.4%, with fewer model
+requests. Baselines comprised two full passes, one completed scope violation and
+three owner-stopped repetitions. Interrupted attempts have no completion time;
+there is no passing browser pair and no browser speedup percentage. Retain the
+explicit per-chat Coding option and unchanged General default. No grader, prompt
+or output parser was relaxed. Native controlled terminal/web checks preserve
+settings, drafts, discovery and permission scope.
+
+The final four-chat batches completed operationally in 106.538 seconds for short
+inputs and 537.933 seconds for approximately 16K inputs per chat. All eight answers
+retained their own four expected fields without foreign identities. All failed
+strict JSON formatting through Markdown fences, reproducing the earlier model
+limitation. There were no resource stops, coordination errors or forced cleanup.
+The minimum sampled free RAM/VRAM was 4.014/1.223 GiB. This verifies the measured
+capacity only, not four full 128K windows or universal format correctness.
+
+The original Q6 physical profile was then restored exactly, including zero
+checkpoints. Preflight passed without warnings; saved configuration remained
+unchanged. One post-restoration native exact-output request passed in 19.674
+seconds, and cleanup verified idle/zero queue/reservations. One checkpoint remains
+a documented measured option; no experimental machine default was saved.
+
+See [the combined report](benchmarks/efficiency-combined.md) for every attempt,
+settings, interrupted outcomes, evidence and limitations. Final serial regression
+checks and the authorized release remain the outstanding E24 steps.
 
 ## Completion checklist
 

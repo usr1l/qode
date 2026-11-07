@@ -163,3 +163,16 @@ gpu04-slot-comparison.json records the ordered comparison. The corresponding
 load evidence is in hardware_trials/gpu04-four-slots-load-a and
 hardware_trials/gpu04-eight-slots-fixed-load-a. Earlier GPU-0.3 measurements stay
 separate in the experiment ledger; they are not pooled into this comparison.
+
+## Final combined verification
+
+The revised combined candidate subsequently completed four short and four
+approximately 16K-input chats at the original GPU0.3/128K/eight-slot profile with
+one temporary checkpoint. Batch times were 106.538 and 537.933 seconds. All eight
+answers retained their own four fields without foreign chat identities; all
+failed strict JSON through Markdown fences. No resource stop, coordination error
+or forced cleanup occurred. Minimum sampled free RAM/VRAM was 4.014/1.223 GiB.
+These are separate capacity observations, not a matched speed comparison with
+the GPU0.4 blocks. The original zero-checkpoint profile was restored afterward.
+See [the combined report](efficiency-combined.md) for calibrated inputs, limits,
+restoration and evidence under e24/final-concurrency-a.
