@@ -166,7 +166,7 @@ native permissions/sandbox remain unchanged. See e18/scoped-v3-contract.json.
 A completed failing selective candidate stops later arms without retry. Live
 screens subsequently rejected this candidate; see benchmarks/selective-ptc-experiments.md.
 E01 checkpoint memory/cancellation/
-resume/capacity, E19 concurrency, E21 hardware factors, E22 installed
+resume/capacity, E21 hardware factors, E22 installed
 model feasibility and E23 speculation remain unfinished. The detached background
 compaction proposal lacks a supported native transaction seam. All installed
 9B GGUFs lack MTP heads; conditional 27B MTP depends on actual memory feasibility.
@@ -205,8 +205,16 @@ The separate short four-chat cancellation block completed operationally in
 84.287 seconds. Worker zero exited 130; the other three completed with their own
 four fields, still failing strict JSON. No resource or forced-cleanup failure
 occurred. Final idle/zero queue/reservations and saved bytes verified. Missing
-cancelled-worker usage is not an accuracy failure. Cache-placement and final
-resume/model-switch gates remain. No real inference is currently active.
+cancelled-worker usage is not an accuracy failure. The four-slot separate-cache
+comparison also completed all short/4K width-one/two/four batches. Times were
+37.196/55.648/122.949 and 46.977/107.124/148.632 seconds. All fourteen answers
+retained their fields but failed strict JSON. Mixed latency changes and lower
+VRAM headroom provide no default-change justification. Retain unified cache.
+Cleanup confirmed idle, zero queue/reservations and unchanged saved bytes.
+E19 closes with its compatibility-lock fix accepted and allocation defaults
+retained; combined-candidate concurrency and resume/model-switch remain E24 gates.
+No real inference is currently active; the explicit return to the 32K eight-slot
+unified control for physical-batch task tests is in progress.
 Final restoration still uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope

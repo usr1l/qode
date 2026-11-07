@@ -103,6 +103,39 @@ predictions, zero reservations and unchanged saved bytes. Missing usage or an
 absent final answer for the deliberately cancelled worker is not an accuracy
 failure. Resume after cancellation remains an independent final integration gate.
 
+## Unified versus separate cache
+
+The separate-cache screen used the same Q6, GPU 0.4, physical context 32768,
+four slots, one checkpoint, Q8 GPU cache, flash attention and 512/128 batches
+as the earlier four-slot unified control. Only useUnifiedKvCache changed.
+The load passed exact verification without warnings. Backend initialization
+reported four slots, n_ctx_slot 32768 and kv_unified=false. Separate cache
+therefore reserves per-slot capacity differently from the shared unified pool;
+equal configured context values do not imply equal total cache allocation.
+
+| Input | Chats | Unified seconds | Separate seconds |
+| --- | ---: | ---: | ---: |
+| Short | 1 | 40.826 | 37.196 |
+| Short | 2 | 60.689 | 55.648 |
+| Short | 4 | 99.256 | 122.949 |
+| About 4K | 1 | 64.828 | 46.977 |
+| About 4K | 2 | 81.578 | 107.124 |
+| About 4K | 4 | 161.908 | 148.632 |
+
+All fourteen separate-cache answers contained their own four fields, and all
+failed strict JSON due to fences. All batches completed operationally with no
+resource stop or forced cleanup. Sampled free RAM/VRAM minima were 4.963/0.892
+GiB, versus 4.412/1.990 GiB in the earlier unified block. Host activity confounds
+RAM differences; the separate allocation consistently left less VRAM.
+
+These ordered blocks show mixed latency changes, including regressions at
+short width four and 4K width two. Keep unified cache for the tested shared-pool
+workload; no separate-cache default is accepted. This is not a claim that unified
+cache is always faster or that the separate allocation cannot serve longer chats.
+Final cleanup verified idle, zero queue/reservations and unchanged saved bytes.
+Evidence: gpu04-separate4-calibration-a, gpu04-separate4-live-a, its review.json
+and root-cleanup.json; hardware_trials/gpu04-separate4-load-a.
+
 ## Discovered admission race
 
 An earlier four-slot block stopped before the second of two clients forwarded

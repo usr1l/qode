@@ -107,4 +107,5 @@ monitoring; these short results establish no full-window or concurrency guarante
 Evidence: gpu04-context-{16384,65536,131072}-{load,prefill}-a and
 context-screen-review.json. Retention evidence is under
 e20/retention64k-gpu04-estimate-a. Separate 16K-input concurrency trials at the
-128K physical allocation are in progress under E19.
+128K physical allocation completed operationally at widths one, two and four;
+strict formatting still failed. See [the concurrency report](efficiency-concurrency.md).
