@@ -213,8 +213,16 @@ VRAM headroom provide no default-change justification. Retain unified cache.
 Cleanup confirmed idle, zero queue/reservations and unchanged saved bytes.
 E19 closes with its compatibility-lock fix accepted and allocation defaults
 retained; combined-candidate concurrency and resume/model-switch remain E24 gates.
-No real inference is currently active; the explicit return to the 32K eight-slot
-unified control for physical-batch task tests is in progress.
+The physical-batch task screen first passed math/repair at 128 and 512. Repair
+improved 156.833 to 120.644 seconds, while math slowed 30.619 to 34.877. The
+second 512 math passed in 24.768 seconds; its repair completed in 195.596 seconds
+and passed code assertions but attempted prohibited bash. The guard denied it,
+so the full scope grade failed. Do not accept 512 or claim it caused that one
+failure. The candidate sequence stopped before its second control. Physical 256
+is now loaded and exactly verified at GPU0.4/32K/checkpoint1/eight slots/unifiedQ8/
+flash/evaluation512. Its private math/repair controller is active under
+hardware_trials/batch-tasks-256-a-controller.log. See the hardware report and
+e24/physical256-task-plan.json; preserve all failed evidence and saved bytes.
 Final restoration still uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope
@@ -227,6 +235,10 @@ arguments arrived as JSON text. After JSON parsing, both affected native
 session tests passed in 5.960 seconds: same-session history/settings survived
 resume, and the exact one-time write grant did not authorize a later write.
 No production permission code changed. See e24/session-extension-plan.json.
+The later hardware-screen and lifecycle-controller extensions passed four
+controlled classification checks and seven installed terminal/web/session checks.
+The latter took 15.147 seconds. The lifecycle driver has not run real steps yet;
+see e24/session-lifecycle-plan.json and controlled-native-extensions-final-a.log.
 The same explicit file-tool scope is
 appended to both arms, original graders remain unchanged, and attempted forbidden
 calls fail the scope grade. This is private verification, not production policy.

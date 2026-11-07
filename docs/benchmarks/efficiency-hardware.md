@@ -1,9 +1,9 @@
 # Physical serving settings, 2026-11-07
 
-Physical batch 256 and 512 are candidates for complete-task testing. Their
-short uncached prompt diagnostics improved substantially; no saved setting or
-production default has changed. This report does not establish faster completed
-agent tasks or retained model accuracy.
+Physical batch 256 remains in complete-task testing. Physical 512 improved
+prefill, but its second native repair failed the instruction-scope gate; it is
+not accepted. No saved setting or production default has changed. These results
+do not establish faster completed agent tasks generally.
 
 ## Batch screen
 
@@ -46,6 +46,54 @@ gpu04-fixed-baseline-prefill-b; gpu04-batch-{256-128,1024-128,512-64,512-256,512
 physical512-extension-checks.log. All probes used fixed measurement revision
 7a84fda. The prior private loader source is preserved as
 hardware-before-physical512-v3.py.
+
+## Native task follow-up
+
+The first matched physical-128/512 block used the same fixed software, physical
+32768, GPU 0.4, one checkpoint, eight slots, unified Q8 GPU cache, flash attention
+and evaluation batch 512. Each block started with an explicit verified reload.
+Native terminal settings were General/on-demand tools, logical 16384, output
+2048, temperature 0.1 and default reasoning. Original independent graders and
+the identical private file scope remained unchanged.
+
+| Task | Physical 128, seconds | Physical 512, seconds | Requests per arm | Quality |
+| --- | ---: | ---: | ---: | --- |
+| Multi-step math | 30.619 | 34.877 | 1 / 1 | Both pass |
+| Inclusive-range repair | 156.833 | 120.644 | 5 / 5 | Both pass |
+
+The repair improved by 23.1%, while math became 13.9% slower. Their combined
+native time improved by 17.0% in this first pair. Math generated 186 versus 266
+tokens, explaining why faster prompt processing did not imply a faster answer.
+The repair generated 991 versus 882 tokens, so its total saving cannot be
+attributed entirely to batch size. First-event delays at its first request and
+expanded-tool request fell from 9.515/25.405 to 3.879/8.427 seconds. Those delays
+include provider dispatch and are not exact backend prefill durations.
+
+All four tasks passed completion, original grading, file scope and cleanup.
+Saved bytes remained unchanged. The candidate's minimum free RAM/VRAM were
+7.309/1.927 GiB; these observations do not predict larger-context allocation.
+The predeclared reversed pair also reloads each block to avoid giving just one
+arm warm repeated state. No setting is accepted from the first pair alone.
+Evidence: e24/hardware-screen-extension-plan.json;
+hardware_trials/batch-tasks-{128-a,512-a}-{math,repair}, their load records and
+batch-task-pair-a-review.json.
+
+After a fresh identical reload, the second physical-512 math run passed in
+24.768 seconds. Its repair completed in 195.596 seconds with seven requests and
+passed independent code assertions. It also attempted a bash command despite
+the identical explicit no-shell fixture instruction. The scope guard blocked
+that call, so the full task failed. Cleanup verified idle and unchanged saved
+configuration. The candidate sequence stopped before the planned second 128
+control; there is no complete reversed passing pair. Do not attribute this one
+instruction-following failure causally to batch size or weaken the scope grade.
+Physical 512 is not accepted under the predeclared quality gate.
+
+The independently identified physical-256 candidate now uses the same math and
+repair fixtures, software and controls. If it passes, a fresh physical-128 block
+will supply the adjacent reversed control. The earlier 128-a result remains an
+exploratory comparison, not a newly completed adjacent pair. Evidence:
+e24/physical256-task-plan.json, hardware_trials/batch-tasks-512-b-{math,repair}
+and the candidate's source-pinned load/worker records. No failed trial is retried.
 
 ## Cache precision and flash-attention screen
 
