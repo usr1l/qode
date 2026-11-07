@@ -35,7 +35,7 @@ the three variants over three repetitions. Original graders require all input
 reads, exact aggregate fields, preserved files, hidden repair assertions and an
 actual requested Python test execution. Logical context is 16384, output limit
 2048, temperature 0.1 and default reasoning. Loaded physical settings are pinned
-per block. No real-model E18 result exists yet.
+per block. No real-model result existed at this preparation checkpoint.
 
 Before its first live run, scoped-v3 adds identical explicit fixture restrictions
 to all three arms. A private native guard reuses the E24 path/symlink checks,
@@ -56,3 +56,38 @@ Evidence and source hashes: e18/controlled-scope-v3.log and scoped-v3-contract.j
 under the private efficiency evidence root. The earlier runner is archived as
 live-before-scope-v3.py. Complete live latency/quality, Standard-web composition
 and lifecycle gates remain required before acceptance.
+
+## Live screening decision, 2026-11-07
+
+Reject selective PTC adoption. On the same Q6 model with physical context 32768,
+GPU ratio 0.4, one checkpoint, eight slots, unified Q8 KV and batches 512/128,
+neither PTC arm completed the aggregation fixture before an observed failure loop
+was stopped by the owner. These are incomplete attempts, not latency samples.
+No generation deadline or automatic retry was used.
+
+The ordinary direct control completed in 188.639 seconds and read all three
+inputs without modifying files. It failed the original grade: extra prose
+violated the format contract, and it omitted active record B, returning quantity
+15 and total 970 instead of 17 and 1570. Its result does not provide a passing
+latency baseline.
+
+The full PTC attempt was interrupted at 258.766 seconds after repeated Python
+imports were rejected by the explicit JavaScript fixture scope. A later native
+read reported `read aborted`; this is distinct from a path-scope denial. The
+separate selective attempt was interrupted at 259.163 seconds after two denied
+imports and further invalid Python or mixed-language programs. Neither read all
+inputs or returned a complete answer. Both workers exited 130. Do not attribute
+missing final answers to arithmetic accuracy or report partial durations as
+completed-task times.
+
+The selective screen was explicitly declared after stopping the full controller.
+Its CLI variant selection changed only which arm ran; the fixture, grader and
+scope remained unchanged. Later repair/repetition/web acceptance gates were not
+run because this candidate had no passing task result. This rejects the tested
+candidate; it does not establish that every PTC design is unsuitable.
+
+Both cleanups confirmed the exact loaded instance idle, zero queued predictions,
+zero reservations and unchanged saved configuration bytes. Final available host
+RAM was 5.272 GiB. Private evidence: e18/scoped32k-gpu04-a,
+e18/selective32k-gpu04-a and selective-after-control-stop-plan.json. Isolated
+candidate commits 0fca812/e164a67 remain preserved and unmerged.

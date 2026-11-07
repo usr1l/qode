@@ -128,7 +128,11 @@ retention/latency benefit exists. Preserve all isolated candidates and evidence.
 Cleanup confirmed idle, zero queue/reservations, unchanged saved bytes and
 5.844 GiB free RAM. Integration's independent test-driver cleanup passed all
 three focused checks, including real detached Chrome; no admission code was
-copied. The current real controller is e18/scoped32k-gpu04-a. Inspect it before
+copied. E18's direct control failed its completed grade; full and selective PTC
+were owner-stopped after repeated invalid programs. Neither provides completed
+latency evidence. Both cleanups confirmed idle and zero queue/reservations.
+E18 is rejected and its isolated candidate remains unmerged. The current real
+controller is hardware_trials/gpu04-fixed-baseline-prefill-b; inspect it before
 another inference or mutation. The backend
 log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
@@ -158,8 +162,9 @@ checks passed in 14.213 seconds, including denied direct/nested outside reads,
 denied PTC host-module imports, retained parallel reads and actual requested test
 execution. The source check is not a general hostile-JavaScript security boundary;
 native permissions/sandbox remain unchanged. See e18/scoped-v3-contract.json.
-A completed failing selective candidate stops later arms without retry. No
-real-model E18 trial exists yet. E01 checkpoint memory/cancellation/
+A completed failing selective candidate stops later arms without retry. Live
+screens subsequently rejected this candidate; see benchmarks/selective-ptc-experiments.md.
+E01 checkpoint memory/cancellation/
 resume/capacity, E19 concurrency, E20 retention, E21 hardware factors, E22 installed
 model feasibility and E23 speculation remain unfinished. The detached background
 compaction proposal lacks a supported native transaction seam. All installed

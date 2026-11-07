@@ -94,7 +94,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | exact admission rejected; measurement reuse accepted |
 | E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | rejected |
 | E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | rejected |
-| E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | implemented-for-test |
+| E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and selective SDK prototype; live aggregation exposed repeated invalid programs; no passing task pair | rejected |
 | E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | measuring |
 | E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | investigating |
 | E21 | Physical context, offload, batches and KV precision affect serving speed | One factor at a time, then interactions; memory reserve and quality; distinguish physical allocation from logical chat budget | measuring |
@@ -1183,10 +1183,17 @@ runner preserves its original aggregation and executed-repair graders and now
 uses identical explicit fixture scope across arms. Five controlled native checks
 passed, including denied direct/nested outside reads, denied PTC host imports,
 retained parallel reads and actual test execution. A completed failing selective
-candidate stops later arms without retry. These checks use simulated providers;
-no live model E18 comparison or Standard-web acceptance follows. See
+candidate stops later arms without retry. These checks used simulated providers;
+at this checkpoint no live model or Standard-web acceptance existed. See
 [the PTC report](benchmarks/selective-ptc-experiments.md) for source hashes,
 scope limits and the remaining gates.
+
+The subsequent live screen rejects this candidate. The direct control completed
+but failed format and arithmetic checks. Full and selective PTC repeatedly
+generated invalid or prohibited programs and were owner-interrupted without
+completed answers. Partial durations establish no latency comparison. Exact
+idle cleanup and unchanged saved settings were verified after both stops. The
+candidate remains isolated; see the PTC report for results and evidence paths.
 
 ### E19: four-slot follow-up exposed a compatibility-lock race
 
