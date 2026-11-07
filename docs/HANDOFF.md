@@ -88,9 +88,16 @@ twelve requests with original grades passing, idle cleanup and unchanged setting
 Its nine quality requests took 650.153 s versus 622.274 s for earlier GPU-0.5
 cases, a 4.3% observed task-time change despite about 30% higher decode throughput.
 The load blocks were ordered and output counts varied; this is not acceptance.
-Root is now running e03/native-gpu03-sampling-a: twelve native turns comparing
-0.1/0.0 temperature on two repair fixtures. Inspect its process and durable
-progress before any other inference or mutation.
+The native temperature screen completed five passing repairs, then root stopped
+its third zero-temperature candidate after eight irrelevant web searches with
+no edit progress. Native exit 130 cleaned up normally; SDK state was idle with
+zero reservations and the original saved hash. Temperature-zero adoption is
+rejected; the cancelled duration is not a completed-task result. Six subsequent
+planned turns did not run. A separate temperature-0.6 hypothesis follows the
+publisher's model card and remains untested.
+Root is now running catalog_trials/coding32k-checkpoint1-a, twelve E05 native
+turns with temperature 0.1 and unchanged physical settings. Inspect its process
+and durable progress before any other inference or mutation.
 
 Selective host process inspection confirmed --ctx-size 32768 --parallel 8 with
 unified KV. This is a shared 32K pool, so the remaining four-by-16K capacity test

@@ -729,6 +729,37 @@ base_prediction.py helper, and e03/official-sampling-source.json. The archived
 model card records upstream revision c202236235762e1c871ad0ccb60c8ee5ba337b9a
 and its full-file hash. This research changed no active trial parameters.
 
+### E03: temperature-zero adoption rejected after native stall
+
+The native-gpu03-sampling-a repair_bounds screen completed five graded turns.
+All three temperature-0.1 controls passed, taking 265.025, 218.292 and 269.169 s
+with 11, 8 and 10 model requests. The first two zero-temperature candidates also
+passed, taking 163.201 and 303.479 s with 7 and 8 requests. The first pair favored
+zero; the second favored 0.1. Those complete pairs establish no consistent gain.
+
+The third zero-temperature turn entered eight irrelevant web searches after
+repeated reads of its two-line fixture and made no edit. Root explicitly
+interrupted the observed stall at 244.586 s and eleven model requests. Native
+exit was 130; the private worker returned 1 because its completion check rejected
+the interrupted turn. Normal cancellation needed no forced cleanup. SDK state
+then verified the same instance idle, queue zero, no inference reservations and
+the original saved-configuration hash. Neither the unfinished file's failing
+assertions nor missing final-stream usage is recorded as a completed wrong answer.
+Its elapsed time is not included in successful-task latency comparisons.
+
+Decision: reject adopting temperature zero from this screen. Direct checks had
+passed, but the native task-time gain was inconsistent and the stalled third
+candidate did not establish usable completion. Six planned read/edit/test turns
+were not started after the interruption. No setting or production implementation
+changed. Evidence: e03/native-gpu03-sampling-a/review.json, root-stop.json and
+root-cleanup.json, alongside all original traces. E03's separately recorded
+publisher-temperature hypothesis remains open.
+
+Root next started catalog_trials/coding32k-checkpoint1-a, the original E05
+AB/BA comparison with editing/shell tools explicitly available at the first
+request. It retains temperature 0.1 and the same loaded configuration. This
+addresses the observed discovery detours without adopting the rejected sampler.
+
 ### E20: detached background compaction is unsupported by the native API
 
 The installed 0.2.1-rc.5 service exposes complete compactIfNeeded/compactNow
