@@ -4,292 +4,77 @@ Updated 2026-11-07. Verify Git and live service state before relying on observat
 
 ## Response-efficiency experiments in progress, 2026-11-07
 
-The active integration branch is feat/response-efficiency, based on verified
-initial dev/origin-dev e58bcf1. The optimization goal remains active and unfinished.
-Nothing from this branch has merged into dev or been pushed. Preserve unrelated
-scripts/dev_runtime in the primary checkout. EFFICIENCY_EXPERIMENTS.md owns the
-full decision ledger; detailed reports and private evidence retain chronology.
+Integration: feat/response-efficiency in the response-efficiency worktree.
+Initial dev/origin-dev was e58bcf1. Nothing from this work has merged into dev or
+been pushed. Preserve unrelated scripts/dev_runtime in the primary checkout.
+The goal remains active. E00-E23 have recorded decisions; E24 is unfinished.
+Read EFFICIENCY_EXPERIMENTS.md for the complete ledger and
+benchmarks/efficiency-combined.md for current combined verification. Historical details remain in the
+benchmark reports and private evidence, rather than duplicated live-state notes.
 
-Current checkpoint, superseding the historical live-state paragraphs below:
-E00-E23 have decisions; E24 combined verification remains. One checkpoint is the
-measured cache option, with saved defaults unchanged. Q6 is loaded at original
-131072 physical context, GPU0.3, eight slots, unified Q8 GPU cache, flash attention,
-512/128 batches and one temporary checkpoint. The original snapshot restores zero.
-The private session passed cancellation/resume, Q6-to-Q8 and Q8-to-Q6 recall;
-last recall was 42.800 seconds. Cleanup verified idle/zero queue/reservations.
-E22 retains Q6: feasible Q8 was slower; 27B Q4 hit the RAM guard, and BF16/Q5
-were deferred. E23 closes without speculation; no viable 27B MTP control exists.
-See benchmarks/efficiency-models.md. No held-out inference has started at this
-checkpoint; freeze the combined candidate before the predeclared matrix.
+Retained candidates, still subject to E24:
 
-Accepted integration changes:
+- E00: opt-in measurements and independent graders, 1ca2cc9/merge d266625.
+  Ordinary launches remain uninstrumented. Owned test-browser timeout cleanup
+  is 71c0c18; no generation deadline was added.
+- E13: session-ID helper extraction 25f8fe1/ce2dd2e, redundant native background
+  polling removal 65ca9a3, and unchanged synchronous measurement reuse d975822.
+  Initial, request and visible interface refresh paths remain; awaited compaction
+  remeasures. See efficiency-preparation.md and efficiency-polling.md.
+- E05: explicit per-chat Coding catalog, merge 1473599. Six live candidates
+  passed; three passing pairs saved 67.8%, 58.8% and 40.3%. General is default.
+  Earlier terminal/web/settings/draft/permission checks passed. See the catalog report.
+- E06: minimal discovery guidance a3dad65/a4578de. Earlier passing pairs saved
+  3.9% and 9.0%, but the current combined JSON gate found a candidate failure.
+  Do not claim final acceptance; evaluate the complete held-out comparison.
+- E19: shared legacy compatibility-probe lock 28fc915/22f4476 fixes concurrent
+  admission. Legacy owners and model mutations still require exclusive access.
+- E01: one checkpoint is the measured cache option. Four/eight added no clear
+  short replay advantage; saved machine defaults remain unchanged.
 
-- E00: opt-in measurement and independent graders, 1ca2cc9/merge d266625. Ordinary
-  launches remain uninstrumented; measurement alone is not a speed improvement.
-  Test-browser timeout cleanup is retained as 71c0c18 after three focused checks,
-  including an actual detached Chrome. It adds no generation deadline.
-- E13: unchanged session-ID validator extraction, 25f8fe1/merge ce2dd2e; redundant
-  native background model polling removed, 65ca9a3. Initial, request and visible
-  interface refresh paths remain. Unchanged synchronous context-pressure
-  measurement reuse is d975822; remeasure after awaited compaction.
-- E05: explicit per-chat Coding catalog, merge 1473599. All six live candidates
-  passed; three completed passing pairs saved 67.8%, 58.8% and 40.3%. General
-  remains the default. Actual terminal and Standard-web composition, settings,
-  drafts and native permission checks passed. See benchmarks/efficiency-catalog.md.
-- E06: minimal capability-search guidance, a3dad65/a4578de, with modest 3.9% and
-  9.0% savings in two completed passing pairs. See benchmarks/efficiency-discovery.md.
-- E19 correctness fix: simultaneous legacy-interface compatibility checks now
-  share their probe lock, 28fc915/merge 22f4476. Deterministic regression,
-  native lifecycle checks and the fresh one/two/four-chat block passed operational
-  checks. Real legacy owners and model mutations still require exclusive access.
+Other candidates were rejected, unsupported, or closed without a default change.
+Keep their evidence and isolated histories; do not merge rejected ancestries.
+E15 exact-admission branches remain isolated, including 6728f826, 7738bfe and
+09eea2a. E18 selective PTC remains unmerged. E21 retains hardware defaults after
+mixed or failed complete-task gates. E22 retains Q6: feasible Q8 was slower;
+27B Q4 hit the RAM reserve and BF16/Q5 were deferred. E23 retains no speculation;
+9B lacks bundled MTP heads, and no viable 27B control was established. The model
+report records warnings, guarded stops, estimates and their limits.
 
-These changes still require E24 combined held-out and lifecycle verification.
-The catalog/guidance default suite found 384 tests, 294 passing and 90 explicit
-skips. Forty-two affected native checks passed, as did model-service, compilation,
-Bash and whitespace checks. These are earlier checkpoints, not verification of
-future changes. Three terminal UI checks used the primary checkout's pinned
-library through an owned temporary symlink that was removed afterward.
+Root owns real inference and temporary model changes. Use normal coordination,
+one loaded model, owner cancellation and exact SDK cleanup checks. Never blindly
+clear uncertain reservations. Preserve user servers, drafts, histories, profiles
+and weights. No automatic generation retry or deadline exists. Load/inference
+RAM guards use 2/2.25 GiB and VRAM 0.5 GiB; wider concurrency raises RAM reserves.
+These reactive guards do not guarantee allocations or prevent between-sample overshoot.
 
-Closed without retaining their candidates: E02 non-thinking (accuracy failures),
-E03 sampling/default-output changes (mixed task-time results), E04 compact catalog
-(regression and file-scope violation), E06 empty skill loader (no passing completed
-latency pairs), E07 ranking (identical results for observed searches), E08 generic
-MCP machinery (no benefiting installed catalog), E09 deferred web guidance
-(discovery stall), E10 tool ordering (no observed checkpoint reuse), E11 stateful
-transport (no matched-cache latency benefit), E12 persistent ACP (resume failure
-after model switching), E14 pooling (no reproducible local benefit), E16 structured
-previews (format/scope failures), and E17 extra scheduler (native bounded I/O
-already exists). Preserve evidence and isolated branches; do not merge rejected
-experiment ancestries. E03 retains temperature 0.1 and output limit 2048. Its
-0.6 screen passed all grades but produced only 6.3% native Coding savings and
-mixed direct-task timing, including an 11.5% math regression.
+Current load: Q6 physical 131072, GPU0.3, eight slots, unified Q8 GPU cache,
+flash attention, 512/128 batches, and one temporary checkpoint. This reconstructs
+the original profile except checkpoints 0 to 1. Saved bytes remain unchanged.
+Final original restoration uses e01/original.json, not any GPU0.4 experiment anchor.
+One private session passed cancellation/resume, checkpoint reload, Q6-to-Q8 and
+Q8-to-Q6 recall. Each cleanup verified idle and zero queue/reservations.
 
-Live model and resource ownership:
+Frozen E24 variants: efficiency-final-baseline at e58bcf1 and
+efficiency-final-candidate at 846fc06. Do not change either during the matrix.
+Private plan, controllers and evidence: ~/outputs/qode-response-efficiency/e24.
+General held-outs use three counterbalanced pairs per case per interface.
+Completed terminal JSON: baseline 3/3, candidate 2/3, with fences in its first
+answer. Both passing pairs were slower. Arithmetic passed 3/3 per arm with mixed
+timings. The first baseline repair passed code assertions but failed scope after
+an invalid skill lookup. Preserve every original grade and failed attempt.
+Controlled Standard-web allow-once/second-denial checks passed both catalogs;
+the first verifier attempt failed closed and its selector correction is archived.
+No live quality prompt, grader or production permissions changed.
 
-Root owns real inference and temporary model changes. Normal exclusive/shared
-coordination, one loaded model, owner cancellation and unresolved-state checks
-remain mandatory. Preserve user browser servers, drafts, histories and saved
-configuration. No automatic generation retry or deadline was added. Private load
-and inference guards use 2/2.25 GiB host RAM and 0.5 GiB VRAM reserves; wider
-concurrency gates can require more. SDK estimates do not guarantee free memory.
-
-The batch-screen baseline Q6 load has physical context 32768, GPU ratio 0.4,
-one checkpoint, eight prediction slots, unified Q8 KV, flash attention and batches
-512/128. The preceding GPU-0.4 eight-slot load was captured at
-hardware_trials/gpu04-eight-slots-anchor-a/anchor.json. Only slot count changed.
-The four-slot load passed exact verification with no warnings; all six diagnostic
-prefill/replay probes passed, with at least 4.820 GiB RAM and 1.990 GiB VRAM free.
-Cold/replay medians were 21.981/0.835 seconds, versus 20.724/0.831 at eight slots.
-These ordered short diagnostics establish no complete-task benefit. Evidence is
-under hardware_trials/gpu04-four-slots-{load,prefill}-a. Saved defaults remain
-unchanged. Final restoration uses e01/original.json (131072 context, zero
-checkpoints, GPU 0.3, eight slots), not the temporary GPU-0.4 anchor.
-
-The first four-slot concurrency block, e19/gpu04-slots4-live-a, stopped after
-one of two simultaneous clients failed before forwarding. A transient exclusive
-legacy-lock probe falsely rejected another current client. Fix 28fc915 uses a
-shared compatibility probe, preserving real legacy-owner rejection and exclusive
-model mutation. The deterministic regression failed before and passed afterward.
-All 12 installed DeepSeek checks passed. Default discovery passed 295 tests with
-90 optional skips on a serial rerun; the first run hit an unrelated setup-terminal
-cancellation timeout, which also passed independently. A new immutable baseline
-checkout, efficiency-live-concurrency-fixed, carries only this fix over 7c8d14e.
-The corrected block e19/gpu04-slots4-fixed-live-a completed all six batches.
-Short width-one/two/four times were 40.826/60.689/99.256 seconds; 4K times were
-64.828/81.578/161.908 seconds. All fourteen answers retained their own four
-expected fields but failed strict JSON because of fences. There were no admission
-errors or resource stops. Idle cleanup verified zero queue/reservations, unchanged
-saved bytes and 4.770/1.990 GiB free RAM/VRAM. The matched eight-slot block also
-completed: short times 41.157/56.379/102.379 seconds; 4K times
-62.587/75.509/165.230 seconds. Its fourteen semantic diagnostics passed and all
-strict-format grades failed on fences. There were no operational errors or
-memory stops. Reject a slot-default change from the small mixed differences.
-The compatibility fix remains accepted. See benchmarks/efficiency-concurrency.md
-and e19/gpu04-slot-comparison.json. Last cleanup confirmed idle, zero queue/
-reservations, unchanged saved bytes and 4.913/1.918 GiB free RAM/VRAM.
-The 32K estimated-admission control, e15/retention32k-gpu04-estimate-r1, stopped
-on turn five after the provider silently reduced max_tokens from 2048 to one.
-Four ACK turns completed; no final retention grade exists. Actual input was
-20805 tokens, native estimation was 25423, and Pi's separate character estimate
-plus 4096-token reserve caused the clamp. This was not an allocation failure.
-Cleanup confirmed idle, zero queue/reservations and unchanged saved bytes.
-The old exact prototype also falls back on clamped caps, so its matching live
-arm was not started. A revised candidate in efficiency-counting-cap restores
-only a reduced known cap after exact input-plus-output admission. A controlled
-terminal regression failed before and passed after the change. The candidate
-is committed as 7738bfe, with 16 affected native/counter checks and two Standard
-web checks passing; default discovery passed 299 with 99 optional skips.
-The revised live arm, e15/retention32k-cap-exact-r1, completed six exact ACK turns
-and all six input counts matched backend usage. It failed on turn seven because
-the native summary dispatch still received a one-token allowance despite 21195
-actual input tokens. No final retention grade exists. Cleanup confirmed idle,
-zero queue/reservations and unchanged saved bytes. The new isolated candidate
-3ed792a in efficiency-counting-summary counts native summaries without recursive
-compaction. Controlled native and four-turn Standard-web transactions passed;
-default discovery passed 299 with 101 optional skips on a serial run. Its first
-live attempt was resource-cancelled during turn one, with no completed grade.
-An orphaned owned Chrome from the earlier fixture timeout was closed and absence
-verified. Candidate 09eea2a adds tested driver timeout cleanup only; its admission
-code matches 3ed792a. After reviewed warning/absence handling, the same physical
-control was reloaded and exactly verified, with 5.642 GiB RAM initially free.
-The fresh block completed nine turns in 642.122 seconds, including one native
-summary. All ten dispatched counts matched backend usage. The final answer
-failed the strict format grade and matched only seven of ten field values in
-the separate diagnostic. Reject E15 exact-admission adoption; no passing paired
-retention/latency benefit exists. Preserve all isolated candidates and evidence.
-Cleanup confirmed idle, zero queue/reservations, unchanged saved bytes and
-5.844 GiB free RAM. Integration's independent test-driver cleanup passed all
-three focused checks, including real detached Chrome; no admission code was
-copied. E18's direct control failed its completed grade; full and selective PTC
-were owner-stopped after repeated invalid programs. Neither provides completed
-latency evidence. Both cleanups confirmed idle and zero queue/reservations.
-E18 is rejected and its isolated candidate remains unmerged. No real controller
-is currently running. The last completed block is e19/gpu04-128k-cancel-live-a;
-its root-cleanup confirms idle, zero queue/reservations and unchanged saved bytes.
-Inspect current state before another inference or mutation. The backend
-log used is 2026-11-07.1.log; verify rotation for later trials. Unified
-32K is one shared pool, not four or eight independent 32K allocations. Four
-16K inputs plus output reserve require a larger verified physical pool.
-
-Latest rejected E16 evidence, e16/live/scoped32k-gpu04-a: two completed candidates
-recovered all five facts but failed the original format requirement; one also
-attempted a prohibited web_fetch call, blocked by the private fixture guard.
-The completed baseline missed two fields. A later baseline was resource-stopped
-at 1.728 GiB free RAM, with no completed quality result. Cleanup verified idle,
-zero queue/reservations and unchanged saved bytes. See
-benchmarks/tool-preview-experiments.md. Do not regrade embedded JSON as a pass.
-
-Remaining candidates and gates:
-
-E15 is closed without exact-admission adoption. Its independent synchronous
-measurement reuse remains accepted. Candidates 6728f82, 7738bfe and 3ed792a/
-09eea2a remain isolated; preserve partial 16K attempts and complete failing 32K
-results. The Pi output-clamp limitation remains documented. Initial supported
-counting matched 56/56 measurements, and the final ten dispatched counts matched,
-but counting accuracy alone did not establish passing retained answers or speed.
-
-E18 selective PTC remains isolated at 0fca812/e164a67 in efficiency-thinking.
-Its private direct/full/selective runner now uses scoped-v3 fixtures with the
-original graders and identical explicit restrictions across arms. Five controlled
-checks passed in 14.213 seconds, including denied direct/nested outside reads,
-denied PTC host-module imports, retained parallel reads and actual requested test
-execution. The source check is not a general hostile-JavaScript security boundary;
-native permissions/sandbox remain unchanged. See e18/scoped-v3-contract.json.
-A completed failing selective candidate stops later arms without retry. Live
-screens subsequently rejected this candidate; see benchmarks/selective-ptc-experiments.md.
-E01 checkpoint memory/cancellation/
-resume/capacity, E22 installed
-model feasibility and E23 speculation remain unfinished. The detached background
-compaction proposal lacks a supported native transaction seam. All installed
-9B GGUFs lack MTP heads; conditional 27B MTP depends on actual memory feasibility.
-Hardware scripts and staged plans are under hardware_trials. Do not automatically
-accept load warnings or copy a different model's prompt template.
-
-E21's completed batch screen found a promising physical-batch effect: at fixed
-GPU 0.4 and evaluation batch 512, physical 128/256/512 had uncached diagnostic
-medians 21.230/11.981/7.237 seconds. All probes passed, but these are short
-non-thinking diagnostics. No task-quality or default adoption follows. Evaluation
-batches 256/1024 and physical 64 were slower. See benchmarks/efficiency-hardware.md.
-Completed KV screens used the original 512/128 anchor for one-factor
-comparison. The physical-512 extension was predeclared and changes only that
-field; eight private loader checks passed. Full-task and memory gates remain.
-F16, Q4 and CPU-resident Q8 cache each passed six probes without improving
-latency. Retain Q8 GPU cache for controls. The F16 flash-off load was cancelled
-at the 0.5 GiB VRAM reserve, before inference; exact absence and zero reservations
-were verified. No OOM was observed. Physical 16K and 64K each passed exact load
-verification and six short probes without improving uncached latency. The E20
-64K control completed in 387.839 seconds, nine requests and no compaction. All
-ACKs were exact, but final strict JSON failed and only six of ten field values
-matched exactly. Wording/schema mismatches are not proof of forgotten facts.
-Close E20 without a policy/default change. Cleanup verified idle, zero queue/
-reservations and unchanged saved bytes; see benchmarks/context-experiments.md.
-A 128K allocation passed exact verification from the same GPU0.4 control anchor,
-with no warnings. All six short probes passed, with 20.838/0.869-second
-distinct/replay medians and 0.667 GiB minimum free VRAM. Keep the 0.5 GiB guard.
-Read-only native calibration found 16478-token long inputs. Four inputs plus
-2048 output tokens each require 74104 tokens, within the shared 131072 pool.
-The one/two/four-chat long-input block completed in 126.574/257.563/497.630 seconds.
-All seven answers contained their own four fields but failed strict JSON due to
-fences. No resource stop, truncation or operational error occurred. Four-chat
-minimum free RAM/VRAM were 4.941/0.667 GiB. Cleanup confirmed idle, zero queue/
-reservations and unchanged saved bytes. See benchmarks/efficiency-concurrency.md.
-The separate short four-chat cancellation block completed operationally in
-84.287 seconds. Worker zero exited 130; the other three completed with their own
-four fields, still failing strict JSON. No resource or forced-cleanup failure
-occurred. Final idle/zero queue/reservations and saved bytes verified. Missing
-cancelled-worker usage is not an accuracy failure. The four-slot separate-cache
-comparison also completed all short/4K width-one/two/four batches. Times were
-37.196/55.648/122.949 and 46.977/107.124/148.632 seconds. All fourteen answers
-retained their fields but failed strict JSON. Mixed latency changes and lower
-VRAM headroom provide no default-change justification. Retain unified cache.
-Cleanup confirmed idle, zero queue/reservations and unchanged saved bytes.
-E19 closes with its compatibility-lock fix accepted and allocation defaults
-retained; combined-candidate concurrency and resume/model-switch remain E24 gates.
-The physical-batch task screen first passed math/repair at 128 and 512. Repair
-improved 156.833 to 120.644 seconds, while math slowed 30.619 to 34.877. The
-second 512 math passed in 24.768 seconds; its repair completed in 195.596 seconds
-and passed code assertions but attempted prohibited bash. The guard denied it,
-so the full scope grade failed. Do not accept 512 or claim it caused that one
-failure. The candidate sequence stopped before its second control. Physical 256
-is now loaded and exactly verified at GPU0.4/32K/checkpoint1/eight slots/unifiedQ8/
-flash/evaluation512. Its math passed in 34.563 seconds, but its repair repeated
-unchanged reads without editing or discovering the required tool. Root interrupted
-after observing four identical calls; six requests had started by cleanup. Exit
-130, no forced/resource cleanup, idle/zero queue/reservations and unchanged saved
-bytes were verified. Physical 256 is not accepted; no completed repair timing
-exists. The later control did not run. See the hardware report and
-e24/physical256-task-plan.json; preserve all failed evidence and saved bytes.
-E21 closes without a hardware-default change. The explicit four-checkpoint load
-from the original GPU0.4/32K/512-128 anchor passed six short probes at
-20.618/0.869-second distinct/replay medians, with matching control request hashes.
-The private integration session then passed begin, explicit admitted cancellation
-and recall. It retained the same session ID, temperature 0.1 and output limit
-2048; the cancelled worker exited 130 with no forced cleanup and the resume returned the
-original code. Evidence is e24/native-lifecycle-a. This does not establish model
-switch or final combined acceptance. Eight checkpoints passed all six probes at
-21.431/0.834-second distinct/replay medians, and same-session recall also passed
-after that reload. Neither larger count supplies a clear replay advantage over
-one. The private session remains available for alternate-model recall checks.
-N-gram-simple is now loaded from the original GPU0.4/32K/checkpoint1/512-128
-anchor, with no separate draft model. Its native math/repair passed in
-32.013/160.120 seconds, without an observed task-time gain. The repair's six
-backend counters accepted 71 of 93 drafted tokens; process metadata confirmed
-the actual ngram-simple flag. Do not confuse 76.3% draft acceptance with model
-accuracy. This option is rejected; conditional 27B MTP remains open.
-The first Q8 GPU0.3 attempt crossed the VRAM guard at 0.447 GiB with 3.697 GiB
-RAM still free. Cleanup verified exact absence and unchanged saved bytes. The
-explicit reviewed GPU0.2 adaptation changed only offload relative to that Q8
-profile; eight offline loader checks passed. Its load completed and exactly
-verified at 32K/eight slots/checkpoint1/unifiedQ8GPU/flash/512-128, leaving
-3.794 GiB RAM and 1.248 GiB VRAM free. Q8 is now loaded, with no inference yet.
-No target template was copied from Q6. The private session is ready for actual
-alternate-model recall before quality/latency screening. Evidence is under
-hardware_trials/q8-*, including both reviewed attempts and warning records.
-Final restoration still uses e01/original.json.
-
-E24's private predeclared plan and runner are under e24. Native terminal/web scope
-checks, source checks and completion/cancellation classification passed controlled
-providers; no real held-out case has run. A later private worker extension adds
-explicit shared-session state and narrowly scoped one-time approval controls.
-Its first controlled run passed five of six checks. The approval fixture failed
-closed because the private callback expected an object while native approval
-arguments arrived as JSON text. After JSON parsing, both affected native
-session tests passed in 5.960 seconds: same-session history/settings survived
-resume, and the exact one-time write grant did not authorize a later write.
-No production permission code changed. See e24/session-extension-plan.json.
-The later hardware-screen and lifecycle-controller extensions passed four
-controlled classification checks and seven installed terminal/web/session checks.
-The latter took 15.147 seconds. The lifecycle driver has not run real steps yet;
-see e24/session-lifecycle-plan.json and controlled-native-extensions-final-a.log.
-The same explicit file-tool scope is
-appended to both arms, original graders remain unchanged, and attempted forbidden
-calls fail the scope grade. This is private verification, not production policy.
-Freeze the combined candidate after remaining decisions, run paired held-out
-terminal/web cases and separate permissions/cancellation/resume/model-switch/
-four-chat/cache gates, then update documentation and review actual staged changes.
-Only after all experiment decisions and combined gates complete, merge into dev
-and push using the user's existing authorization. Do not mark the goal complete
-earlier or replace unknown results with preparation success.
+Next: finish the current fixed-candidate matrix and explicit secondary Coding
+repair comparison, decide any regression removal, verify the resulting candidate,
+run combined four-chat short/16K-input capacity and required serial checks, restore
+or explicitly adopt a fully verified physical profile, consolidate docs, review
+staged scope, merge dev and push under existing authorization. Tests must not
+compete with timed inference. Existing native and default checks are historical
+checkpoints until rerun on the final accepted code. No completion claim is valid
+before the release decision, final model cleanup and verified merge/push.
 
 ## Efficiency audit and experiment plan, 2026-11-06
 
