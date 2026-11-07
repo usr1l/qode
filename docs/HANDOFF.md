@@ -243,12 +243,29 @@ unchanged. This is private verification scaffolding, with no live held-out run
 or production policy change. See e24/runner-contract.json and controlled-native-a.log.
 Final candidate freezing, actual paired trials and all lifecycle gates remain.
 
-The current active inference controller is e15/retention16k-exact-r1, the
-fresh native exact-counting arm for the same retention fixture.
-Physical settings remain 32K, one checkpoint, GPU 0.3, eight slots and unified KV.
-Inspect it before another inference or model mutation. The active backend log
-is 2026-11-07.1.log. User memory remains shared with other programs; free RAM
-measured 3.53 GiB after the tool trials despite the earlier 6.69 GiB snapshot.
+The exact arm e15/retention16k-exact-r1 was resource-stopped on turn six when a
+sample reached 1.693 GiB free RAM. Five exact-ACK turns completed. Seven counts
+took 531.1 ms total, with all five completed agent counts matching backend usage.
+Compaction moved from turn three to four; full latency/retention is still
+unverified. Cancellation cleaned up without force, preserving idle model state
+and saved bytes. Free RAM recovered to 2.539 GiB. The reviewed result explicitly
+separates resource cancellation from accuracy failure; E15 remains unaccepted.
+
+The GPU-0.4 follow-up load succeeded with no preflight warnings and exact
+configuration verification. It retains physical context 32K, one checkpoint,
+eight slots, unified Q8 KV and batches 512/128. Initial idle free RAM/VRAM were
+4.399/1.959 GiB; after six passing prefill probes they were 3.529/1.918 GiB.
+Three cold prompts took 19.816-20.724 seconds; exact repeats took 0.819-0.871
+seconds. Backend windows showed 3499 versus four evaluated tokens. This is
+temporary diagnostic configuration, not an accepted profile or a saved default.
+Evidence: hardware_trials/gpu04-memory-followup-{load,prefill}-a.
+
+The current live controller is e16/live/scoped32k-gpu04-a, three counterbalanced
+pairs of the controlled-scope structured-preview fixture. Both arms pin the
+same GPU-0.4 instance/configuration. Inspect this controller before another
+inference or mutation. The backend log is 2026-11-07.1.log. All saved bytes remain
+unchanged; host memory remains shared and variable. E15 retention needs a new
+feasible matched block rather than comparing its two interrupted arms.
 
 Three installed-terminal
 keyboard/layout/settings checks additionally passed after reusing the primary
