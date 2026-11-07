@@ -24,9 +24,13 @@ Accepted integration changes:
   drafts and native permission checks passed. See benchmarks/efficiency-catalog.md.
 - E06: minimal capability-search guidance, a3dad65/a4578de, with modest 3.9% and
   9.0% savings in two completed passing pairs. See benchmarks/efficiency-discovery.md.
+- E19 correctness fix: simultaneous legacy-interface compatibility checks now
+  share their probe lock, 28fc915/merge 22f4476. Deterministic regression,
+  native lifecycle checks and the fresh one/two/four-chat block passed operational
+  checks. Real legacy owners and model mutations still require exclusive access.
 
 These changes still require E24 combined held-out and lifecycle verification.
-The latest affected default suite found 384 tests, 294 passing and 90 explicit
+The catalog/guidance default suite found 384 tests, 294 passing and 90 explicit
 skips. Forty-two affected native checks passed, as did model-service, compilation,
 Bash and whitespace checks. These are earlier checkpoints, not verification of
 future changes. Three terminal UI checks used the primary checkout's pinned
@@ -56,7 +60,7 @@ and inference guards use 2/2.25 GiB host RAM and 0.5 GiB VRAM reserves; wider
 concurrency gates can require more. SDK estimates do not guarantee free memory.
 
 The latest verified temporary Q6 load has physical context 32768, GPU ratio 0.4,
-one checkpoint, four prediction slots, unified Q8 KV, flash attention and batches
+one checkpoint, eight prediction slots, unified Q8 KV, flash attention and batches
 512/128. The preceding GPU-0.4 eight-slot load was captured at
 hardware_trials/gpu04-eight-slots-anchor-a/anchor.json. Only slot count changed.
 The four-slot load passed exact verification with no warnings; all six diagnostic
@@ -76,9 +80,17 @@ All 12 installed DeepSeek checks passed. Default discovery passed 295 tests with
 90 optional skips on a serial rerun; the first run hit an unrelated setup-terminal
 cancellation timeout, which also passed independently. A new immutable baseline
 checkout, efficiency-live-concurrency-fixed, carries only this fix over 7c8d14e.
-The next live block is e19/gpu04-slots4-fixed-live-a, using fresh calibration and
-the same loaded model. Check its state before other inference or mutation. The
-backend log used is 2026-11-07.1.log; verify rotation for later trials. Unified
+The corrected block e19/gpu04-slots4-fixed-live-a completed all six batches.
+Short width-one/two/four times were 40.826/60.689/99.256 seconds; 4K times were
+64.828/81.578/161.908 seconds. All fourteen answers retained their own four
+expected fields but failed strict JSON because of fences. There were no admission
+errors or resource stops. Idle cleanup verified zero queue/reservations, unchanged
+saved bytes and 4.770/1.990 GiB free RAM/VRAM. The next block compares eight slots
+on the same corrected code and GPU-0.4 configuration. Its load passed without
+warnings at hardware_trials/gpu04-eight-slots-fixed-load-a; calibration and live
+artifacts use e19/gpu04-slots8-fixed-{calibration,live}-a. Inspect live state before
+another operation. The backend log used is
+2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
 16K inputs plus output reserve require a larger verified physical pool.
 
@@ -104,8 +116,14 @@ exists. Preserve e15/retention16k-{estimate,exact}-r1 and their review JSON. Use
 new feasible matched block; do not compare incomplete totals as completed tasks.
 
 E18 selective PTC remains isolated at 0fca812/e164a67 in efficiency-thinking.
-Its private direct/full/selective runner and scope grader passed controlled
-checks; no real-model E18 trial exists yet. E01 checkpoint memory/cancellation/
+Its private direct/full/selective runner now uses scoped-v3 fixtures with the
+original graders and identical explicit restrictions across arms. Five controlled
+checks passed in 14.213 seconds, including denied direct/nested outside reads,
+denied PTC host-module imports, retained parallel reads and actual requested test
+execution. The source check is not a general hostile-JavaScript security boundary;
+native permissions/sandbox remain unchanged. See e18/scoped-v3-contract.json.
+A completed failing selective candidate stops later arms without retry. No
+real-model E18 trial exists yet. E01 checkpoint memory/cancellation/
 resume/capacity, E19 concurrency, E20 retention, E21 hardware factors, E22 installed
 model feasibility and E23 speculation remain unfinished. The detached background
 compaction proposal lacks a supported native transaction seam. All installed

@@ -1054,6 +1054,18 @@ Evidence: e20/background-feasibility.txt and e20/public-api-evidence.json, cover
 and implementation, and dsh-agent-loop runMaintenance. Controlled ownership test:
 [tests/test_compaction_safety.py](../tests/test_compaction_safety.py).
 
+### E18: scoped complete-task runner ready, no live acceptance
+
+Candidate 0fca812/e164a67 remains isolated. The private direct/full/selective
+runner preserves its original aggregation and executed-repair graders and now
+uses identical explicit fixture scope across arms. Five controlled native checks
+passed, including denied direct/nested outside reads, denied PTC host imports,
+retained parallel reads and actual test execution. A completed failing selective
+candidate stops later arms without retry. These checks use simulated providers;
+no live model E18 comparison or Standard-web acceptance follows. See
+[the PTC report](benchmarks/selective-ptc-experiments.md) for source hashes,
+scope limits and the remaining gates.
+
 ### E19: four-slot follow-up exposed a compatibility-lock race
 
 A fresh GPU-0.4 anchor and an exactly verified same-model load changed only
@@ -1097,6 +1109,20 @@ Python compilation, Bash syntax and whitespace checks passed. Preserve the
 e19/legacy-lock-*.log files and the original failed live block. Both slot arms
 will use the corrected measurement revision so code remains fixed within that
 comparison.
+
+The corrected four-slot block e19/gpu04-slots4-fixed-live-a completed every
+predetermined batch. Short width-one/two/four times were 40.826/60.689/99.256
+seconds; 4K times were 64.828/81.578/161.908 seconds. The fourteen answers all
+retained their own four expected field values, with no foreign identity, but
+failed the unchanged strict JSON grade because of Markdown fences. Each batch
+had the intended one/two/four overlapping admitted requests; this includes
+prefill and queue time and does not itself prove simultaneous decoding. No
+admission error, forced cleanup or memory stop occurred. Minimum sampled free
+RAM/VRAM across the block were 4.412/1.990 GiB. Final SDK state was idle with
+zero queue/reservations and unchanged saved bytes. Accept the concurrency
+correctness fix and merge it into integration as 22f4476; do not infer a faster
+slot profile from this one load block or count its strict-format failures as
+passing answers. The matched eight-slot comparison remains next.
 
 ### E19: first concurrency batches and intentional pause
 
