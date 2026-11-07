@@ -893,6 +893,15 @@ Evidence: hardware_trials/gpu04-memory-followup-load-a and
 hardware_trials/gpu04-memory-followup-prefill-a. The subsequent software pairs
 pin this same temporary physical configuration in both arms.
 
+The subsequent batch screen found no benefit from evaluation batches 256/1024
+or physical batch 64. Physical batches 256 and 512 reduced the distinct-input
+median from 21.230 seconds to 11.981 and 7.237 seconds, respectively. All 36
+short diagnostic requests passed and matched their request hashes across blocks.
+This is an ordered non-thinking serving screen, not complete-task acceptance.
+Default-reasoning quality, paired native tasks and larger-context/concurrency
+memory gates remain. No defaults were saved. See
+[the hardware report](benchmarks/efficiency-hardware.md).
+
 ### E03: completed direct sampling screen, native acceptance still open
 
 At GPU 0.5 and the unchanged 32K/checkpoint-one load, all eighteen direct quality

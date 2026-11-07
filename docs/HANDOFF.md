@@ -61,7 +61,7 @@ configuration. No automatic generation retry or deadline was added. Private load
 and inference guards use 2/2.25 GiB host RAM and 0.5 GiB VRAM reserves; wider
 concurrency gates can require more. SDK estimates do not guarantee free memory.
 
-The latest verified temporary Q6 load has physical context 32768, GPU ratio 0.4,
+The batch-screen baseline Q6 load has physical context 32768, GPU ratio 0.4,
 one checkpoint, eight prediction slots, unified Q8 KV, flash attention and batches
 512/128. The preceding GPU-0.4 eight-slot load was captured at
 hardware_trials/gpu04-eight-slots-anchor-a/anchor.json. Only slot count changed.
@@ -132,7 +132,7 @@ copied. E18's direct control failed its completed grade; full and selective PTC
 were owner-stopped after repeated invalid programs. Neither provides completed
 latency evidence. Both cleanups confirmed idle and zero queue/reservations.
 E18 is rejected and its isolated candidate remains unmerged. The current real
-controller is hardware_trials/gpu04-fixed-baseline-prefill-b; inspect it before
+controller is hardware_trials/gpu04-kv-f16-prefill-a; inspect it before
 another inference or mutation. The backend
 log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
@@ -171,6 +171,19 @@ compaction proposal lacks a supported native transaction seam. All installed
 9B GGUFs lack MTP heads; conditional 27B MTP depends on actual memory feasibility.
 Hardware scripts and staged plans are under hardware_trials. Do not automatically
 accept load warnings or copy a different model's prompt template.
+
+E21's completed batch screen found a promising physical-batch effect: at fixed
+GPU 0.4 and evaluation batch 512, physical 128/256/512 had uncached diagnostic
+medians 21.230/11.981/7.237 seconds. All probes passed, but these are short
+non-thinking diagnostics. No task-quality or default adoption follows. Evaluation
+batches 256/1024 and physical 64 were slower. See benchmarks/efficiency-hardware.md.
+Remaining KV screens still use the original 512/128 anchor for one-factor
+comparison. The physical-512 extension was predeclared and changes only that
+field; eight private loader checks passed. Full-task and memory gates remain.
+The current F16-cache load passed exact verification with the same 32768/GPU0.4/
+one-checkpoint/eight-slot settings and batches 512/128. It initially had 6.117
+GiB RAM and 1.854 GiB VRAM free, no warnings and unchanged saved bytes. Its six
+diagnostic probes are running; this is not an adopted cache precision.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope
 checks, source checks and completion/cancellation classification passed controlled
