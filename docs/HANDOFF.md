@@ -93,11 +93,21 @@ memory stops. Reject a slot-default change from the small mixed differences.
 The compatibility fix remains accepted. See benchmarks/efficiency-concurrency.md
 and e19/gpu04-slot-comparison.json. Last cleanup confirmed idle, zero queue/
 reservations, unchanged saved bytes and 4.913/1.918 GiB free RAM/VRAM.
-The current owned live controller is e15/retention32k-gpu04-estimate-r1, the
-first arm of retention32k-gpu04-plan.json. Its matching exact-counter arm remains
-next. Both use unchanged 6728f82 code, the original nine-turn fixture and the
-same physical GPU-0.4/eight-slot instance. Do not compare incomplete earlier 16K
-arms. Inspect this controller before any new inference or mutation. The backend
+The 32K estimated-admission control, e15/retention32k-gpu04-estimate-r1, stopped
+on turn five after the provider silently reduced max_tokens from 2048 to one.
+Four ACK turns completed; no final retention grade exists. Actual input was
+20805 tokens, native estimation was 25423, and Pi's separate character estimate
+plus 4096-token reserve caused the clamp. This was not an allocation failure.
+Cleanup confirmed idle, zero queue/reservations and unchanged saved bytes.
+The old exact prototype also falls back on clamped caps, so its matching live
+arm was not started. A revised candidate in efficiency-counting-cap restores
+only a reduced known cap after exact input-plus-output admission. A controlled
+terminal regression failed before and passed after the change. The candidate
+is committed as 7738bfe, with 16 affected native/counter checks and two Standard
+web checks passing; default discovery passed 299 with 99 optional skips.
+The active real controller is e15/retention32k-cap-exact-r1, declared separately
+in retention32k-cap-plan.json. It keeps the original fixture and grades at the
+same physical settings. Inspect it before any new inference or mutation. The backend
 log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
 16K inputs plus output reserve require a larger verified physical pool.
