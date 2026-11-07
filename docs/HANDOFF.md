@@ -12,7 +12,9 @@ not received these experiments; unrelated scripts/dev_runtime is preserved.
 Accepted so far: opt-in measurement/graded fixtures (1ca2cc9, merge d266625),
 unchanged session-ID validator extraction removing launch imports from settings
 helpers (25f8fe1, merge ce2dd2e), and synchronous token-pressure measurement reuse
-(d975822). The last change retains remeasurement after awaited compaction. Test
+(d975822), and redundant native background status-poll removal (65ca9a3). The
+polling change retains initial/request refreshes and visible interface polling.
+The measurement change retains remeasurement after awaited compaction. Test
 and documentation commits preserve tokenizer, preview and PTC findings without
 activating their pending runtime candidates.
 
@@ -24,7 +26,7 @@ justify generic lazy custom/MCP machinery. Unaccepted branches and private
 archives preserve evidence; their existence does not imply production approval.
 
 Root-owned live tests temporarily reload Q6 with checkpoints 0/1/4 and physical
-context variants including 32768. These are experimental loaded settings, not
+context variants including 32768, plus GPU ratios 0.3/0.4/0.5. These are experimental loaded settings, not
 saved user defaults. Check actual state and operation journals before requests
 or mutations. Saved configuration remains unchanged; original snapshots, scripts
 and all attempted results are under ~/outputs/qode-response-efficiency. No extra
@@ -37,6 +39,94 @@ ledger distinguishes direct cache gains, native task measurements, memory costs,
 failed verification attempts and remaining correctness/cancellation gates.
 Integration into dev and the authorized push occur only after all experiments
 receive evidence-backed decisions and combined verification completes.
+
+The user resumed after an explicit pause. At resume, the same Q6 instance was
+idle at 32768 physical context, one checkpoint, GPU ratio 0.3, eight slots and
+unified KV enabled. Saved configuration bytes were unchanged. Short and 4K
+width-1/2/4 trials completed with correct field contents but failed strict JSON
+formatting. The 16K width-one trial completed; width two was intentionally
+cancelled for the pause and width four remains unrun. E19 evidence and unfinished
+E10/E15 prototypes are now recorded in the ledger. Their results do not imply
+acceptance. Private live runners and raw evidence remain outside Git.
+
+The formerly dirty E10 and E15 prototypes now have isolated experiment commits:
+0456c95 (native tool order) and 6728f82 (exact admission). Neither is integrated.
+E15 passed its controlled native terminal/web/permission suite and long-trace
+pruning regression. Its live counter matched 56/56 supported measurements;
+one unsupported request fell back. Warm route median was 75.8 ms. Actual
+boundary quality and compaction savings remain open.
+The private hardware load/probe runners have thirteen offline/controlled checks;
+their hardware experiments are now in progress. The action-guidance matrix stopped
+after twelve completed turns and an explicitly cancelled baseline that repeatedly
+searched the web during a local repair. Cleanup verified idle and no reservations.
+Its twelve completed turns establish no acceptance yet. E10 is now rejected:
+the longer shared tool prefix did not reach a reusable checkpoint, and all three
+measured post-discovery requests still evaluated 6,173 tokens. A RAM guard stopped
+the partial matrix before its next request; cleanup was verified idle. E16's first
+baseline was cancelled after it inspected unrelated benchmark evidence. Its
+original result is retained; no candidate ran. A new private scoped-report fixture
+blocks external evidence before tool execution and passed controlled native checks.
+It is not a production permission or retrieval change.
+
+The current verified temporary load is Q6 at 32768 context, one checkpoint,
+GPU 0.3, eight slots and unified KV. Saved configuration bytes remain unchanged.
+Initial cold prefill at GPU 0.3/0.4/0.5 took 24.15/20.53/16.11 s; all nine
+cold/warm outputs passed. These ordered loads do not establish a complete-task
+or repeated cold-load advantage. GPU 0.5 left about 0.72 GiB minimum observed
+VRAM during that prefill screen, and about 0.55 GiB in subsequent tool trials.
+
+The E03 direct sampling matrix completed all eighteen quality requests and six
+tool-shape checks. Both temperatures passed their original graders. Temperature
+zero reduced summed quality-suite time by 16.8%, with worse arithmetic timing;
+no sampling default has been saved. Native and combined acceptance remain open.
+A return to GPU 0.3 first stopped at a conservative RAM warning after verified
+unload. A second invocation failed the clean-checkout check before any mutation.
+The reviewed third load used the immutable baseline checkout, passed exact
+verification and retained the saved configuration hash. Its evidence is under
+hardware_trials/gpu03-return-load-c. The matched GPU-0.3 control under hardware_trials/gpu03-control-a completed all
+twelve requests with original grades passing, idle cleanup and unchanged settings.
+Its nine quality requests took 650.153 s versus 622.274 s for earlier GPU-0.5
+cases, a 4.3% observed task-time change despite about 30% higher decode throughput.
+The load blocks were ordered and output counts varied; this is not acceptance.
+The native temperature screen completed five passing repairs, then root stopped
+its third zero-temperature candidate after eight irrelevant web searches with
+no edit progress. Native exit 130 cleaned up normally; SDK state was idle with
+zero reservations and the original saved hash. Temperature-zero adoption is
+rejected; the cancelled duration is not a completed-task result. Six subsequent
+planned turns did not run. A separate temperature-0.6 hypothesis follows the
+publisher's model card and remains untested.
+E05's complete twelve-turn Coding catalog comparison is now accepted as an
+explicit per-chat option, with General remaining the default. All six Coding
+trials passed; three baseline trials passed, two stalled baseline attempts were
+explicitly interrupted, and one baseline stopped at the existing retrieval-loop
+guard. The three fully completed pairs improved task time by 67.8%, 58.8% and
+40.3%. Stopped durations are excluded from those comparisons. Actual native
+terminal and Standard-web checks passed, including saved settings, drafts,
+next-turn catalogs, native denial and one-time grant scope. See
+benchmarks/efficiency-catalog.md for the complete table, source revisions,
+limitations and private evidence. The source candidate is a19d9c8; additional
+browser/permission tests are ca8fd28 and 497486b. Forty-two affected native checks
+passed without skips. Default discovery found 384 tests, with 294 passing and
+90 explicit skips; model-service, compilation, Bash and whitespace checks passed.
+The model was verified idle after the last trial, with no queued request or
+reservation and the same original saved configuration hash. No live experiment
+is running at this checkpoint. E24 combined verification remains unfinished.
+
+The revised E09 guarded browser runner passed both controlled-provider arms:
+baseline three model requests, deferred candidate four, all three stage grades
+and protocol checks passing. Each private native server exited normally on its
+requested SIGTERM. Evidence: harness_guidance_trials/controlled-guard-*-a.
+No E09 live quality or latency acceptance follows from these scripted checks.
+
+Candidate provenance correction: the E06/E07 skill-search branch needs both
+92ff703 (hide an empty native skill loader) and b67ca22 (search aliases/name
+correction). Its parent 3e3f955 contains neither change. Retain both isolated
+commits if this candidate passes; do not cherry-pick only its final commit.
+
+Selective host process inspection confirmed --ctx-size 32768 --parallel 8 with
+unified KV. This is a shared 32K pool, so the remaining four-by-16K capacity test
+needs a larger verified physical pool plus output reserve. Do not interpret the
+per-slot maximum as eight independently allocated 32K contexts.
 
 ## Efficiency audit and experiment plan, 2026-11-06
 

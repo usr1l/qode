@@ -79,23 +79,23 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E00 | Stage-level request and turn measurements; reproducible quality suite | Correlate native turn, relay, inference, tools and cleanup without payload changes or material overhead; both interfaces; grade full tasks | accepted |
 | E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | measuring |
 | E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | rejected |
-| E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | queued |
+| E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | measuring |
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | implemented-for-test |
-| E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | investigating |
+| E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | accepted |
 | E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | implemented-for-test |
-| E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | queued |
+| E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | implemented-for-test |
 | E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | rejected |
 | E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
-| E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | queued |
-| E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | investigating |
+| E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | rejected |
+| E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | rejected |
 | E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | rejected |
-| E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | measuring |
+| E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | accepted |
 | E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | rejected |
-| E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | investigating |
-| E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | queued |
+| E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | implemented-for-test |
+| E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | implemented-for-test |
 | E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | rejected |
-| E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | queued |
-| E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | queued |
+| E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | implemented-for-test |
+| E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | measuring |
 | E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | investigating |
 | E21 | Physical context, offload, batches and KV precision affect serving speed | One factor at a time, then interactions; memory reserve and quality; distinguish physical allocation from logical chat budget | measuring |
 | E22 | Alternative installed models/quantizations may finish work sooner | Same fixtures, reasoning modes and effective contexts; count failures/corrections; one model loaded; no replacement based only on size or decode rate | queued |
@@ -207,7 +207,7 @@ helper now persists evidence before applying that guard. Other applications shar
 the host, so this memory drop is not attributed to checkpoint allocation.
 Evidence: `e01/checkpoint0-b/` and `zero-return-memory-stop.json`.
 
-### E13: first accepted preparation change; other candidates pending
+### E13: accepted import and redundant-polling reductions
 
 Accepted `25f8fe1`, merged as `ce2dd2e`. Extracting the unchanged session-ID
 validator removes an unnecessary launch dependency import from settings/history
@@ -221,8 +221,21 @@ compaction, oversized-input refusal and actual native web integration. After
 merging, the parent reran 21 deterministic checks successfully, with one native
 history test skipped in that default invocation (already passed in the agent's
 opt-in run). Details and all raw paths are in
-[preparation measurements](benchmarks/efficiency-preparation.md). E13 remains
-open while duplicate helper initialization and polling are evaluated.
+[preparation measurements](benchmarks/efficiency-preparation.md). E13's polling subpoint is also accepted as `65ca9a3`, with its measured report
+in `7c8d14e`. Removing the autonomous native status timer retains startup,
+request/assembly refresh and the existing browser/terminal status owners. Two
+out-of-phase native fake-web pairs reduced inventory calls10 to5 per10 seconds;
+no-viewer calls2 to0 per4.2 seconds. CPU changes were small/noisy and composer
+latency did not improve. A phase-aligned pair showed no difference and remains
+recorded. Native authentication/model-switch/unload/recovery and actual Standard
+browser checks passed; the parent reran all six focused service tests. This is a
+reduction in redundant work, not a claimed user-task latency improvement. See
+[polling evidence](benchmarks/efficiency-polling.md).
+
+Decision: retain these two bounded reductions. There is no measured justification
+for an additional model/readiness cache that would weaken authoritative refresh.
+The separate persistent-process experiment is rejected under E12. E13's isolated
+checks are complete; its interaction checks remain part of E24.
 
 ### E02: non-thinking candidate rejected by real quality checks
 
@@ -304,6 +317,22 @@ global tools array only, with no message.tools or additional_tools rendering.
 Therefore append-only tool transport is unsupported for this loaded backend and
 template. Do not enable provider capability flags or invent a text-call fallback.
 Evidence: `e11/tool-updates32k-zero-a/results.json`; no production protocol change.
+
+With one checkpoint, a first shared-initial comparison revealed an order effect:
+the second identical follow-up reused25 more tokens regardless of transport.
+That result is retained, not interpreted as a transport gain. A corrected
+three-pair trial regenerated the same initial state independently before each
+side. Both modes then reported1513 cached tokens of1542 input. Replay times
+were1.819/1.790/1.817 seconds; linked times1.787/1.796/1.819. Every code was
+correct. The matched result shows no material stateful-transport advantage;
+checkpoint reuse supplies the observed gain. Evidence:
+`e11/stateful32k-checkpoint1-a/` and `e11/stateful-matched32k-checkpoint1-a/`.
+
+Decision: reject adding native provider-state synchronization for this local
+server. Smaller JSON bodies alone do not justify another recovery/state path.
+Append-only tool transport remains unsupported by the tested backend/template.
+No runtime transport change enters integration. Existing protocol failure and
+cancellation tests remain part of final combined verification.
 
 ### E12: persistent ACP prototype rejected
 
@@ -415,6 +444,457 @@ The backend also declares n-gram speculative modes and the SDK exposes trusted
 argument overrides; those modes require a separate capability/test check rather
 than assuming all speculation needs another model. Evidence:
 `e23/installed-capabilities.json` and the per-artifact metadata reports.
+
+### E10: stable tool order rejected at one checkpoint
+
+Candidate `0456c95` on `exp/efficiency-stable-tool-order` is based on
+`7c8d14e`. It reuses the native request header's order for still-admitted tools,
+preserving current schemas and appending newly admitted tools. Controlled native
+terminal and Standard web checks passed, including discovery, resume, model
+switching, eager mode and isolation. No separate order/history store is added.
+
+Read-only SDK rendering/tokenization of four captured discovery transitions
+increased their shared prefix from 32 to 639 tokens with identical total counts
+and schema sets. Evidence: `e10-ordering/tokenized-prefixes-a.json`. This does
+not alone establish cache reuse: the recurrent backend must retain a checkpoint
+inside that prefix. The pinned backend source skips ordinary mid-prompt
+checkpoints, predicting no reuse for this changed tool preamble before the first
+user boundary. The installed engine then confirmed full evaluation of all 6,173
+post-discovery tokens for the baseline and both measured candidate requests.
+Increasing the shared prefix did not reach a reusable recurrent checkpoint.
+
+The capped prefill diagnostic completed six of twelve planned requests. Its one
+complete paired transition took 41.0755 s baseline and 40.1438 s candidate; the
+next unpaired candidate took 41.8751 s. Identical before-request reuse evaluated
+only four tokens in 0.3606 s, demonstrating that actual reusable state behaves
+very differently. The three post-discovery requests all evaluated 6,173 tokens.
+These deliberately one-token outputs are not quality or completed-task evidence.
+
+The predeclared 3 GiB guard stopped before request seven after available RAM
+fell to 2.78 GiB. No in-flight request was interrupted. Subsequent SDK checks
+verified idle, queue zero and no reservations. Evidence is in
+e10-ordering/cache-checkpoint1-a/review.json, including metadata recovered from
+the rotated backend log. The partial matrix does not establish a statistical
+latency difference. The observed checkpoint mechanism supplies no retained-work
+benefit, so 0456c95 remains outside integration. Reconsider only if the backend
+can reuse state inside the changed preamble; do not rewrite native history to
+manufacture that condition.
+
+### E15: exact-admission prototype remains isolated
+
+Candidate `6728f82` on `exp/efficiency-exact-admission`, based on `e9ebd91`, adds a
+private authenticated SDK counter and a final-payload admission experiment.
+Its adapter changes apply only to an isolated copy of the pinned native adapter;
+the installed runtime is unchanged. Unknown templates/fields, unsupported image
+projection, absent hooks and output clamping explicitly retain native admission.
+The candidate never rewrites the output cap or request payload to make it fit.
+
+Controlled tests cover exact-fit admission, pre-HTTP overflow rejection, native
+compaction/rebuild/recount, unchanged tools/history, Standard web forwarding,
+missing-hook fallback and pending native approval/denial. These are simulated
+counts, not proof of real SDK overhead or live boundary quality.
+Earlier read-only projection matched all 29 checked captured requests, including
+reasoning history, through approximately 6,600 input tokens. Larger contexts and
+the later full capture corpus remain separate validation work.
+
+Resume review added cancellation checks after every awaited SDK boundary, a real
+stdio-service test with a controlled SDK, invalid-authentication coverage and a
+long tool-trace regression. It removed the prototype's excessive retained-tail
+rule, allowing native pruning and balanced compaction within a long turn. Native
+headroom remains an integer. The ten-test installed-runtime suite passed without
+skips, including Standard web and approval denial; two affected compaction checks
+passed again after the final headroom adjustment. Default discovery passed 396
+tests with 97 explicit skips, and model-service/projection checks passed.
+
+The first long-trace assertion expected a summary even though native pruning had
+already reduced the surface. The corrected fixture verifies reduced serialized
+size, the pruning marker, latest evidence and balanced tool pairs. That failed
+assertion remains in private evidence. No live quality grader changed. The live
+counter result below supplies the captured-corpus and route-overhead checks.
+Native live boundary/compaction comparisons remain open.
+
+### E06/E07: minimal action guidance, first live matrix incomplete
+
+The fixed discovery baseline and action-guidance candidate bc65425 ran the
+predeclared alternating-order matrix at physical 32K, one checkpoint, GPU 0.3,
+eight slots, unified KV, logical 16K, output 2048 and default reasoning. Both
+arms completed three local-evidence trials in two calls each. All six failed
+the original strict JSON requirement because of Markdown fences. Baseline
+times were 40.21/44.75/46.31 s; candidate 46.09/48.63/44.42 s.
+
+All six single-file repairs passed independent assertions. Baseline took
+256.36/296.72/217.07 s with 7/10/7 calls; candidate 189.76/243.60/234.75 s with
+7/9/8 calls. The next baseline read/edit/test case performed twelve successive
+web searches instead of making the local edit, then compacted. Root explicitly
+cancelled its sixteenth request at 501.12 s. Exit 130, partial usage and the
+unconfirmed final stream remain cancellation evidence, not completed latency
+or a missing-token quality failure. Subsequent SDK checks verified idle, zero
+queued requests and no reservations. No planned successor trial ran.
+
+Private evidence: discovery_trials/guidance32k-checkpoint1-a. Some controlled
+CPU/native checks ran alongside this exploratory matrix; small timing differences
+need quiet confirmation. The guidance change remains unaccepted. Its one faster
+repair median cannot establish a benefit across the unfinished task suite.
+
+### E15: live counter accuracy and route overhead
+
+The isolated 6728f82 counter used an authenticated private route and copied SDK
+adapter against the already loaded model, without generation or configuration
+changes. Fifty-one captured wire requests supplied independent server usage;
+three further shortest/longest pairs measured repeat overhead. All 56 supported
+counts matched server input usage exactly. One unsupported request used the
+explicit fallback. Cold route time was 171.8 ms; warm median 75.8 ms, range
+53.1-134.5 ms. These include Python HTTP, coordination and SDK overhead, so the
+earlier standalone SDK timings are not the cost of production admission.
+
+Evidence: e15/counter-live-a/result.json. Final SDK processing was idle with no
+queue or reservations and saved configuration hashes were unchanged. This
+validates the supported projection and measures cost. It does not establish
+better live compaction timing or retained-state quality; those gates remain.
+
+### E21-E23: hardware runner preparation
+
+The private `hardware_trials/` runner now has eight passing offline lifecycle
+checks and five controlled-provider probe checks. These cover unload-before-load,
+reviewed warnings, restoration from verified absence, unknown outcomes, resource
+cancellation, model-specific template isolation, exact same-model verification,
+actual HTTP completion and strict tool/output grading. A failed initial fixture
+omitted the fake processing-state API; its corrected run passed and both logs
+are retained. No hardware variant was executed during this preparation.
+
+The probe pins stable model identity/configuration while ignoring `lastUsedTime`,
+which legitimately changes after a request. It uses normal coordination and
+explicit memory cancellation, with no generation deadline or retry. The short
+non-thinking prefill case is a diagnostic only; arithmetic, extraction and tool
+shape retain default reasoning. Live measurements and quality gates remain
+required before accepting any hardware settings.
+
+### E16: contaminated first live baseline, fixture isolation corrected
+
+The first combined-report baseline used the pinned 7c8d14e source and unchanged
+field grader, with physical 32K, checkpoint one, GPU 0.3 and logical 16K. The
+native report was present and retrievable. A full read was pruned in the middle,
+removing the release-code evidence. Subsequent shell grep calls contained
+malformed quoting, then the model searched outside the report/workspace and read
+unrelated experimental evidence. Root cancelled the eleventh request at 416.73 s;
+native exit was 130. SDK cleanup confirmed idle, queue zero and no reservations.
+No candidate turn ran. This contaminated, incomplete attempt supplies neither
+a completed-task baseline nor a quality/latency advantage for the candidate.
+Evidence: e16/live/preview32k-checkpoint1-a/review.json.
+
+A new scoped-report-v2 fixture states that the report alone supplies evidence.
+Its private native guard allows fixture_report, capability discovery, and read/
+grep in the synthetic workspace and its private temporary report storage. It
+denies other tools or paths before execution and records the denial as a grade
+failure. This fixture applies equally to both arms and never changes production
+permissions or grants access. Actual native tests verified both preview variants,
+private spill storage, successful in-scope reading and blocked outside evidence.
+The original five field values and format contract are unchanged. Three
+controlled tests passed; live v2 trials remain required and must not be compared
+against the cancelled unscoped timing. The controller now samples memory during
+turns and stops its owned worker at 2.25 GiB RAM or 0.5 GiB VRAM.
+
+### E21: initial GPU-offload prefill sweep, quality acceptance open
+
+Q6 was explicitly unloaded before each GPU 0.4/0.5 load. Fresh preflight produced
+no warnings; exact same-model verification confirmed only GPU ratio changed from
+the 32K/checkpoint-one control. Eight slots, unified KV, flash attention, q8_0 KV,
+evaluation/physical batches 512/128 and the native template stayed fixed. Saved
+configuration hashes stayed unchanged. An earlier 0.4 command supplied an
+instance identifier where the private runner requires a download key; it failed
+before any unload or load. The corrected operation used a fresh evidence path.
+
+Each ratio ran the same 3,494-input-token PREFILL_OK diagnostic three times with
+non-thinking and a 32-token output cap. All nine answers completed correctly
+with five output tokens. Initial cold elapsed times at GPU 0.3/0.4/0.5 were
+24.147/20.533/16.111 s; warm pairs were 0.871/0.970, 0.827/0.919 and 0.770/0.831 s.
+Backend metadata confirmed 3,494 evaluated tokens cold and four warm for each
+ratio. These are first ordered loads, not three paired cold-load repetitions.
+
+Minimum observed free VRAM was 2.063/1.507/0.724 GiB. Host RAM minima were
+3.402/5.105/5.191 GiB, but reloads and unrelated host activity prevent attributing
+those differences to offload alone. GPU 0.5's roughly 33% initial cold improvement
+is provisional; its smaller VRAM reserve, default-reasoning quality, concurrency
+and larger physical contexts still need checks. None of these temporary ratios
+has been saved as a new user default. Evidence: hardware_trials/baseline03-prefill-a,
+gpu04-prefill-a, gpu05-prefill-a, gpu04-load-a/b and gpu05-load-a.
+
+E03's fixed three-pair 0.1/0.0 temperature matrix ran at GPU 0.5, with
+default reasoning and unchanged output cap 2048. Arithmetic, multi-step math and
+strict extraction use the independent original graders. The tested hardware
+observer owns coordination, model/configuration pinning, continuous memory
+sampling and cleanup. No generation deadline or retry is added. This matrix
+also supplies default-reasoning cases for the later matched offload comparison;
+it cannot itself establish an offload advantage without that control.
+
+### E03: completed direct sampling screen, native acceptance still open
+
+At GPU 0.5 and the unchanged 32K/checkpoint-one load, all eighteen direct quality
+requests passed their original strict graders. Three paired repetitions per
+fixture compared temperatures 0.1 and 0.0; reasoning stayed at its native default
+and output allowance stayed 2048. Elapsed seconds in execution-paired order:
+
+| Fixture | Temperature 0.1 | Temperature 0.0 |
+| --- | --- | --- |
+| 47 x 83 | 60.540, 51.493, 62.724 | 62.598, 62.680, 62.407 |
+| Tank-volume multi-step math | 70.017, 117.609, 50.773 | 49.569, 49.617, 49.484 |
+| Active-ID strict JSON extraction | 81.348, 66.769, 60.999 | 60.813, 59.109, 61.197 |
+
+The temperature-zero side took 517.474 s in total versus 622.274 s, a 16.8%
+reduction across these equally repeated tasks. Its arithmetic was slower; the
+math improvement was much larger than extraction's. Three repetitions and one
+problem per category do not establish a tail percentile or universal quality.
+All three zero-temperature runs in each category generated identical counts:
+621 arithmetic, 493 math and 602 extraction output tokens. Temperature 0.1 used
+505-1169 tokens across the suite. A blanket 1024-token cap would not accommodate
+the longest observed successful answer; preserve the existing 2048 allowance.
+
+All six subsequent direct tool-call checks also passed: one fixture_echo call,
+integer value 7, correct function-call finish and no actual tool execution.
+Temperature 0.1 took 9.90/7.70/8.90 s; zero took 7.60/7.70/7.66 s. These exercise
+wire shape, not a completed native coding task or permission approval.
+
+Generation dominated the short direct tasks. The first arithmetic request had
+36 input tokens, reached its first event after about 1.21 s, then first visible
+text near 60.09 s; 614 of 621 output tokens were reasoning. Extraction had 71
+input tokens and 804 of 815 output tokens were reasoning. Provider token counts
+and client timings are distinct from backend timing values. The earlier native
+extraction fixture had a much larger prompt but fewer output tokens and added
+JSON fences. Different instructions/tools/context and load settings prevent
+attributing that difference to any single cause. Removing prompt text alone
+does not establish a faster complete answer.
+
+Evidence: e03/gpu05-sampling-a and e03/gpu05-tool-shape-a. SDK cleanup was idle,
+reservations empty and configuration hashes unchanged after each request. The
+zero-temperature setting remains a candidate for native/combined verification;
+no user default changed. The matched GPU-0.3 control and native task behavior
+are still required before accepting an offload or general sampling change.
+
+### E21/E03: completed GPU-0.3 control and native sampling gate
+
+The reviewed return load gpu03-return-load-c verified the same Q6/32K/one-checkpoint
+configuration at GPU 0.3, with eight slots, unified KV and unchanged saved bytes.
+The first return attempt had stopped after verified unload at a conservative RAM
+warning; the second failed a clean-checkout precondition without mutation. The
+third explicitly reviewed that warning and used the fixed baseline checkout.
+
+All twelve requests in hardware_trials/gpu03-control-a completed correctly: three
+prefill probes and three repetitions each of arithmetic, multi-step math and strict
+JSON extraction. Cold prefill took 25.201 s; identical replays took 0.929/1.221 s.
+The nine quality requests took 650.153 s and generated 5,000 output tokens. Their
+minimum sampled free memory was within the guards; across the entire control,
+RAM stayed at or above 5.168 GiB and VRAM at or above 1.896 GiB. Every request
+finished with verified idle/empty reservations and unchanged saved configuration.
+
+The corresponding temperature-0.1 cases in the earlier GPU-0.5 sampling block took
+622.274 s and generated 6,242 tokens. Backend decode throughput, computed from
+backend token counts and its own clock, was 7.532 versus 9.811 tokens/s. Thus the
+observed throughput increased about 30%, while summed task time decreased only
+4.3%. Stochastic output lengths, ordered load blocks and temperature interleaving
+in the 0.5 run prevent treating this as a counterbalanced offload acceptance test.
+The 0.5 block reached 0.555 GiB free VRAM. No offload default changed. Source data
+and the calculation are in hardware_trials/gpu03-control-a/comparison-review.json.
+
+E03's next gate is native-gpu03-sampling-a: three AB/BA pairs on each of
+repair_bounds and read_edit_shell, with identical baseline revision and only
+per-chat temperature changed between 0.1 and 0.0. The original hidden assertions,
+required test-execution evidence and 2048 output allowance remain unchanged.
+Its private controller now monitors RAM/VRAM continuously and uses normal owned
+worker cancellation and SDK cleanup. Four controlled monitor tests cover normal
+completion, resource stop, interruption and failed telemetry. This is private
+experiment infrastructure, not a production generation deadline or permission
+change. The matrix is running; do not infer acceptance from its launch.
+
+### E03: publisher sampling guidance and observed backend defaults
+
+A read-only SDK 2.0.0 getBasePredictionConfig call on the loaded Q6 instance
+reported temperature 0.1, topKSampling 40, repeatPenalty 1.1, disabled presence
+penalty, minPSampling 0.05, topPSampling 0.95 and unlimited base output length.
+These are base settings; the captured HTTP requests separately override
+max_tokens to 2048 and temperature to the trial value. The SDK snapshot does not
+prove every HTTP-side sampler mapping or describe all internal server defaults.
+No model load, inference, saved configuration edit or profile mutation occurred.
+
+The publisher's [Qwen3.5-9B model card](https://huggingface.co/Qwen/Qwen3.5-9B/blob/c202236235762e1c871ad0ccb60c8ee5ba337b9a/README.md)
+recommends a coding-thinking combination of temperature 0.6, top_p 0.95,
+top_k 20, min_p 0, presence penalty 0 and repetition penalty 1. This supplies
+another test hypothesis, not evidence that it improves Qode or that temperature
+zero is generally safe. A subsequent 0.6-versus-0.1 temperature-only screen is
+recorded separately from the already-running fixed 0.1/0.0 matrix. It would not
+constitute a test of the full publisher sampler combination. Additional sampler
+experiments require verified provider support and separately controlled changes.
+
+Evidence: e03/base-prediction-gpu03-a.json, the explicit read-only
+base_prediction.py helper, and e03/official-sampling-source.json. The archived
+model card records upstream revision c202236235762e1c871ad0ccb60c8ee5ba337b9a
+and its full-file hash. This research changed no active trial parameters.
+
+### E03: temperature-zero adoption rejected after native stall
+
+The native-gpu03-sampling-a repair_bounds screen completed five graded turns.
+All three temperature-0.1 controls passed, taking 265.025, 218.292 and 269.165 s
+with 11, 8 and 10 model requests. The first two zero-temperature candidates also
+passed, taking 163.201 and 303.482 s with 7 and 8 requests. The first pair favored
+zero; the second favored 0.1. Those complete pairs establish no consistent gain.
+
+The third zero-temperature turn entered eight irrelevant web searches after
+repeated reads of its two-line fixture and made no edit. Root explicitly
+interrupted the observed stall at 244.586 s and eleven model requests. Native
+exit was 130; the private worker returned 1 because its completion check rejected
+the interrupted turn. Normal cancellation needed no forced cleanup. SDK state
+then verified the same instance idle, queue zero, no inference reservations and
+the original saved-configuration hash. Neither the unfinished file's failing
+assertions nor missing final-stream usage is recorded as a completed wrong answer.
+Its elapsed time is not included in successful-task latency comparisons.
+
+Decision: reject adopting temperature zero from this screen. Direct checks had
+passed, but the native task-time gain was inconsistent and the stalled third
+candidate did not establish usable completion. Six planned read/edit/test turns
+were not started after the interruption. No setting or production implementation
+changed. Evidence: e03/native-gpu03-sampling-a/review.json, root-stop.json and
+root-cleanup.json, alongside all original traces. E03's separately recorded
+publisher-temperature hypothesis remains open.
+
+Root next started catalog_trials/coding32k-checkpoint1-a, the original E05
+AB/BA comparison with editing/shell tools explicitly available at the first
+request. It retains temperature 0.1 and the same loaded configuration. This
+addresses the observed discovery detours without adopting the rejected sampler.
+
+### E05: baseline stall and reviewed continuation
+
+The first coding32k-checkpoint1-a baseline, at the unchanged temperature 0.1,
+also entered a web-search loop instead of editing its local two-line fixture.
+Root stopped it after ten web calls and sixteen provider requests, at 412.953 s.
+Native exit was 130, normal cleanup needed no forced termination, and SDK state
+verified the same instance idle with zero queue/reservations and unchanged saved
+configuration. This confirms the observed stall is not exclusive to temperature
+zero. The incomplete baseline supplies no completed-task latency result.
+
+After inspecting its traces and cleanup, root explicitly continued the next
+distinct planned arm under coding32k-checkpoint1-b. The private controller now
+supports an explicit start index, preserves the original full plan and skipped
+prefix, and requires the reviewed model signature when resuming execution later
+in that plan. The next arm is 002-repair_bounds-r1-coding; the interrupted
+baseline is not retried. The remaining original order and graders are unchanged.
+Its offline plan check verified that only the completed/interrupted prefix is
+skipped. Any later unverified outcome still stops execution for root review.
+
+Evidence: catalog_trials/coding32k-checkpoint1-a/root-stop.json,
+root-cleanup.json and continuation-signature.json; coding32k-checkpoint1-b records
+the continuation's original plan, selected start, source hashes and results.
+No E05 acceptance decision or production catalog change had been made at that
+checkpoint. The completed comparison below supersedes that status.
+
+### E05: explicit Coding catalog accepted
+
+The twelve-turn plan finished with all six Coding tasks passing, three baseline
+tasks passing, two baseline stalls explicitly interrupted and one baseline
+stopped by the existing retrieval-loop guard. The three fully completed pairs
+showed 67.8%, 58.8% and 40.3% shorter task times. Cancelled/stopped durations were
+excluded from those speedups. Coding initially sends fifteen tools instead of
+six, but avoids several discovery and correction rounds. Independent repair
+assertions, actual test execution and test-file preservation established the
+successful outcomes.
+
+Retain the explicit per-chat Coding choice from a19d9c8; General remains the
+default. Actual native terminal and Standard-web checks passed, including
+next-turn adoption, saved selections, drafts, history, isolation and native
+denial/one-time grant scope. Forty-two affected checks passed without skips;
+default discovery found 384 tests: 294 passed and 90 were explicitly skipped.
+Full measurements, limitations, commits and evidence are in
+[the Coding catalog report](benchmarks/efficiency-catalog.md). E24 still gates
+the final combined release, dev merge and push.
+
+### E03: output allowance is not binding in the initial native suite
+
+Review of all 51 captured requests in the completed E02 native quality suite
+found a 2048 output allowance throughout, 36 tool-call finishes and 15 normal
+stops. None finished because of length. The largest response used 441 output
+tokens. The wrong arithmetic answer, JSON fences and unsuccessful two-file
+repairs therefore cannot be attributed to exhausting this allowance. Retain the
+current cap; increasing it has no demonstrated benefit on these tasks. The
+direct quality screen above needed as many as 1169 output tokens, which also
+argues against an automatic reduction to 1024. These observations do not
+establish adequate allowance for arbitrary larger tasks. Private provenance and
+counts: e03/output-budget-review.json, referencing the unchanged E02 capture.
+
+### E20: detached background compaction is unsupported by the native API
+
+The installed 0.2.1-rc.5 service exposes complete compactIfNeeded/compactNow
+operations. Manual compactNow runs through runMaintenance, which requires idle
+state and reserves the session until settlement. The basic engine writes the
+native compaction/start event before awaiting the summary, validates source
+stability and commits within that owned operation. Its internal prepare, summarize
+and commit helpers are not public module exports. There is no supported detached
+prepare-summary/later-commit transaction that allows the same session to continue
+foreground work in between.
+
+All four recorded service/type/implementation hashes were rechecked against the
+installed private runtime and matched. The existing controlled native approval
+fixture verifies that manual compaction is rejected while an approval is pending
+and preserves the permission policy and denial. The source inspection adds no
+runtime patch, permission grant, alternate history store or speculative request.
+
+Decision for this subpoint: unsupported-with-evidence. A raw background model
+request would not provide a supported native commit mechanism. Revisit only with
+a native extension or upstream API preserving transaction, cancellation and stale
+source handling. Earlier short concurrent requests also slowed foreground latency;
+those measurements do not establish a beneficial background-summary configuration.
+Logical-budget timing and retention trials remain open under E20.
+
+Evidence: e20/background-feasibility.txt and e20/public-api-evidence.json, covering
+@deepseek-ai/dsh-compaction/lib/types/index.d.ts, dsh-compaction-basic public types
+and implementation, and dsh-agent-loop runMaintenance. Controlled ownership test:
+[tests/test_compaction_safety.py](../tests/test_compaction_safety.py).
+
+### E19: first concurrency batches and intentional pause
+
+Additional capacity verification: selective read-only Windows process inspection
+found the running llama-server arguments `--ctx-size 32768 --parallel 8`, with no
+per-slot allocation override. SDK configuration and backend startup both report
+unified KV enabled. The pinned backend sets each sequence's maximum to the shared
+pool size in unified mode; it does not multiply that pool by the number of slots.
+See [context allocation](https://github.com/ggml-org/llama.cpp/blob/b49650adb/src/llama-context.cpp#L261)
+and [explicit per-slot sizing option](https://github.com/ggml-org/llama.cpp/blob/b49650adb/common/arg.cpp#L1647).
+Only selected context flags were retained, not the full host command line.
+
+Thus the current 32K load has one shared 32K KV pool. Four 16K inputs plus output
+headroom cannot all occupy it independently. The remaining long-concurrency
+capacity test needs a larger verified pool, with room for output and resource
+reserves; extra slots alone do not solve that constraint. Common-prefix sharing
+may save some cache cells but is not a guaranteed capacity reservation. This
+clarifies the earlier per-slot-limit observation without changing the cancelled
+16K width-two attempt's classification. Evidence:
+hardware_trials/shared-pool-evidence.json and the frozen backend sources.
+
+Native terminal trials used Q6_K, physical context 32768, one checkpoint, GPU
+ratio 0.3, eight slots and unified KV cache. Logical context was 32768, output
+limit 2048, temperature 0.1 and default reasoning. Read-only calibration captured
+the actual native request and used the SDK renderer/tokenizer; the runner pins
+the code revision, loaded instance and all physical settings.
+
+At widths 1/2/4, short-input batches completed in 44.99/62.87/112.89 seconds;
+approximately 4K-input batches completed in 61.59/110.17/185.73 seconds. All 14
+answers contained their own four expected fields, but all failed the original
+strict JSON grade because they added Markdown fences. The separate semantic
+diagnostic does not convert those grades into passes. No memory guard stopped
+these batches; each ended idle with zero queued work and no reservations.
+
+The 16K width-one batch completed in 156.07 seconds with the expected fields and
+the same strict-format failure. Width two was intentionally interrupted when the
+user paused the goal. Both workers exited 130, and cleanup established idle,
+zero queued work and no reservations. Missing token counts and the resulting
+input-size diagnostics belong to that cancellation, not model quality failures.
+Width four was not run. Fresh remaining batches, counterbalanced repetitions,
+four-versus-eight slot tests and unified-cache variants remain outstanding.
+
+Evidence: `e19/calibration32k-checkpoint1-slots8-a/prepared.json`,
+`short32k-checkpoint1-slots8-a/results.json`,
+`4k32k-checkpoint1-slots8-a/results.json` and
+`16k32k-checkpoint1-slots8-a/results.json`. These results establish limited
+observed capacity, not guaranteed four-chat capacity at arbitrary context sizes
+or native web concurrency. Resume verification found the same temporary model
+settings, idle/zero queued work and unchanged saved configuration.
 
 ## Completion checklist
 
