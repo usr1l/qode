@@ -755,6 +755,17 @@ changed. Evidence: e03/native-gpu03-sampling-a/review.json, root-stop.json and
 root-cleanup.json, alongside all original traces. E03's separately recorded
 publisher-temperature hypothesis remains open.
 
+The prepared follow-up under sampling_native compares only temperature 0.1
+versus 0.6, with the accepted Coding catalog selected in both arms. Both point
+to the same immutable a19d9c8 checkout, use the same 16384 logical context and
+2048 output allowance, and retain the original repair/assertion and actual
+test-execution graders. This isolates sampling from the General catalog's
+observed discovery detours. Its predeclared plan has three AB/BA pairs each for
+repair_bounds and read_edit_shell. Only its dry plan has run so far. This is
+not a test of the publisher's entire sampler combination and changes no saved
+configuration. Explicit reviewed continuation reuses the catalog controller's
+signature check; it never retries an earlier interrupted trial automatically.
+
 Root next started catalog_trials/coding32k-checkpoint1-a, the original E05
 AB/BA comparison with editing/shell tools explicitly available at the first
 request. It retains temperature 0.1 and the same loaded configuration. This
@@ -804,6 +815,25 @@ default discovery found 384 tests: 294 passed and 90 were explicitly skipped.
 Full measurements, limitations, commits and evidence are in
 [the Coding catalog report](benchmarks/efficiency-catalog.md). E24 still gates
 the final combined release, dev merge and push.
+
+### E04: initial compact-group quality and stopped controls
+
+The twelve-turn compact32k-checkpoint1 plan uses the same model settings and
+original graders as E05, comparing baseline 7c8d14e with compact candidate
+00a9602. Its first two candidates passed repair_bounds in 249.222 and 231.718 s,
+both with eight model requests. The candidate still made repeated reads before
+discovering editing tools. Its smaller post-discovery catalog therefore has not
+yet established a completed-task speed advantage.
+
+The first baseline was explicitly interrupted after repeated irrelevant web
+searches without editing, at 261.201 s. The second baseline similarly stalled
+and was interrupted at 298.604 s and twelve requests. Neither duration is a
+completed-task latency sample. Each cleanup verified the pinned SDK instance
+idle, zero queue/reservations and unchanged saved configuration bytes. Root
+continued the original plan at the next distinct arm after each review; no
+interrupted attempt was retried. The active continuation starts at trial five
+under catalog_trials/compact32k-checkpoint1-c. Earlier evidence is retained in
+the -a and -b directories, including root-stop and root-cleanup records.
 
 ### E03: output allowance is not binding in the initial native suite
 

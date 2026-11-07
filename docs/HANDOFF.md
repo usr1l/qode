@@ -95,6 +95,12 @@ zero reservations and the original saved hash. Temperature-zero adoption is
 rejected; the cancelled duration is not a completed-task result. Six subsequent
 planned turns did not run. A separate temperature-0.6 hypothesis follows the
 publisher's model card and remains untested.
+Its private sampling_native runner is now prepared to compare 0.1/0.6 on the
+same immutable Coding checkout a19d9c8. Both arms select Coding, retaining the
+original graders and three paired repetitions per coding fixture. Only the dry
+plan ran; do not treat preparation as a live result. The discovery_trials
+controller also now supports explicit reviewed continuation with a required
+model signature, and its backend-log pointer was updated before any new run.
 E05's complete twelve-turn Coding catalog comparison is now accepted as an
 explicit per-chat option, with General remaining the default. All six Coding
 trials passed; three baseline trials passed, two stalled baseline attempts were
@@ -115,8 +121,13 @@ verification remains unfinished. E04 has now started its separate twelve-turn
 compact-group comparison. Its first baseline was interrupted at 261.201 s after
 repeated web searches without editing, then verified idle with the original
 saved hash. Root explicitly continued the next planned arm under
-catalog_trials/compact32k-checkpoint1-b with its reviewed signature. Inspect that
-active run before any other inference or model action. Three installed-terminal
+catalog_trials/compact32k-checkpoint1-b with its reviewed signature. Its first
+two compact candidates passed, taking 249.222/231.718 s and eight requests each.
+The second baseline stalled on web searches without edits and was explicitly
+interrupted at 298.604 s. Cleanup again verified idle, no queue/reservations and
+unchanged saved bytes. Root continued at the next distinct planned trial (five)
+under compact32k-checkpoint1-c. No completed passing pair is available yet.
+Inspect that active run before any other inference or model action. Three installed-terminal
 keyboard/layout/settings checks additionally passed after reusing the primary
 checkout's pinned UI library through an owned temporary symlink; the link was
 removed afterward and no package was installed.
