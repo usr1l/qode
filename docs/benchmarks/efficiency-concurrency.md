@@ -3,8 +3,10 @@
 Decision as of 2026-11-07: retain the compatibility-lock correction; do not change
 the slot default from this screen. Both four and eight slots completed the
 predetermined one/two/four-chat batches. The measured differences were small and
-mixed, with one ordered block per setting. Longer-context capacity and lifecycle
-gates remain open.
+mixed, with one ordered block per setting. Cache-placement and final resume/model-
+switch gates remain open. The later 128K physical allocation completed the calibrated
+16K-input one/two/four-chat block described below; format failures remain separate
+from operational capacity.
 
 ## Fixed settings and scope
 
@@ -53,7 +55,53 @@ no unresolved reservations and unchanged saved configuration bytes.
 
 Unified 32768 is one shared KV pool. These short/4K batches do not establish four
 independent full 32K contexts, four 16K contexts plus output reserve, or a hardware
-maximum. The remaining long-input test requires a larger verified physical pool.
+maximum. The long-input block below uses a larger verified physical pool.
+
+## Long inputs at a 128K physical allocation
+
+The later block changed physical context to 131072, with the other eight-slot
+GPU-0.4 control settings unchanged. Exact SDK verification passed without
+warnings. Backend initialization reported eight slots, n_ctx_slot 131072 and
+unified cache enabled. Read-only native calibration measured 16478 input tokens;
+four calibrated inputs plus their 2048-token output allowances fit the shared
+pool at 74104 tokens. Each chat kept a logical budget of 32768.
+
+| Simultaneous chats | Batch seconds | Minimum free RAM / VRAM, GiB | Operational completion |
+| --- | ---: | ---: | --- |
+| 1 | 126.574 | 5.889 / 0.667 | Yes |
+| 2 | 257.563 | 5.703 / 0.667 | Yes |
+| 4 | 497.630 | 4.941 / 0.667 | Yes |
+
+All seven answers contained their own four expected values. All seven failed
+the original strict JSON grade because of fences. Each used one provider
+request; actual inputs ranged from 16467 to 16488 tokens as workspace and chat
+identifiers varied. Peak overlapping admitted requests were one/two/four; this
+includes queue and prefill time and does not establish simultaneous decoding.
+Throughput remained near one answer per two minutes. This one ordered block
+does not establish a throughput improvement from more concurrent long chats.
+
+There were no resource stops, operational errors or forced cleanups. Backend
+release metadata for all seven requests reported truncated=0. Final cleanup
+confirmed the exact instance idle, zero queued work, zero reservations and
+unchanged saved bytes. This demonstrates bounded four-chat capacity under the
+observed host conditions, not four full 128K contexts or a reliability guarantee.
+The narrow VRAM reserve remains a constraint. Cancellation and cache-placement
+gates remain separate.
+
+Evidence: e19/128k-long-input-plan.json, gpu04-128k-long-calibration-a and
+gpu04-128k-long-live-a, including review.json, root-cleanup.json and the bounded
+backend-capacity-final.json metadata excerpt.
+
+The separate short four-chat cancellation block gpu04-128k-cancel-live-a
+completed its operational checks in 84.287 seconds. Worker zero received an
+explicit cancellation 4.697 seconds into the batch, two seconds after all four
+requests were admitted. It exited 130. The other three completed with their own
+four expected values and the same strict-format failures. No extra generation
+retry, forced cleanup or resource stop occurred. Minimum free RAM/VRAM were
+4.003/0.667 GiB. Final cleanup confirmed the exact instance idle, zero queued
+predictions, zero reservations and unchanged saved bytes. Missing usage or an
+absent final answer for the deliberately cancelled worker is not an accuracy
+failure. Resume after cancellation remains an independent final integration gate.
 
 ## Discovered admission race
 

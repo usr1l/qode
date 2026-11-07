@@ -131,9 +131,10 @@ three focused checks, including real detached Chrome; no admission code was
 copied. E18's direct control failed its completed grade; full and selective PTC
 were owner-stopped after repeated invalid programs. Neither provides completed
 latency evidence. Both cleanups confirmed idle and zero queue/reservations.
-E18 is rejected and its isolated candidate remains unmerged. The current real
-controller is e19/gpu04-128k-long-live-a; inspect it before
-another inference or mutation. The backend
+E18 is rejected and its isolated candidate remains unmerged. No real controller
+is currently running. The last completed block is e19/gpu04-128k-cancel-live-a;
+its root-cleanup confirms idle, zero queue/reservations and unchanged saved bytes.
+Inspect current state before another inference or mutation. The backend
 log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
 16K inputs plus output reserve require a larger verified physical pool.
@@ -195,10 +196,17 @@ with no warnings. All six short probes passed, with 20.838/0.869-second
 distinct/replay medians and 0.667 GiB minimum free VRAM. Keep the 0.5 GiB guard.
 Read-only native calibration found 16478-token long inputs. Four inputs plus
 2048 output tokens each require 74104 tokens, within the shared 131072 pool.
-The one/two/four-chat long-input block is now running under
-e19/128k-long-input-plan.json. Strict format grades remain separate from
-operational capacity and field diagnostics; no result is accepted merely because
-the controller started. Planned cancellation verification follows only if safe.
+The one/two/four-chat long-input block completed in 126.574/257.563/497.630 seconds.
+All seven answers contained their own four fields but failed strict JSON due to
+fences. No resource stop, truncation or operational error occurred. Four-chat
+minimum free RAM/VRAM were 4.941/0.667 GiB. Cleanup confirmed idle, zero queue/
+reservations and unchanged saved bytes. See benchmarks/efficiency-concurrency.md.
+The separate short four-chat cancellation block completed operationally in
+84.287 seconds. Worker zero exited 130; the other three completed with their own
+four fields, still failing strict JSON. No resource or forced-cleanup failure
+occurred. Final idle/zero queue/reservations and saved bytes verified. Missing
+cancelled-worker usage is not an accuracy failure. Cache-placement and final
+resume/model-switch gates remain. No real inference is currently active.
 Final restoration still uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope
