@@ -56,7 +56,7 @@ pruning regression. Its live counter matched 56/56 supported measurements;
 one unsupported request fell back. Warm route median was 75.8 ms. Actual
 boundary quality and compaction savings remain open.
 The private hardware load/probe runners have thirteen offline/controlled checks;
-their hardware experiments have not started. The action-guidance matrix stopped
+their hardware experiments are now in progress. The action-guidance matrix stopped
 after twelve completed turns and an explicitly cancelled baseline that repeatedly
 searched the web during a local repair. Cleanup verified idle and no reservations.
 Its twelve completed turns establish no acceptance yet. E10 is now rejected:
@@ -68,13 +68,25 @@ original result is retained; no candidate ran. A new private scoped-report fixtu
 blocks external evidence before tool execution and passed controlled native checks.
 It is not a production permission or retrieval change.
 
-The live model is now temporarily Q6 at 32768 context, one checkpoint, GPU 0.5,
-eight slots and unified KV. Exact load verification passed and saved bytes remain
-unchanged. Initial cold prefill at GPU 0.3/0.4/0.5 took 24.15/20.53/16.11 s;
-all nine cold/warm outputs passed. This is not full-task quality acceptance.
-GPU 0.5 left roughly 0.72 GiB minimum observed VRAM in that short probe.
-Root started the paired default-reasoning sampling suite under e03/gpu05-sampling-a.
-Check its process and durable progress before any other inference or mutation.
+The current verified temporary load is Q6 at 32768 context, one checkpoint,
+GPU 0.3, eight slots and unified KV. Saved configuration bytes remain unchanged.
+Initial cold prefill at GPU 0.3/0.4/0.5 took 24.15/20.53/16.11 s; all nine
+cold/warm outputs passed. These ordered loads do not establish a complete-task
+or repeated cold-load advantage. GPU 0.5 left about 0.72 GiB minimum observed
+VRAM during that prefill screen, and about 0.55 GiB in subsequent tool trials.
+
+The E03 direct sampling matrix completed all eighteen quality requests and six
+tool-shape checks. Both temperatures passed their original graders. Temperature
+zero reduced summed quality-suite time by 16.8%, with worse arithmetic timing;
+no sampling default has been saved. Native and combined acceptance remain open.
+A return to GPU 0.3 first stopped at a conservative RAM warning after verified
+unload. A second invocation failed the clean-checkout check before any mutation.
+The reviewed third load used the immutable baseline checkout, passed exact
+verification and retained the saved configuration hash. Its evidence is under
+hardware_trials/gpu03-return-load-c. Root started the matched GPU-0.3 control at
+hardware_trials/gpu03-control-a. Inspect its process and durable progress before
+any other inference or mutation.
+
 Selective host process inspection confirmed --ctx-size 32768 --parallel 8 with
 unified KV. This is a shared 32K pool, so the remaining four-by-16K capacity test
 needs a larger verified physical pool plus output reserve. Do not interpret the

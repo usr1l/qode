@@ -619,7 +619,7 @@ and larger physical contexts still need checks. None of these temporary ratios
 has been saved as a new user default. Evidence: hardware_trials/baseline03-prefill-a,
 gpu04-prefill-a, gpu05-prefill-a, gpu04-load-a/b and gpu05-load-a.
 
-E03's fixed three-pair 0.1/0.0 temperature matrix has started at GPU 0.5, with
+E03's fixed three-pair 0.1/0.0 temperature matrix ran at GPU 0.5, with
 default reasoning and unchanged output cap 2048. Arithmetic, multi-step math and
 strict extraction use the independent original graders. The tested hardware
 observer owns coordination, model/configuration pinning, continuous memory
