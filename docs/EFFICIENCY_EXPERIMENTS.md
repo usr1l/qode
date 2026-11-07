@@ -85,7 +85,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | guidance accepted; empty-loader filter rejected |
 | E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | rejected |
 | E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | rejected |
-| E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | implemented-for-test |
+| E09 | Web harness-development procedures can load only when needed | Defer detailed HMR/build guidance; retain identity, native rules and existing servers; ordinary chat plus actual development workflows in native web | rejected |
 | E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | rejected |
 | E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | rejected |
 | E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | rejected |
@@ -444,6 +444,25 @@ The backend also declares n-gram speculative modes and the SDK exposes trusted
 argument overrides; those modes require a separate capability/test check rather
 than assuming all speculation needs another model. Evidence:
 `e23/installed-capabilities.json` and the per-artifact metadata reports.
+
+### E09: deferred web instructions rejected after native discovery stall
+
+Actual Standard-web baseline `7c8d14e` completed the three exact-JSON stages in
+22.903, 39.093 and 19.987 seconds, each using one request. Candidate `79a211f`
+completed the greeting in 21.044 seconds with 133 fewer input tokens. During
+the development-instruction stage it loaded the complete required procedure,
+then tried a nonexistent skill and four unreadable or nonexistent paths. Root
+stopped the observed stall during its seventh stage request. All subsequent
+captured prompts had contained the full procedure, so missing retrieval was not
+the cause. This interrupted attempt is not a completed wrong answer or latency
+sample. The follow-up and four remaining paired arms were not started.
+
+Decision: reject this candidate. The single greeting saving does not compensate
+for failure to complete the required workflow. No production change is retained.
+Cleanup verified the same idle model, zero queue/reservations, unchanged saved
+configuration and no owned browser/server left. User interfaces were preserved.
+See [the web-guidance report](benchmarks/efficiency-web-guidance.md) for exact
+settings, controlled checks, limitations and private evidence.
 
 ### E10: stable tool order rejected at one checkpoint
 

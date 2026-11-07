@@ -213,13 +213,22 @@ Evidence is under e03/publisher-temperature-{quality,tools}-a and their review J
 Cleanup verified the same idle model, zero queue/reservations and unchanged saved
 bytes. Only temperature was varied, not the publisher's full sampler combination.
 
-The current active inference controller is
-harness_guidance_trials/live32k-baseline-r1, the first actual native-web E09 arm.
+E09 is rejected after its first actual native-web pair. Baseline passed all three
+stages. Candidate saved 133 input tokens and 1.859 seconds on the greeting, but
+stalled during development-instruction lookup after successfully loading the
+full procedure. Root stopped its repeated invalid skill/file attempts; the
+incomplete duration is excluded from completed-task comparisons. Four later
+arms were not started. See benchmarks/efficiency-web-guidance.md and private
+harness_guidance_trials/live32k-review.json. Cleanup verified unchanged idle
+model state, zero queue/reservations and no owned server/browser process. No
+user server or draft was disturbed, and candidate 79a211f stays unmerged.
+
+The current active inference controller is e15/retention16k-estimate-r1, the
+native estimated-admission control for exact-counting and retention comparisons.
 Physical settings remain 32K, one checkpoint, GPU 0.3, eight slots and unified KV.
-Inspect this controller before another inference or model mutation. The active
-backend log is now 2026-11-07.1.log. User memory remains shared with other programs;
-free RAM measured 3.53 GiB after the tool trials despite the earlier 6.69 GiB
-snapshot. The private browser runner retains its monitored 3 GiB RAM reserve.
+Inspect it before another inference or model mutation. The active backend log
+is 2026-11-07.1.log. User memory remains shared with other programs; free RAM
+measured 3.53 GiB after the tool trials despite the earlier 6.69 GiB snapshot.
 
 Three installed-terminal
 keyboard/layout/settings checks additionally passed after reusing the primary
