@@ -132,7 +132,7 @@ copied. E18's direct control failed its completed grade; full and selective PTC
 were owner-stopped after repeated invalid programs. Neither provides completed
 latency evidence. Both cleanups confirmed idle and zero queue/reservations.
 E18 is rejected and its isolated candidate remains unmerged. The current real
-controller is hardware_trials/gpu04-context-131072-prefill-a; inspect it before
+controller is e19/gpu04-128k-long-live-a; inspect it before
 another inference or mutation. The backend
 log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
@@ -191,8 +191,14 @@ matched exactly. Wording/schema mismatches are not proof of forgotten facts.
 Close E20 without a policy/default change. Cleanup verified idle, zero queue/
 reservations and unchanged saved bytes; see benchmarks/context-experiments.md.
 A 128K allocation passed exact verification from the same GPU0.4 control anchor,
-with no warnings. Its short diagnostic screen is running. Initial free VRAM was
-only 0.708 GiB; keep the 0.5 GiB guard active for any later concurrency trial.
+with no warnings. All six short probes passed, with 20.838/0.869-second
+distinct/replay medians and 0.667 GiB minimum free VRAM. Keep the 0.5 GiB guard.
+Read-only native calibration found 16478-token long inputs. Four inputs plus
+2048 output tokens each require 74104 tokens, within the shared 131072 pool.
+The one/two/four-chat long-input block is now running under
+e19/128k-long-input-plan.json. Strict format grades remain separate from
+operational capacity and field diagnostics; no result is accepted merely because
+the controller started. Planned cancellation verification follows only if safe.
 Final restoration still uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope

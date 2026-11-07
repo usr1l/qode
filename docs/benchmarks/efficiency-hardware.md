@@ -99,6 +99,12 @@ separate original nine-turn retention fixture completed at logical and physical
 65536 with existing estimated admission. It failed the exact final answer
 contract; see [the context report](context-experiments.md).
 
-Evidence: gpu04-context-{16384,65536}-{load,prefill}-a and
-context-screen-partial-review.json. The 131072 allocation remains untested in
-this screen's recorded rows. Retention evidence is under e20/retention64k-gpu04-estimate-a.
+Physical 131072 also loaded without warnings, passed exact verification and
+passed six short probes. Distinct/replay medians were 20.838/0.869 seconds, with
+minimum free RAM/VRAM 6.058/0.667 GiB. The narrow VRAM margin needs continued
+monitoring; these short results establish no full-window or concurrency guarantee.
+
+Evidence: gpu04-context-{16384,65536,131072}-{load,prefill}-a and
+context-screen-review.json. Retention evidence is under
+e20/retention64k-gpu04-estimate-a. Separate 16K-input concurrency trials at the
+128K physical allocation are in progress under E19.
