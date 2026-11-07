@@ -3,6 +3,7 @@
 import fcntl
 import http.server
 import json
+import os
 from pathlib import Path
 import select
 import subprocess
@@ -11,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from urllib.request import Request, urlopen
 
 from local_harness.coordination import ModelAccessBusy, model_access
@@ -91,6 +93,27 @@ class CoordinationTests(unittest.TestCase):
                 self.assertEqual(denied.returncode, 3)
                 self.assertIn("older Qode interface", denied.stdout)
             self.assertEqual(self.probe(directory).returncode, 0)
+
+    def test_simultaneous_legacy_checks_allow_both_current_clients(self):
+        with tempfile.TemporaryDirectory() as directory:
+            legacy = Path(directory) / ".frontend.lock"
+            legacy.touch()
+            flock = fcntl.flock
+            concurrent = []
+
+            def overlap(stream, operation):
+                result = flock(stream, operation)
+                descriptor = stream if isinstance(stream, int) else stream.fileno()
+                if operation != fcntl.LOCK_UN and Path(os.readlink(f"/proc/self/fd/{descriptor}")) == legacy:
+                    # Keep the first compatibility probe locked while another
+                    # process enters normal shared model access. No legacy UI
+                    # owns this lock, so both current clients must be admitted.
+                    concurrent.append(self.probe(directory))
+                return result
+
+            with mock.patch("fcntl.flock", side_effect=overlap), model_access(directory):
+                self.assertEqual(len(concurrent), 1)
+                self.assertEqual(concurrent[0].returncode, 0, concurrent[0].stdout)
 
     def test_relay_holds_shared_access_until_upstream_response_ends(self):
         entered, release = threading.Event(), threading.Event()

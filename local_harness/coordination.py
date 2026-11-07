@@ -21,7 +21,9 @@ def _check_legacy_frontend(directory):
         return
     with path.open("a") as stream:
         try:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # Legacy interfaces hold an exclusive lock. Shared probes still
+            # detect them while allowing current clients to check concurrently.
+            fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise ModelAccessBusy("An older Qode interface is still running. Exit and restart it before sending messages or changing models.") from exc
         fcntl.flock(stream, fcntl.LOCK_UN)
