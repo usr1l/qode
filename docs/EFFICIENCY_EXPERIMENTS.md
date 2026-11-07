@@ -91,7 +91,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | rejected |
 | E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | accepted |
 | E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | rejected |
-| E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | implemented-for-test |
+| E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | exact admission rejected; measurement reuse accepted |
 | E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | rejected |
 | E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | rejected |
 | E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | implemented-for-test |
@@ -729,6 +729,57 @@ setup-terminal cancellation timeout; preserve both logs. Model-service behavior,
 compilation, Bash and whitespace checks passed. The fresh revised live arm is
 e15/retention32k-summary-exact-r1, predeclared in retention32k-summary-plan.json.
 No E15 production code or installed-runtime mutation is accepted yet.
+
+That first summary-aware live attempt was resource-cancelled during turn one.
+Free host RAM fell from 3.419 to 1.753 GiB; elapsed time was 43.589 seconds,
+with no completed answer or final retention grade. Owner cleanup required no
+forced stop, left no workers, and SDK reconciliation confirmed idle/zero queue/
+reservations. Do not classify missing cancelled usage as a counting failure.
+
+Investigation found an owned Chrome from the earlier timed-out individual-key
+fixture. It was terminated and its executable/profile identity checked again
+to confirm absence. Chromium can rewrite argv as one string; a simple NUL-list
+membership check had missed it. The test driver now sends SIGTERM first so
+Puppeteer's handler can close detached Chrome before a bounded forced stop of
+the private driver group. Three checks passed, including a real detached Chrome
+timeout and an inherited descendant holding a listener; normal native web
+forwarding also passed. This test-only cleanup is retained independently of E15.
+
+The first same-setting refresh unloaded successfully, then stopped at a
+conservative total-memory warning. After browser cleanup, a new explicit
+absent-model preflight had no warnings. Load gpu04-screen-baseline-load-b matched
+all original control fields, retained saved bytes and reported 5.642 GiB free RAM
+and 1.959 GiB free VRAM. A separately declared fresh allocation block is now
+e15/retention32k-summary-fresh-r2, using 09eea2a with unchanged 3ed792a admission
+code and the original nine-turn fixture. Both earlier stopped blocks remain
+separate evidence; no automatic generation retry was introduced.
+
+The fresh block completed all nine turns in 642.122 seconds, with ten provider
+requests and one native summary. All eight ACK turns passed exactly. All ten
+dispatched requests matched exact counts, including the 21195-token summary;
+the counter also priced the replaced pre-compaction request. Eleven counts cost
+907.439 ms total, median 75.154 ms. The summary generated 830 tokens, including
+395 reasoning tokens, with normal stop. Its turn, including the rebuilt agent
+request, took 324.260 seconds. No resource interruption or forced cleanup
+occurred; minimum free RAM/VRAM were 5.246/1.918 GiB.
+
+The final answer failed the unchanged strict JSON grade because of fences. Its
+separate field diagnostic matched seven of ten values: citation, representation
+spelling and test-state value differed. It preserved migration_authorized=false.
+Do not relabel the diagnostic as a passing result or attribute all differences
+to compaction without a completed passing control. This is a completed failing
+task, not a completed passing latency sample. Cleanup confirmed idle, zero
+queue/reservations, unchanged saved bytes and 5.844 GiB free host RAM.
+
+Decision: reject exact-admission adoption under the declared complete-task gate.
+The isolated candidates establish accurate supported-template counts and repair
+the observed output-clamp mechanism, but they do not establish a passing paired
+retention/latency benefit. Preserve 6728f82, 7738bfe, 3ed792a/09eea2a and the
+private evidence; do not merge their runtime changes. The provider's independent
+estimate clamp remains a documented production limitation. E15's independent
+synchronous measurement reuse remains accepted. E20 still requires the feasible
+64K logical-budget control, separate from this rejected policy candidate.
+Evidence: e15/retention32k-summary-fresh-r2 and its read-only review JSON.
 
 ### E21-E23: hardware runner preparation
 

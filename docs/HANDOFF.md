@@ -14,6 +14,8 @@ Accepted integration changes:
 
 - E00: opt-in measurement and independent graders, 1ca2cc9/merge d266625. Ordinary
   launches remain uninstrumented; measurement alone is not a speed improvement.
+  Test-browser timeout cleanup is retained as 71c0c18 after three focused checks,
+  including an actual detached Chrome. It adds no generation deadline.
 - E13: unchanged session-ID validator extraction, 25f8fe1/merge ce2dd2e; redundant
   native background model polling removed, 65ca9a3. Initial, request and visible
   interface refresh paths remain. Unchanged synchronous context-pressure
@@ -112,11 +114,22 @@ actual input tokens. No final retention grade exists. Cleanup confirmed idle,
 zero queue/reservations and unchanged saved bytes. The new isolated candidate
 3ed792a in efficiency-counting-summary counts native summaries without recursive
 compaction. Controlled native and four-turn Standard-web transactions passed;
-default discovery passed 299 with 101 optional skips on a serial run. The active
-real controller is e15/retention32k-summary-exact-r1, with a separate predeclared
-plan. It uses the original nine-turn fixture and unchanged physical settings.
-Inspect it before another inference or mutation. Preserve prior candidates and
-all incomplete evidence. The backend
+default discovery passed 299 with 101 optional skips on a serial run. Its first
+live attempt was resource-cancelled during turn one, with no completed grade.
+An orphaned owned Chrome from the earlier fixture timeout was closed and absence
+verified. Candidate 09eea2a adds tested driver timeout cleanup only; its admission
+code matches 3ed792a. After reviewed warning/absence handling, the same physical
+control was reloaded and exactly verified, with 5.642 GiB RAM initially free.
+The fresh block completed nine turns in 642.122 seconds, including one native
+summary. All ten dispatched counts matched backend usage. The final answer
+failed the strict format grade and matched only seven of ten field values in
+the separate diagnostic. Reject E15 exact-admission adoption; no passing paired
+retention/latency benefit exists. Preserve all isolated candidates and evidence.
+Cleanup confirmed idle, zero queue/reservations, unchanged saved bytes and
+5.844 GiB free RAM. Integration's independent test-driver cleanup passed all
+three focused checks, including real detached Chrome; no admission code was
+copied. The current real controller is e18/scoped32k-gpu04-a. Inspect it before
+another inference or mutation. The backend
 log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
 16K inputs plus output reserve require a larger verified physical pool.
@@ -131,16 +144,12 @@ benchmarks/tool-preview-experiments.md. Do not regrade embedded JSON as a pass.
 
 Remaining candidates and gates:
 
-E15 exact admission is isolated at 6728f82 in efficiency-counting, not integrated
-or installed. Controlled terminal/web/cancellation/drain/fallback/long-trace
-checks passed. Initial counting matched 56/56 supported measurements, with one
-unsupported fallback; warm route median was 75.8 ms. The estimated and exact
-16K retention attempts both stopped before their final grade: root interrupted
-a control discovery detour; the exact arm hit the RAM guard. Exact counting
-moved first compaction from turn three to four, and all five completed counted
-requests matched backend usage, but no complete paired retention/latency benefit
-exists. Preserve e15/retention16k-{estimate,exact}-r1 and their review JSON. Use a
-new feasible matched block; do not compare incomplete totals as completed tasks.
+E15 is closed without exact-admission adoption. Its independent synchronous
+measurement reuse remains accepted. Candidates 6728f82, 7738bfe and 3ed792a/
+09eea2a remain isolated; preserve partial 16K attempts and complete failing 32K
+results. The Pi output-clamp limitation remains documented. Initial supported
+counting matched 56/56 measurements, and the final ten dispatched counts matched,
+but counting accuracy alone did not establish passing retained answers or speed.
 
 E18 selective PTC remains isolated at 0fca812/e164a67 in efficiency-thinking.
 Its private direct/full/selective runner now uses scoped-v3 fixtures with the
