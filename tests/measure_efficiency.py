@@ -51,7 +51,7 @@ def web_worker(config_path, port, enabled, destination):
             destination.write_text(json.dumps(metrics.snapshot()), encoding='utf-8')
 
 
-def run_web(fixture, enabled, *, worker_script=None, prompt=None):
+def run_web(fixture, enabled, *, worker_script=None, prompt=None, prompts=None):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -75,6 +75,10 @@ def run_web(fixture, enabled, *, worker_script=None, prompt=None):
             options = {'url': url, 'package': str(runtime_directory() / 'package.json'),
                        'executable': executable(), 'profile': str(fixture.root / 'viewer'),
                        'workspace': str(fixture.root), 'prompt': prompt or 'Read evidence.txt, then reply DISCOVERY_DONE.'}
+            if prompts is not None:
+                if not enabled:
+                    raise ValueError('Multi-turn fixture requires native completion observations')
+                options.update(prompts=prompts, nativeEvents=str(result.with_suffix('.jsonl')))
             completed = subprocess.run([linux_node(), str(ROOT / 'tests/measure_efficiency_ui.mjs')],
                                        input=json.dumps(options), text=True, capture_output=True, timeout=45)
             if completed.returncode:

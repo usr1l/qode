@@ -116,4 +116,20 @@ for (const [request, cap] of [[options, 1], [{...requested, maxTokens: 64}, 1],
   assert.equal(await guard.admitPayload(request, input), undefined);
   assert.equal(input.max_tokens, cap); assert.equal(seen.length, previous);
 }
+// Summary admission may restore its own bounded output cap, but must never
+// start another summary or mutate history while admitting the current one.
+const summaryOptions = {...options, purpose: 'compaction', maxTokens: 256};
+const summaryWire = {...wire, max_tokens: 1};
+const beforeSummary = reductions;
+assert.equal(await guard.admitPayload(summaryOptions, summaryWire), undefined);
+assert.equal(summaryWire.max_tokens, 256);
+assert.deepEqual(seen.at(-1), summaryWire);
+counted = 9000;
+const oversizedSummary = {...wire, max_tokens: 1};
+assert.equal((await guard.admitPayload(summaryOptions, oversizedSummary)).code, EXCEEDED);
+assert.equal(oversizedSummary.max_tokens, 1);
+assert.equal(reductions, beforeSummary);
+fallback = true;
+assert.equal(await guard.admitPayload(summaryOptions, oversizedSummary), undefined);
+assert.equal(oversizedSummary.max_tokens, 1);
 console.log('Exact count identity, cancellation, fallback and native rebuild boundaries passed.');

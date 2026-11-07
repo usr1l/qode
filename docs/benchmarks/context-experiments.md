@@ -172,3 +172,25 @@ fixture. The browser driver inserts its long text in one input operation;
 simulating 99200 individual keystrokes exceeded the fixture timeout. That
 driver failure does not establish an application failure or latency result.
 Actual live retention and final combined acceptance remain separate gates.
+
+The first revised live trial completed six exact ACK turns, including the
+previously failing fifth turn. All six counts matched backend usage. It failed
+on the native summary at turn seven: that separate dispatch still had a one-token
+cap despite 21195 actual input tokens. No empty replacement was committed.
+The total 364.849 seconds remains an incomplete task result.
+
+The follow-up candidate also counts native compaction requests when the frozen
+chat snapshot and bounded native summary allowance are available. It admits
+summaries without starting compaction recursively. Missing snapshots, unsupported
+counts or unexpected options retain explicit native fallback. A controlled
+headless transaction and a four-turn Standard-web transaction each verified one
+summary, its restored allowance, and the rebuilt native conversation. The normal
+relay adds its default temperature to summaries after counting; that sampling
+field changes no input tokens. The private evidence reviewer labels this
+temperature-excluded correlation separately from an identical-wire hash match.
+
+The initial summary fixture had too little recent history to exceed native
+minimum-tail retention, so the entire large first message remained protected.
+The corrected controlled fixture supplies enough later history for a real
+summary region. This fixture preparation did not alter the live nine-turn task,
+its original grading, or native retention policy. Live follow-up remains pending.

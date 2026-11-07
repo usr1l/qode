@@ -174,24 +174,37 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     if (succeeded) clear(getAgent(options.sessionId));
   }
   async function admitPayload(options, wire) {
-    if (!countPayload || !eligible(options)) return;
+    const summary = options.provider === 'qode-local' && options.purpose === 'compaction';
+    if (!countPayload || (!eligible(options) && !summary)) return;
     options.signal?.throwIfAborted();
     const agent = getAgent(options.sessionId);
     const snapshot = agent && getSnapshot(agent);
+    if (summary && !snapshot) {
+      warn('Exact summary admission unavailable: NO_CHAT_SNAPSHOT; using native estimation.');
+      return;
+    }
     if (!snapshot || snapshot.route.model !== wire.model || snapshot.route.model !== options.model)
       throw Error('Chat settings or loaded model changed before token counting.');
     const settings = snapshot.settings;
-    const clamped = wire.max_tokens !== settings.max_output_tokens;
+    // A summary has its own native output allowance. Its caller already owns
+    // history replacement; never invoke compaction recursively from this hook.
+    const outputCap = summary ? options.maxTokens : settings.max_output_tokens;
+    if (summary && (!Number.isSafeInteger(outputCap) || outputCap <= 0
+        || outputCap > settings.max_output_tokens)) {
+      warn('Exact summary admission unavailable: OUTPUT_CAP_CHANGED; using native estimation.');
+      return;
+    }
+    const clamped = wire.max_tokens !== outputCap;
     // Pi may reduce the requested cap using its character estimate and reserve.
     // Restore only a reduced, otherwise unchanged per-chat request after counting
     // proves that its complete input and configured output fit. Unknown option
     // changes and unsupported projections retain the original provider cap.
-    const restorable = clamped && options.maxTokens === settings.max_output_tokens
+    const restorable = clamped && options.maxTokens === outputCap
       && Number.isSafeInteger(wire.max_tokens) && wire.max_tokens > 0
-      && wire.max_tokens < settings.max_output_tokens;
+      && wire.max_tokens < outputCap;
     if (clamped && !restorable)
       warn('Exact token admission unavailable: OUTPUT_CAP_CHANGED; using native estimation.');
-    const candidate = restorable ? {...wire, max_tokens: settings.max_output_tokens} : wire;
+    const candidate = restorable ? {...wire, max_tokens: outputCap} : wire;
     const counted = clamped && !restorable ? null : await countPayload(candidate, options.signal);
     options.signal?.throwIfAborted();
     if (getSnapshot(agent) !== snapshot)
@@ -204,10 +217,10 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     }
     if (counted.model !== snapshot.route.model || counted.context_tokens !== settings.loaded_context_tokens)
       throw Error('Loaded model capacity changed during token counting.');
-    const budget = settings.effective_context_tokens - settings.max_output_tokens;
+    const budget = settings.effective_context_tokens - outputCap;
     const threshold = Math.min(settings.effective_context_tokens * .8,
       budget - Math.min(1024, Math.floor(budget / 8)));
-    if (counted.input_tokens >= threshold && (retries.get(agent) ?? 0) < MAX_REBUILDS) {
+    if (!summary && counted.input_tokens >= threshold && (retries.get(agent) ?? 0) < MAX_REBUILDS) {
       try {
         // Keep native balanced-tail selection. Recount only the rebuilt request
         // after one durable replacement, never a stale payload.
@@ -224,7 +237,7 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     if (counted.input_tokens > budget) return {code: EXCEEDED,
       message: 'The serialized request exceeds this chat context budget. Shorten the message or increase Chat context. No model request was sent.'};
     options.signal?.throwIfAborted();
-    if (restorable) wire.max_tokens = settings.max_output_tokens;
+    if (restorable) wire.max_tokens = outputCap;
   }
   async function requestError({agent, provider, failure: error, signal}, next) {
     if (provider !== undefined && provider !== 'qode-local') return next();

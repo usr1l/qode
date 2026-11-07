@@ -151,6 +151,30 @@ class ExactAdmissionRuntimeTests(unittest.TestCase):
         self.assertNotEqual(self.adapter.wires[-2]['messages'], self.adapter.wires[-1]['messages'])
         self.assertGreater(len(self.adapter.wires), previous + 1)  # denied and rebuilt wire both counted
 
+    def test_native_summary_restores_its_counted_output_cap_without_recursion(self):
+        f = self.fixture
+        settings = {'context_tokens': 32768, 'max_output_tokens': 2048, 'temperature': .1}
+        session = self.run_turn(prompt='Earlier evidence. ' + 'details ' * 12400, settings=settings)
+        for index in range(2):
+            self.run_turn(session, prompt=f'Additional retained evidence {index}. ' + 'details ' * 1500,
+                          settings=settings)
+        def count(tokens):
+            return {'status': 'counted', 'input_tokens': tokens, 'model': 'fixture',
+                    'context_tokens': 32768, 'template_sha256': 'a' * 64}
+        self.adapter.results = [count(50000), count(20000), count(100)]
+        previous = len(f.requests)
+        self.run_turn(session, prompt='Retain the earlier evidence.', settings=settings)
+        self.assertEqual(len(f.requests), previous + 2)  # one summary and the rebuilt agent request
+        summary, rebuilt = f.requests[-2:]
+        self.assertEqual(summary['max_tokens'], 2048)
+        # Native summaries omit temperature; the normal relay supplies its
+        # configured default after admission. This does not change input tokens.
+        self.assertNotIn('temperature', self.adapter.wires[-2])
+        self.assertEqual(summary['temperature'], .1)
+        self.assertEqual({**self.adapter.wires[-2], 'temperature': .1}, summary)
+        self.assertEqual(self.adapter.wires[-1], rebuilt)
+        self.assertIn('<compacted-summary>', json.dumps(rebuilt))
+
     def test_long_tool_trace_can_compact_completed_steps_with_native_pairing(self):
         f = self.fixture
         paths = []
@@ -204,6 +228,31 @@ class ExactAdmissionRuntimeTests(unittest.TestCase):
         self.assertEqual(len(f.requests), 1)
         self.assertEqual(f.requests[0]['max_tokens'], 2048)
         self.assertEqual(captured, f.requests)
+
+    @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires isolated Chrome')
+    def test_standard_web_restores_summary_cap_without_recursive_compaction(self):
+        f = self.fixture
+        state = Path(f.config.state_dir)
+        prepare_state_directory(state)
+        def count(tokens):
+            return {'status': 'counted', 'input_tokens': tokens, 'model': 'fixture',
+                    'context_tokens': 32768, 'template_sha256': 'a' * 64}
+        (state / 'counter-fixture.json').write_text(json.dumps({
+            'settings': {'context_tokens': 32768, 'max_output_tokens': 2048, 'temperature': .1},
+            'results': [count(20000)] * 3 + [count(50000), count(20000), count(100)]}))
+        prompts = ['Earlier evidence. ' + 'details ' * 12400 + 'Reply DISCOVERY_DONE.']
+        prompts += [f'Additional retained evidence {index}. ' + 'details ' * 1500
+                    + 'Reply DISCOVERY_DONE.' for index in range(2)]
+        prompts += ['Retain the earlier evidence. Reply DISCOVERY_DONE.']
+        measure_efficiency.run_web(f, True, worker_script=Path(__file__).resolve(), prompts=prompts)
+        captured = json.loads((state / 'counted-wire.json').read_text())
+        self.assertEqual(len(f.requests), 5)
+        summary, rebuilt = f.requests[-2:]
+        self.assertEqual(summary['max_tokens'], 2048)
+        self.assertNotIn('temperature', captured[-2])
+        self.assertEqual({**captured[-2], 'temperature': .1}, summary)
+        self.assertEqual(captured[-1], rebuilt)
+        self.assertIn('<compacted-summary>', json.dumps(rebuilt))
 
     def test_unknown_projection_and_sdk_failure_keep_explicit_estimate_fallback(self):
         for status in ['unsupported', 'unavailable']:
