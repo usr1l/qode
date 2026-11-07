@@ -10,6 +10,7 @@
 | [published_benchmarks.csv](published_benchmarks.csv) | Online checkpoint scores and quantization fidelity references | One metric per row with model, scope, source URL and checked date |
 | [2026-10-29-notes.md](2026-10-29-notes.md) | Original detailed history and provenance | Retain as the dated record; its final model state is historical |
 | [../EFFICIENCY_AUDIT.md](../EFFICIENCY_AUDIT.md) | November 6 Qode/Codex architecture comparison, measured efficiency and experiment plan | Separate controlled providers, live local probes and untested proposals |
+| [efficiency-models.md](efficiency-models.md) | Installed Q6/Q8 task comparison and larger-model load feasibility | Preserve feasible-profile differences, guarded stops and untested cases |
 | [efficiency_requests.csv](efficiency_requests.csv) | November 6 provider-request usage, client timing and backend prompt evaluation | Keep logical input counts distinct from actually evaluated prompt tokens |
 | [request_context.csv](request_context.csv) | Repeated controlled headless/web catalog and context measurements | Schema bytes and native estimated tokens are not actual model-token counts |
 

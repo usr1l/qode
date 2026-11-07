@@ -10,6 +10,18 @@ Nothing from this branch has merged into dev or been pushed. Preserve unrelated
 scripts/dev_runtime in the primary checkout. EFFICIENCY_EXPERIMENTS.md owns the
 full decision ledger; detailed reports and private evidence retain chronology.
 
+Current checkpoint, superseding the historical live-state paragraphs below:
+E00-E23 have decisions; E24 combined verification remains. One checkpoint is the
+measured cache option, with saved defaults unchanged. Q6 is loaded at original
+131072 physical context, GPU0.3, eight slots, unified Q8 GPU cache, flash attention,
+512/128 batches and one temporary checkpoint. The original snapshot restores zero.
+The private session passed cancellation/resume, Q6-to-Q8 and Q8-to-Q6 recall;
+last recall was 42.800 seconds. Cleanup verified idle/zero queue/reservations.
+E22 retains Q6: feasible Q8 was slower; 27B Q4 hit the RAM guard, and BF16/Q5
+were deferred. E23 closes without speculation; no viable 27B MTP control exists.
+See benchmarks/efficiency-models.md. No held-out inference has started at this
+checkpoint; freeze the combined candidate before the predeclared matrix.
+
 Accepted integration changes:
 
 - E00: opt-in measurement and independent graders, 1ca2cc9/merge d266625. Ordinary

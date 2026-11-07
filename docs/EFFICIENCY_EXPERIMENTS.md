@@ -77,7 +77,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | ID | Point and hypothesis | Required test / retention evidence | Status |
 | --- | --- | --- | --- |
 | E00 | Stage-level request and turn measurements; reproducible quality suite | Correlate native turn, relay, inference, tools and cleanup without payload changes or material overhead; both interfaces; grade full tasks | accepted |
-| E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | measuring |
+| E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | one-checkpoint option accepted; no saved-default change |
 | E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | rejected |
 | E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | default changes rejected |
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | rejected |
@@ -98,9 +98,9 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E19 | Four simultaneous chats need measured capacity and fairness | Short/4K/16K widths 1/2/4 and cancellation completed operationally; mixed slot/cache timings; no format passes or full-window guarantee | lock fix accepted; allocation defaults retained |
 | E20 | Compaction timing and retained history may change total task cost | 16K/32K incomplete controls, completed failing 64K retention; no passing latency pair; detached background transaction unsupported | closed; no policy change |
 | E21 | Physical context, offload, batches and KV precision affect serving speed | Serving diagnostics improved, but batch task gates failed; offload/cache/context results supplied no accepted complete-task default | closed; defaults retained |
-| E22 | Alternative installed models/quantizations may finish work sooner | Same fixtures, reasoning modes and effective contexts; count failures/corrections; one model loaded; no replacement based only on size or decode rate | queued |
-| E23 | Speculative decoding or same-model MTP may improve generation | Verify model/backend support and memory; acceptance rate plus end-to-end quality/time; separate draft model remains subject to one-model constraint | investigating |
-| E24 | Combined changes may interact and lose isolated benefits | Counterbalanced baseline/candidate held-out suite, terminal/web, four chats, cache boundaries, approvals/cancel/resume; remove regressions | queued |
+| E22 | Alternative installed models/quantizations may finish work sooner | Feasible Q8 passed both tasks but was slower; 27B Q4 hit the RAM reserve; BF16/Q5 deferred under current headroom | closed; retain Q6 |
+| E23 | Speculative decoding or same-model MTP may improve generation | N-gram drafting active but no task-time gain; 9B MTP heads absent; 27B MTP untested without a viable control allocation | closed; no adoption |
+| E24 | Combined changes may interact and lose isolated benefits | Counterbalanced baseline/candidate held-out suite, terminal/web, four chats, cache boundaries, approvals/cancel/resume; remove regressions | combined verification |
 
 All inventory rows derive from the audit's prioritized experiments and measured
 findings. E03, E06, E08, E09, E13, E14, E18 and E23 make previously grouped subpoints
@@ -482,7 +482,7 @@ across 1052 generated repair tokens. These counters verify active drafting;
 acceptance is not an accuracy score or a task-speed guarantee. Minimum free
 RAM/VRAM were 7.141/1.991 GiB. Cleanup verified idle, zero queue/reservations and
 unchanged saved bytes. Reject ngram-simple adoption from this screen. Conditional
-27B MTP remains open. Evidence: hardware_trials/gpu04-ngram-load-a,
+27B MTP was not attempted after its control allocation crossed the RAM guard. Evidence: hardware_trials/gpu04-ngram-load-a,
 ngram-task-a-{math,repair}, ngram-task-a-{review,draft-review}.json and
 gpu04-ngram-process-flags-a.json. Only selected host flags were recorded.
 
@@ -1384,6 +1384,39 @@ Evidence: `e19/calibration32k-checkpoint1-slots8-a/prepared.json`,
 observed capacity, not guaranteed four-chat capacity at arbitrary context sizes
 or native web concurrency. Resume verification found the same temporary model
 settings, idle/zero queued work and unchanged saved configuration.
+
+### E01 final selection and E22/E23 closure, 2026-11-07
+
+Select one checkpoint for final combined testing. Earlier repeated-prefix and
+appended-turn measurements showed the large cache benefit over zero, with all
+33 direct exact-answer checks passing. Four checkpoints improved one rollback
+case, but the latest four/eight-count replay medians of 0.869/0.834 seconds
+supplied no advantage over the one-count control's 0.829 seconds. These short
+probes do not fill every slot or establish maximum checkpoint memory. Retain
+one as a measured optional profile choice; leave saved machine defaults intact.
+
+Integration's private native session passed admitted cancellation, same-session
+resume, reload at eight checkpoints, a real Q6-to-Q8 switch and return to Q6.
+The final recall took 42.800 seconds and returned its original code. Every
+completed recall passed; cancellation exited 130 with no forced cleanup. Native
+session identity persisted and cleanup verified idle/zero queue/reservations.
+Evidence is e24/native-lifecycle-a, steps 01 through 06. These are lifecycle
+checks, not a matched latency comparison across models or checkpoint counts.
+
+Final software comparisons use the original physical Q6 profile with the sole
+change of zero to one checkpoint: context 131072, GPU 0.3, eight slots, unified
+Q8 GPU cache, flash attention and 512/128 batches. Both software arms must use
+that exact instance. Saved profile bytes remain unchanged. Original restoration
+is still e01/original.json unless a separately verified profile is adopted.
+
+Close E22 with Q6 retained and E23 without speculation. Feasible Q8 GPU0.2
+passed math/repair in 43.218/252.920 seconds, slower than the earlier Q6 GPU0.4
+control. This compares feasible profiles, not isolated quantization effects.
+Q8 GPU0.3 crossed the VRAM reserve during loading; 27B Q4 crossed the RAM
+reserve. BF16/Q5 loads and conditional 27B MTP were not attempted afterward.
+The guarded stops establish limited feasibility, not universal impossibility.
+See [the model report](benchmarks/efficiency-models.md) for settings, warnings,
+quality grades, memory minima and evidence. No saved model defaults changed.
 
 ## Completion checklist
 
