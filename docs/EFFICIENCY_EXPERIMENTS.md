@@ -92,7 +92,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | accepted |
 | E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | rejected |
 | E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | implemented-for-test |
-| E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | implemented-for-test |
+| E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | rejected |
 | E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | rejected |
 | E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and feasible selective SDK prototype; aggregation/filtering and adaptive tasks; tool correctness, all model rounds and context | implemented-for-test |
 | E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | measuring |
@@ -700,6 +700,22 @@ The original five field values and format contract are unchanged. Three
 controlled tests passed; live v2 trials remain required and must not be compared
 against the cancelled unscoped timing. The controller now samples memory during
 turns and stops its owned worker at 2.25 GiB RAM or 0.5 GiB VRAM.
+
+The scoped live comparison is now closed without retaining candidate 76f93de.
+At GPU 0.4, with the other physical settings unchanged, its two completed turns
+took 222.306 and 258.870 seconds, five requests each. Both included all five
+correct fields inside JSON but violated the original no-surrounding-prose
+contract. The second also attempted a prohibited web_fetch of the private report;
+the fixture guard denied execution. The first baseline completed in 649.508
+seconds with eleven requests but missed the release code and required citation.
+The second baseline stopped at the RAM guard after 18.447 seconds; that is an
+incomplete resource cancellation, not a completed wrong answer. Pair three did
+not start. There is no passing completed latency pair. Inline evidence coverage
+improved, but does not justify accepting a candidate that failed the original
+task contract. See [the preview report](benchmarks/tool-preview-experiments.md)
+and private e16/live/scoped32k-gpu04-a. Cleanup verified the same idle instance,
+zero queue/reservations and unchanged saved configuration. Free RAM was 1.644
+GiB at final cleanup; no further inference started under that reserve.
 
 ### E21: initial GPU-offload prefill sweep, quality acceptance open
 

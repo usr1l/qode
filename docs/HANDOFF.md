@@ -260,12 +260,17 @@ seconds. Backend windows showed 3499 versus four evaluated tokens. This is
 temporary diagnostic configuration, not an accepted profile or a saved default.
 Evidence: hardware_trials/gpu04-memory-followup-{load,prefill}-a.
 
-The current live controller is e16/live/scoped32k-gpu04-a, three counterbalanced
-pairs of the controlled-scope structured-preview fixture. Both arms pin the
-same GPU-0.4 instance/configuration. Inspect this controller before another
-inference or mutation. The backend log is 2026-11-07.1.log. All saved bytes remain
-unchanged; host memory remains shared and variable. E15 retention needs a new
-feasible matched block rather than comparing its two interrupted arms.
+E16's e16/live/scoped32k-gpu04-a controller is finished. Reject 76f93de:
+both completed candidates recovered all five facts but failed the original
+format requirement, and the second attempted a prohibited web_fetch call that
+the guard denied. The completed baseline missed two fields. The next baseline
+was resource-cancelled, leaving no passing completed latency pair. Cleanup
+confirmed the same idle instance, zero queue/reservations and unchanged saved
+bytes. Free RAM/VRAM were 1.644/1.918 GiB; inference remained stopped below the
+reserve. See benchmarks/tool-preview-experiments.md. The next one-factor hardware
+trial captures the GPU-0.4 configuration and compares four against eight slots
+under normal exclusive coordination. E15 retention needs a new feasible matched
+block rather than comparing its two interrupted arms.
 
 Three installed-terminal
 keyboard/layout/settings checks additionally passed after reusing the primary
