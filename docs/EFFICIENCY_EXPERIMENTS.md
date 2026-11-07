@@ -629,6 +629,24 @@ it cannot itself establish an offload advantage without that control.
 
 ### E19: first concurrency batches and intentional pause
 
+Additional capacity verification: selective read-only Windows process inspection
+found the running llama-server arguments `--ctx-size 32768 --parallel 8`, with no
+per-slot allocation override. SDK configuration and backend startup both report
+unified KV enabled. The pinned backend sets each sequence's maximum to the shared
+pool size in unified mode; it does not multiply that pool by the number of slots.
+See [context allocation](https://github.com/ggml-org/llama.cpp/blob/b49650adb/src/llama-context.cpp#L261)
+and [explicit per-slot sizing option](https://github.com/ggml-org/llama.cpp/blob/b49650adb/common/arg.cpp#L1647).
+Only selected context flags were retained, not the full host command line.
+
+Thus the current 32K load has one shared 32K KV pool. Four 16K inputs plus output
+headroom cannot all occupy it independently. The remaining long-concurrency
+capacity test needs a larger verified pool, with room for output and resource
+reserves; extra slots alone do not solve that constraint. Common-prefix sharing
+may save some cache cells but is not a guaranteed capacity reservation. This
+clarifies the earlier per-slot-limit observation without changing the cancelled
+16K width-two attempt's classification. Evidence:
+hardware_trials/shared-pool-evidence.json and the frozen backend sources.
+
 Native terminal trials used Q6_K, physical context 32768, one checkpoint, GPU
 ratio 0.3, eight slots and unified KV cache. Logical context was 32768, output
 limit 2048, temperature 0.1 and default reasoning. Read-only calibration captured

@@ -75,6 +75,10 @@ all nine cold/warm outputs passed. This is not full-task quality acceptance.
 GPU 0.5 left roughly 0.72 GiB minimum observed VRAM in that short probe.
 Root started the paired default-reasoning sampling suite under e03/gpu05-sampling-a.
 Check its process and durable progress before any other inference or mutation.
+Selective host process inspection confirmed --ctx-size 32768 --parallel 8 with
+unified KV. This is a shared 32K pool, so the remaining four-by-16K capacity test
+needs a larger verified physical pool plus output reserve. Do not interpret the
+per-slot maximum as eight independently allocated 32K contexts.
 
 ## Efficiency audit and experiment plan, 2026-11-06
 
