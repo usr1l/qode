@@ -26,7 +26,7 @@ justify generic lazy custom/MCP machinery. Unaccepted branches and private
 archives preserve evidence; their existence does not imply production approval.
 
 Root-owned live tests temporarily reload Q6 with checkpoints 0/1/4 and physical
-context variants including 32768. These are experimental loaded settings, not
+context variants including 32768, plus GPU ratios 0.3/0.4/0.5. These are experimental loaded settings, not
 saved user defaults. Check actual state and operation journals before requests
 or mutations. Saved configuration remains unchanged; original snapshots, scripts
 and all attempted results are under ~/outputs/qode-response-efficiency. No extra
@@ -62,9 +62,19 @@ searched the web during a local repair. Cleanup verified idle and no reservation
 Its twelve completed turns establish no acceptance yet. E10 is now rejected:
 the longer shared tool prefix did not reach a reusable checkpoint, and all three
 measured post-discovery requests still evaluated 6,173 tokens. A RAM guard stopped
-the partial matrix before its next request; cleanup was verified idle. Root then
-started the E16 preview matrix under e16/live/preview32k-checkpoint1-a. Check its
-process and durable progress before starting another inference batch.
+the partial matrix before its next request; cleanup was verified idle. E16's first
+baseline was cancelled after it inspected unrelated benchmark evidence. Its
+original result is retained; no candidate ran. A new private scoped-report fixture
+blocks external evidence before tool execution and passed controlled native checks.
+It is not a production permission or retrieval change.
+
+The live model is now temporarily Q6 at 32768 context, one checkpoint, GPU 0.5,
+eight slots and unified KV. Exact load verification passed and saved bytes remain
+unchanged. Initial cold prefill at GPU 0.3/0.4/0.5 took 24.15/20.53/16.11 s;
+all nine cold/warm outputs passed. This is not full-task quality acceptance.
+GPU 0.5 left roughly 0.72 GiB minimum observed VRAM in that short probe.
+Root started the paired default-reasoning sampling suite under e03/gpu05-sampling-a.
+Check its process and durable progress before any other inference or mutation.
 
 ## Efficiency audit and experiment plan, 2026-11-06
 

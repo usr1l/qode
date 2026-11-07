@@ -79,7 +79,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E00 | Stage-level request and turn measurements; reproducible quality suite | Correlate native turn, relay, inference, tools and cleanup without payload changes or material overhead; both interfaces; grade full tasks | accepted |
 | E01 | Recurrent-state checkpoints restore warm/new-turn reuse | Compare 0/1/4 and, if headroom permits, 8 checkpoints; identical/replayed/appended/alternating prompts; memory and cancel/resume; keep only proved gains | measuring |
 | E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | rejected |
-| E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | queued |
+| E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | measuring |
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | implemented-for-test |
 | E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | investigating |
 | E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | implemented-for-test |
@@ -568,6 +568,64 @@ explicit memory cancellation, with no generation deadline or retry. The short
 non-thinking prefill case is a diagnostic only; arithmetic, extraction and tool
 shape retain default reasoning. Live measurements and quality gates remain
 required before accepting any hardware settings.
+
+### E16: contaminated first live baseline, fixture isolation corrected
+
+The first combined-report baseline used the pinned 7c8d14e source and unchanged
+field grader, with physical 32K, checkpoint one, GPU 0.3 and logical 16K. The
+native report was present and retrievable. A full read was pruned in the middle,
+removing the release-code evidence. Subsequent shell grep calls contained
+malformed quoting, then the model searched outside the report/workspace and read
+unrelated experimental evidence. Root cancelled the eleventh request at 416.73 s;
+native exit was 130. SDK cleanup confirmed idle, queue zero and no reservations.
+No candidate turn ran. This contaminated, incomplete attempt supplies neither
+a completed-task baseline nor a quality/latency advantage for the candidate.
+Evidence: e16/live/preview32k-checkpoint1-a/review.json.
+
+A new scoped-report-v2 fixture states that the report alone supplies evidence.
+Its private native guard allows fixture_report, capability discovery, and read/
+grep in the synthetic workspace and its private temporary report storage. It
+denies other tools or paths before execution and records the denial as a grade
+failure. This fixture applies equally to both arms and never changes production
+permissions or grants access. Actual native tests verified both preview variants,
+private spill storage, successful in-scope reading and blocked outside evidence.
+The original five field values and format contract are unchanged. Three
+controlled tests passed; live v2 trials remain required and must not be compared
+against the cancelled unscoped timing. The controller now samples memory during
+turns and stops its owned worker at 2.25 GiB RAM or 0.5 GiB VRAM.
+
+### E21: initial GPU-offload prefill sweep, quality acceptance open
+
+Q6 was explicitly unloaded before each GPU 0.4/0.5 load. Fresh preflight produced
+no warnings; exact same-model verification confirmed only GPU ratio changed from
+the 32K/checkpoint-one control. Eight slots, unified KV, flash attention, q8_0 KV,
+evaluation/physical batches 512/128 and the native template stayed fixed. Saved
+configuration hashes stayed unchanged. An earlier 0.4 command supplied an
+instance identifier where the private runner requires a download key; it failed
+before any unload or load. The corrected operation used a fresh evidence path.
+
+Each ratio ran the same 3,494-input-token PREFILL_OK diagnostic three times with
+non-thinking and a 32-token output cap. All nine answers completed correctly
+with five output tokens. Initial cold elapsed times at GPU 0.3/0.4/0.5 were
+24.147/20.533/16.111 s; warm pairs were 0.871/0.970, 0.827/0.919 and 0.770/0.831 s.
+Backend metadata confirmed 3,494 evaluated tokens cold and four warm for each
+ratio. These are first ordered loads, not three paired cold-load repetitions.
+
+Minimum observed free VRAM was 2.063/1.507/0.724 GiB. Host RAM minima were
+3.402/5.105/5.191 GiB, but reloads and unrelated host activity prevent attributing
+those differences to offload alone. GPU 0.5's roughly 33% initial cold improvement
+is provisional; its smaller VRAM reserve, default-reasoning quality, concurrency
+and larger physical contexts still need checks. None of these temporary ratios
+has been saved as a new user default. Evidence: hardware_trials/baseline03-prefill-a,
+gpu04-prefill-a, gpu05-prefill-a, gpu04-load-a/b and gpu05-load-a.
+
+E03's fixed three-pair 0.1/0.0 temperature matrix has started at GPU 0.5, with
+default reasoning and unchanged output cap 2048. Arithmetic, multi-step math and
+strict extraction use the independent original graders. The tested hardware
+observer owns coordination, model/configuration pinning, continuous memory
+sampling and cleanup. No generation deadline or retry is added. This matrix
+also supplies default-reasoning cases for the later matched offload comparison;
+it cannot itself establish an offload advantage without that control.
 
 ### E19: first concurrency batches and intentional pause
 
