@@ -82,3 +82,22 @@ Evidence: gpu04-kv-{f16,q4_0,cpu}-{load,prefill}-a, gpu04-f16-anchor-a,
 gpu04-f16-flash-off-load-a, flash-f16-pair-plan.json and cache-screen-review.json.
 Cache screens reconstructed from the original Q8 anchor; the flash pair used
 its separately captured F16 anchor.
+
+## Physical-context screen
+
+With the original Q8 GPU-cache control settings, physical contexts 16384 and
+65536 each loaded without warnings, passed exact verification and passed all
+six short probes. Their distinct/replay medians were 21.785/0.771 and
+21.173/0.790 seconds, respectively. The 32768 control was 21.230/0.829 seconds.
+All request hashes matched. These small ordered differences establish no
+uncached speed advantage from reducing or increasing physical context.
+
+Minimum free RAM/VRAM were 6.327/2.204 GiB at 16K and 5.882/1.593 GiB at 64K.
+Saved bytes stayed unchanged. These 3499-token probes do not test full-window
+retention, compaction or summed capacity across several concurrent chats. The
+separate original nine-turn retention fixture is now running at a logical and
+physical 65536, with the existing estimated admission policy.
+
+Evidence: gpu04-context-{16384,65536}-{load,prefill}-a and
+context-screen-partial-review.json. The 131072 allocation remains untested in
+this block. Retention evidence is under e20/retention64k-gpu04-estimate-a.

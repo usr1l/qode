@@ -132,7 +132,7 @@ copied. E18's direct control failed its completed grade; full and selective PTC
 were owner-stopped after repeated invalid programs. Neither provides completed
 latency evidence. Both cleanups confirmed idle and zero queue/reservations.
 E18 is rejected and its isolated candidate remains unmerged. The current real
-controller is hardware_trials/gpu04-context-16384-prefill-a; inspect it before
+controller is e20/retention64k-gpu04-estimate-a; inspect it before
 another inference or mutation. The backend
 log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
@@ -183,11 +183,13 @@ field; eight private loader checks passed. Full-task and memory gates remain.
 F16, Q4 and CPU-resident Q8 cache each passed six probes without improving
 latency. Retain Q8 GPU cache for controls. The F16 flash-off load was cancelled
 at the 0.5 GiB VRAM reserve, before inference; exact absence and zero reservations
-were verified. No OOM was observed. The 16K physical-context load passed exact
-verification without warnings; its short diagnostic screen is running.
-The remaining E20 64K estimated-admission control is predeclared in
-e20/64k-estimated-plan.json and has not run. All saved configuration bytes remain
-unchanged; final restoration still uses e01/original.json.
+were verified. No OOM was observed. Physical 16K and 64K each passed exact load
+verification and six short probes without improving uncached latency. The model
+is currently at physical 65536, GPU 0.4, one checkpoint, eight slots, unified Q8
+GPU cache, flash and batches 512/128. The remaining E20 64K estimated-admission
+control is now running under its predeclared plan, e20/64k-estimated-plan.json.
+Its fixture and metric sources match the prior retention trials. All saved
+configuration bytes remain unchanged; final restoration uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope
 checks, source checks and completion/cancellation classification passed controlled
