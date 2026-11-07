@@ -902,6 +902,12 @@ Default-reasoning quality, paired native tasks and larger-context/concurrency
 memory gates remain. No defaults were saved. See
 [the hardware report](benchmarks/efficiency-hardware.md).
 
+F16, Q4 and CPU-resident Q8 cache each passed six short probes but showed no
+latency improvement over Q8 GPU cache. Retain the latter for further controls.
+A matched F16 flash-off load crossed the VRAM reserve at 0.474 GiB and was
+cancelled before inference. Cleanup confirmed no loaded model or reservation,
+with saved bytes unchanged. This is a guarded cancellation, not an observed OOM.
+
 ### E03: completed direct sampling screen, native acceptance still open
 
 At GPU 0.5 and the unchanged 32K/checkpoint-one load, all eighteen direct quality

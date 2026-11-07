@@ -132,7 +132,7 @@ copied. E18's direct control failed its completed grade; full and selective PTC
 were owner-stopped after repeated invalid programs. Neither provides completed
 latency evidence. Both cleanups confirmed idle and zero queue/reservations.
 E18 is rejected and its isolated candidate remains unmerged. The current real
-controller is hardware_trials/gpu04-kv-f16-prefill-a; inspect it before
+controller is hardware_trials/gpu04-context-16384-prefill-a; inspect it before
 another inference or mutation. The backend
 log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
@@ -177,13 +177,17 @@ GPU 0.4 and evaluation batch 512, physical 128/256/512 had uncached diagnostic
 medians 21.230/11.981/7.237 seconds. All probes passed, but these are short
 non-thinking diagnostics. No task-quality or default adoption follows. Evaluation
 batches 256/1024 and physical 64 were slower. See benchmarks/efficiency-hardware.md.
-Remaining KV screens still use the original 512/128 anchor for one-factor
+Completed KV screens used the original 512/128 anchor for one-factor
 comparison. The physical-512 extension was predeclared and changes only that
 field; eight private loader checks passed. Full-task and memory gates remain.
-The current F16-cache load passed exact verification with the same 32768/GPU0.4/
-one-checkpoint/eight-slot settings and batches 512/128. It initially had 6.117
-GiB RAM and 1.854 GiB VRAM free, no warnings and unchanged saved bytes. Its six
-diagnostic probes are running; this is not an adopted cache precision.
+F16, Q4 and CPU-resident Q8 cache each passed six probes without improving
+latency. Retain Q8 GPU cache for controls. The F16 flash-off load was cancelled
+at the 0.5 GiB VRAM reserve, before inference; exact absence and zero reservations
+were verified. No OOM was observed. The 16K physical-context load passed exact
+verification without warnings; its short diagnostic screen is running.
+The remaining E20 64K estimated-admission control is predeclared in
+e20/64k-estimated-plan.json and has not run. All saved configuration bytes remain
+unchanged; final restoration still uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope
 checks, source checks and completion/cancellation classification passed controlled

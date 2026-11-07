@@ -46,3 +46,39 @@ gpu04-fixed-baseline-prefill-b; gpu04-batch-{256-128,1024-128,512-64,512-256,512
 physical512-extension-checks.log. All probes used fixed measurement revision
 7a84fda. The prior private loader source is preserved as
 hardware-before-physical512-v3.py.
+
+## Cache precision and flash-attention screen
+
+With the original 512/128 batches and all other control settings fixed, F16 K/V
+passed all six diagnostic probes. Distinct/replay medians were 21.275/0.870
+seconds, versus Q8's 21.230/0.829. Minimum free RAM/VRAM were 5.668/1.812 GiB.
+This supplies no clear latency reason to adopt F16. It does not measure accuracy
+differences between cache precisions.
+
+The flash-off comparison used a newly captured F16 anchor so only flashAttention
+changed. Comparing it directly with Q8 would also change cache precision.
+Preflight reported no warning, but the load guard cancelled when free VRAM fell
+to 0.474 GiB, below the 0.5 GiB reserve. Host RAM was 2.995 GiB at that sample.
+No generation ran and no OOM was observed. Cleanup verified the model absent,
+zero reservations and unchanged saved bytes. This configuration was not feasible
+under the experiment's reserve. Do not retry it automatically or treat the SDK
+estimate as a measured allocation.
+
+Q4 K/V also passed six probes, with distinct/replay medians 22.136/0.872 seconds.
+That is about 4.3% slower than the Q8 control in this ordered screen. Minimum free
+RAM/VRAM were 6.131/2.120 GiB. No latency improvement warrants changing precision;
+these short probes do not establish long-context recall or quantization quality.
+
+CPU-resident Q8 cache passed six probes with distinct/replay medians
+21.678/0.922 seconds. Minimum free RAM/VRAM were 5.683/2.335 GiB. This supplies
+no latency reason to disable GPU cache. Available VRAM increased, but longer
+contexts and complete-task behavior were not tested in this block.
+
+Retain Q8 GPU cache for subsequent controls. All three cache screens matched the
+control request hashes and preserved saved bytes. Precision and placement
+changes have no accepted speed benefit from these short ordered measurements.
+
+Evidence: gpu04-kv-{f16,q4_0,cpu}-{load,prefill}-a, gpu04-f16-anchor-a,
+gpu04-f16-flash-off-load-a, flash-f16-pair-plan.json and cache-screen-review.json.
+Cache screens reconstructed from the original Q8 anchor; the flash pair used
+its separately captured F16 anchor.
