@@ -268,6 +268,11 @@ inference record. Startup/admission and model commands can reconcile stale recor
 using same-server SDK idle/queue state under exclusive access. See
 [inference ownership and recovery](CONFIGURATION.md) for the retained failure cases.
 
+Current clients inspect the legacy frontend lock with a shared probe. Simultaneous
+terminal/web admission checks can overlap; a running legacy interface's exclusive
+lock still blocks both. The separate model-access lock continues to exclude model
+changes during active inference.
+
 `qode` opens the terminal frontend in `terminal_chat.py`, using the full-screen
 `terminal_screen.py` layout where supported. Each message
 uses the shared launch/provider path with native JSON events and continues the
