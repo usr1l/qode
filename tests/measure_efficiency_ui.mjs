@@ -24,7 +24,8 @@ try {
   await new Promise(resolve => setTimeout(resolve, 300));
   await click('Open');
   await page.waitForSelector('[contenteditable="true"]');
-  await page.type('[contenteditable="true"]', config.prompt);
+  await page.focus('[contenteditable="true"]');
+  await page.keyboard.sendCharacter(config.prompt);
   const started = performance.now();
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-qode-task-progress="completed"]', {timeout: 20000});

@@ -146,3 +146,29 @@ model's accuracy. Live trials must grade final answers, count summary and reread
 work, and measure actual input/cache usage before accepting a changed policy.
 The stored pending-migration fact also does not simulate a live approval prompt;
 the separate pending-approval admission test covers that native ownership gate.
+
+## Experimental restoration of a provider-clamped output cap
+
+The isolated exact-admission candidate now handles a separate estimate in
+installed Pi 1.5.0. Its `simple-options.js` clamps requested output using a
+character-based context estimate plus a 4096-token reserve. A real 32K retention
+control forwarded `max_tokens=1` despite a configured cap of 2048 and actual
+input of 20805 tokens. It ended on turn five without a final retention answer.
+Evidence is under the private e15/retention32k-gpu04-estimate-r1 directory.
+
+The candidate recognizes only a positive reduced cap whose original native
+request still matches the frozen per-chat setting. It counts a proposed payload
+with that setting, checks model identity and capacity, preserves native bounded
+compaction, and changes the forwarded cap only after full exact admission.
+Cancellation, overflow and unsupported counting cannot restore it. Unknown
+option changes retain the previous explicit estimate fallback. No tools,
+messages or sampling settings are rewritten. This remains an isolated copied
+adapter experiment, without production wiring or installed-runtime edits.
+
+A controlled terminal reproduction failed before the change and passed after
+it. The simulated counter admits 20000 input tokens and verifies the exact
+forwarded payload. Native Standard-web composition has the same boundary
+fixture. The browser driver inserts its long text in one input operation;
+simulating 99200 individual keystrokes exceeded the fixture timeout. That
+driver failure does not establish an application failure or latency result.
+Actual live retention and final combined acceptance remain separate gates.

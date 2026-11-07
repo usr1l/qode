@@ -17,11 +17,14 @@ from local_harness.config import RuntimeConfig
 from local_harness.state import prepare_state_directory
 
 
-def configure_counter(rows, counter):
+def configure_counter(rows, counter, settings=None):
     for row in rows:
         for entry in row.get('insert', []):
             if entry['id'] == 'qode-thread-settings':
                 entry['config']['tokenCounter'] = {'endpoint': counter.endpoint, 'token': counter.token}
+                if settings:
+                    entry['config']['defaults'] = settings
+                    entry['config']['initialSettings'] = settings
     return rows
 
 
@@ -29,11 +32,14 @@ def web_worker(config_path, port, enabled, destination):
     config = RuntimeConfig.from_env(config_path)
     prepare_state_directory(config.state_dir)
     counter = TokenCounterRelay(config, adapter=CounterAdapter())
+    fixture_path = Path(config.state_dir) / 'counter-fixture.json'
+    fixture = json.loads(fixture_path.read_text()) if fixture_path.exists() else {}
+    counter.adapter.results = fixture.get('results', [])
     loader = copy_payload_adapter(config.executable, Path(config.state_dir) / 'adapter-copy')
     original = measure_efficiency.overlay
     def overlay(path):
         observe = original(path)
-        return lambda *args, **kwargs: configure_counter(observe(*args, **kwargs), counter)
+        return lambda *args, **kwargs: configure_counter(observe(*args, **kwargs), counter, fixture.get('settings'))
     try:
         with patch.object(measure_efficiency, 'overlay', side_effect=overlay), \
                 patch.dict(os.environ, {'NODE_OPTIONS': '--import ' + loader}):
@@ -104,15 +110,31 @@ class ExactAdmissionRuntimeTests(unittest.TestCase):
         self.assertEqual(self.adapter.wires, [])
         self.assertEqual(self.fixture.requests, [])
 
-    def test_clamped_wire_falls_back_to_original_guard_before_http(self):
+    def test_unsupported_clamped_wire_falls_back_to_original_guard_before_http(self):
         f = self.fixture
         settings = {'context_tokens': 32768, 'max_output_tokens': 16384, 'temperature': .1}
         prompt = 'Clamped prose fixture. ' + 'details ' * 12000
         f.run_turn(prompt=prompt, settings=settings, expected_code=1)
+        self.adapter.results = [{'status': 'unsupported', 'reason': 'UNVERIFIED_PROJECTION'}]
         self.run_turn(prompt=prompt, settings=settings, expected_code=1)
         self.assertEqual(f.requests, [])
-        self.assertEqual(self.adapter.wires, [])
+        self.assertEqual(len(self.adapter.wires), 1)
+        self.assertEqual(self.adapter.wires[0]['max_tokens'], 16384)
         self.assertIn('QODE_CONTEXT_LIMIT', json.dumps(f.events) + str(f.errors))
+
+    def test_exact_fit_restores_configured_output_after_pi_estimate_clamp(self):
+        f = self.fixture
+        settings = {'context_tokens': 32768, 'max_output_tokens': 2048, 'temperature': .1}
+        prompt = 'Output budget boundary. ' + 'details ' * 12400
+        f.run_turn(prompt=prompt, settings=settings)
+        baseline = f.requests[-1]
+        self.assertEqual(baseline['max_tokens'], 1)
+        self.adapter.results = [{'status': 'counted', 'input_tokens': 20000,
+            'model': 'fixture', 'context_tokens': 32768, 'template_sha256': 'a' * 64}]
+        self.run_turn(prompt=prompt, settings=settings)
+        self.assertEqual(f.requests[-1]['max_tokens'], 2048)
+        self.assertEqual(self.adapter.wires[-1], f.requests[-1])
+        self.assertEqual(f.requests[-1], {**baseline, 'max_tokens': 2048})
 
     def test_native_compaction_rebuild_recounts_the_new_serialization(self):
         f = self.fixture
@@ -166,6 +188,22 @@ class ExactAdmissionRuntimeTests(unittest.TestCase):
         self.assertEqual(len(captured), 2)
         self.assertEqual(captured, f.requests)
         self.assertIn('WEB_COUNT_EVIDENCE=31', json.dumps(f.requests[-1]))
+
+    @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires isolated Chrome')
+    def test_standard_web_restores_exactly_admitted_output_cap(self):
+        f = self.fixture
+        state = Path(f.config.state_dir)
+        prepare_state_directory(state)
+        (state / 'counter-fixture.json').write_text(json.dumps({
+            'settings': {'context_tokens': 32768, 'max_output_tokens': 2048, 'temperature': .1},
+            'results': [{'status': 'counted', 'input_tokens': 20000,
+                'model': 'fixture', 'context_tokens': 32768, 'template_sha256': 'a' * 64}]}))
+        measure_efficiency.run_web(f, True, worker_script=Path(__file__).resolve(),
+            prompt='Output budget boundary. ' + 'details ' * 12400 + 'Reply DISCOVERY_DONE.')
+        captured = json.loads((state / 'counted-wire.json').read_text())
+        self.assertEqual(len(f.requests), 1)
+        self.assertEqual(f.requests[0]['max_tokens'], 2048)
+        self.assertEqual(captured, f.requests)
 
     def test_unknown_projection_and_sdk_failure_keep_explicit_estimate_fallback(self):
         for status in ['unsupported', 'unavailable']:

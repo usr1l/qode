@@ -57,10 +57,11 @@ const agent = {session: {surface: {replaceGeneration: 0}, eventAt() {}, requestH
 const settings = {max_output_tokens: 512, effective_context_tokens: 8192, loaded_context_tokens: 32768};
 const snapshot = {settings, route: {provider: 'qode-local', model: 'loaded'}};
 const engine = {ctx: {llm: {}, tokenMeter: {measure: () => ({totalTokens: 3})}, get() {}, waterfall() {}}, config: {}};
-let counted = 9000, reductions = 0, eligible = true, reduce = true, fail, fallback = false, seen = [];
+let counted = 9000, reductions = 0, eligible = true, reduce = true, fail, fallback = false, seen = [], afterCount;
 const guard = createContextGuard({getAgent: () => agent, getSnapshot: () => snapshot,
   getEngine: () => engine, isAgentRequest: () => eligible,
   async countPayload(payload, signal) {signal?.throwIfAborted(); seen.push(payload); if (fail) throw fail;
+    afterCount?.();
     return fallback ? null : {input_tokens: counted, model: 'loaded', context_tokens: 32768};},
   async compact(_agent, trigger) {assert.equal(trigger, 'pressure'); reductions++;
     assert.ok(Number.isSafeInteger(this.config.headroomTokens));
@@ -86,4 +87,33 @@ await assert.rejects(guard.admitPayload({...options, signal: cancelled.signal}, 
 await assert.rejects(guard.admitPayload(options, {...wire, model: 'new'}), /changed/);
 fallback = false; fail = Error('changed during count');
 await assert.rejects(guard.admitPayload(options, wire), /changed during count/);
+fail = undefined; counted = 100;
+const requested = {...options, maxTokens: settings.max_output_tokens};
+const reduced = {...wire, max_tokens: 1};
+assert.equal(await guard.admitPayload(requested, reduced), undefined);
+assert.equal(reduced.max_tokens, settings.max_output_tokens);
+assert.deepEqual(seen.at(-1), reduced);
+// No restored cap may escape after failed counting, overflow or cancellation.
+for (const mode of ['unsupported', 'overflow', 'cancelled']) {
+  const abort = new AbortController();
+  const input = {...wire, max_tokens: 1};
+  fallback = mode === 'unsupported';
+  counted = mode === 'overflow' ? 9000 : 100;
+  afterCount = mode === 'cancelled' ? () => abort.abort() : undefined;
+  if (mode === 'cancelled')
+    await assert.rejects(guard.admitPayload({...requested, signal: abort.signal}, input), /abort/i);
+  else {
+    const denial = await guard.admitPayload(requested, input);
+    assert.equal(denial?.code, mode === 'overflow' ? EXCEEDED : undefined);
+  }
+  assert.equal(input.max_tokens, 1);
+}
+afterCount = undefined; fallback = false; counted = 100;
+// Unexpected changes cannot be treated as a known provider estimate clamp.
+for (const [request, cap] of [[options, 1], [{...requested, maxTokens: 64}, 1],
+  [requested, 0], [requested, 1024], [requested, undefined]]) {
+  const input = {...wire, max_tokens: cap}, previous = seen.length;
+  assert.equal(await guard.admitPayload(request, input), undefined);
+  assert.equal(input.max_tokens, cap); assert.equal(seen.length, previous);
+}
 console.log('Exact count identity, cancellation, fallback and native rebuild boundaries passed.');

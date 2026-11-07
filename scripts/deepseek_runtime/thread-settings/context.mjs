@@ -182,8 +182,20 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
       throw Error('Chat settings or loaded model changed before token counting.');
     const settings = snapshot.settings;
     const clamped = wire.max_tokens !== settings.max_output_tokens;
-    if (clamped) warn('Exact token admission unavailable: OUTPUT_CAP_CHANGED; using native estimation.');
-    const counted = clamped ? null : await countPayload(wire, options.signal);
+    // Pi may reduce the requested cap using its character estimate and reserve.
+    // Restore only a reduced, otherwise unchanged per-chat request after counting
+    // proves that its complete input and configured output fit. Unknown option
+    // changes and unsupported projections retain the original provider cap.
+    const restorable = clamped && options.maxTokens === settings.max_output_tokens
+      && Number.isSafeInteger(wire.max_tokens) && wire.max_tokens > 0
+      && wire.max_tokens < settings.max_output_tokens;
+    if (clamped && !restorable)
+      warn('Exact token admission unavailable: OUTPUT_CAP_CHANGED; using native estimation.');
+    const candidate = restorable ? {...wire, max_tokens: settings.max_output_tokens} : wire;
+    const counted = clamped && !restorable ? null : await countPayload(candidate, options.signal);
+    options.signal?.throwIfAborted();
+    if (getSnapshot(agent) !== snapshot)
+      throw Error('Chat settings changed during token counting.');
     if (counted === null) {
       // Explicit unsupported/error fallback retains the original native policy.
       for await (const chunk of estimatedStream(options, async function* () {}))
@@ -211,6 +223,8 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     }
     if (counted.input_tokens > budget) return {code: EXCEEDED,
       message: 'The serialized request exceeds this chat context budget. Shorten the message or increase Chat context. No model request was sent.'};
+    options.signal?.throwIfAborted();
+    if (restorable) wire.max_tokens = settings.max_output_tokens;
   }
   async function requestError({agent, provider, failure: error, signal}, next) {
     if (provider !== undefined && provider !== 'qode-local') return next();
