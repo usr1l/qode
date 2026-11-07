@@ -89,7 +89,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E10 | Rendered-prefix stability matters beyond message JSON | Loaded-template/token tests across reasoning history, new users, tools, settings and compaction; evaluate supported history/order changes without quality loss | rejected |
 | E11 | Append-only schema or incremental provider transport may preserve cache | Verify actual server/template support before prototype; compare semantic equivalence, prefill and failure recovery; reject unsupported emulation | rejected |
 | E12 | Persistent native terminal ownership can remove process preparation | Supported native lifecycle only; at least 20 turns, switching, cancellation, approvals, settings refresh, orphan prevention and web coexistence | rejected |
-| E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | measuring |
+| E13 | Repeated status polling/settings-helper startup may be avoidable | Measure components first; coalesce/cache only with fresh authoritative inference admission, idle lease release and immediate model/settings correctness | accepted |
 | E14 | Upstream connection reuse may reduce per-call overhead | HTTP transport A/B, streaming/error/disconnect cleanup and credentials; keep only meaningful measured savings without uncertainty regression | rejected |
 | E15 | Token-budget calibration can prevent overflow and unnecessary compaction | Prose/code/JSON/CJK/images/tools versus actual tokenizer/template; exact counting near boundary or immutable-item caching; overhead and headroom | implemented-for-test |
 | E16 | Structured tool previews can reduce subsequent prompt work | Several budgets, decisive facts/errors/citations at start/middle/end; full private output retrievable; grade evidence, context growth and task time | implemented-for-test |
@@ -207,7 +207,7 @@ helper now persists evidence before applying that guard. Other applications shar
 the host, so this memory drop is not attributed to checkpoint allocation.
 Evidence: `e01/checkpoint0-b/` and `zero-return-memory-stop.json`.
 
-### E13: first accepted preparation change; other candidates pending
+### E13: accepted import and redundant-polling reductions
 
 Accepted `25f8fe1`, merged as `ce2dd2e`. Extracting the unchanged session-ID
 validator removes an unnecessary launch dependency import from settings/history
@@ -231,6 +231,11 @@ recorded. Native authentication/model-switch/unload/recovery and actual Standard
 browser checks passed; the parent reran all six focused service tests. This is a
 reduction in redundant work, not a claimed user-task latency improvement. See
 [polling evidence](benchmarks/efficiency-polling.md).
+
+Decision: retain these two bounded reductions. There is no measured justification
+for an additional model/readiness cache that would weaken authoritative refresh.
+The separate persistent-process experiment is rejected under E12. E13's isolated
+checks are complete; its interaction checks remain part of E24.
 
 ### E02: non-thinking candidate rejected by real quality checks
 
