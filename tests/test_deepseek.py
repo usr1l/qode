@@ -315,6 +315,13 @@ class NativeDeepSeekTests(unittest.TestCase):
             retrieval_requests = []
             retrieval_fetches = []
             release_progress = threading.Event()
+            def mode_marker(payload):
+                # Native web can append user-role context after the submitted
+                # message. Match the latest explicit fixture marker in history.
+                markers = ('DISCOVERY_MODE_lazy', 'DISCOVERY_MODE_eager',
+                           'CATALOG_MODE_coding', 'CATALOG_MODE_general')
+                return next((marker for message in reversed(payload['messages'])
+                             for marker in markers if marker in json.dumps(message)), None)
             class InventoryHandler(http.server.BaseHTTPRequestHandler):
                 def log_message(self,*a): pass
                 def do_GET(self):
@@ -358,8 +365,7 @@ class NativeDeepSeekTests(unittest.TestCase):
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'web-browser', 'type': 'function',
                             'function': {'name': 'browser', 'arguments': '{"action":"open","headless":true}'}}]}, 'tool_calls'
                     else:
-                        marker = next((name for name in ['DISCOVERY_MODE_lazy', 'DISCOVERY_MODE_eager']
-                                       if name in json.dumps(payload['messages'])), None)
+                        marker = mode_marker(payload)
                         delta, finish = {'role': 'assistant', 'content': 'DONE_' + marker if marker else 'BROWSER_WEB_DONE'}, 'stop'
                     self.send_response(200); self.send_header('Content-Type','text/event-stream'); self.end_headers()
                     chunks = [(delta, None)]
@@ -521,10 +527,19 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertIn('SEARCH_SOURCE_FIXTURE', json.dumps(browser_model_requests[1]['messages']))
                         self.assertIn('PAGE SOURCE FIXTURE', json.dumps(browser_model_requests[2]['messages']))
                         self.assertIn('browser', [tool['function']['name'] for tool in browser_model_requests[3]['tools']])
-                        self.assertIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])
-                        self.assertNotIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[-2]['tools']])
-                        self.assertNotIn('workflow', [tool['function']['name'] for tool in browser_model_requests[-1]['tools']])
-                        self.assertIn('load_tools', [tool['function']['name'] for tool in browser_model_requests[-1]['tools']])
+                        def request_for(marker):
+                            matching = [request for request in browser_model_requests if mode_marker(request) == marker]
+                            self.assertEqual(len(matching), 1, marker)
+                            return {tool['function']['name'] for tool in matching[0]['tools']}
+                        self.assertIn('workflow', request_for('DISCOVERY_MODE_eager'))
+                        self.assertNotIn('load_tools', request_for('DISCOVERY_MODE_eager'))
+                        self.assertNotIn('workflow', request_for('DISCOVERY_MODE_lazy'))
+                        self.assertIn('load_tools', request_for('DISCOVERY_MODE_lazy'))
+                        coding = request_for('CATALOG_MODE_coding')
+                        general = request_for('CATALOG_MODE_general')
+                        self.assertTrue({'bash', 'edit', 'write', 'glob', 'grep', 'job_output'} <= coding)
+                        self.assertTrue({'bash', 'edit', 'write', 'glob', 'grep', 'job_output'}.isdisjoint(general))
+                        self.assertTrue({'load_tools', 'search_tools', 'read'} <= coding & general)
                     self.assertEqual(record['settings']['context_tokens'], 32768)
                     record['settings']['context_tokens'] = 65536
                     record['settings']['model_load_options'] = {'gpu': {'ratio': .08}, 'maxParallelPredictions': 4}
