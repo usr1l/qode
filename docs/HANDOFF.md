@@ -213,9 +213,12 @@ E24's private predeclared plan and runner are under e24. Native terminal/web sco
 checks, source checks and completion/cancellation classification passed controlled
 providers; no real held-out case has run. A later private worker extension adds
 explicit shared-session state and narrowly scoped one-time approval controls.
-Its source is archived and new tests are prepared, but only syntax was checked.
-Run the affected installed controlled checks after timed inference ends and
-before using this extension; see e24/session-extension-plan.json.
+Its first controlled run passed five of six checks. The approval fixture failed
+closed because the private callback expected an object while native approval
+arguments arrived as JSON text. After JSON parsing, both affected native
+session tests passed in 5.960 seconds: same-session history/settings survived
+resume, and the exact one-time write grant did not authorize a later write.
+No production permission code changed. See e24/session-extension-plan.json.
 The same explicit file-tool scope is
 appended to both arms, original graders remain unchanged, and attempted forbidden
 calls fail the scope grade. This is private verification, not production policy.
