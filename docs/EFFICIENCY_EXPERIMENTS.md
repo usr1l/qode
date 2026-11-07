@@ -627,6 +627,49 @@ sampling and cleanup. No generation deadline or retry is added. This matrix
 also supplies default-reasoning cases for the later matched offload comparison;
 it cannot itself establish an offload advantage without that control.
 
+### E03: completed direct sampling screen, native acceptance still open
+
+At GPU 0.5 and the unchanged 32K/checkpoint-one load, all eighteen direct quality
+requests passed their original strict graders. Three paired repetitions per
+fixture compared temperatures 0.1 and 0.0; reasoning stayed at its native default
+and output allowance stayed 2048. Elapsed seconds in execution-paired order:
+
+| Fixture | Temperature 0.1 | Temperature 0.0 |
+| --- | --- | --- |
+| 47 x 83 | 60.540, 51.493, 62.724 | 62.598, 62.680, 62.407 |
+| Tank-volume multi-step math | 70.017, 117.609, 50.773 | 49.569, 49.617, 49.484 |
+| Active-ID strict JSON extraction | 81.348, 66.769, 60.999 | 60.813, 59.109, 61.197 |
+
+The temperature-zero side took 517.474 s in total versus 622.274 s, a 16.8%
+reduction across these equally repeated tasks. Its arithmetic was slower; the
+math improvement was much larger than extraction's. Three repetitions and one
+problem per category do not establish a tail percentile or universal quality.
+All three zero-temperature runs in each category generated identical counts:
+621 arithmetic, 493 math and 602 extraction output tokens. Temperature 0.1 used
+505-1169 tokens across the suite. A blanket 1024-token cap would not accommodate
+the longest observed successful answer; preserve the existing 2048 allowance.
+
+All six subsequent direct tool-call checks also passed: one fixture_echo call,
+integer value 7, correct function-call finish and no actual tool execution.
+Temperature 0.1 took 9.90/7.70/8.90 s; zero took 7.60/7.70/7.66 s. These exercise
+wire shape, not a completed native coding task or permission approval.
+
+Generation dominated the short direct tasks. The first arithmetic request had
+36 input tokens, reached its first event after about 1.21 s, then first visible
+text near 60.09 s; 614 of 621 output tokens were reasoning. Extraction had 71
+input tokens and 804 of 815 output tokens were reasoning. Provider token counts
+and client timings are distinct from backend timing values. The earlier native
+extraction fixture had a much larger prompt but fewer output tokens and added
+JSON fences. Different instructions/tools/context and load settings prevent
+attributing that difference to any single cause. Removing prompt text alone
+does not establish a faster complete answer.
+
+Evidence: e03/gpu05-sampling-a and e03/gpu05-tool-shape-a. SDK cleanup was idle,
+reservations empty and configuration hashes unchanged after each request. The
+zero-temperature setting remains a candidate for native/combined verification;
+no user default changed. The matched GPU-0.3 control and native task behavior
+are still required before accepting an offload or general sampling change.
+
 ### E19: first concurrency batches and intentional pause
 
 Additional capacity verification: selective read-only Windows process inspection
