@@ -81,7 +81,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E02 | Per-chat thinking control avoids needless reasoning on suitable work | Verify accepted API values and capability mapping; off/default on simple and difficult tasks; UI parity; preserve default quality and malformed-call/truncation guards | rejected |
 | E03 | Sampling and output budgets prevent wasted thinking or truncated answers | Adequate output budgets; supported temperature/sampling choices one at a time; grade completed answers and tool JSON; no blanket accuracy tradeoff | measuring |
 | E04 | Smaller discovery bundles reduce context without adding too many rounds | Current lazy/eager versus file/shell bundles; greeting/read/edit/test/research/mixed tasks; warm and cold total latency and capability retention | implemented-for-test |
-| E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | investigating |
+| E05 | Stable explicitly selected task catalogs avoid repeated discovery/prefix changes | Coding/research/general compositions with persistent selections; compare complete tasks, model calls and cache reuse; preserve session settings | measuring |
 | E06 | Skills and executable capabilities need clearer discovery | Reproduce invalid skill("edit files"); test empty/nonempty catalogs, names, skill activation, removal of wasted model rounds | implemented-for-test |
 | E07 | Search ranking can improve capability recall | Existing lexical matcher versus aliases/BM25 using exact names, synonyms, typos, mixed/no intent; only retain if actual task behavior improves | implemented-for-test |
 | E08 | Large/custom MCP catalogs may benefit from generic lazy metadata | Registered custom fixtures, name collisions, server capability changes and permissions; measure schemas, extra discovery and actual task latency | rejected |
@@ -783,6 +783,19 @@ Evidence: catalog_trials/coding32k-checkpoint1-a/root-stop.json,
 root-cleanup.json and continuation-signature.json; coding32k-checkpoint1-b records
 the continuation's original plan, selected start, source hashes and results.
 No E05 acceptance decision or production catalog change has been made yet.
+
+### E03: output allowance is not binding in the initial native suite
+
+Review of all 51 captured requests in the completed E02 native quality suite
+found a 2048 output allowance throughout, 36 tool-call finishes and 15 normal
+stops. None finished because of length. The largest response used 441 output
+tokens. The wrong arithmetic answer, JSON fences and unsuccessful two-file
+repairs therefore cannot be attributed to exhausting this allowance. Retain the
+current cap; increasing it has no demonstrated benefit on these tasks. The
+direct quality screen above needed as many as 1169 output tokens, which also
+argues against an automatic reduction to 1024. These observations do not
+establish adequate allowance for arbitrary larger tasks. Private provenance and
+counts: e03/output-budget-review.json, referencing the unchanged E02 capture.
 
 ### E20: detached background compaction is unsupported by the native API
 

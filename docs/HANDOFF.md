@@ -103,6 +103,20 @@ continued from the next distinct planned arm under coding32k-checkpoint1-b,
 using --start-at 2 and the reviewed model signature. It does not retry the failed
 baseline. Temperature remains 0.1 and physical settings remain unchanged.
 Inspect its process and durable progress before any other inference or mutation.
+The first three Coding repair trials passed in 102.077, 106.446 and 102.159 s;
+the two completed paired baseline trials passed in 330.222 and 247.915 s.
+The first Coding read/edit/test trial passed in 94.687 s, including actual test
+execution and an unchanged test file. The rest of this matrix remains active;
+these partial results do not establish acceptance. A separate test-only checkout,
+efficiency-coding-web on test/efficiency-coding-web, holds uncommitted browser
+coverage for visible Task tools selection, draft preservation and next-turn
+Coding/General schemas. Syntax checks passed; actual browser execution is pending
+until the live timing matrix releases the host.
+
+Candidate provenance correction: the E06/E07 skill-search branch needs both
+92ff703 (hide an empty native skill loader) and b67ca22 (search aliases/name
+correction). Its parent 3e3f955 contains neither change. Retain both isolated
+commits if this candidate passes; do not cherry-pick only its final commit.
 
 Selective host process inspection confirmed --ctx-size 32768 --parallel 8 with
 unified KV. This is a shared 32K pool, so the remaining four-by-16K capacity test
