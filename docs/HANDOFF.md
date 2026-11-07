@@ -132,7 +132,7 @@ copied. E18's direct control failed its completed grade; full and selective PTC
 were owner-stopped after repeated invalid programs. Neither provides completed
 latency evidence. Both cleanups confirmed idle and zero queue/reservations.
 E18 is rejected and its isolated candidate remains unmerged. The current real
-controller is e20/retention64k-gpu04-estimate-a; inspect it before
+controller is hardware_trials/gpu04-context-131072-prefill-a; inspect it before
 another inference or mutation. The backend
 log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
@@ -165,7 +165,7 @@ native permissions/sandbox remain unchanged. See e18/scoped-v3-contract.json.
 A completed failing selective candidate stops later arms without retry. Live
 screens subsequently rejected this candidate; see benchmarks/selective-ptc-experiments.md.
 E01 checkpoint memory/cancellation/
-resume/capacity, E19 concurrency, E20 retention, E21 hardware factors, E22 installed
+resume/capacity, E19 concurrency, E21 hardware factors, E22 installed
 model feasibility and E23 speculation remain unfinished. The detached background
 compaction proposal lacks a supported native transaction seam. All installed
 9B GGUFs lack MTP heads; conditional 27B MTP depends on actual memory feasibility.
@@ -184,12 +184,16 @@ F16, Q4 and CPU-resident Q8 cache each passed six probes without improving
 latency. Retain Q8 GPU cache for controls. The F16 flash-off load was cancelled
 at the 0.5 GiB VRAM reserve, before inference; exact absence and zero reservations
 were verified. No OOM was observed. Physical 16K and 64K each passed exact load
-verification and six short probes without improving uncached latency. The model
-is currently at physical 65536, GPU 0.4, one checkpoint, eight slots, unified Q8
-GPU cache, flash and batches 512/128. The remaining E20 64K estimated-admission
-control is now running under its predeclared plan, e20/64k-estimated-plan.json.
-Its fixture and metric sources match the prior retention trials. All saved
-configuration bytes remain unchanged; final restoration uses e01/original.json.
+verification and six short probes without improving uncached latency. The E20
+64K control completed in 387.839 seconds, nine requests and no compaction. All
+ACKs were exact, but final strict JSON failed and only six of ten field values
+matched exactly. Wording/schema mismatches are not proof of forgotten facts.
+Close E20 without a policy/default change. Cleanup verified idle, zero queue/
+reservations and unchanged saved bytes; see benchmarks/context-experiments.md.
+A 128K allocation passed exact verification from the same GPU0.4 control anchor,
+with no warnings. Its short diagnostic screen is running. Initial free VRAM was
+only 0.708 GiB; keep the 0.5 GiB guard active for any later concurrency trial.
+Final restoration still uses e01/original.json.
 
 E24's private predeclared plan and runner are under e24. Native terminal/web scope
 checks, source checks and completion/cancellation classification passed controlled

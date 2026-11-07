@@ -95,9 +95,10 @@ uncached speed advantage from reducing or increasing physical context.
 Minimum free RAM/VRAM were 6.327/2.204 GiB at 16K and 5.882/1.593 GiB at 64K.
 Saved bytes stayed unchanged. These 3499-token probes do not test full-window
 retention, compaction or summed capacity across several concurrent chats. The
-separate original nine-turn retention fixture is now running at a logical and
-physical 65536, with the existing estimated admission policy.
+separate original nine-turn retention fixture completed at logical and physical
+65536 with existing estimated admission. It failed the exact final answer
+contract; see [the context report](context-experiments.md).
 
 Evidence: gpu04-context-{16384,65536}-{load,prefill}-a and
 context-screen-partial-review.json. The 131072 allocation remains untested in
-this block. Retention evidence is under e20/retention64k-gpu04-estimate-a.
+this screen's recorded rows. Retention evidence is under e20/retention64k-gpu04-estimate-a.

@@ -96,7 +96,7 @@ backend and WSL client clocks separately; unavailable values remain unavailable.
 | E17 | Safe parallel I/O can reduce serial tool waiting | Independent reads/retrievals versus sequential calls; preserve write ordering, approvals, exceptions and cancellation; distinguish model concurrency | rejected |
 | E18 | Selective or lazy PTC may amortize its large SDK prompt | Current PTC/direct modes and selective SDK prototype; live aggregation exposed repeated invalid programs; no passing task pair | rejected |
 | E19 | Four simultaneous chats need measured capacity and fairness | 1/2/4 chats; short then 4K/16K if safe; latency/throughput/queue/memory/identity; 4 versus 8 slots and unified cache independently | measuring |
-| E20 | Compaction timing and retained history may change total task cost | 16K/32K/64K logical budgets; summary/reread costs and essential state; evaluate speculative/background compaction only after resource feasibility | investigating |
+| E20 | Compaction timing and retained history may change total task cost | 16K/32K incomplete controls, completed failing 64K retention; no passing latency pair; detached background transaction unsupported | closed; no policy change |
 | E21 | Physical context, offload, batches and KV precision affect serving speed | One factor at a time, then interactions; memory reserve and quality; distinguish physical allocation from logical chat budget | measuring |
 | E22 | Alternative installed models/quantizations may finish work sooner | Same fixtures, reasoning modes and effective contexts; count failures/corrections; one model loaded; no replacement based only on size or decode rate | queued |
 | E23 | Speculative decoding or same-model MTP may improve generation | Verify model/backend support and memory; acceptance rate plus end-to-end quality/time; separate draft model remains subject to one-model constraint | investigating |
@@ -777,8 +777,8 @@ the observed output-clamp mechanism, but they do not establish a passing paired
 retention/latency benefit. Preserve 6728f82, 7738bfe, 3ed792a/09eea2a and the
 private evidence; do not merge their runtime changes. The provider's independent
 estimate clamp remains a documented production limitation. E15's independent
-synchronous measurement reuse remains accepted. E20 still requires the feasible
-64K logical-budget control, separate from this rejected policy candidate.
+synchronous measurement reuse remains accepted. E20's later 64K control is
+separate from this rejected policy candidate; its closing decision appears below.
 Evidence: e15/retention32k-summary-fresh-r2 and its read-only review JSON.
 
 ### E21-E23: hardware runner preparation
@@ -1184,12 +1184,24 @@ request would not provide a supported native commit mechanism. Revisit only with
 a native extension or upstream API preserving transaction, cancellation and stale
 source handling. Earlier short concurrent requests also slowed foreground latency;
 those measurements do not establish a beneficial background-summary configuration.
-Logical-budget timing and retention trials remain open under E20.
+Logical-budget timing and retention trials remained open at this checkpoint.
 
 Evidence: e20/background-feasibility.txt and e20/public-api-evidence.json, covering
 @deepseek-ai/dsh-compaction/lib/types/index.d.ts, dsh-compaction-basic public types
 and implementation, and dsh-agent-loop runMaintenance. Controlled ownership test:
 [tests/test_compaction_safety.py](../tests/test_compaction_safety.py).
+
+The later 64K estimated-admission control completed nine turns in 387.839
+seconds, with nine requests, no compaction and eight exact ACKs. Its final answer
+failed strict formatting and matched six of ten fields exactly in the separate
+diagnostic. Three mismatches concern representation/state strings; one is a wrong
+citation. Do not equate this with four forgotten facts or relax the original
+grader. Actual input reached 32428 tokens, not a full 64K. No resource stop or
+forced cleanup occurred; idle/zero queue/reservations and saved bytes verified.
+Close E20 without a budget or policy change. No passing complete latency pair
+exists, and failures in a no-summary run prevent blaming all errors on compaction.
+See [the context report](benchmarks/context-experiments.md) and private
+e20/retention64k-gpu04-estimate-a.
 
 ### E18: scoped complete-task runner ready, no live acceptance
 

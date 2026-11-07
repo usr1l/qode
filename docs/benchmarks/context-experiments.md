@@ -146,3 +146,41 @@ model's accuracy. Live trials must grade final answers, count summary and reread
 work, and measure actual input/cache usage before accepting a changed policy.
 The stored pending-migration fact also does not simulate a live approval prompt;
 the separate pending-approval admission test covers that native ownership gate.
+
+## Live context-budget decision, 2026-11-07
+
+Close E20 without changing the context default or compaction policy. The 16K
+estimated-admission control remained incomplete after a post-summary discovery
+stall. The 32K control stopped when Pi's separate estimator reduced output
+allowance to one token. Their partial times cannot supply passing latency pairs.
+The isolated E15 exact-admission candidates remain rejected and unmerged.
+
+The remaining 64K control completed the original nine-turn fixture in 387.839
+seconds, with nine provider calls and no summaries. All eight ACK turns were
+exact. Actual input grew from 5255 to 32428 tokens; every dispatch retained the
+configured 2048-token output allowance. It used Q6, GPU ratio 0.4, physical and
+logical 65536, one checkpoint, eight slots, unified Q8 GPU cache, flash attention,
+batches 512/128, temperature 0.1 and default reasoning. Fixture and metrics
+sources matched the earlier retention trials.
+
+The final answer failed strict JSON because of Markdown fences. The independent
+diagnostic found six of ten exact field matches. Citation was `read_evidence_17`
+instead of `ledger.txt:2`; the other mismatches were representation or state
+strings: `integer-cent`, `applied, unverified`, and `not verified` instead of
+`integer cents`, `applied`, and `unverified`. These exact-contract failures do
+not establish four forgotten facts. The original grader remains unchanged.
+Because this run used no compaction, the observed failures cannot all be
+attributed to summary loss. Different policies and incomplete controls prevent
+a causal comparison with E15's completed, failing 32K exact-admission candidate.
+
+There was no resource stop, forced cleanup or operational error. Sampled free
+RAM/VRAM minima were 5.581/1.593 GiB. Cleanup confirmed the exact instance idle,
+zero queued predictions, zero reservations and unchanged saved bytes. This test
+does not establish full-64K recall or real permission approval; its migration
+fact and evidence identifier are synthetic retained task data.
+
+Preserve per-chat context selection and native compaction. No passing complete
+task pair supports a new fixed budget, and detached background compaction lacks
+a supported native transaction boundary. Private evidence: e20/64k-estimated-plan.json,
+e20/retention64k-gpu04-estimate-a/{review,root-cleanup}.json and the earlier E15/E20
+attempts listed in EFFICIENCY_EXPERIMENTS.md.
