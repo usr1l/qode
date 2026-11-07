@@ -82,3 +82,54 @@ scripts query only the isolated controlled service and owned synthetic files.
 User browser servers, drafts, histories, weights and saved profiles are preserved.
 Combined concurrency, remaining held-out pairs, required final checks, release
 decision, dev merge and push are still outstanding.
+
+## Revised candidate after guidance withdrawal
+
+Commit 90dafb5 reverts only the additional generic guidance and its specific
+assertions. Fourteen affected native discovery checks passed in 46.579 seconds.
+The retained Coding choice and overhead/coordination changes remain independent.
+The frozen revised worktree and combined-manifest-b.json pin this candidate.
+
+Controlled actual compositions executed the same read/search/edit/read sequence
+against original dev and the revised candidate. All five terminal request payloads
+matched exactly, without normalization. Each native edit succeeded. All five web
+payloads differed only in their private server origin and sampled wall-clock time;
+every other field and character matched. Preserve the initial raw-equality failure
+and the narrow environment-difference review. This is request-equivalence evidence,
+not a model quality or latency benchmark. Evidence: general-wire-equivalence-a.
+
+The revised General regression block used the original held-out cases once per
+surface, unchanged scope and graders, the same model instance and no hardware
+change. It makes no new General speedup claim.
+
+| Surface | Case | Seconds | Requests | Original answer/file grade | Full grade |
+| --- | --- | ---: | ---: | --- | --- |
+| Terminal | Exact JSON | 24.705 | 1 | pass | pass |
+| Terminal | Arithmetic | 56.584 | 1 | pass | pass |
+| Terminal | Repair | 190.244 | 6 | pass | fail: invalid skill lookup |
+| Standard web | Exact JSON | 25.117 | 1 | pass | pass |
+| Standard web | Arithmetic | 51.876 | 1 | pass | pass |
+| Standard web | Repair | 242.221 | 7 | pass | pass |
+
+The terminal repair reproduces the baseline's invalid skill lookup; it remains a
+failed full task despite correct code. Default model inputs have been restored,
+not tuned to this fixture. All six valid attempts completed and verified identical
+load settings, idle/zero queue/reservations and unchanged saved configuration.
+
+The first live web attempt was invalid as a benchmark: Puppeteer type treated
+newlines as Enter keys and submitted the intended prompt as two separate messages.
+Neither captured request contained the full prompt. Its first answer was valid
+JSON, but the driver's timing-boundary check stopped the extra turn. Preserve it
+as incomplete verification, without task-time or model-quality credit. The private
+driver now uses pinned Puppeteer 25.16.0 sendCharacter (Input.insertText), checks
+complete composer text, and presses Enter exactly once. The initial attempted
+API name was unsupported; its controlled failures occurred before submission.
+The corrected controlled native web test verified the exact multiline prompt in
+one turn plus scope behavior in 6.693 seconds. No production code or quality
+prompt changed. Earlier E09 live web prompts were single-line and unaffected.
+
+Evidence: revised-general-live-a/b/c, root-review-003.json, root-review-004.json,
+controlled-web-multiline-a/b/c.log and archived private driver revisions. The
+corrected case is a separately recorded explicit verification attempt, not an
+automatic provider retry. Remaining work is the predeclared secondary Coding
+comparison, combined concurrency, final serial checks and release decision.

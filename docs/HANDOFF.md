@@ -58,20 +58,36 @@ Final original restoration uses e01/original.json, not any GPU0.4 experiment anc
 One private session passed cancellation/resume, checkpoint reload, Q6-to-Q8 and
 Q8-to-Q6 recall. Each cleanup verified idle and zero queue/reservations.
 
-Frozen E24 variants: efficiency-final-baseline at e58bcf1 and
-efficiency-final-candidate at 846fc06. Do not change either during the matrix.
-Private plan, controllers and evidence: ~/outputs/qode-response-efficiency/e24.
-General held-outs use three counterbalanced pairs per case per interface.
-Completed terminal JSON: baseline 3/3, candidate 2/3, with fences in its first
-answer. Both passing pairs were slower. Arithmetic passed 3/3 per arm with mixed
-timings. The first baseline repair passed code assertions but failed scope after
-an invalid skill lookup. Preserve every original grade and failed attempt.
-Controlled Standard-web allow-once/second-denial checks passed both catalogs;
-the first verifier attempt failed closed and its selector correction is archived.
-No live quality prompt, grader or production permissions changed.
+Frozen E24 variants: efficiency-final-baseline at e58bcf1; withdrawn
+efficiency-final-candidate at 846fc06; revised efficiency-final-revised at
+90dafb5. Keep them immutable. Private plan/controllers/evidence are under
+~/outputs/qode-response-efficiency/e24. The withdrawn matrix stopped normally
+after trial 16; JSON showed 3/3 baseline versus 2/3 candidate, while its completed
+repair pair favored candidate by 19.6%. Preserve all results and the rejection.
 
-Next: finish the current fixed-candidate matrix and explicit secondary Coding
-repair comparison, decide any regression removal, verify the resulting candidate,
+After removing guidance, 14 native discovery checks passed. Controlled General
+terminal payloads matched baseline exactly across five read/discover/edit/read
+requests. Web differed only in its private origin and sampled timestamp; other
+fields matched. Revised live General passed JSON/math in both interfaces. Both
+repairs passed file assertions; terminal still failed scope on the same invalid
+skill lookup observed in baseline. Web repair passed. No quality grade changed.
+
+The first live web attempt was invalid because the private driver typed newlines
+as Enter, producing two separate turns. A controlled correction using pinned
+Puppeteer sendCharacter passed exact multiline/one-turn and scope checks. Old
+single-line web experiments were unaffected. Keep the invalid attempt and private
+API-name failures; the corrected live case has separate evidence. Native web
+allow-once/second-denial controls passed both General and Coding catalogs.
+
+Current live block: revised-coding-live-a, using combined-manifest-b.json and
+run_coding_matrix.py. Three General-baseline/Coding-candidate repair pairs per
+interface use the original counterbalanced order and graders. No automatic retry.
+Keep CPU-heavy checks separate from inference. Final check runner final_checks.py
+borrows existing pinned dependencies through owned temporary links and removes
+them afterward; it does not install anything or run real inference.
+
+Next: finish the paired Coding repair comparison, decide any further regression
+removal, verify the resulting candidate,
 run combined four-chat short/16K-input capacity and required serial checks, restore
 or explicitly adopt a fully verified physical profile, consolidate docs, review
 staged scope, merge dev and push under existing authorization. Tests must not
