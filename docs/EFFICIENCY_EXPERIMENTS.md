@@ -1122,7 +1122,22 @@ RAM/VRAM across the block were 4.412/1.990 GiB. Final SDK state was idle with
 zero queue/reservations and unchanged saved bytes. Accept the concurrency
 correctness fix and merge it into integration as 22f4476; do not infer a faster
 slot profile from this one load block or count its strict-format failures as
-passing answers. The matched eight-slot comparison remains next.
+passing answers.
+
+The matched eight-slot block then completed all six batches. Short width-one/
+two/four times were 41.157/56.379/102.379 seconds; 4K times were
+62.587/75.509/165.230 seconds. All fourteen field diagnostics were correct;
+all original strict-format grades failed on fences. There were no operational
+errors, forced cleanup or resource stops. Minimum free RAM/VRAM were 4.572/1.918
+GiB. Cleanup confirmed idle/zero queue/reservations and unchanged saved bytes.
+Exact physical comparison found only slot count changed. Corresponding actual
+inputs differed by one token from private workspace paths, and output counts
+varied. With one ordered block per setting, changes ranged from 7.4% faster to
+3.1% slower at eight slots. Reject a slot-default change from this screen; retain
+the existing default. Longer-capacity and lifecycle gates remain open. See
+[the concurrency report](benchmarks/efficiency-concurrency.md) and private
+e19/gpu04-slot-comparison.json. The separate semantic diagnostic does not turn
+these timings into passing-task comparisons.
 
 ### E19: first concurrency batches and intentional pause
 

@@ -85,12 +85,20 @@ Short width-one/two/four times were 40.826/60.689/99.256 seconds; 4K times were
 64.828/81.578/161.908 seconds. All fourteen answers retained their own four
 expected fields but failed strict JSON because of fences. There were no admission
 errors or resource stops. Idle cleanup verified zero queue/reservations, unchanged
-saved bytes and 4.770/1.990 GiB free RAM/VRAM. The next block compares eight slots
-on the same corrected code and GPU-0.4 configuration. Its load passed without
-warnings at hardware_trials/gpu04-eight-slots-fixed-load-a; calibration and live
-artifacts use e19/gpu04-slots8-fixed-{calibration,live}-a. Inspect live state before
-another operation. The backend log used is
-2026-11-07.1.log; verify rotation for later trials. Unified
+saved bytes and 4.770/1.990 GiB free RAM/VRAM. The matched eight-slot block also
+completed: short times 41.157/56.379/102.379 seconds; 4K times
+62.587/75.509/165.230 seconds. Its fourteen semantic diagnostics passed and all
+strict-format grades failed on fences. There were no operational errors or
+memory stops. Reject a slot-default change from the small mixed differences.
+The compatibility fix remains accepted. See benchmarks/efficiency-concurrency.md
+and e19/gpu04-slot-comparison.json. Last cleanup confirmed idle, zero queue/
+reservations, unchanged saved bytes and 4.913/1.918 GiB free RAM/VRAM.
+The current owned live controller is e15/retention32k-gpu04-estimate-r1, the
+first arm of retention32k-gpu04-plan.json. Its matching exact-counter arm remains
+next. Both use unchanged 6728f82 code, the original nine-turn fixture and the
+same physical GPU-0.4/eight-slot instance. Do not compare incomplete earlier 16K
+arms. Inspect this controller before any new inference or mutation. The backend
+log used is 2026-11-07.1.log; verify rotation for later trials. Unified
 32K is one shared pool, not four or eight independent 32K allocations. Four
 16K inputs plus output reserve require a larger verified physical pool.
 
