@@ -223,8 +223,28 @@ harness_guidance_trials/live32k-review.json. Cleanup verified unchanged idle
 model state, zero queue/reservations and no owned server/browser process. No
 user server or draft was disturbed, and candidate 79a211f stays unmerged.
 
-The current active inference controller is e15/retention16k-estimate-r1, the
-native estimated-admission control for exact-counting and retention comparisons.
+The estimated-admission control e15/retention16k-estimate-r1 was interrupted by
+root after a post-compaction detour on acknowledgement-only turn seven. Six
+turns completed with exact ACK; the case started sixteen requests, including
+three summaries. The incomplete total was 815.961 seconds. Native cancellation
+exited 130 and the worker exited 1, with no forced cleanup. Final retention was
+not reached and has no grade. Cleanup verified the same idle model, zero queue/
+reservations and unchanged saved bytes. Original evidence and the reviewed
+classification remain under e15/retention16k-estimate-review.json.
+
+The private E24 runner now has controlled native terminal/web scope checks,
+completion/failure classification and source-hash checks. Four new checks and
+thirteen existing discovery checks passed in 51.897 seconds; separate path,
+symlink and glob-boundary checks also passed. The broad test import was narrowed
+after that invocation to avoid rediscovering the thirteen existing tests. The
+runner appends the same explicit file-tools-only scope to both arms and uses
+opaque workspace directories outside evidence. Original fixture graders remain
+unchanged. This is private verification scaffolding, with no live held-out run
+or production policy change. See e24/runner-contract.json and controlled-native-a.log.
+Final candidate freezing, actual paired trials and all lifecycle gates remain.
+
+The current active inference controller is e15/retention16k-exact-r1, the
+fresh native exact-counting arm for the same retention fixture.
 Physical settings remain 32K, one checkpoint, GPU 0.3, eight slots and unified KV.
 Inspect it before another inference or model mutation. The active backend log
 is 2026-11-07.1.log. User memory remains shared with other programs; free RAM

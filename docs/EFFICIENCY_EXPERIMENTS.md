@@ -615,6 +615,30 @@ queue or reservations and saved configuration hashes were unchanged. This
 validates the supported projection and measures cost. It does not establish
 better live compaction timing or retained-state quality; those gates remain.
 
+### E15/E20: estimated-admission retention control interrupted after compaction
+
+The first real sixteen-K logical-budget control used immutable `6728f82` with
+its exact counter disabled, default reasoning and unchanged thirty-two-K
+physical settings. Six native turns completed with exact ACK answers. Turns
+one/two/four/six took 46.243/40.150/39.770/35.798 seconds. Compaction added a
+summary request on turns three and five, which took 166.467 and 150.199 seconds.
+
+After a third summary on turn seven, the model read the fixture ledger,
+discovered test tools and repeatedly searched/listed the workspace during an
+acknowledgement-only turn. The ACK instruction remained in the captured
+requests. Root interrupted the observed detour after eight requests in that
+turn. Native exit was 130, worker exit 1, with no forced cleanup. The case had
+started sixteen provider requests, including three summaries, before stopping.
+Its 815.961-second elapsed duration is incomplete and must not enter a
+completed-task latency comparison. Turns eight and nine were not started; no
+final retention grade exists, so cancellation does not establish lost facts.
+
+Cleanup verified the same instance idle, zero queued work/reservations and
+unchanged saved configuration. Evidence: e15/retention16k-estimate-r1 and
+e15/retention16k-estimate-review.json. The fresh exact-counting arm is active
+under e15/retention16k-exact-r1. No counting or context policy is accepted from
+this interrupted control. Native compaction still owns history replacement.
+
 ### E21-E23: hardware runner preparation
 
 The private `hardware_trials/` runner now has eight passing offline lifecycle
