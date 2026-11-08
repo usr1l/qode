@@ -11,6 +11,7 @@
 | [2026-10-29-notes.md](2026-10-29-notes.md) | Original detailed history and provenance | Retain as the dated record; its final model state is historical |
 | [../EFFICIENCY_AUDIT.md](../EFFICIENCY_AUDIT.md) | November 6 Qode/Codex architecture comparison, measured efficiency and experiment plan | Separate controlled providers, live local probes and untested proposals |
 | [latency-stages.md](latency-stages.md) | November 8 end-to-end stage attribution and accepted image-data cleanup | Baseline, CPU failures and paired full-roster results in latency-stages.csv, latency-cpu.csv and latency-retrieval.csv |
+| [time-context.md](time-context.md) | November 8 clock diagnosis and shared native integration | All six live turns, including the rejected weekday result, in time-context.csv; correctness verification is not a matched latency comparison |
 | [efficiency-combined.md](efficiency-combined.md) | Final combined held-out and lifecycle verification | Keep interim outcomes separate from release acceptance |
 | [efficiency-models.md](efficiency-models.md) | Installed Q6/Q8 task comparison and larger-model load feasibility | Preserve feasible-profile differences, guarded stops and untested cases |
 | [efficiency_requests.csv](efficiency_requests.csv) | November 6 provider-request usage, client timing and backend prompt evaluation | Keep logical input counts distinct from actually evaluated prompt tokens |

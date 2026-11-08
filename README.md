@@ -204,6 +204,15 @@ This repository's `AGENTS.md` keeps essential rules and directs repository tasks
 to the full [agent workflows](docs/AGENT_WORKFLOWS.md). Ordinary chat does not
 preload those details. Other workspaces retain their own native instruction rules.
 
+Both interfaces supply a clock reading when preparing each local-model turn:
+date, weekday, time, UTC offset and timezone. Terminal chats use the system
+timezone; web chats prefer the browser's validated timezone. This uses DeepSeek's
+native time-context plugin, without tool discovery or full-access permissions.
+The reading describes preparation time, not the time the answer finishes.
+Existing interfaces need a restart to adopt this launch change. Save drafts
+first; reopen `qode`, and restart the managed web server with `qode web --stop`
+then `qode web` when idle. See the [clock verification](docs/benchmarks/time-context.md).
+
 Qode uses text search and page fetching for ordinary internet lookups. Search
 defaults to Bing RSS without an account or API key and opens no browser tabs.
 Interactive browsing remains available for clicks, forms, sign-in, screenshots

@@ -128,6 +128,27 @@ See [configuration](CONFIGURATION.md#editable-model-defaults) for precedence and
 
 ### Local request context
 
+Qode mounts `@deepseek-ai/dsh-time-context` in both host compositions. The pinned
+headless base and Minimal web preset otherwise omit it. Standard, PTC and Creator
+already mount native clock instances; trusted source metadata deduplicates those
+readings at the pre-step boundary. User text resembling a reading cannot suppress
+the clock. No new tool schema or permission grant is involved.
+
+With `QODE_TIME_CONTEXT=1` and routed provider `qode-local`, a version-guarded
+private patch samples every turn's first step. Later tool steps retain the native
+ten-minute refresh interval. The timestamp includes the system-computed weekday.
+A validated browser timezone takes precedence; otherwise the process's system
+timezone is explicitly identified. Mixed browser timezones retain native
+clarification behavior. Rejected or cancelled pre-steps do not add a reading.
+
+Native snapshots and projections remain authoritative. Readings append to the
+conversation; earlier timestamps and the system prefix are not rewritten.
+They describe preparation time, not continuous time or response-completion time.
+Other providers retain native refresh and missing-browser-zone behavior. Existing
+terminal and web processes need a restart after preserving drafts to adopt the
+launch flag and composition. See [clock verification](benchmarks/time-context.md)
+and `tests/test_time_context.py` / `tests/test_time_context.mjs` for coverage.
+
 The [November 6 efficiency audit](EFFICIENCY_AUDIT.md) compares measured terminal,
 Standard web and PTC payloads, live cache boundaries and thinking behavior with
 Codex's documented architecture. It contains proposed experiments, not adopted

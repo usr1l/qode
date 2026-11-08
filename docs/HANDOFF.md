@@ -2,6 +2,38 @@
 
 Updated 2026-11-08. Verify Git and live service state before relying on observations.
 
+## Native clock integration, 2026-11-08
+
+Implemented on `fix/time-context`, based on dev `ee5e8e2`; runtime commits are
+`59d21e7` and `539cd3f`. Both launch compositions mount the pinned native clock.
+Local turns receive a fresh timestamp, weekday, offset and timezone without
+discovery or a permission change. Browser timezone remains preferred; the system
+timezone is the explicit fallback. Native snapshots append without rewriting
+earlier history, and duplicate host/preset clock instances yield one reading.
+See [clock verification](benchmarks/time-context.md) and its six-row CSV.
+
+The reported date failure made zero tool calls and had no clock reading. Its
+160.146-second native turn spent 93.573 seconds evaluating 13,447 input tokens
+and 66.047 seconds generating. No permission denial occurred. Full access would
+not itself supply system information or force tool discovery.
+
+Default checks passed: 397 discovered, 341 passed and 56 expected opt-in skips.
+The focused native batch initially passed 29 of 30; the browser fake provider
+mistook the appended clock for the user's fixture prompt. After correcting that
+fixture, its affected check passed. All 11 final clock/patch checks passed.
+Compilation, model-service behavior, shell syntax and whitespace also passed.
+The first live candidate invented the wrong weekday despite the correct date;
+its original grading and independent rejection remain in evidence. Supplying the
+computed weekday passed all four revised terminal/web date and time turns, with
+no tools. Fresh-chat timings were 26.909 to 34.917 seconds, not a matched speedup
+over the long-history failure.
+
+Final live checks found the same loaded instance, idle with zero queued requests
+and reservations. Load settings and saved configuration bytes were unchanged.
+Existing user interfaces and drafts were preserved; restart them when idle after
+saving drafts to adopt this change. Evidence: `~/outputs/qode-time-context-2026-11-08/`.
+Context reuse remains a separate discussion; no checkpoint/cache settings changed.
+
 ## End-to-end latency investigation, 2026-11-08
 
 Accepted integration is on `audit/latency-stages`, based on dev `ea2d69f`.
