@@ -224,6 +224,13 @@ native `read` pagination and tool values remain intact. Existing chat history is
 preserved. Start a new chat to retry a lookup without previously collected page
 dumps. These changes reduce repeated work; they do not increase model decoding speed.
 
+For successful HTML fetches, both interfaces replace complete inline base64 image
+links in the model's preview with their image labels. Canonical tool values and
+full spill files retain the original content. Source URLs remain intact. Pages
+containing code examples, failed fetches and non-HTML results stay unchanged. This does not
+recover facts omitted from the middle of a large page; the model still needs to
+read the full spill when the preview lacks required evidence.
+
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.
 The effective budget cannot exceed the loaded model's physical context capacity.

@@ -2,6 +2,28 @@
 
 Updated 2026-11-07. Verify Git and live service state before relying on observations.
 
+## Candidate web image projection, 2026-11-08
+
+Isolated branch `exp/web-fetch-hygiene`, based on dev `ea2d69f`, adds conservative
+post-spill image-data cleanup to the shared native retrieval plugin. This is an
+unaccepted candidate pending matched live token and answer-quality comparisons.
+Canonical HTML, full spill bytes, native permissions and schemas remain intact.
+Code-bearing pages and clipped image destinations are intentionally unchanged.
+It does not recover omitted middle rows or fix answer completeness/formatting.
+
+Controlled terminal and actual isolated Standard web comparisons both retained
+all 24 independently checked player rows and their PTS/REB/AST values, source
+date and URL. Both reduced synthetic model-facing fetch text from 8,123 to 3,566
+bytes while preserving identical canonical values and complete native spill
+files. The fixture uses a valid PNG verified through CRC and decompression.
+Six focused tests passed, including native formatter/code-boundary/source-URL
+regressions and the existing native spill cases. No live model call, user
+interface restart, configuration change or latency claim belongs to this check.
+
+Follow-up work remains: complete NBA player coverage, requested-date grounding,
+readable result formatting and targeted reads of omitted source sections.
+Do not classify this image cleanup as resolving those issues.
+
 ## Response-efficiency verification complete, 2026-11-07
 
 Accepted implementation is recorded on feat/response-efficiency, based on
