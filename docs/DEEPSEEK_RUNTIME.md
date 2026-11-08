@@ -235,6 +235,18 @@ results already in a saved conversation. Test fixtures verify both native launch
 compositions, private recoverable output, repeated and distinct retrieval limits,
 failure stops and subsequent turns. Live-model answer quality remains separate.
 
+`retrieval-policy/web-images.mjs` installs an outer post-execution projection
+after native spill registration. It waits for native acceptance and spill
+retention, then omits complete base64 data-image destinations only from text
+blocks of successful, top-level local-provider HTML fetches. Alt labels and
+titles remain. HTTP/FTP URL spans, canonical values, existing additional
+contexts, full spill bytes and locators remain unchanged. Code-bearing HTML is
+excluded as a whole because a retained tail can lose its opening code fence.
+Blocked/error results, non-HTML results, nested dispatch and value-replacement
+decisions are excluded. Clipped image destinations and previously omitted facts
+are not reconstructed. Controlled tests cover native terminal and Standard web;
+they establish projection preservation, not live latency or answer quality.
+
 ## Narrow private runtime patches
 
 Upstream has a mandatory five-minute provider-idle watchdog and its OpenAI SDK
