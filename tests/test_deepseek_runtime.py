@@ -32,6 +32,7 @@ class DeepSeekRuntimePatchTests(unittest.TestCase):
             '@deepseek-ai/dsh-time-context/lib/index.js': '''
 function renderText(now, turn, step, previous, formatter, timeZone, browserContext) {
     const browserText = renderBrowserTimeZoneContext(browserContext);
+    return `Time: ${formatTimestamp(now, formatter, timeZone)}`;
 }
 async function step({agent, turn, step, signal}, next) {
     const decision = await next();

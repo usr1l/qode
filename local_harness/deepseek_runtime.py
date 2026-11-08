@@ -37,6 +37,8 @@ def patch_runtime(executable, *, apply=True):
              '''const browserText = qodeClock && browserContext.kind === "missing"
         ? `System time zone for this request: ${timeZone}. Use this clock for the local system date and time unless the user specifies another zone.`
         : renderBrowserTimeZoneContext(browserContext);'''),
+            ('${formatTimestamp(now, formatter, timeZone)}',
+             "${formatTimestamp(now, formatter, timeZone)}${qodeClock ? ' (' + new Intl.DateTimeFormat('en-US', {weekday: 'long', timeZone}).format(now) + ')' : ''}"),
             ('if (decision.kind === "reject" || signal.aborted) return decision;\n\t\tconst now = Date.now();',
              '''if (decision.kind === "reject" || signal.aborted) return decision;
         const qodeClock = process.env.QODE_TIME_CONTEXT === '1'

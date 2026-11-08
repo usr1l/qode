@@ -39,6 +39,7 @@ try {
   const first = await run();
   assert.equal(readings(first).length, 1);
   assert.match(text(readings(first)[0]), /2026-11-07T23:59:59-05:00\[America\/New_York\]/);
+  assert.match(text(readings(first)[0]), /\(Saturday\)/);
   assert.match(text(readings(first)[0]), /System time zone for this request: America\/New_York/);
   assert.doesNotMatch(text(readings(first)[0]), /unavailable\. Ask the user/);
   for (const message of first.messages) append('user/message', message);
@@ -50,6 +51,7 @@ try {
   const second = await run({turn: 2});
   assert.equal(readings(second).length, 1);
   assert.match(text(readings(second)[0]), /2026-11-08T00:00:01-05:00/);
+  assert.match(text(readings(second)[0]), /\(Sunday\)/);
   assert.equal(JSON.stringify(history.slice(0, -2)), original);
   assert.equal(readings(second)[0].source.sections[0].text, text(readings(second)[0]));
   now += 600001;
