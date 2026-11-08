@@ -230,6 +230,8 @@ full spill files retain the original content. Source URLs remain intact. Pages
 containing code examples, failed fetches and non-HTML results stay unchanged. This does not
 recover facts omitted from the middle of a large page; the model still needs to
 read the full spill when the preview lacks required evidence.
+See the [measured latency breakdown](docs/benchmarks/latency-stages.md) for timings,
+quality checks and the limits of the paired results.
 
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.

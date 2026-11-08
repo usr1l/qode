@@ -1,0 +1,7 @@
+evidence,threads,complete,exact_answer,elapsed_s,output_tokens,tokens_per_second,stop_reason,cleanup_note
+cpu-threads/live-a/01-default/sdk-result.json,12,True,True,56.385971,416,7.507875580571355,eosFound,"Verified idle, unchanged model and saved settings."
+cpu-threads/live-a/02-8/sdk-result.json,8,False,False,69.611761,512,7.433160179976154,maxPredictedTokensReached,"Verified idle, unchanged model and saved settings."
+cpu-threads/live-b/01-default/sdk-result.json,12,False,False,65.700776,512,7.901748636871043,maxPredictedTokensReached,"Verified idle, unchanged model and saved settings."
+cpu-threads/live-c/01-16/sdk-result.json,16,False,False,65.575824,512,7.921656031029576,maxPredictedTokensReached,"Verified idle, unchanged model and saved settings."
+cpu-threads/live-d/01-default/sdk-result.json,12,False,False,66.023654,512,7.869438893914789,maxPredictedTokensReached,Initial coordinator check failed; later idle/zero reservations and identical load configuration verified.
+cpu-threads/live-e/01-24/sdk-result.json,24,False,False,65.01223,512,7.989375475209539,maxPredictedTokensReached,"Verified idle, unchanged model and saved settings."

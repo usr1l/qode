@@ -1,0 +1,12 @@
+case_id,surface,passed,elapsed_s,requests,tools,prefill_s,decode_s,tool_wall_s,output_tokens,reasoning_tokens,actual_evaluated_input_tokens,evidence
+exact-terminal-a,terminal,True,17.379,1,0,9.67,6.078,0.0,58,51,1388,exact-terminal-a/result.json
+arithmetic-terminal-a,terminal,True,34.493,1,0,10.052,23.041,0.0,189,182,1391,arithmetic-terminal-a/result.json
+extraction-terminal-a,terminal,True,36.155,1,0,10.262,24.473,0.0,198,188,1428,extraction-terminal-a/result.json
+read-terminal-a,terminal,False,40.172,2,1,11.062,27.51,0.013,236,166,1504,read-terminal-a/result.json
+repair-terminal-a,terminal,True,208.046,7,6,31.764,172.516,0.338,1327,760,4133,repair-terminal-a/result.json
+fetch-terminal-a,terminal,False,50.822,2,1,16.579,32.08,0.412,266,171,2293,fetch-terminal-a/result.json
+recall-terminal-a,terminal,True,41.917,2,0,19.34,19.427,0.0,173,160,2775,recall-terminal-a/result.json
+exact-web-a,web,True,20.868,1,0,14.378,6.087,0.0,56,49,2054,exact-web-a/result.json
+repair-web-a,web,True,221.308,7,6,36.474,182.83,0.361,1284,662,4802,repair-web-a/result.json
+fetch-web-a,web,False,56.781,2,1,21.768,34.009,0.328,259,164,2961,fetch-web-a/result.json
+extraction-web-a,web,True,32.921,1,0,15.374,17.094,0.0,131,121,2092,extraction-web-a/result.json

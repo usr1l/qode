@@ -1,28 +1,46 @@
 # Qode: current handoff
 
-Updated 2026-11-07. Verify Git and live service state before relying on observations.
+Updated 2026-11-08. Verify Git and live service state before relying on observations.
 
-## Candidate web image projection, 2026-11-08
+## End-to-end latency investigation, 2026-11-08
 
-Isolated branch `exp/web-fetch-hygiene`, based on dev `ea2d69f`, adds conservative
-post-spill image-data cleanup to the shared native retrieval plugin. This is an
-unaccepted candidate pending matched live token and answer-quality comparisons.
-Canonical HTML, full spill bytes, native permissions and schemas remain intact.
-Code-bearing pages and clipped image destinations are intentionally unchanged.
-It does not recover omitted middle rows or fix answer completeness/formatting.
+Accepted integration is on `audit/latency-stages`, based on dev `ea2d69f`.
+See [benchmarks/latency-stages.md](benchmarks/latency-stages.md) and its three
+reviewed CSVs for all attempted baseline, CPU and retrieval trials. Private
+source/evidence remains under `~/outputs/qode-latency-2026-11-08/`.
 
-Controlled terminal and actual isolated Standard web comparisons both retained
-all 24 independently checked player rows and their PTS/REB/AST values, source
-date and URL. Both reduced synthetic model-facing fetch text from 8,123 to 3,566
-bytes while preserving identical canonical values and complete native spill
-files. The fixture uses a valid PNG verified through CRC and decompression.
-Six focused tests passed, including native formatter/code-boundary/source-URL
-regressions and the existing native spill cases. No live model call, user
-interface restart, configuration change or latency claim belongs to this check.
+Eleven baseline cases completed: eight passed, three failed required raw JSON
+through Markdown fences. The two-file repair passed in terminal and Standard
+web. The observed NBA request spent approximately 99% of its 283 seconds in
+model prefill/generation; actual search/fetch tools occupied 1.6 seconds.
+Cross-turn recall reprocessed its prefix, while within-turn NBA cache reuse
+worked. Six CPU-thread arms provided no adoption evidence: five exhausted the
+output cap. One cleanup check briefly failed on a coordination lock; a later
+normal check established idle, zero reservations and unchanged load settings.
+No blind recovery, model reload or saved configuration edit occurred.
 
-Follow-up work remains: complete NBA player coverage, requested-date grounding,
-readable result formatting and targeted reads of omitted source sections.
-Do not classify this image cleanup as resolving those issues.
+Retain the shared native web-image preview projection, which removes complete
+inline base64 payloads after spill retention. Canonical HTML, full spill files,
+source URLs, code-bearing pages and native permissions remain intact. Exact
+controlled tool-text tokens fell from 4084 to 1389. Live paired full-roster tasks
+passed all 24 rows/date/source checks: terminal 222.075 to 126.640 seconds and
+web 150.061 to 113.350 seconds. Each interface has only one pair; generation
+lengths differ, so do not claim a universal speedup. This does not recover
+omitted middle rows. Eligibility of the actual NBA page was not established.
+
+Default discovery ran 393 checks (340 passed, 53 expected skips). All 19 focused
+native terminal/web checks passed, including permission, cancellation and resume.
+Compilation, model-service behavior, shell syntax and whitespace passed. Final
+live state was idle with zero queue/reservations and unchanged saved/load settings.
+Existing user interfaces were preserved; already-running web processes require a normal
+restart after drafts are saved to load the updated plugin. Physical Q6 settings
+remain 131072 context, GPU0.3, eight slots, zero checkpoints, unified Q8 GPU cache,
+flash attention and 512/128 batches. Preserve unrelated `scripts/dev_runtime/`.
+
+Queued follow-ups: correct game/date selection, complete player and DNP coverage,
+targeted evidence/spill reads, readable terminal/web tables, strict JSON output,
+and narrowly scoped batching guidance using existing native parallel execution.
+These issues remain open. No larger-model recommendation follows from this test.
 
 ## Response-efficiency verification complete, 2026-11-07
 
