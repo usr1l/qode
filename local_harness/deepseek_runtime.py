@@ -1,10 +1,11 @@
-"""Version-scoped private runtime patches for request timing and thread budgets.
+"""Version-scoped private patches for request timing, clocks and thread budgets.
 
 Upstream 0.2.1-rc.5's pi-ai adapter has a mandatory idle watchdog and OpenAI's
 SDK interprets timeout=0 as immediate cancellation. These narrow patches make
 zero opt out. A trusted launch flag delegates local-model context pressure to
 the per-thread guard. Other providers, nonzero timeouts and tools/permissions
-stay upstream.
+stay upstream. The clock adapter preserves native snapshots while providing
+fresh local turn readings and deduplicating host/preset clock instances.
 """
 
 import json
@@ -29,6 +30,26 @@ def patch_runtime(executable, *, apply=True):
     if version != DEEPSEEK_VERSION:
         raise ValueError(f"DeepSeek {version} needs adapter verification; tested release is {DEEPSEEK_VERSION}")
     replacements = {
+        "@deepseek-ai/dsh-time-context/lib/index.js": [
+            ('function renderText(now, turn, step, previous, formatter, timeZone, browserContext) {',
+             'function renderText(now, turn, step, previous, formatter, timeZone, browserContext, qodeClock = false) {'),
+            ('const browserText = renderBrowserTimeZoneContext(browserContext);',
+             '''const browserText = qodeClock && browserContext.kind === "missing"
+        ? `System time zone for this request: ${timeZone}. Use this clock for the local system date and time unless the user specifies another zone.`
+        : renderBrowserTimeZoneContext(browserContext);'''),
+            ('if (decision.kind === "reject" || signal.aborted) return decision;\n\t\tconst now = Date.now();',
+             '''if (decision.kind === "reject" || signal.aborted) return decision;
+        const qodeClock = process.env.QODE_TIME_CONTEXT === '1'
+            && (agent.session.requestHeader()?.config.provider ?? agent.options.provider) === 'qode-local';
+        // The host and a web preset can both mount this native plugin. Keep
+        // only the downstream reading; never infer clock identity from text.
+        if (qodeClock && decision.messages.some(message => message.source.kind === name)) return decision;
+        const now = Date.now();'''),
+            ('if (refreshIntervalMs > 0) {',
+             'if (refreshIntervalMs > 0 && !(qodeClock && step === 1)) {'),
+            ('const text = renderText(now, turn, step, previous, formatterFor(selectedTimeZone), selectedTimeZone, browser);',
+             'const text = renderText(now, turn, step, previous, formatterFor(selectedTimeZone), selectedTimeZone, browser, qodeClock);'),
+        ],
         "@deepseek-ai/dsh-compaction-basic/lib/index.js": [
             ('ctx.on("agent/pre-step", async ({ agent, signal }, next) => {',
              '''ctx.on("agent/pre-step", async ({ agent, signal }, next) => {

@@ -29,6 +29,20 @@ class DeepSeekRuntimePatchTests(unittest.TestCase):
         self.executable.parent.mkdir()
         self.executable.symlink_to(executable)
         self.sources = {
+            '@deepseek-ai/dsh-time-context/lib/index.js': '''
+function renderText(now, turn, step, previous, formatter, timeZone, browserContext) {
+    const browserText = renderBrowserTimeZoneContext(browserContext);
+}
+async function step({agent, turn, step, signal}, next) {
+    const decision = await next();
+    if (decision.kind === "reject" || signal.aborted) return decision;
+\t\tconst now = Date.now();
+    if (refreshIntervalMs > 0) {
+        if (now - lastInjection < refreshIntervalMs) return decision;
+    }
+    const text = renderText(now, turn, step, previous, formatterFor(selectedTimeZone), selectedTimeZone, browser);
+}
+''',
             '@deepseek-ai/dsh-compaction-basic/lib/index.js': '''
 function routedTarget(session) {
   const config = session.requestHeader()?.config;

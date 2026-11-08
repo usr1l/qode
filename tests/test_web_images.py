@@ -81,7 +81,7 @@ def web_worker(config_path, port, baseline):
         return launch(config, web=True, port=int(port), no_open=True)
 
 
-def run_web(fixture, baseline):
+def run_web(fixture, baseline, *, prompt=PROMPT, time_zone=None):
     from local_harness.browser import executable, runtime_directory
     from measure_efficiency import browser_driver
     with socket.socket() as sock:
@@ -105,7 +105,7 @@ def run_web(fixture, baseline):
                 raise RuntimeError('Private web fixture did not start')
             options = {'url': url, 'package': str(runtime_directory() / 'package.json'),
                        'executable': executable(), 'profile': str(fixture.root / 'viewer'),
-                       'workspace': str(fixture.root), 'prompt': PROMPT}
+                       'workspace': str(fixture.root), 'prompt': prompt, 'timeZone': time_zone}
             result = browser_driver([linux_node(), str(ROOT / 'tests/measure_efficiency_ui.mjs')], options)
             if result.returncode:
                 raise RuntimeError('Private web fixture failed: ' + result.stderr[-1500:])

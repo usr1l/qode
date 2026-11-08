@@ -39,6 +39,9 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
         }}}},
         # Background title generation has a hard deadline upstream. Use local fallback titles.
         {"id": "session-title-llm", "disabled": True},
+        # The headless and Minimal compositions omit the native clock. Mount
+        # it once at the host; the pinned adapter deduplicates preset readings.
+        {'insert': [{'id': 'qode-time-context', 'name': '@deepseek-ai/dsh-time-context'}]},
         {'insert': [{'id': 'qode-shared-model', 'name': str(root / 'scripts/deepseek_runtime/shared-model/index.mjs'),
                      'config': {'endpoint': endpoint}}]},
     ]
@@ -99,6 +102,7 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
 def runtime_environment(home, runtime, node):
     return {**os.environ, 'DSH_HOME': str(home), 'DSH_TELEMETRY_DISABLED': '1',
             'QODE_THREAD_CONTEXT': '1',
+            'QODE_TIME_CONTEXT': '1',
             'QODE_RELAY_TOKEN': 'local-only',
             'QODE_DSH_PACKAGE': str(runtime / '@deepseek-ai/dsh/package.json'),
             'PATH': str(Path(node).parent) + os.pathsep + os.environ.get('PATH', '')}

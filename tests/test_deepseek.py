@@ -342,7 +342,11 @@ class NativeDeepSeekTests(unittest.TestCase):
                 def do_POST(self):
                     payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                     browser_model_requests.append(payload)
-                    latest_user = next((m for m in reversed(payload['messages']) if m['role'] == 'user'), {})
+                    # Native clock snapshots are user-role context appended
+                    # after the prompt. Dispatch this fake provider by the
+                    # actual fixture prompt, not the clock reading.
+                    latest_user = next((m for m in reversed(payload['messages']) if m['role'] == 'user'
+                                        and not str(m.get('content', '')).startswith('Time sampled while preparing turn ')), {})
                     live_progress = 'QODE_LIVE_PROGRESS_FIXTURE' in json.dumps(latest_user)
                     if 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
                         retrieval_requests.append(payload)

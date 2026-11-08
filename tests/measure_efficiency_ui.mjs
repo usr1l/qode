@@ -8,6 +8,7 @@ const browser = await puppeteer.launch({executablePath: config.executable, headl
   userDataDir: config.profile, defaultViewport: {width: 1450, height: 1000}});
 try {
   const page = await browser.newPage(), errors = [];
+  if (config.timeZone) await page.emulateTimezone(config.timeZone);
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(config.url);
   await new Promise(resolve => setTimeout(resolve, 1500));
@@ -29,7 +30,9 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-qode-task-progress="completed"]', {timeout: 20000});
   const text = await page.evaluate(() => document.body.innerText);
-  if (text.split('DISCOVERY_DONE').length < 3 || errors.length) throw new Error('Private web fixture failed');
+  const expectedOccurrences = config.prompt.split('DISCOVERY_DONE').length;
+  if (text.split('DISCOVERY_DONE').length - 1 < expectedOccurrences || errors.length)
+    throw new Error('Private web fixture failed');
   process.stdout.write(JSON.stringify({turn_ms: performance.now() - started}));
 } finally {
   await browser.close();
