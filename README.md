@@ -227,7 +227,7 @@ The stop message explains the reason; a follow-up starts a new budget and retain
 the conversation. These checks cover browser search/open, web fetch/search and
 recognizable shell retrieval commands. They do not detect every possible loop.
 
-Large tool results use DeepSeek's private spill files with a preview capped at
+Large tool results use DeepSeek's private spill files with a native preview capped at
 2,048 estimated tokens. The model receives the file location for targeted reading;
 native `read` pagination and tool values remain intact. Existing chat history is
 preserved. Start a new chat to retry a lookup without previously collected page
@@ -241,6 +241,15 @@ recover facts omitted from the middle of a large page; the model still needs to
 read the full spill when the preview lacks required evidence.
 See the [measured latency breakdown](docs/benchmarks/latency-stages.md) for timings,
 quality checks and the limits of the paired results.
+
+Successful dated ESPN NBA scoreboard JSON responses also append a complete game
+index, bounded to 4,096 characters. It includes every event's source ID, raw date,
+status and away/home scores. Invalid, truncated, ambiguous or oversized responses
+receive no index. The index preserves the existing preview, canonical values and
+full native spills. Both interfaces retain up to 200,000 decoded HTTP characters
+within the native 5 MB byte limit, allowing complete responses beyond the old
+100,000-character cutoff. Save drafts before restarting existing interfaces to
+load these changes.
 
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.

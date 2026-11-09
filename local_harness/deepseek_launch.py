@@ -76,6 +76,8 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
         'config': {'runtimePackage': preferences['runtimePackage']}}]})
     entries.extend([
         {'id': 'web', 'config': {'searchProvider': 'qode-bing-rss', 'fetchProvider': 'http'}},
+        # Retain complete source bodies up to the native web tool's output cap.
+        {'id': 'web-fetch-http', 'config': {'maxBodyChars': 200000}},
         {'insert': [{'id': 'qode-web-search', 'name': str(root / 'scripts/deepseek_runtime/web-search/index.mjs'),
                      'config': {'python': sys.executable, 'helper': str(root / 'scripts/search_results.py')}}]},
     ])

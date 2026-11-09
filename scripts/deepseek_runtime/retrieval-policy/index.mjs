@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {RetrievalBudget, retrievalKey, stopped} from './policy.mjs';
 import {applyWebImageProjection} from './web-images.mjs';
+import {applyScoreboardProjection} from './scoreboards.mjs';
 export const inject = ['tools', 'agents'];
 
 export async function apply(ctx, config) {
@@ -14,6 +15,7 @@ export async function apply(ctx, config) {
   const states = new WeakMap();
   const local = agent => agent && (agent.session.requestHeader()?.config.provider ?? agent.options.provider) === 'qode-local';
   applyWebImageProjection(ctx, local);
+  applyScoreboardProjection(ctx, local);
   ctx.on('session/event', (session, event) => {
     if (event.type !== 'turn/start') return;
     const agent = ctx.agents.get(session.id);

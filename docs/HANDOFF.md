@@ -1,6 +1,35 @@
 # Qode: current handoff
 
-Updated 2026-11-08. Verify Git and live service state before relying on observations.
+Updated 2026-11-09. Verify Git and live service state before relying on observations.
+
+## Complete NBA scoreboard retrieval, 2026-11-09
+
+Implemented on `perf/qwen38-27b-optimization`, based on `6d87a21`. The live
+27B optimization probe exposed missing evidence: native HTTP cut a 167,749-character
+ESPN response at 100,000 characters, and native file reads cut its minified line
+at 2,000 characters. The last two games were absent from retained source. The
+owned probe was interrupted for that proven data-loss failure and receives no
+completion-time credit; normal cleanup established idle and zero reservations.
+
+Shared launch configuration now retains 200,000 HTTP characters, matching the
+native web formatter limit while preserving its 5 MB byte bound, SSRF checks,
+redirect limits, cancellation and permissions. After native spill retention, a
+strict dated official NBA JSON parser appends every game's IDs, raw timestamps,
+status and away/home scores. The whole index must fit 4,096 characters; invalid,
+truncated, ambiguous or oversized input gets no index. Existing preview blocks,
+canonical values and full spills stay intact. Both terminal and Standard web
+use this shared implementation. The captured seven-game index is 2,359 characters.
+
+Verification: default discovery passed 345 active tests with 63 expected opt-in
+skips (408 discovered). Model-service behavior, Python compilation, shell syntax
+and whitespace checks passed. Four focused native HTTP/configuration checks,
+the new terminal/web projection and denial checks, and all five existing native
+image-preview regressions passed using controlled providers. The first valid-source
+fixture observed the inner native render rather than the final model-facing
+decision; correcting that observer verified both affected compositions. No live
+model inference belongs to those checks. Live model performance verification of
+this retrieval change remains pending. Existing interfaces and drafts were not
+restarted. Private evidence: `~/outputs/qode-27b-speed-2026-11-09/`.
 
 ## Terminal cleanup on interrupted exit, 2026-11-08
 
