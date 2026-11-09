@@ -302,7 +302,8 @@ Selecting `/resume` fills `/resume ` so you can enter the session ID before send
 The menu scrolls in short windows and never submits hidden choices. `/quit` also
 exits. Unknown names show no matches; `/plan` is not implemented in the terminal.
 Ctrl+D exits when the input is empty; Ctrl+C clears idle input or interrupts a
-running task.
+running task. Once exit begins, Qode finishes restoring the terminal before
+returning to the shell, including when Ctrl+C is pressed again.
 
 Page Up/Down scroll, Ctrl+End returns to the latest entry, and F2 toggles session
 details, tool arguments and routine diagnostics. Errors remain visible. You can

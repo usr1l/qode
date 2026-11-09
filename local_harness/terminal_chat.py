@@ -338,9 +338,18 @@ def run_terminal(config, *, ask=None, plain=False, start_browser=False, initial_
                 start_for_terminal(config, view.browser_notice)
             return _chat_loop(config, view.ask, view, initial_command)
         finally:
-            monitor.close()
-            view.close()
-            signal.signal(signal.SIGTERM, previous)
+            # Exit is already underway. Repeated signals must not abandon the
+            # renderer thread while it still owns raw mode and the alternate screen.
+            previous_interrupt = signal.signal(signal.SIGINT, signal.SIG_IGN)
+            try:
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                try:
+                    view.close()
+                finally:
+                    monitor.close()
+            finally:
+                signal.signal(signal.SIGINT, previous_interrupt)
+                signal.signal(signal.SIGTERM, previous)
             if view.session_id:
                 say('Resume later: qode, then /resume ' + view.session_id)
     section("Qode | DeepSeek Harness")

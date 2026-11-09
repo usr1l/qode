@@ -2,6 +2,32 @@
 
 Updated 2026-11-08. Verify Git and live service state before relying on observations.
 
+## Terminal cleanup on interrupted exit, 2026-11-08
+
+Implemented on `fix/terminal-cleanup`, based on dev `6bd33a0`. An interrupt during
+the passive model monitor's shutdown could previously skip renderer cleanup,
+leaving the shell prompt inside Qode's alternate screen. Full-screen shutdown
+now closes the renderer first and ignores additional SIGINT/SIGTERM signals only
+during the existing bounded cleanup waits. Nested finally blocks close the
+monitor and restore the previous signal handlers even when startup, chat or a
+cleanup step raises. The original SIGTERM exit status remains 143.
+
+The new regression failed on the original implementation and passes with the fix.
+Real isolated PTYs cover Ctrl+D, `/exit` and SIGTERM, with repeated SIGINT/SIGTERM
+during both cleanup steps. They verify exact terminal input-mode restoration,
+alternate-screen exit, mouse/paste reporting shutdown and cursor visibility before
+shell output. Separate failure fixtures cover startup, chat and both cleanup
+steps. All fixtures use temporary state and a controlled monitor, without inference.
+
+Verification: default discovery passed all 343 active tests, with 56 expected
+opt-in skips (399 discovered). The installed native full-screen follow-up/draft
+test also passed with a controlled provider. Python compilation, model-service
+behavior, Bash syntax and whitespace checks passed. Socket-using checks ran outside
+the restricted sandbox. No manual Windows Terminal walkthrough or live LM Studio
+inference ran. Existing interfaces, drafts, settings, histories and models were
+preserved, along with unrelated `scripts/dev_runtime/`. A fresh `qode` process
+imports the fix; no existing interface was restarted.
+
 ## Native clock integration, 2026-11-08
 
 Implemented on `fix/time-context`, based on dev `ee5e8e2`; runtime commits are
