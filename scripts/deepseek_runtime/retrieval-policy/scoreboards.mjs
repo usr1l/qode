@@ -1,5 +1,7 @@
 // Append a complete, bounded data index after native spill retention. Neither
 // canonical fetched values nor the original formatted preview are rewritten.
+const NBA_SCOREBOARD_ENDPOINT = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard';
+const NBA_SCOREBOARD_SOURCE = new URL(NBA_SCOREBOARD_ENDPOINT);
 const MAX_INDEX_CHARS = 4096;
 const MAX_SOURCE_CHARS = 200000;
 const STATUS_FIELDS = ['id', 'name', 'state', 'completed', 'description', 'detail', 'shortDetail'];
@@ -18,8 +20,8 @@ function identifier(value) {
   return typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value);
 }
 
-function calendarDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+export function calendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const instant = new Date(`${value}T00:00:00Z`);
   return Number.isFinite(instant.valueOf()) && instant.toISOString().slice(0, 10) === value;
 }
@@ -35,15 +37,20 @@ function scoreboardUrl(value) {
   if (typeof value !== 'string') return;
   let url;
   try { url = new URL(value); } catch { return; }
-  if (url.protocol !== 'https:' || url.hostname !== 'site.api.espn.com'
+  if (url.protocol !== NBA_SCOREBOARD_SOURCE.protocol || url.hostname !== NBA_SCOREBOARD_SOURCE.hostname
       || url.port || url.username || url.password || url.hash
-      || url.pathname !== '/apis/site/v2/sports/basketball/nba/scoreboard'
+      || url.pathname !== NBA_SCOREBOARD_SOURCE.pathname
       || url.href !== value || [...url.searchParams].length !== 1) return;
   const dates = url.searchParams.get('dates');
   if (typeof dates !== 'string' || !/^\d{8}$/.test(dates)
       || url.search !== `?dates=${dates}`) return;
   const date = `${dates.slice(0, 4)}-${dates.slice(4, 6)}-${dates.slice(6, 8)}`;
   return calendarDate(date) ? {url: value, date} : undefined;
+}
+
+export function scoreboardSourceForDate(date) {
+  if (!calendarDate(date)) return;
+  return scoreboardUrl(`${NBA_SCOREBOARD_ENDPOINT}?dates=${date.replaceAll('-','')}`);
 }
 
 function status(value) {

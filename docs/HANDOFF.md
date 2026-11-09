@@ -2,6 +2,38 @@
 
 Updated 2026-11-09. Verify Git and live service state before relying on observations.
 
+## Dated NBA source candidates, 2026-11-09
+
+The shared retrieval policy now appends a bounded, explicitly unfetched ESPN API
+candidate after successful local NBA-score searches with one unambiguous explicit
+date. Original engine sources, RSS, preview blocks and full spills remain intact.
+The agent still owns source selection and fetching under native permissions.
+Unknown terms, contradictory dates/weekdays, ranges, predictions, player/boxscore
+queries and batches of four or more queries receive no hint. The append is at
+most 512 characters; the tested block is 329. Registration occurs once in each
+agent's own native context after preset spill hooks mount, and native disposal
+removes the hook. No second loop, automatic fetch or reasoning override was added.
+
+The live private prototype used the unchanged search-based task and normal model
+reasoning. It reached the complete API index in three model calls and completed
+in 361.151 seconds. Independent review verified all seven team-score associations,
+home/away assignments, dates, statuses and citations. Its original strict grade
+remains FAIL because it expanded source label `LA Clippers` to `Los Angeles
+Clippers`. An [official NBA page](https://www.nba.com/clippers/company/careers) uses both names. Adoption
+accepts that naming variation for the factual-score task; it does not promote the
+strict grade or award paired speed credit. An earlier unrestricted run reversed
+all seven home/away assignments and remains failed. Two unactivated phrase-matcher
+probes were stopped normally and receive no completion credit.
+
+All seven focused source-candidate checks passed with controlled providers,
+including actual native terminal/web byte equivalence, original permissions,
+repeated-search isolation and native listener disposal. Default discovery passed
+346 active tests with 69 expected opt-in skips (415 discovered). The 38-check
+native lifecycle/permission/image/scoreboard regression batch passed. Model-service
+behavior, compilation, shell syntax and whitespace checks passed. These native
+regressions used simulated providers, not inference. Existing interfaces and drafts
+were preserved; fresh processes load the updated composition.
+
 ## Complete NBA scoreboard retrieval, 2026-11-09
 
 Implemented on `perf/qwen38-27b-optimization`, based on `6d87a21`. The live
@@ -27,8 +59,10 @@ the new terminal/web projection and denial checks, and all five existing native
 image-preview regressions passed using controlled providers. The first valid-source
 fixture observed the inner native render rather than the final model-facing
 decision; correcting that observer verified both affected compositions. No live
-model inference belongs to those checks. Live model performance verification of
-this retrieval change remains pending. Existing interfaces and drafts were not
+model inference belongs to those checks. A live direct official-API request passed
+all seven facts and source/canonical/spill checks in 185.595 seconds with the
+complete index visible to the model. This is a directed-source smoke, not an
+unrestricted-search or paired-speed result. Existing interfaces and drafts were not
 restarted. Private evidence: `~/outputs/qode-27b-speed-2026-11-09/`.
 
 ## Terminal cleanup on interrupted exit, 2026-11-08

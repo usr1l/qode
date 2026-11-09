@@ -251,6 +251,12 @@ within the native 5 MB byte limit, allowing complete responses beyond the old
 100,000-character cutoff. Save drafts before restarting existing interfaces to
 load these changes.
 
+For clear NBA-score searches with one explicit date, Qode can append a labelled
+ESPN API candidate alongside the original search results. It is identified as
+unfetched and separate from search-engine hits. The agent still chooses and
+fetches sources through native permissions. Other queries keep their original
+search output.
+
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.
 The effective budget cannot exceed the loaded model's physical context capacity.
