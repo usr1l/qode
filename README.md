@@ -242,6 +242,14 @@ read the full spill when the preview lacks required evidence.
 See the [measured latency breakdown](docs/benchmarks/latency-stages.md) for timings,
 quality checks and the limits of the paired results.
 
+The [27B single-chat experiments](docs/benchmarks/qwen38-27b-speed.md) cover input
+batching, hybrid GPU/CPU placement, bundled MTP and complete-task quality. One
+controlled task fell from 480.882 to 180.396 seconds with a checkpoint-enabled
+candidate. The currently loaded lower-memory, zero-checkpoint profile passed a
+later standalone smoke in 265.701 seconds; saved defaults remain unchanged.
+Actual Internet results and failed attempts are recorded separately. Concurrent
+and full-64K behavior remain unverified for this profile.
+
 Successful dated ESPN NBA scoreboard JSON responses also append a complete game
 index, bounded to 4,096 characters. It includes every event's source ID, raw date,
 status and away/home scores. Invalid, truncated, ambiguous or oversized responses

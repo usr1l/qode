@@ -2,6 +2,56 @@
 
 Updated 2026-11-09. Verify Git and live service state before relying on observations.
 
+## 27B single-chat optimization complete, 2026-11-09
+
+See [the final benchmark report](benchmarks/qwen38-27b-speed.md) and its
+[205-record ledger](benchmarks/qwen38-27b-attempts.csv). Physical input batching
+reduced short cold prefill from 77.879 to 22.961 seconds. The clean controlled
+scores pair passed at 480.882 seconds originally and 180.396 seconds with hybrid
+placement, bundled MTP2 and one recurrent checkpoint. This is one task pair,
+not a universal speedup or the profile currently loaded.
+
+Host memory declined during testing. The final loaded temporary profile uses
+checkpoint zero and passed the same fixture in a later 265.701-second standalone
+smoke. Directed actual-API retrieval passed in 185.595 seconds. Unrestricted
+source-hint prototype C completed in 361.151 seconds with all seven factual rows
+correct; its original strict FAIL remains because it expanded one source team
+name. The separate alias review adds qualification, not paired speed credit.
+The earlier home/away reversal, missing-evidence interruption, inactive-hint
+probes, resource cancellations and vision encoder-observability gap remain in
+the report. No concurrency or full-window quality claim is supported.
+
+At 19:53 UTC the sole loaded model exactly matched the tested profile: 64K,
+one slot, evaluation/physical batch 1024/1024, 12 threads, GPU ratio 1 with all
+64 trunk FFNs on CPU, CPU KV/projector, bundled MTP draft maximum two, unified
+Q8 KV, flash attention, zero checkpoints, `--cache-ram 0`, mmap/locking/directIO
+off. Effective backend flags confirm the hybrid placement and no external draft
+model. Operation succeeded, model idle, queue zero, reservations empty. There
+was no new generation after restoration; prior inference tested this config.
+Saved configuration bytes match the original SHA-256
+`82059c30f1d803ad8458a2c3e32a88ea2d168e0875f1f8dcbd37d5f783166915`.
+No permanent profile default was saved. The restored load sampled minimum
+2.244 GiB available host RAM and 0.858 GiB VRAM, close to the 2/0.5 GiB guards.
+
+Final checks: 415 default tests, 346 passed and 69 expected opt-in skips;
+38 native regressions passed; seven focused source-hint and four focused
+HTTP/configuration checks passed. Model-service behavior, compilation, Bash
+syntax and whitespace passed. Private runner checks passed 95/95; private
+quality checks passed 56 with one skip. Native regressions used controlled
+providers, separate from the live inference in the report. Doctor exited zero
+and reported no unresolved inference. Existing interfaces, drafts, settings,
+histories, weights and unrelated `scripts/dev_runtime/` were preserved.
+
+Runtime commits `496953c` and `bb74338` are local on
+`perf/qwen38-27b-optimization`. Fresh Qode processes load the shared retrieval
+changes; existing managed web needs its normal idle restart after drafts are
+saved. No interface restart, merge, push or deployment was performed. Private
+raw evidence and exclusive/hash-checked export remain under
+`~/outputs/qode-27b-speed-2026-11-09/`. The conventional decode aggregate was
+accidentally overwritten during private reporting; intact per-trial files support
+only the explicitly derived descriptive result. Main controlled-task evidence
+is unaffected, and original failed/corrupted artifacts remain preserved.
+
 ## Dated NBA source candidates, 2026-11-09
 
 The shared retrieval policy now appends a bounded, explicitly unfetched ESPN API
