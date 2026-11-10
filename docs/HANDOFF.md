@@ -1,6 +1,35 @@
 # Qode: current handoff
 
-Updated 2026-11-09. Verify Git and live service state before relying on observations.
+Updated 2026-11-10. Verify Git and live service state before relying on observations.
+
+## Six-model single-chat benchmark, 2026-11-10
+
+See the [six-model report](benchmarks/model-profiles-2026-11-10.md) for original
+settings, candidate measurements and rejected configurations. On Qwen3.5 9B
+Q8_K_XL at fixed 8% offload and one slot, the median cold prefill of about 3,500
+tokens fell from 46.701 seconds at 512/128 evaluation/physical batch sizes to
+7.167 seconds at 1024/1024. Placement and cache trials followed that batch test.
+
+The profile store saved Qwen3.5 9B BF16 at 32K with 90% GPU offload, Qwen3.8
+27B UD-Q4_K_M at 64K with all trunk FFNs on CPU and bundled MTP2, and Qwen3.5
+9B Q8_K_XL at 128K with 16% GPU offload and Q8 KV on GPU. All three use one
+slot, 1024/1024 batches and one recurrent checkpoint. Normal reloads reproduced
+each full tested SDK configuration. Q8_K_XL was the final sole loaded instance,
+idle with queue and reservations empty and 7.225 GiB free Windows RAM and
+0.853 GiB free VRAM. Doctor exited zero with no unresolved inference.
+
+The Q6 candidates failed exact command scope before later passing their unit
+tests. The downloaded community Qwen3.8 9B Q8_0 file was verified at 9.786 GB.
+Its tuned candidates stopped incomplete after command or file scope failures.
+The 27B Q5 candidate passed scores and arithmetic and ran all three permitted
+coding tests successfully. The RAM guard stopped its coding turn at 1.941 GiB
+free before completion, leaving recall and vision unevaluated. These candidates
+were excluded from the saved profiles. Serving tests reached about 9K input
+tokens with one chat at a time. Full-window behavior and concurrency remain
+unverified.
+
+Default discovery completed 415 tests with 304 passes and 111 skips. The
+model-service behavior check passed.
 
 ## 27B single-chat optimization complete, 2026-11-09
 

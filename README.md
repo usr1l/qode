@@ -245,10 +245,13 @@ quality checks and the limits of the paired results.
 The [27B single-chat experiments](docs/benchmarks/qwen38-27b-speed.md) cover input
 batching, hybrid GPU/CPU placement, bundled MTP and complete-task quality. One
 controlled task fell from 480.882 to 180.396 seconds with a checkpoint-enabled
-candidate. The currently loaded lower-memory, zero-checkpoint profile passed a
-later standalone smoke in 265.701 seconds; saved defaults remain unchanged.
-Actual Internet results and failed attempts are recorded separately. Concurrent
-and full-64K behavior remain unverified for this profile.
+candidate. A lower-memory, zero-checkpoint profile passed a later standalone
+smoke in 265.701 seconds. Both were temporary profiles. Actual Internet results
+and failed attempts are recorded separately. Concurrent and full-64K behavior
+remain unverified for this profile.
+
+The [six-model benchmark](docs/benchmarks/model-profiles-2026-11-10.md) compares
+batching, offload, quality checks and the three profiles saved on November 10.
 
 Successful dated ESPN NBA scoreboard JSON responses also append a complete game
 index, bounded to 4,096 characters. It includes every event's source ID, raw date,
