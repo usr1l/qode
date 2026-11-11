@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {compactionView, createContextGuard, effectiveSettings} from './context.mjs';
+import {reasoningPayload, reasoningPayloadKey} from './reasoning.mjs';
 
 export const inject = ['qodeSharedModel', 'llm', 'agents', 'sessions', 'tokenMeter'];
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,250}$/.test(value);
@@ -64,20 +65,28 @@ export async function apply(ctx, config) {
   const {BasicCompactionEngine} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-compaction-basic')));
   const {isAgentLoopRequest} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
   const bridge = bridgeClient(config);
+  ctx.effect(() => {
+    globalThis[reasoningPayloadKey] = reasoningPayload;
+    return () => {
+      if (globalThis[reasoningPayloadKey] === reasoningPayload) delete globalThis[reasoningPayloadKey];
+    };
+  });
   const snapshots = new WeakMap();
   const turnPreferences = new WeakMap();
   const initialization = new Map();
   let initialAssigned = false;
   const initialize = (session, signal) => {
     if (!initialization.has(session.id)) {
+      const established = session.requestHeader() !== undefined;
       const useInitial = !initialAssigned && config.initialSettings !== undefined
         && session.header.origin !== 'subagent' && session.header.parentSession === undefined
-        && session.requestHeader() === undefined;
+        && !established;
       if (useInitial) initialAssigned = true;
       const pending = (async () => {
         const current = await ctx.qodeSharedModel.refresh();
         return bridge.call({action: 'initialize', session_id: session.id,
           defaults: useInitial ? config.initialSettings : config.defaults,
+          preserve_reasoning_default: established,
           ...!useInitial && current.model?.key ? {model_key: current.model.key} : {}}, signal);
       })();
       initialization.set(session.id, pending);
@@ -135,8 +144,12 @@ export async function apply(ctx, config) {
     if (snapshot.route.model !== current.model.id
         || snapshot.settings.loaded_context_tokens !== current.model.contextWindow)
       throw new Error('The loaded model changed during this turn. Resume after the model operation finishes.');
-    return {...request, model: current.model.id, maxTokens: snapshot.settings.max_output_tokens,
-      temperature: snapshot.settings.temperature};
+    // A native request header can retain an explicit choice across resumed turns.
+    // Clearing it allows the provider default to apply again.
+    const {reasoningEffort: _previousReasoning, ...base} = request;
+    const {native_reasoning_effort, max_output_tokens, temperature} = snapshot.settings;
+    return {...base, model: current.model.id, maxTokens: max_output_tokens, temperature,
+      ...(native_reasoning_effort === undefined ? {} : {reasoningEffort: native_reasoning_effort})};
   }, {prepend: true});
   ctx.on('llm/stream', guard.stream, {prepend: true});
   ctx.on('agent/request-error', guard.requestError, {prepend: true});
@@ -164,13 +177,16 @@ export async function apply(ctx, config) {
           if (inspected.meta.origin === 'subagent' || inspected.meta.parentSession !== undefined)
             throw new Error('Change settings on an ordinary conversation.');
           const current = await ctx.qodeSharedModel.refresh();
+          const reasoning = current.model?.reasoning ?? {};
           let result;
           if (input.action === 'save') result = await bridge.call({action: 'save', session_id: input.session_id,
-            settings: input.settings, revision: input.revision}, request.signal);
+            settings: input.settings, revision: input.revision, reasoning}, request.signal);
           else result = await bridge.call({action: 'initialize', session_id: input.session_id, defaults: config.defaults,
+            reasoning, preserve_reasoning_default: inspected.events.some(event => event.type === 'request/header'),
             ...current.model?.key ? {model_key: current.model.key} : {}}, request.signal);
           const capacity = current.model?.contextWindow ?? null;
           return response({...result, loaded_context_tokens: capacity,
+            loaded_model_id: current.model?.id ?? null,
             execution_overrides: config.overrides ?? {},
             effective_context_tokens: capacity === null ? null
               : Math.min(config.overrides?.context_tokens ?? result.settings.context_tokens, capacity)});

@@ -6,6 +6,8 @@ zero opt out. A trusted launch flag delegates local-model context pressure to
 the per-thread guard. Other providers, nonzero timeouts and tools/permissions
 stay upstream. The clock adapter preserves native snapshots while providing
 fresh local turn readings and deduplicating host/preset clock instances.
+Local Chat Completions can add a turn's validated thinking budget through
+pi-ai's request payload callback.
 """
 
 import json
@@ -70,6 +72,10 @@ def patch_runtime(executable, *, apply=True):
         "@deepseek-ai/dsh-llm-pi-ai/lib/index.js": [
             ('streamIdleTimeoutMs: z.number().min(Number.MIN_VALUE)', 'streamIdleTimeoutMs: z.number().min(0)'),
             ('streamIdleTimeoutMs <= 0', 'streamIdleTimeoutMs < 0'),
+            ('headers: requestHeaders(profile.headers)', '''...options.provider === 'qode-local' && model.api === 'openai-completions'
+                        && process.env.QODE_THREAD_CONTEXT === '1'
+                        ? {onPayload: globalThis[Symbol.for('qode.reasoningPayload')]} : {},
+                    headers: requestHeaders(profile.headers)'''),
         ],
         "@deepseek-ai/dsh-timeout/lib/index.js": [
             ('function idleWatchdog(upstream, timeoutMs, code) {', '''function idleWatchdog(upstream, timeoutMs, code) {

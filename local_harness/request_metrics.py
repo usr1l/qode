@@ -54,6 +54,7 @@ class RequestMetrics:
         message_value = payload.get("messages", payload.get("input", []))
         messages = _list(message_value)
         tools = _list(payload.get("tools"))
+        effort = payload.get("reasoning_effort")
         row = {
             "started_ms": (now - self.origin) * 1000,
             "tool_count": len(tools), "tool_schema_utf8_bytes": _bytes(tools),
@@ -64,6 +65,8 @@ class RequestMetrics:
             "instructions_chars": _chars(payload.get("instructions")),
             "max_output_tokens": _number(payload.get("max_completion_tokens",
                                         payload.get("max_output_tokens", payload.get("max_tokens")))),
+            "reasoning_effort": effort if effort in ("none", "minimal", "low", "medium", "high", "xhigh", "max") else None,
+            "reasoning_budget_tokens": _number(payload.get("thinking_budget_tokens")),
             "events": 0, "first_event_ms": None, "first_text_ms": None,
             "first_reasoning_ms": None, "protocol_complete_ms": None,
             "finished_ms": None, "duration_ms": None, "cleanup_ms": None,

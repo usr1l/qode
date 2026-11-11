@@ -383,7 +383,7 @@ class ModelOperations:
         if verified["mismatches"]:
             raise ModelError("Loaded, but settings differ from the native preset expected by Qode: " + ", ".join(verified["mismatches"]))
         model = next(m for m in self.models._catalog() if m["key"] == target)
-        options = reasoning_options(model)
+        options = reasoning_options(model, legacy=True)
         current = self.runtime.status().get("reasoning_effort")
         effort = current if current in [o["value"] for o in options["options"]] else options["default"]
         with self._lock:

@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from local_harness.config import RuntimeConfig, save_settings
+from local_harness.model_profiles import reasoning_overrides
 from local_harness.state import prepare_state_directory
 from local_harness.thread_settings import (ensure_thread, save_thread, thread_defaults,
                                            validate_thread_settings, view_thread)
@@ -94,12 +95,67 @@ class ThreadSettingsTests(unittest.TestCase):
         save_settings(config, config_path)
         original = config_path.read_bytes()
         with patch.dict(os.environ, {'LOCAL_LLM_CONTEXT_TOKENS': '8192', 'LOCAL_LLM_MAX_OUTPUT_TOKENS': '512',
-                                     'LOCAL_LLM_TEMPERATURE': '.9'}):
+                                     'LOCAL_LLM_TEMPERATURE': '.9', 'LOCAL_LLM_REASONING_EFFORT': 'none'}):
             runtime = RuntimeConfig.from_env(config_path)
             self.assertEqual(runtime.context_tokens, 8192)
+            self.assertEqual(runtime.reasoning_effort, 'medium')
+            self.assertEqual(reasoning_overrides(), {'reasoning_effort': 'off'})
             values = ensure_thread(runtime, 'session-env')['settings']
         self.assertEqual(values, {'context_tokens': 65536, 'max_output_tokens': 2048, 'temperature': .1})
         self.assertEqual(config_path.read_bytes(), original)
+        with patch.dict(os.environ, {'LOCAL_LLM_REASONING_EFFORT': 'always'}):
+            with self.assertRaisesRegex(ValueError, 'LOCAL_LLM_REASONING_EFFORT'):
+                RuntimeConfig.from_env(config_path)
+
+    def test_reasoning_choices_follow_capabilities_and_preserve_saved_values(self):
+        caps = {'options': [{'value': 'on', 'label': 'On'}, {'value': 'off', 'label': 'Off'}],
+                'default': 'on', 'budget': True,
+                'budget_presets': [{'value': 256, 'label': '256 tokens'}]}
+        first = ensure_thread(self.config, 'session-a', reasoning=caps)
+        effort, budget = first['fields'][-2:]
+        self.assertNotIn('reasoning_effort', first['settings'])
+        self.assertEqual(effort['choices'], ['auto', 'on', 'off'])
+        self.assertEqual(effort['choice_labels']['auto'], 'Model default (On)')
+        self.assertEqual(budget['presets'], caps['budget_presets'])
+        with self.assertRaisesRegex(ValueError, 'supported by this model'):
+            save_thread(self.config, 'session-a', {**first['settings'], 'reasoning_effort': 'high'},
+                        first['revision'], reasoning=caps)
+        values = {**first['settings'], 'reasoning_effort': 'on', 'reasoning_budget_tokens': 256}
+        for changes in ({'reasoning_effort': 'off'}, {'reasoning_budget_tokens': True},
+                        {'reasoning_budget_tokens': 0}, {'max_output_tokens': 256}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_thread_settings({**values, **changes})
+        with self.assertRaisesRegex(ValueError, 'does not support a reasoning token budget'):
+            save_thread(self.config, 'session-a', values, first['revision'], reasoning={**caps, 'budget': False})
+        saved = save_thread(self.config, 'session-a', values, first['revision'], reasoning=caps)
+        switched = view_thread(self.config, 'session-a', reasoning={})
+        self.assertEqual(switched['settings'], saved['settings'])
+        self.assertEqual(switched['fields'][-2]['disabled_choices'], ['on'])
+        self.assertTrue(switched['fields'][-1]['unavailable'])
+        changed = save_thread(self.config, 'session-a', {**values, 'temperature': .7},
+                              saved['revision'], reasoning={})
+        self.assertEqual(changed['settings']['reasoning_budget_tokens'], 256)
+        graded = {**caps, 'options': [{'value': 'medium', 'label': 'Medium'}], 'default': 'medium'}
+        medium = save_thread(self.config, 'session-a', {**values, 'reasoning_effort': 'medium'},
+                             changed['revision'], reasoning=graded)
+        self.assertEqual(medium['settings']['reasoning_budget_tokens'], 256)
+        self.assertFalse(medium['fields'][-1]['unavailable'])
+
+    def test_terminal_effort_picker_clears_budget_when_disabling_thinking(self):
+        from local_harness.terminal_chat import PlainTerminal
+        from local_harness.thread_editor import edit_thread
+
+        caps = {'options': [{'value': 'on', 'label': 'On'}, {'value': 'off', 'label': 'Off'}],
+                'default': 'on', 'budget': True}
+        defaults = {**thread_defaults(self.config), 'reasoning_effort': 'on', 'reasoning_budget_tokens': 256}
+        ensure_thread(self.config, 'session-a', defaults)
+        view = PlainTerminal(ask=lambda _: self.fail('Effort picker must use displayed options'))
+        with patch.object(view, 'choose', return_value='off') as choose, patch.object(view, 'say'):
+            edited = edit_thread(self.config, 'session-a', None, view, reasoning=caps, effort_only=True)
+        self.assertIn(('off', 'Off'), choose.call_args.args[1])
+        self.assertEqual(edited['reasoning_effort'], 'off')
+        self.assertNotIn('reasoning_budget_tokens', edited)
+        self.assertEqual(view_thread(self.config, 'session-a')['settings'], edited)
 
     def test_validation_rejects_hardware_model_unknown_and_invalid_values(self):
         defaults = thread_defaults(self.config)

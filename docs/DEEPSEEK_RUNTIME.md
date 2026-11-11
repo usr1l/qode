@@ -288,6 +288,19 @@ Native manual compaction delegates through the same scoped conversation policy,
 using the current loaded model and preserving native maintenance, cancellation
 and history ownership. A scoped marker prevents recursive delegation.
 
+The per-chat settings plugin snapshots reasoning with the other generation
+settings. LM Studio capabilities come from the exact loaded descriptor. The
+native pi-ai effort mapping omits the parameter for Model default, sends
+`reasoning_effort: "none"` for Off and maps the binary On choice to
+`"medium"`. Graded choices retain the model's advertised values.
+
+The pinned adapter passes an optional request callback to pi-ai for Qode's local
+Chat Completions route. During a budgeted native agent call, the callback adds
+`thinking_budget_tokens` to that request. The relay rechecks the loaded model
+and the total output limit before forwarding. Native compaction and other
+auxiliary requests use their normal provider settings. Existing private
+installations can acquire the updated patch through `qode harness configure`.
+
 Patches validate expected source text and package identity before writing, are
 idempotent, and apply only to Qode's private installation. They never modify a
 user's global runtime. Reinstalling applies them again. They do not change tool

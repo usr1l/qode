@@ -1,11 +1,13 @@
 """User-owned model settings with atomic, conflict-checked per-model saves."""
 
+from copy import deepcopy
 from dataclasses import replace
 import hashlib
 import json
 
-from .config import configuration_path, saved_settings, update_settings, RuntimeConfig
-from .model_profiles import settings_for_model, validate_settings
+from .config import MAX_OUTPUT_TOKENS, configuration_path, saved_settings, update_settings, RuntimeConfig
+from .model_profiles import (REASONING_BUDGET_EFFORTS, REASONING_EFFORTS, REASONING_FIELDS,
+                             settings_for_model, validate_settings)
 from .models import validate_model_key
 
 
@@ -39,7 +41,7 @@ _PRESETS = {
     'ratio': [0, .08, .25, .5, .75, 1],
     'maxParallelPredictions': [1, 2, 4, 8, 16],
     'evalBatchSize': [128, 256, 512, 1024, 2048],
-    'physicalBatchSize': [64, 128, 256, 512],
+    'physicalBatchSize': [64, 128, 256, 512, 1024],
     'contextCheckpoints': [0, 4, 8, 16, 32],
 }
 for _field in PROFILE_FIELDS:
@@ -83,14 +85,67 @@ def validate_editable_fields(settings):
             raise ValueError('Invalid ' + field['label'])
 
 
+def _reasoning_labels(reasoning):
+    options = (reasoning or {}).get('options', [])
+    return {item['value']: item['label'] for item in options
+            if item['value'] in REASONING_EFFORTS and item['value'] != 'auto'}
+
+
+def reasoning_fields(settings, reasoning, description):
+    """Build the reasoning controls from the provider capabilities for this editor."""
+    supported = _reasoning_labels(reasoning)
+    if not supported and not any(key in settings for key in REASONING_FIELDS):
+        return []
+    default = supported.get((reasoning or {}).get('default'))
+    default_label = f'Model default ({default})' if default else 'Model default'
+    labels = {'auto': default_label, **supported}
+    selected = settings.get('reasoning_effort', 'auto')
+    disabled = []
+    if selected not in labels:
+        labels[selected] = selected.capitalize() + ' (unavailable on this model)'
+        disabled.append(selected)
+    if not supported:
+        description += ' This model has no available reasoning controls.'
+    fields = [{'path': ['reasoning_effort'], 'label': 'Reasoning effort', 'type': 'enum',
+               'default': 'auto', 'choices': list(labels), 'choice_labels': labels,
+               'disabled_choices': disabled, 'description': description}]
+    budget_modes = [supported[mode] for mode in REASONING_BUDGET_EFFORTS if mode in supported]
+    budget_supported = bool((reasoning or {}).get('budget') and budget_modes)
+    if budget_supported or 'reasoning_budget_tokens' in settings:
+        presets = (reasoning or {}).get('budget_presets', []) if budget_supported else []
+        fields.append({'path': ['reasoning_budget_tokens'], 'label': 'Reasoning token budget',
+                       'type': 'int', 'min': 1, 'max': MAX_OUTPUT_TOKENS - 1, 'optional': True,
+                       'unavailable': not budget_supported, 'placeholder': 'Model default',
+                       'presets': deepcopy(presets),
+                       'description': ('Set a token cap for thinking with ' + ' or '.join(budget_modes) + ' reasoning. '
+                                       'Leave room for an answer and tool calls.' if budget_supported else
+                                       'This model cannot use the saved reasoning budget. Clear it to resume.')})
+    return fields
+
+
+def validate_reasoning_change(settings, previous, reasoning):
+    """Validate new choices while preserving old preferences on model switches."""
+    if reasoning is None:
+        return
+    effort = settings.get('reasoning_effort', 'auto')
+    supported = _reasoning_labels(reasoning)
+    if effort != 'auto' and effort != previous.get('reasoning_effort') and effort not in supported:
+        raise ValueError('Choose a reasoning effort supported by this model, or Model default.')
+    budget = settings.get('reasoning_budget_tokens')
+    if (budget is not None and (budget != previous.get('reasoning_budget_tokens')
+                                or effort != previous.get('reasoning_effort'))
+            and not (reasoning.get('budget') and effort in supported)):
+        raise ValueError('This model does not support a reasoning token budget.')
+
+
 def source_path(config):
     return configuration_path(getattr(config, '_source_path', None))
 
 
-def profile_view(config, key):
+def profile_view(config, key, *, reasoning=None):
     validate_model_key(key)
     key = config.model_aliases.get(key, key)
-    settings = settings_for_model(config, key, session=False)
+    settings = settings_for_model(config, key, session=False, include_reasoning=True)
     # The SDK accepts these aliases. Normalize only the editor's copied view;
     # reading settings must not rewrite the saved profile or loading defaults.
     ratio_path = ['model_load_options', 'gpu', 'ratio']
@@ -101,15 +156,16 @@ def profile_view(config, key):
         'gpu': settings['model_load_options'].get('gpu', {})}})
     revision = hashlib.sha256(json.dumps({'key': key, 'settings': settings,
         'profile': config.model_profiles.get(key)}, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    fields = PROFILE_FIELDS + reasoning_fields(settings, reasoning, 'Default for new chats using this model.')
     return {'key': key, 'settings': settings, 'revision': revision, 'configured': key in config.model_profiles,
-            'fields': PROFILE_FIELDS}
+            'fields': fields}
 
 
-def read_profile(config, key):
-    return profile_view(saved_settings(source_path(config)), key)
+def read_profile(config, key, *, reasoning=None):
+    return profile_view(saved_settings(source_path(config)), key, reasoning=reasoning)
 
 
-def save_profile(config, key, settings, revision):
+def save_profile(config, key, settings, revision, *, reasoning=None):
     validate_model_key(key)
     if not isinstance(revision, str) or len(revision) != 64:
         raise ValueError('Read the model settings before saving them.')
@@ -119,9 +175,10 @@ def save_profile(config, key, settings, revision):
             raise ValueError('Model settings changed in another window. Reopen settings before saving.')
         validated = validate_settings(current, settings)
         validate_editable_fields(validated)
+        validate_reasoning_change(validated, view['settings'], reasoning)
         return replace(current, model_profiles={**current.model_profiles, view['key']: validated})
     saved, _ = update_settings(edit, source_path(config))
-    return profile_view(saved, key)
+    return profile_view(saved, key, reasoning=reasoning)
 
 
 def refresh_profiles(config):
@@ -136,11 +193,13 @@ def refresh_profiles(config):
 
 
 def bridge_request(path, request):
-    if not isinstance(request, dict) or set(request) - {'action', 'key', 'settings', 'revision'}:
+    if not isinstance(request, dict) or set(request) - {'action', 'key', 'settings', 'revision', 'reasoning'}:
         raise ValueError('Invalid model settings request')
     config = RuntimeConfig.from_env(path)
-    if request.get('action') == 'read' and set(request) == {'action', 'key'}:
-        return read_profile(config, request['key'])
-    if request.get('action') == 'save' and set(request) == {'action', 'key', 'settings', 'revision'}:
-        return save_profile(config, request['key'], request['settings'], request['revision'])
+    fields = set(request) - {'reasoning'}
+    reasoning = request.get('reasoning')
+    if request.get('action') == 'read' and fields == {'action', 'key'}:
+        return read_profile(config, request['key'], reasoning=reasoning)
+    if request.get('action') == 'save' and fields == {'action', 'key', 'settings', 'revision'}:
+        return save_profile(config, request['key'], request['settings'], request['revision'], reasoning=reasoning)
     raise ValueError('Unknown model settings operation')

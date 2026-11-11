@@ -24,7 +24,7 @@ SDK_CONFIG = {"contextLength": 32768, "autoFit": False, "gpu": {"ratio": .22}, "
 
 
 def model(key, quantization="Q4_K_M", **extra):
-    return {"key": key, "display_name": key, "type": "llm", "format": "gguf",
+    return {"key": key, "display_name": key, "type": "llm", "format": "gguf", "architecture": "qwen35",
             "quantization": {"name": quantization}, "max_context_length": 131072,
             "loaded_instances": [], "capabilities": {"reasoning": {"allowed_options": ["off", "on"], "default": "on"}}, **extra}
 

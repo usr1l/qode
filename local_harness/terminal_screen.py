@@ -10,9 +10,11 @@ import time
 
 from .model_selection import read_active_selection, selected_config
 from .model_display import model_label
+from .model_profiles import thread_execution_overrides
 from .terminal_commands import command_matches
 from .terminal_dependencies import enable_terminal_dependencies
 from .terminal_text import terminal_text
+from .terminal_status import reasoning_text
 from .terminal_ui import text_width
 from .terminal_transcript import TranscriptEntry, transcript_lines
 
@@ -68,6 +70,8 @@ class TerminalScreen:
         self.workspace_line = 'Workspace  ' + self.details['workspace']
         self.session_id = None
         self.shared_state = None
+        self.chat_preferences = {}
+        self.chat_overrides = thread_execution_overrides(config)
         self.entries = []
         self.transcript_styles = []
         self.transcript_columns = None
@@ -372,6 +376,9 @@ class TerminalScreen:
         capacity = self.details.get('capacity')
         if capacity and capacity < self.details['context']:
             context += f" ({capacity:,} available)"
+        thinking = reasoning_text(self.chat_preferences, (self.shared_state or {}).get('model'), self.chat_overrides)
+        if thinking:
+            context += '   |   Thinking ' + thinking
         separator = '\nContext    ' if self.app.output.get_size().columns < 85 else '   |   '
         return [('class:subtle', 'Model      '), ('', self.details['model']),
                 ('class:subtle', separator + context)]
@@ -579,6 +586,7 @@ class TerminalScreen:
 
     def thread_settings(self, settings):
         def update():
+            self.chat_preferences = dict(settings)
             self.details.update(context=settings['context_tokens'], max_output_tokens=settings['max_output_tokens'],
                                 temperature=settings['temperature'])
             self.app.invalidate()

@@ -28,7 +28,7 @@ class RequestMetricsTests(unittest.TestCase):
         payload = {'messages': [{'role': 'system', 'content': 'secret instruction'},
                                 {'role': 'user', 'content': 'private prompt'}],
                    'tools': [{'function': {'name': 'private_tool', 'description': 'private schema'}}],
-                   'max_tokens': 64}
+                   'max_tokens': 64, 'reasoning_effort': 'medium', 'thinking_budget_tokens': 12}
         before = deepcopy(payload)
         request = self.metrics.start(payload)
         self.clock.value += .01
@@ -57,6 +57,7 @@ class RequestMetricsTests(unittest.TestCase):
         self.assertEqual((row['input_tokens'], row['output_tokens'], row['reasoning_tokens'],
                           row['cached_input_tokens'], row['total_tokens']), (37, 11, 7, 30, 48))
         self.assertEqual((row['tool_calls'], row['status'], row['confirmed']), (1, 200, True))
+        self.assertEqual((row['reasoning_effort'], row['reasoning_budget_tokens']), ('medium', 12))
         self.assertEqual(row['tool_schema_utf8_bytes'], len(json.dumps(payload['tools'], separators=(',', ':')).encode()))
         for secret in ('secret', 'private', 'hidden reasoning', 'sensitive answer'):
             self.assertNotIn(secret, json.dumps(self.metrics.snapshot()))

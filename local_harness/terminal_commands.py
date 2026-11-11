@@ -24,6 +24,7 @@ COMMANDS = (
     TerminalCommand('/status', 'Workspace and model status'),
     TerminalCommand('/models', 'Choose a model'),
     TerminalCommand('/settings', 'Edit context, response settings and tools for this chat'),
+    TerminalCommand('/effort', 'Choose the reasoning level for this chat'),
     TerminalCommand('/model-settings', 'Edit model loading and new-chat defaults'),
     TerminalCommand('/permissions', 'Choose sandbox and approval permissions'),
     TerminalCommand('/browser', 'Open the dedicated Qode browser'),

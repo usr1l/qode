@@ -172,11 +172,18 @@ reported loaded context. `qode models --details` includes exact keys, instance I
 and all reported settings. The browser picker uses the same readable labels and
 variant ordering; loading from the browser still uses the separate CLI command.
 
-Each conversation keeps its own context budget, maximum output and temperature.
+Each conversation keeps its own context budget, maximum output, temperature and
+reasoning settings.
 Use terminal `/settings`, or **Chat settings** beside the web message input. Both
 offer numeric presets and custom values, with an explicit save. Resuming a chat restores
 its settings; switching the shared model preserves them. New chats start from the
 model defaults. Existing chats keep their saved values when defaults change.
+
+Use terminal `/effort` or web **Chat settings** to select a reasoning mode or
+level supported by the loaded model. **Model default** leaves the choice to LM
+Studio. On supported Qwen GGUF runtimes, select **On** or **Medium** and enter a
+reasoning token cap in Chat settings. The total output limit must leave room for
+the answer and tool calls after reasoning. Changes apply on the next turn.
 
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
 **Task tools: Coding** includes file editing, commands and jobs from the first
@@ -318,7 +325,7 @@ preserving your message draft.
 Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
-`/session`, `/status`, `/models`, `/settings`, `/model-settings`, `/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;
+`/session`, `/status`, `/models`, `/settings`, `/effort`, `/model-settings`, `/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;
 keep typing to filter it. Up/Down selects, Enter runs the selected command,
 Tab fills it without running, and Esc closes the menu while preserving input.
 Selecting `/resume` fills `/resume ` so you can enter the session ID before sending.
@@ -576,9 +583,10 @@ unresolved compaction-headroom mismatch with the current local context settings;
 do not assume long conversations have been validated. Shared behavior changes
 must cover both headless terminal and web profiles.
 
-Legacy `permission_mode`, `network_mode`, `instruction_policy` and
-`reasoning_effort` settings are preserved for migration but do not configure
-DeepSeek's corresponding native controls. The relay coordinates requests sent
+Qode retains the legacy top-level `reasoning_effort` for configuration
+compatibility. Set reasoning in Chat settings or in a per-model profile for
+future chats. DeepSeek owns its native permissions and instruction settings.
+The relay coordinates requests sent
 through Qode; it does not sandbox external processes, block all network access,
 or govern providers the user adds directly in DeepSeek. Telemetry is disabled.
 

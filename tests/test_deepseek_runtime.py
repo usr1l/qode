@@ -75,7 +75,8 @@ export class Engine {
 }
 ''',
             '@deepseek-ai/dsh-llm-pi-ai/lib/index.js':
-                'streamIdleTimeoutMs: z.number().min(Number.MIN_VALUE)\nstreamIdleTimeoutMs <= 0\n',
+                'streamIdleTimeoutMs: z.number().min(Number.MIN_VALUE)\nstreamIdleTimeoutMs <= 0\n'
+                'headers: requestHeaders(profile.headers)\n',
             '@deepseek-ai/dsh-timeout/lib/index.js':
                 'function idleWatchdog(upstream, timeoutMs, code) {\n return timeoutMs;\n}\n',
             'openai/client.mjs': 'const timeout = setTimeout(abort, ms);\n',
@@ -98,6 +99,8 @@ export class Engine {
         self.assertNotIn("if (process.env.QODE_THREAD_CONTEXT === '1') return;", compaction)
         self.assertEqual(compaction.count('return settings.compactNow(this, agent, signal, sourceCommandId);'), 1)
         self.assertIn('streamIdleTimeoutMs < 0',
+                      (self.root / '@deepseek-ai/dsh-llm-pi-ai/lib/index.js').read_text())
+        self.assertIn("onPayload: globalThis[Symbol.for('qode.reasoningPayload')]",
                       (self.root / '@deepseek-ai/dsh-llm-pi-ai/lib/index.js').read_text())
         self.assertIn('if (timeoutMs === 0)', (self.root / '@deepseek-ai/dsh-timeout/lib/index.js').read_text())
         self.assertIn('ms === 0 ? undefined', (self.root / 'openai/client.mjs').read_text())
