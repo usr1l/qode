@@ -327,10 +327,11 @@ def run_terminal(config, *, ask=None, plain=False, start_browser=False, initial_
         import signal
         def terminate(_sig, _frame):
             raise SystemExit(143)
-        previous = signal.signal(signal.SIGTERM, terminate)
         from .model_monitor import ModelMonitor
-        monitor = ModelMonitor(config, view.shared_model)
+        monitor = None
+        previous = signal.signal(signal.SIGTERM, terminate)
         try:
+            monitor = ModelMonitor(config, view.shared_model)
             view.start()
             monitor.start()
             if start_browser:
@@ -346,7 +347,8 @@ def run_terminal(config, *, ask=None, plain=False, start_browser=False, initial_
                 try:
                     view.close()
                 finally:
-                    monitor.close()
+                    if monitor is not None:
+                        monitor.close()
             finally:
                 signal.signal(signal.SIGINT, previous_interrupt)
                 signal.signal(signal.SIGTERM, previous)

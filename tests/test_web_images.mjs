@@ -5,12 +5,19 @@ import {applyWebImageProjection, omitInlineImageData} from '../scripts/deepseek_
 const payload='A'.repeat(160), image=`![Warriors logo](data:image/svg+xml;base64,${payload})`;
 assert.equal(omitInlineImageData(image),'[Image: Warriors logo; inline data omitted]');
 assert.equal(omitInlineImageData(`before ${image} after`),'before [Image: Warriors logo; inline data omitted] after');
+assert.equal(omitInlineImageData(`![logo](<data:image/png;base64,${payload}> "caption")`),
+  '[Image: logo; title "caption"; inline data omitted]');
+assert.equal(omitInlineImageData(`![logo \\[draft\\]](data:image/png;base64,${payload})`),
+  '[Image: logo \\[draft\\]; inline data omitted]');
 for (const text of [`\`${image}\``, `\`\`example \`${image}\`\`\``, `\`\`\`markdown\n${image}\n\`\`\`\n`,
   `~~~\n${image}\n~~~\n`, '    '+image, '\t'+image, '\\'+image,
   `> \`\`\`\n> ${image}\n> \`\`\``, `> > \`\`\`\n> > ${image}\n> > \`\`\``,
   `Fetched https://example.test/?example=${image} (HTTP 200)`,
   `![remote](https://example.com/image.png)`, `![short](data:image/png;base64,AAAA)`,
-  `data:image/png;base64,${payload}`, `![unclosed](data:image/png;base64,${payload}`])
+  `data:image/png;base64,${payload}`, `![unclosed](data:image/png;base64,${payload}`,
+  `![unclosed](<data:image/png;base64,${payload})`, `![unopened](data:image/png;base64,${payload}>)`,
+  `![unclosed [label](data:image/png;base64,${payload})`,
+  '!['.repeat(100000) + ' data:image/png'])
   assert.equal(omitInlineImageData(text),text);
 const table='Date: 2026-11-07\n| Player | Points | Rebounds |\n| A | 21 | 9 |\n| B | 17 | 3 |\n[Source](https://example.com/boxscore)';
 assert.equal(omitInlineImageData(table),table);

@@ -24,23 +24,28 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class TerminalCleanupTests(unittest.TestCase):
     def test_failure_still_closes_both_resources_and_restores_signal_handlers(self):
-        for failure in ('start', 'chat', 'screen', 'monitor'):
+        for failure in ('monitor-init', 'start', 'monitor-start', 'chat', 'screen', 'monitor'):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
                 screen, monitor = Mock(session_id=None), Mock()
+                create_monitor = Mock(return_value=monitor)
                 chat = Mock(return_value=0)
-                failing = {'start': screen.start, 'chat': chat, 'screen': screen.close,
+                failing = {'monitor-init': create_monitor, 'start': screen.start,
+                           'monitor-start': monitor.start, 'chat': chat, 'screen': screen.close,
                            'monitor': monitor.close}[failure]
                 failing.side_effect = RuntimeError('fixture failure')
                 previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
                 try:
                     with patch('local_harness.terminal_screen.screen_available', return_value=True), patch(
                             'local_harness.terminal_screen.TerminalScreen', return_value=screen), patch(
-                            'local_harness.model_monitor.ModelMonitor', return_value=monitor), patch(
+                            'local_harness.model_monitor.ModelMonitor', create_monitor), patch(
                             'local_harness.terminal_chat._chat_loop', chat):
                         with self.assertRaisesRegex(RuntimeError, 'fixture failure'):
                             run_terminal(RuntimeConfig(state_dir=directory), ask=input)
                     screen.close.assert_called_once()
-                    monitor.close.assert_called_once()
+                    if failure == 'monitor-init':
+                        monitor.close.assert_not_called()
+                    else:
+                        monitor.close.assert_called_once()
                     for sig, handler in previous.items():
                         self.assertEqual(signal.getsignal(sig), handler)
                 finally:
