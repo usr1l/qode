@@ -109,14 +109,13 @@ class ThreadSettingsTests(unittest.TestCase):
 
     def test_reasoning_choices_follow_capabilities_and_preserve_saved_values(self):
         caps = {'options': [{'value': 'on', 'label': 'On'}, {'value': 'off', 'label': 'Off'}],
-                'default': 'on', 'budget': True,
-                'budget_presets': [{'value': 256, 'label': '256 tokens'}]}
+                'default': 'on', 'budget': True}
         first = ensure_thread(self.config, 'session-a', reasoning=caps)
         effort, budget = first['fields'][-2:]
         self.assertNotIn('reasoning_effort', first['settings'])
         self.assertEqual(effort['choices'], ['auto', 'on', 'off'])
         self.assertEqual(effort['choice_labels']['auto'], 'Model default (On)')
-        self.assertEqual(budget['presets'], caps['budget_presets'])
+        self.assertEqual([preset['value'] for preset in budget['presets']], [64, 128, 256])
         with self.assertRaisesRegex(ValueError, 'supported by this model'):
             save_thread(self.config, 'session-a', {**first['settings'], 'reasoning_effort': 'high'},
                         first['revision'], reasoning=caps)

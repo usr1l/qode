@@ -67,8 +67,9 @@ class RequestMetrics:
                                         payload.get("max_output_tokens", payload.get("max_tokens")))),
             "reasoning_effort": effort if effort in ("none", "minimal", "low", "medium", "high", "xhigh", "max") else None,
             "reasoning_budget_tokens": _number(payload.get("thinking_budget_tokens")),
+            "reasoning_budget_reached": None,
             "events": 0, "first_event_ms": None, "first_text_ms": None,
-            "first_reasoning_ms": None, "protocol_complete_ms": None,
+            "first_reasoning_ms": None, "last_reasoning_ms": None, "protocol_complete_ms": None,
             "finished_ms": None, "duration_ms": None, "cleanup_ms": None,
             "text_chars": 0, "reasoning_chars": 0, "tool_calls": 0,
             "finish_reason": None, "status": None, "confirmed": None,
@@ -106,6 +107,8 @@ class _Request:
         self.row[key + "_chars"] += size
         if self.row["first_" + key + "_ms"] is None:
             self.row["first_" + key + "_ms"] = now
+        if reasoning:
+            self.row["last_reasoning_ms"] = now
 
     def _usage(self, value):
         usage = _dict(value)
@@ -119,6 +122,9 @@ class _Request:
         for key, value in pairs.items():
             if _number(value) is not None:
                 self.row[key] = value
+        budget, used = self.row["reasoning_budget_tokens"], self.row["reasoning_tokens"]
+        if budget is not None and used is not None:
+            self.row["reasoning_budget_reached"] = used >= budget
 
     def _complete(self, reason, now):
         # Avoid persisting provider error bodies or arbitrary status strings.

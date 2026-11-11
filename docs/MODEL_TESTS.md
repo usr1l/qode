@@ -2,12 +2,80 @@
 
 | Reference | Value |
 | --- | --- |
-| Updated | 2026-11-06; local batches 2026-10-29, 2026-10-31 and 2026-11-06 (America/New_York) |
+| Updated | 2026-11-10 (America/New_York) |
 | Test machine | Intel i9-14900HX; 32 GB RAM; RTX 4070 Laptop, 8 GB VRAM |
-| Inference paths | Windows LM Studio; October 29: Qode Runtime.chat and Codex CLI 0.163.0 in WSL. October 31: standalone LM Studio SDK 2.0.0 requests from WSL. November 6: direct Chat Completions and native DeepSeek headless tasks through Qode's relay |
+| Inference paths | Windows LM Studio; October 29: Qode Runtime.chat and Codex CLI 0.163.0 in WSL. October 31: standalone LM Studio SDK 2.0.0 requests from WSL. November 6 and 10: direct Chat Completions and native DeepSeek headless tasks through Qode's relay. |
 | Editable data | [Profiles](benchmarks/profiles.csv), [individual runs](benchmarks/runs.csv), [concurrency batches](benchmarks/concurrency_batches.csv), [context attempts](benchmarks/context_attempts.csv), [published benchmarks](benchmarks/published_benchmarks.csv) |
 | Adding results | [File format and append instructions](benchmarks/README.md) |
 | Detailed history | [Original test notes and evidence locations](benchmarks/2026-10-29-notes.md) |
+
+## November 10 reasoning caps and batch checks
+
+Qode screened Off and 64, 128 and 256 reasoning-token caps on the six installed
+chat weight variants. The requests used LM Studio Chat Completions, temperature
+0.1, seed 42 and a total output limit of 768 tokens. Each arm answered two fixed
+fixtures, a modular arithmetic question and a five-job schedule. A JSON schema
+constrained each final answer to four choices. The grade required the exact
+answer and normal completion. Arm order was rotated by model and reversed
+between fixtures. This is a single observation per arm and task, with potential
+prompt-cache reuse. It measures performance on these fixtures.
+
+The CUDA backend was LM Studio 2.41.0 with llama.cpp `b49650adb`. A direct
+compatibility probe verified that `thinking_budget_tokens` applies the cap and
+allows visible generation to continue. The endpoint accepted
+`reasoning_effort: "medium"` for On and `"none"` for Off. An explicit
+`reasoning_effort: "on"` was rejected, and `reasoning_budget`,
+`thinking_budget` and `thinking_token_budget` did not impose the tested cap.
+Q4's graded descriptor accepted Low and Extra High. Both short compatibility
+probes ended at the total output limit.
+
+The batch pairs came from the six-model profile review in commit `8017477`.
+That report includes the isolated Q8 batch sweep and measured configurations
+for all six models. In the isolated sweep, median cold prefill for about 3,500
+input tokens fell from 46.701 seconds at 512/128 to 7.167 at 1024/1024 with the
+same 8% GPU offload. The current copy checks used the reviewed batch pairs,
+roughly 1,770 input tokens, and Off. Time to first text includes client,
+transport and provider work. These checks validate serving at the pairs shown
+below. For the other variants, the profile review changed multiple load
+parameters, so its results describe the combined configurations.
+
+The Q5 64K profile was declined before allocation with 18.45 GiB free RAM
+against a 19.63 GiB prior measured-cost threshold including the reserve. The
+8K comparison preserved the batch pair and the other reviewed load settings.
+The RAM and VRAM floors during inference were 2 and 0.5 GiB.
+
+Each result cell gives exact answers out of two and median request wall time
+in seconds. First text is the separate copy sample for that load configuration.
+
+| Model | Context | Eval/physical batch | Copy first text | Off | 64 | 128 | 256 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Qwen3.5 9B Q8_K_XL | 128K | 1024/1024 | 2.85 s | 0/2, 2.7 s | 0/2, 12.7 s | 0/2, 24.1 s | 1/2, 44.6 s |
+| Qwen3.5 9B Q6_K | 128K | 1024/1024 | 1.59 s | 0/2, 1.3 s | 0/2, 5.6 s | 0/2, 9.5 s | 1/2, 18.1 s |
+| Qwen3.5 9B BF16 | 32K | 1024/1024 | 5.13 s | 0/2, 3.2 s | 0/2, 16.8 s | 0/2, 30.3 s | 1/2, 56.7 s |
+| Qwen3.8 9B distill Q8_0 | 64K | 2048/1024 | 2.08 s | 0/2, 1.4 s | 0/2, 6.6 s | 0/2, 11.3 s | 2/2, 21.7 s |
+| Qwen3.8 27B UD-Q4_K_M | 64K | 1024/1024 | 6.66 s | 0/2, 4.3 s | 0/2, 18.7 s | 1/2, 33.4 s | 1/2, 61.7 s |
+| Qwen3.8 27B UD-Q5_K_M | 8K | 1024/1024 | 6.98 s | 0/2, 4.5 s | 1/2, 22.9 s | 1/2, 40.5 s | 1/2, 74.9 s |
+
+All 36 capped requests used exactly the selected reasoning cap and produced a
+complete answer. All 12 Off requests reported zero reasoning tokens. The distill
+at 256 was the only arm to solve both fixtures. The three Qwen3.5 variants solved
+the schedule at 256. Q4 solved the schedule at 128 and the arithmetic at 256.
+All three Q5 caps solved the arithmetic and missed the schedule. The Q5
+minimum sampled margins were 2.199 GiB RAM and 1.569 GiB VRAM.
+
+In a separate Q8 pilot at a total output limit of 384, the capped arithmetic
+requests spent the remaining output on visible derivation and hit the total
+limit. The uncapped Q8 arithmetic control in the structured screen spent all
+768 generated tokens on reasoning over 122.89 seconds and emitted no answer.
+The structured results do not establish accuracy on free-form, tool-based, long
+context or concurrent workloads. The UI offers the tested budgets as numeric
+choices and accepts a custom cap. The model-specific results provide evidence for
+choosing a value for a similar task.
+
+Raw request records, load snapshots, guard samples, scripts and the full CSV
+are under `~/outputs/qode-reasoning-presets-2026-11-10/`. The final Q8 reload
+matched the initial SDK load configuration and returned to idle with zero queued
+requests and no unresolved reservations. The saved configuration hash matched.
 
 ## November 6 efficiency audit
 

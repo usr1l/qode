@@ -181,9 +181,11 @@ model defaults. Existing chats keep their saved values when defaults change.
 
 Use terminal `/effort` or web **Chat settings** to select a reasoning mode or
 level supported by the loaded model. **Model default** leaves the choice to LM
-Studio. On supported Qwen GGUF runtimes, select **On** or **Medium** and enter a
-reasoning token cap in Chat settings. The total output limit must leave room for
-the answer and tool calls after reasoning. Changes apply on the next turn.
+Studio. On supported Qwen GGUF runtimes, select **On** or **Medium** and choose
+a reasoning token cap or enter a custom value in Chat settings. The total
+output limit must leave room for the answer and tool calls after reasoning.
+Changes apply on the next turn. See [the preset measurements](docs/MODEL_TESTS.md#november-10-reasoning-caps-and-batch-checks)
+for the tested model profiles and caps.
 
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
 **Task tools: Coding** includes file editing, commands and jobs from the first

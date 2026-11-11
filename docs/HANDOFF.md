@@ -1,6 +1,37 @@
 # Qode: current handoff
 
-Updated 2026-11-09. Verify Git and live service state before relying on observations.
+Updated 2026-11-10. Verify Git and live service state before relying on observations.
+
+## Per-chat reasoning controls and preset screen, 2026-11-10
+
+The local `feat/reasoning-controls` worktree implements capability-based
+reasoning choices in terminal `/effort`, Chat settings and model defaults.
+The initial implementation commit is `e1bac24`. The private DeepSeek adapter
+was updated to the tested, version-matched patch. Fresh launches from this
+worktree use the new controls. The running managed web service picks them up
+when next started from the feature worktree.
+
+See [the model test results](MODEL_TESTS.md#november-10-reasoning-caps-and-batch-checks)
+for the six variants and 48 structured requests. All 36 capped calls used the
+exact selected cap and completed. Only the 9B distill at 256 solved both fixtures.
+The copy checks passed on the reviewed 1024/1024 batch pair for five variants
+and 2048/1024 for the distill. The Q5 64K preflight declined and the guarded
+8K comparison passed its load and copy checks. These observations cover one
+sample per model, cap and fixture.
+
+The default suite passed 351 active tests with 71 expected skips. Targeted
+checks covered persistence, payload admission, observed usage, JavaScript
+syntax and native behavior. The controlled Chrome test passed with actual
+preset selection. Two guarded native headless Q8 smokes returned the exact
+marker. Off reported zero reasoning tokens. The 64-token cap reported 59 and
+completed normally. The smokes used an isolated session store and the real
+coordinated relay. They took 6.744 and 14.405 seconds at the request observer.
+
+The exact prior Qwen3.5 9B Q8_K_XL 128K load configuration was restored under
+a new instance ID. Saved configuration bytes matched the baseline. The final
+smoke verified idle, queue zero and no reservations, and doctor reported no
+unresolved inference. Evidence is under
+`~/outputs/qode-reasoning-presets-2026-11-10/`.
 
 ## 27B single-chat optimization complete, 2026-11-09
 

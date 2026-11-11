@@ -135,9 +135,11 @@ export async function exerciseThreadSettings(page) {
       await page.waitForSelector('[data-qode-task-progress="completed"]');
     };
     await page.select(reasoning, 'on');
-    const budget = dialog + ' input[aria-label="Custom Reasoning token budget"]';
+    const budget = dialog + ' select[aria-label="Reasoning token budget preset"]';
     await page.waitForSelector(budget);
-    await page.type(budget, '64');
+    assert.deepEqual(await page.$eval(budget, element => Array.from(element.options, option => option.value)),
+      ['64', '128', '256', 'custom']);
+    await page.select(budget, '64');
     await save();
     const active = await post({action: 'read', session_id: second});
     assert.equal(active.settings.reasoning_budget_tokens, 64);

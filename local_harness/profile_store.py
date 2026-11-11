@@ -112,11 +112,12 @@ def reasoning_fields(settings, reasoning, description):
     budget_modes = [supported[mode] for mode in REASONING_BUDGET_EFFORTS if mode in supported]
     budget_supported = bool((reasoning or {}).get('budget') and budget_modes)
     if budget_supported or 'reasoning_budget_tokens' in settings:
-        presets = (reasoning or {}).get('budget_presets', []) if budget_supported else []
+        presets = [{'value': tokens, 'label': f'{tokens:,} tokens'}
+                   for tokens in (64, 128, 256)] if budget_supported else []
         fields.append({'path': ['reasoning_budget_tokens'], 'label': 'Reasoning token budget',
                        'type': 'int', 'min': 1, 'max': MAX_OUTPUT_TOKENS - 1, 'optional': True,
                        'unavailable': not budget_supported, 'placeholder': 'Model default',
-                       'presets': deepcopy(presets),
+                       'presets': presets,
                        'description': ('Set a token cap for thinking with ' + ' or '.join(budget_modes) + ' reasoning. '
                                        'Leave room for an answer and tool calls.' if budget_supported else
                                        'This model cannot use the saved reasoning budget. Clear it to resume.')})
