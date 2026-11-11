@@ -227,7 +227,7 @@ The stop message explains the reason; a follow-up starts a new budget and retain
 the conversation. These checks cover browser search/open, web fetch/search and
 recognizable shell retrieval commands. They do not detect every possible loop.
 
-Large tool results use DeepSeek's private spill files with a preview capped at
+Large tool results use DeepSeek's private spill files with a native preview capped at
 2,048 estimated tokens. The model receives the file location for targeted reading;
 native `read` pagination and tool values remain intact. Existing chat history is
 preserved. Start a new chat to retry a lookup without previously collected page
@@ -241,6 +241,32 @@ recover facts omitted from the middle of a large page; the model still needs to
 read the full spill when the preview lacks required evidence.
 See the [measured latency breakdown](docs/benchmarks/latency-stages.md) for timings,
 quality checks and the limits of the paired results.
+
+The [27B single-chat experiments](docs/benchmarks/qwen38-27b-speed.md) cover input
+batching, hybrid GPU/CPU placement, bundled MTP and complete-task quality. One
+controlled task fell from 480.882 to 180.396 seconds with a checkpoint-enabled
+candidate. A lower-memory, zero-checkpoint profile passed a later standalone
+smoke in 265.701 seconds. Both were temporary profiles. Actual Internet results
+and failed attempts are recorded separately. Concurrent and full-64K behavior
+remain unverified for this profile.
+
+The [six-model benchmark](docs/benchmarks/model-profiles-2026-11-10.md) compares
+batching, offload, quality checks and the three profiles saved on November 10.
+
+Successful dated ESPN NBA scoreboard JSON responses also append a complete game
+index, bounded to 4,096 characters. It includes every event's source ID, raw date,
+status and away/home scores. Invalid, truncated, ambiguous or oversized responses
+receive no index. The index preserves the existing preview, canonical values and
+full native spills. Both interfaces retain up to 200,000 decoded HTTP characters
+within the native 5 MB byte limit, allowing complete responses beyond the old
+100,000-character cutoff. Save drafts before restarting existing interfaces to
+load these changes.
+
+For clear NBA-score searches with one explicit date, Qode can append a labelled
+ESPN API candidate alongside the original search results. It is identified as
+unfetched and separate from search-engine hits. The agent still chooses and
+fetches sources through native permissions. Other queries keep their original
+search output.
 
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.
@@ -302,7 +328,8 @@ Selecting `/resume` fills `/resume ` so you can enter the session ID before send
 The menu scrolls in short windows and never submits hidden choices. `/quit` also
 exits. Unknown names show no matches; `/plan` is not implemented in the terminal.
 Ctrl+D exits when the input is empty; Ctrl+C clears idle input or interrupts a
-running task.
+running task. Once exit begins, Qode finishes restoring the terminal before
+returning to the shell, including when Ctrl+C is pressed again.
 
 Page Up/Down scroll, Ctrl+End returns to the latest entry, and F2 toggles session
 details, tool arguments and routine diagnostics. Errors remain visible. You can
