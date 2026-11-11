@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {COMPACTED, EXCEEDED, compactionView, createContextGuard, effectiveSettings} from '../scripts/deepseek_runtime/thread-settings/context.mjs';
+import {reasoningPayload, streamWithReasoningBudget} from '../scripts/deepseek_runtime/thread-settings/reasoning.mjs';
 
 const model = {id: 'loaded', contextWindow: 32768};
 const saved = {context_tokens: 8192, max_output_tokens: 1024, temperature: .2};
@@ -10,6 +11,43 @@ assert.deepEqual(saved, {context_tokens: 8192, max_output_tokens: 1024, temperat
 assert.throws(() => effectiveSettings(saved, {temperature: NaN}, model), /temperature/);
 assert.throws(() => effectiveSettings(saved, {context_tokens: 512}, model), /output limit/);
 assert.throws(() => effectiveSettings(saved, {}, null), /Load one model/);
+
+const thinkingModel = {...model, reasoning: {default: 'on', budget: false, options: [
+  {value: 'off', native_effort: 'minimal'}, {value: 'on', native_effort: 'medium'},
+]}};
+assert.equal(effectiveSettings(saved, {}, thinkingModel).native_reasoning_effort, undefined);
+assert.equal(effectiveSettings({...saved, reasoning_effort: 'off'}, {}, thinkingModel).native_reasoning_effort, 'minimal');
+assert.equal(effectiveSettings({...saved, reasoning_effort: 'on'}, {}, thinkingModel).native_reasoning_effort, 'medium');
+assert.throws(() => effectiveSettings({...saved, reasoning_effort: 'high'}, {}, thinkingModel), /unavailable/);
+const budgeted = {...saved, reasoning_effort: 'on', reasoning_budget_tokens: 128};
+assert.throws(() => effectiveSettings(budgeted, {}, thinkingModel), /budgets are unavailable/);
+const overridden = effectiveSettings(budgeted, {reasoning_effort: 'off'}, thinkingModel);
+assert.equal(overridden.native_reasoning_effort, 'minimal');
+assert.equal(overridden.reasoning_budget_tokens, undefined);
+assert.equal(budgeted.reasoning_budget_tokens, 128);
+assert.throws(() => effectiveSettings(budgeted, {max_output_tokens: 128},
+  {...thinkingModel, reasoning: {...thinkingModel.reasoning, budget: true}}), /below the maximum output tokens/);
+
+const route = {provider: 'qode-local', id: 'loaded'};
+const payload = {model: 'loaded', reasoning_effort: 'medium', max_tokens: 1024};
+async function* budgetedProvider() {
+  await Promise.resolve();
+  yield reasoningPayload(payload, route);
+}
+const streams = await Promise.all([32, 64, undefined].map(tokens =>
+  Array.fromAsync(streamWithReasoningBudget('loaded', tokens, budgetedProvider))));
+assert.deepEqual(streams, [[{...payload, thinking_budget_tokens: 32}],
+  [{...payload, thinking_budget_tokens: 64}], [undefined]]);
+assert.equal(reasoningPayload(payload, route), undefined);
+assert.deepEqual(payload, {model: 'loaded', reasoning_effort: 'medium', max_tokens: 1024});
+await assert.rejects(Array.fromAsync(streamWithReasoningBudget('loaded', 1024, budgetedProvider)), /leave room/);
+await assert.rejects(Array.fromAsync(streamWithReasoningBudget('other', 32, budgetedProvider)), /model changed/);
+async function* nestedProvider() {
+  yield* streamWithReasoningBudget('loaded', undefined, budgetedProvider);
+  yield reasoningPayload(payload, route);
+}
+assert.deepEqual(await Array.fromAsync(streamWithReasoningBudget('loaded', 64, nestedProvider)),
+  [undefined, {...payload, thinking_budget_tokens: 64}]);
 
 let current = 10, measurements = 0;
 const ctx = {llm: {async resolveModelInfo() {return {context: {contextWindow: 32768}};}},

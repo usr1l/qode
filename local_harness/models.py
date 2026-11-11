@@ -22,19 +22,35 @@ def validate_model_key(key):
         raise ValueError("Specify a valid downloaded model key.")
 
 
-def reasoning_options(model):
-    """Translate LM Studio's public capability values to Responses effort values."""
+def reasoning_options(model, *, instance_config=None, legacy=False):
+    """Keep LM Studio's binary switch distinct from native graded effort."""
     reasoning = (model.get("capabilities") or {}).get("reasoning") or {}
     allowed = reasoning.get("allowed_options", [])
-    labels = {"none": "Off", "low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra high"}
-    graded = [value for value in ("low", "medium", "high", "xhigh") if value in allowed]
-    values = (["none"] if "off" in allowed else []) + graded
+    if not isinstance(allowed, list):
+        allowed = []
+    labels = {"off": "Off", "on": "On", "minimal": "Minimal", "low": "Low",
+              "medium": "Medium", "high": "High", "xhigh": "Extra high", "max": "Max"}
+    graded = [value for value in ("minimal", "low", "medium", "high", "xhigh", "max") if value in allowed]
+    values = (["off"] if "off" in allowed else []) + graded
     if "on" in allowed and not graded:
-        values.append("medium")
-        labels["medium"] = "On"
-    default = {"off": "none", "on": "medium"}.get(reasoning.get("default"), reasoning.get("default"))
+        values.append("on")
+    default = reasoning.get("default")
+    if legacy:
+        # The active-model journal uses the previous Responses vocabulary.
+        aliases = {"off": "none", "on": "medium"}
+        values = [value for value in values if value != "max"]
+        default = default if default in values else values[0] if values else None
+        return {"options": [{"value": aliases.get(value, value), "label": labels[value]} for value in values],
+                "default": aliases.get(default, default)}
+    # The LM Studio llama.cpp runtime exposes this load setting when it can
+    # close a reasoning section on budget exhaustion. Qode sends the budget
+    # with the verified medium wire value (binary On or graded Medium).
+    budget = (model.get("architecture") == "qwen35" and model.get("format") == "gguf"
+              and ("on" in values or "medium" in values)
+              and isinstance((instance_config or {}).get("reasoning_budget_message"), str))
     return {"options": [{"value": value, "label": labels[value]} for value in values],
-            "default": default if default in values else values[0] if values else None}
+            "default": default if default in values or default == "on" and "on" in allowed else None,
+            "budget": budget}
 
 
 class LMStudioModels:
@@ -113,13 +129,25 @@ class ModelManager:
         return next((m for m in members if selected == m["key"] or
                      any(i["id"] == selected for i in self._instances(m))), None)
 
+    def _load_member(self, key, canonical, members):
+        preset = self.config.model_load_presets.get(canonical) if key == canonical else None
+        target = next((model for model in members if model["key"] == (preset or key)), None)
+        return self._preferred(members) if target is None and key == canonical and not preset else target
+
     def inventory(self, selected):
         result = []
         for key, members in self._groups(self._catalog()).items():
             model = next((m for m in members if m["key"] == key), members[0])
             active = self._selected_member(members, selected)
             preferred = active or next((m for m in members if m["key"] == self.config.model_load_presets.get(key)), None) or self._preferred(members)
-            instances = [i for m in members for i in self._instances(m)]
+            instances = [(member, i) for member in members for i in self._instances(member)]
+            if len(instances) == 1:
+                reasoning_model, reasoning_instance = instances[0]
+            else:
+                # Unloaded profile choices describe the descriptor a normal
+                # load of this canonical key will actually use.
+                reasoning_model = self._load_member(key, key, members) or {}
+                reasoning_instance = {}
             maximum = model.get("max_context_length", 0)
             result.append({"key": key, "name": model.get("display_name") or key,
                            "quantization": (model.get("quantization") or {}).get("name", ""),
@@ -129,9 +157,10 @@ class ModelManager:
                            "instances": [{"identifier": i["id"], "model_key": m["key"],
                                           "context_tokens": i.get("config", {}).get("context_length"),
                                           "config": dict(i.get("config", {})),
+                                          "reasoning": reasoning_options(m, instance_config=i.get("config")),
                                           "input_modalities": ["text", "image"] if (m.get("capabilities") or {}).get("vision") is True else ["text"]}
-                                         for m in members for i in self._instances(m)],
-                           "reasoning": reasoning_options(preferred),
+                                         for m, i in instances],
+                           "reasoning": reasoning_options(reasoning_model, instance_config=reasoning_instance.get("config")),
                            "available": isinstance(maximum, int) and maximum >= self.settings(key)["context_tokens"],
                            "settings": self.settings(key),
                            "max_context_tokens": maximum})
@@ -152,11 +181,7 @@ class ModelManager:
         members = self._groups(models).get(canonical)
         if not members:
             raise ValueError("Choose a downloaded language model from the model list.")
-        preferred = self.config.model_load_presets.get(canonical)
-        target_key = preferred if key == canonical and preferred else key
-        target = next((m for m in members if m["key"] == target_key), None)
-        if target is None and key == canonical and not preferred:
-            target = self._preferred(members)
+        target = self._load_member(key, canonical, members)
         if target is None:
             raise ValueError("The configured native preset is unavailable in LM Studio.")
         maximum = target.get("max_context_length", 0)

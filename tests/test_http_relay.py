@@ -362,6 +362,23 @@ class ExternalRelayTests(unittest.TestCase):
         self.assertEqual(self.received, [])
         self.assertEqual(list((Path(self.config.state_dir) / 'inference-requests').glob('*.json')), [])
 
+    def test_thinking_budget_rechecks_live_capability_and_room_for_answer(self):
+        config = self.backend.models[0]['loaded_instances'][0]['config']
+        body = {'model': 'instance', 'reasoning_effort': 'medium', 'max_tokens': 128,
+                'thinking_budget_tokens': 64}
+
+        def send(payload):
+            return self.request('/v1/chat/completions', json.dumps(payload).encode())[0]
+
+        self.assertEqual(send(body), 400)
+        config['reasoning_budget_message'] = ''
+        for changes in ({'reasoning_effort': 'none'}, {'thinking_budget_tokens': 128},
+                        {'thinking_budget_tokens': True}):
+            self.assertEqual(send({**body, **changes}), 400)
+        self.assertEqual(self.received, [])
+        self.assertEqual(send(body), 200)
+        self.assertEqual(json.loads(self.received[0][1])['thinking_budget_tokens'], 64)
+
 
 if __name__ == "__main__":
     unittest.main()

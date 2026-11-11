@@ -54,20 +54,37 @@ it with a backup. Old `harnesses` profiles remain inert compatibility data.
   integer 1 through 65535. `qode web --port` overrides it for a new server. An
   already-running managed server is reused unless an explicit port conflicts.
 
-Legacy `reasoning_effort`, `instruction_policy`, `permission_mode`, and
-`network_mode` remain readable for migration. They do not configure DeepSeek's
-native permissions, network policy, or thinking controls. Configure those through
-DeepSeek's own interface/profile. Qode does not promise process-wide offline
-isolation. `CODEX_EXECUTABLE` no longer selects a Qode runtime.
+The legacy top-level `reasoning_effort`, `instruction_policy`, `permission_mode`,
+and `network_mode` remain readable for migration. Reasoning for Qode's local model
+comes from the chat or model profile. DeepSeek owns its native permissions and
+instruction policy. `CODEX_EXECUTABLE` no longer selects a Qode runtime.
 
 ## Conversation settings
 
 Terminal `/settings` and the web composer **Chat settings** edit only the selected
-conversation's context, output, temperature, tool loading and task tools. New chats
+conversation's context, output, temperature, reasoning, tool loading and task tools. New chats
 snapshot model defaults. Saved conversation settings survive resume, model switches
 and subsequent edits to model defaults. Explicit environment overrides apply during
 execution without replacing the saved choices. Changing a setting applies on the
 next turn; an active turn retains its snapshot.
+
+Terminal `/effort` opens the same reasoning selector. An omitted or `auto`
+`reasoning_effort` uses the model default. LM Studio advertises binary On/Off or
+graded options for the loaded descriptor. An explicit choice that the model no
+longer supports stays saved until you select Model default or another available
+choice. Qode blocks that turn before sending an incompatible request.
+
+`reasoning_budget_tokens` is optional and applies with **On** or **Medium** on a
+loaded Qwen GGUF runtime that exposes the budget capability. It caps reasoning
+within each model request. Set it below the total output limit and allow space
+for the visible answer and tool calls. Clear the budget to let the model decide
+when to finish thinking. Save either preference in Local model defaults to seed
+new chats.
+
+`LOCAL_LLM_REASONING_EFFORT` can override a chat's effort for the lifetime of
+the client process. It accepts `auto`, a supported mode or level, or the legacy
+`none` alias for Off. An override outside On or Medium bypasses a saved cap.
+Existing native chats without a Qode settings file keep model-default reasoning.
 
 `tool_loading` is an optional chat preference: `lazy` (On demand, the implicit
 default) or `eager` (All tools). Reading an older record without this field does

@@ -381,10 +381,16 @@ def _chat_loop(config, ask, view, initial_command=None):
     current_details = startup_details(config)
     current_name = current_details['model']
     from .thread_settings import thread_defaults, view_thread
+    from .terminal_status import reasoning_text
+    from .model_profiles import REASONING_FIELDS, thread_execution_overrides
 
     def new_preferences():
         shared = getattr(view, 'shared_state', None)
         return thread_defaults(config, shared['model']['key'] if shared and shared.get('model') else None)
+
+    def resume_preferences(identifier):
+        defaults = {key: value for key, value in new_preferences().items() if key not in REASONING_FIELDS}
+        return view_thread(config, identifier, defaults)['settings']
 
     preferences = new_preferences()
     preferences_custom = False
@@ -444,7 +450,7 @@ def _chat_loop(config, ask, view, initial_command=None):
                 try:
                     chat = choose_chat(config, session_id, workspace, view)
                     if chat is not None:
-                        preferences = view_thread(config, chat['id'], new_preferences())['settings']
+                        preferences = resume_preferences(chat['id'])
                         session_id, workspace = chat['id'], chat['cwd']
                         preferences_custom = False
                         show_preferences()
@@ -458,9 +464,12 @@ def _chat_loop(config, ask, view, initial_command=None):
             elif command == "/session":
                 say("Session: " + session_id if session_id else "No session yet. Send a message first.")
             elif command == "/status":
+                thinking = reasoning_text(preferences, (shared or {}).get('model'), thread_execution_overrides(config))
+                thinking_line = f"Thinking: {thinking}\n" if thinking else ""
                 say(f"Workspace: {workspace}\nModel: {current_name}\n"
                     f"Instance: {current_model}\nChat context budget: {current_details['context']:,} tokens\n"
                     f"Maximum output: {current_details['max_output_tokens']:,} tokens | Temperature: {current_details['temperature']}\n"
+                    f"{thinking_line}"
                     "Context is a native estimate, capped by the shared loaded capacity.\n"
                     "Runtime: DeepSeek Harness. Attachments: qode web.\n"
                     "Permissions: " + (permission_snapshot['current'] if permission_snapshot else
@@ -468,7 +477,7 @@ def _chat_loop(config, ask, view, initial_command=None):
             elif command == "/resume":
                 try:
                     identifier = validate_session_id(argument)
-                    preferences = view_thread(config, identifier, new_preferences())['settings']
+                    preferences = resume_preferences(identifier)
                     session_id = identifier
                     preferences_custom = False
                     show_preferences()
@@ -491,10 +500,12 @@ def _chat_loop(config, ask, view, initial_command=None):
                     say('Model change interrupted. Check qode model recover if cleanup is unresolved.')
                 except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
                     say("Error: " + str(exc))
-            elif command == "/settings":
+            elif command in ("/settings", "/effort"):
                 from .thread_editor import edit_thread
                 try:
-                    edited = edit_thread(config, session_id, preferences, view)
+                    model = (shared or {}).get('model') or {}
+                    edited = edit_thread(config, session_id, preferences, view,
+                                         reasoning=model.get('reasoning'), effort_only=command == '/effort')
                     if edited is not None:
                         preferences = edited
                         preferences_custom = True

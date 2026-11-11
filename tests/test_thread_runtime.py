@@ -11,6 +11,7 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
+from dataclasses import replace
 from unittest.mock import patch
 
 from local_harness.config import RuntimeConfig, save_settings
@@ -70,6 +71,51 @@ class NativeThreadSettingsTests(unittest.TestCase):
 
     def session_ids(self):
         return {path.parent.name for path in (Path(self.config.state_dir) / 'deepseek/sessions').rglob('session.v*.jsonl*')}
+
+    def test_native_thinking_wire_values_reset_and_survive_resume(self):
+        self.manager.backend.models[0]['loaded_instances'][0]['config']['reasoning_budget_message'] = ''
+        self.assertEqual(self.run_turn('Remember MARKER_NATIVE.'), 0)
+        self.assertNotIn('reasoning_effort', self.requests[-1])
+        session = next(iter(self.session_ids()))
+        for choice, budget, wire in [('off', None, 'none'), ('on', 64, 'medium'),
+                                     ('auto', None, None), ('off', None, 'none')]:
+            record = view_thread(self.config, session)
+            settings = {**record['settings'], 'reasoning_effort': choice}
+            settings.pop('reasoning_budget_tokens', None)
+            if budget is not None:
+                settings['reasoning_budget_tokens'] = budget
+            save_thread(self.config, session, settings, record['revision'])
+            self.assertEqual(self.run_turn('Continue the same conversation.', session), 0)
+            self.assertEqual(self.requests[-1].get('reasoning_effort'), wire)
+            self.assertEqual(self.requests[-1].get('thinking_budget_tokens'), budget)
+            self.assertIn('MARKER_NATIVE', json.dumps(self.requests[-1]['messages']))
+
+        before = len(self.requests)
+        self.manager.backend.models[0]['loaded_instances'] = []
+        self.manager.backend.models[1]['loaded_instances'] = [instance('replacement-instance')]
+        self.manager.backend.models[1]['capabilities'] = {}
+        self.assertNotEqual(self.run_turn('This choice is unavailable on the replacement model.', session), 0)
+        self.assertEqual(len(self.requests), before)
+        record = view_thread(self.config, session)
+        self.assertEqual(record['settings']['reasoning_effort'], 'off')
+        save_thread(self.config, session, {**record['settings'], 'reasoning_effort': 'auto'}, record['revision'])
+        self.assertEqual(self.run_turn('Continue after resetting Thinking.', session), 0)
+        self.assertEqual(self.requests[-1]['model'], 'replacement-instance')
+        self.assertNotIn('reasoning_effort', self.requests[-1])
+
+    def test_reasoning_profile_seeds_new_chats_but_preserves_native_resume_without_sidecar(self):
+        self.assertEqual(self.run_turn('Remember MARKER_NATIVE.'), 0)
+        session = next(iter(self.session_ids()))
+        sidecar = Path(self.config.state_dir) / 'thread-settings' / (session + '.json')
+        sidecar.unlink()
+        path = self.directory / 'config.json'
+        save_settings(replace(self.config, model_profiles={'fixture': {'reasoning_effort': 'off'}}), path)
+        self.config = RuntimeConfig.from_env(path)
+        self.assertEqual(self.run_turn('Continue an established native conversation.', session), 0)
+        self.assertNotIn('reasoning_effort', self.requests[-1])
+        self.assertNotIn('reasoning_effort', view_thread(self.config, session)['settings'])
+        self.assertEqual(self.run_turn('Start a new chat with saved model defaults.'), 0)
+        self.assertEqual(self.requests[-1].get('reasoning_effort'), 'none')
 
     def test_three_threads_retain_controls_after_resuming(self):
         import sys

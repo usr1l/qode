@@ -11,8 +11,9 @@ import secrets
 import stat
 
 from .config import saved_settings
-from .model_profiles import settings_for_model
-from .profile_store import PROFILE_FIELDS, validate_editable_fields
+from .model_profiles import REASONING_FIELDS, settings_for_model, validate_reasoning_preferences
+from .profile_store import (PROFILE_FIELDS, reasoning_fields, validate_editable_fields,
+                            validate_reasoning_change)
 from .session_identity import validate_session_id
 from .state import atomic_write, prepare_state_directory
 
@@ -36,8 +37,9 @@ _MAX_RECORD_BYTES = 4096
 
 def validate_thread_settings(settings):
     if (not isinstance(settings, dict) or not set(THREAD_KEYS) <= set(settings)
-            or set(settings) - {*THREAD_KEYS, 'tool_loading', 'tool_catalog'}):
-        raise ValueError('Thread settings must contain context_tokens, max_output_tokens and temperature, with optional tool_loading and tool_catalog')
+            or set(settings) - {*THREAD_KEYS, 'tool_loading', 'tool_catalog', *REASONING_FIELDS}):
+        raise ValueError('Thread settings must contain context_tokens, max_output_tokens and temperature, '
+                         'with optional tool and reasoning preferences')
     if 'tool_loading' in settings and settings['tool_loading'] not in ('lazy', 'eager'):
         raise ValueError('Invalid tool loading mode')
     if 'tool_catalog' in settings and settings['tool_catalog'] not in ('general', 'coding'):
@@ -47,6 +49,7 @@ def validate_thread_settings(settings):
         raise ValueError('Temperature must be finite')
     if settings['max_output_tokens'] >= settings['context_tokens']:
         raise ValueError('Context tokens must exceed maximum output tokens')
+    validate_reasoning_preferences(settings)
     settings = deepcopy(settings)
     if settings.get('tool_catalog') == 'general':
         settings.pop('tool_catalog')
@@ -58,8 +61,9 @@ def thread_defaults(config, model_key=None):
     source = getattr(config, '_source_path', None)
     defaults = saved_settings(source) if source is not None else config
     key = model_key or defaults.default_model_key or defaults.model
-    settings = settings_for_model(defaults, key, session=False)
-    return validate_thread_settings({key: settings[key] for key in THREAD_KEYS})
+    settings = settings_for_model(defaults, key, session=False, include_reasoning=True)
+    return validate_thread_settings({name: settings[name] for name in (*THREAD_KEYS, *REASONING_FIELDS)
+                                     if name in settings})
 
 
 def _identifier(session_id):
@@ -128,40 +132,42 @@ def _read(directory, session_id):
     return record
 
 
-def _view(session_id, settings, revision=None):
+def _view(session_id, settings, revision=None, *, reasoning=None):
+    fields = deepcopy(THREAD_FIELDS)
+    fields.extend(reasoning_fields(settings, reasoning, 'Applies to the next turn in this chat.'))
     return {'session_id': session_id, 'settings': deepcopy(settings), 'revision': revision,
-            'initialized': revision is not None, 'fields': deepcopy(THREAD_FIELDS)}
+            'initialized': revision is not None, 'fields': fields}
 
 
-def view_thread(config, session_id=None, defaults=None):
+def view_thread(config, session_id=None, defaults=None, *, reasoning=None):
     """Inspect saved values or a pending new-chat draft without creating files."""
     if session_id is not None:
         session_id = _identifier(session_id)
         record = _read(_directory(config), session_id)
         if record is not None:
-            return _view(session_id, record['settings'], record['revision'])
+            return _view(session_id, record['settings'], record['revision'], reasoning=reasoning)
     settings = thread_defaults(config) if defaults is None else validate_thread_settings(defaults)
-    return _view(session_id, settings)
+    return _view(session_id, settings, reasoning=reasoning)
 
 
-def _save(directory, session_id, settings):
+def _save(directory, session_id, settings, *, reasoning=None):
     record = {'version': 1, 'session_id': session_id, 'revision': secrets.token_hex(32), 'settings': settings}
     atomic_write(directory / (session_id + '.json'), json.dumps(record, sort_keys=True, allow_nan=False) + '\n')
-    return _view(session_id, settings, record['revision'])
+    return _view(session_id, settings, record['revision'], reasoning=reasoning)
 
 
-def ensure_thread(config, session_id, defaults=None):
+def ensure_thread(config, session_id, defaults=None, *, reasoning=None):
     """Initialize only after native session creation; never reset saved choices."""
     session_id = _identifier(session_id)
     with _write_lock(config) as directory:
         record = _read(directory, session_id)
         if record is not None:
-            return _view(session_id, record['settings'], record['revision'])
+            return _view(session_id, record['settings'], record['revision'], reasoning=reasoning)
         settings = thread_defaults(config) if defaults is None else validate_thread_settings(defaults)
-        return _save(directory, session_id, settings)
+        return _save(directory, session_id, settings, reasoning=reasoning)
 
 
-def save_thread(config, session_id, settings, revision):
+def save_thread(config, session_id, settings, revision, *, reasoning=None):
     """Explicitly save one conversation, rejecting stale editors and bad data."""
     session_id = _identifier(session_id)
     settings = validate_thread_settings(settings)
@@ -172,4 +178,5 @@ def save_thread(config, session_id, settings, revision):
         current_revision = record['revision'] if record is not None else None
         if revision != current_revision:
             raise ValueError('Thread settings changed in another window. Reopen settings before saving.')
-        return _save(directory, session_id, settings)
+        validate_reasoning_change(settings, record['settings'] if record else {}, reasoning)
+        return _save(directory, session_id, settings, reasoning=reasoning)

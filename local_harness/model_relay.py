@@ -16,7 +16,7 @@ from .shared_model import shared_model_state, provider_models
 from .state import prepare_state_directory
 
 
-def _request_settings(payload, defaults, context):
+def _request_settings(payload, defaults, context, *, reasoning=None):
     """Respect explicit per-thread values; defaults serve callers that omit them."""
     caps = ('max_tokens', 'max_completion_tokens', 'max_output_tokens')
     present = [key for key in caps if key in payload]
@@ -29,6 +29,12 @@ def _request_settings(payload, defaults, context):
         maximum = payload[key]
         if type(maximum) is not int or not 1 <= maximum <= MAX_OUTPUT_TOKENS or maximum >= context:
             raise ValueError('Output tokens must be a positive integer below loaded context capacity and at most 16384')
+    if 'thinking_budget_tokens' in payload:
+        budget = payload['thinking_budget_tokens']
+        if not (reasoning or {}).get('budget') or payload.get('reasoning_effort') != 'medium':
+            raise ValueError('This loaded model and reasoning setting do not support a thinking budget.')
+        if type(budget) is not int or not 0 < budget < maximum:
+            raise ValueError('The thinking budget must be a positive integer below the total output limit.')
     temperature = payload.setdefault('temperature', defaults['temperature'])
     if type(temperature) not in (int, float) or not math.isfinite(temperature) or not 0 <= temperature <= 2:
         raise ValueError('temperature must be a finite number from 0 through 2')
@@ -74,7 +80,7 @@ class ModelRelay(LocalHTTPRelay):
                 context = actual.get('contextLength')
                 if type(context) is not int or context != current['contextWindow']:
                     raise ValueError('Loaded model context capacity changed. Refresh before sending again.')
-            return _request_settings(payload, current['settings'], context)
+            return _request_settings(payload, current['settings'], context, reasoning=current['reasoning'])
 
         key = os.environ.get("QODE_MODEL_API_KEY")
         headers = {"Authorization": "Bearer " + key} if key else None

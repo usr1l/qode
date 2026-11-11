@@ -5,9 +5,39 @@ from .model_profiles import settings_for_model
 from .config import MAX_OUTPUT_TOKENS
 
 
+def reasoning_capabilities(reasoning):
+    """Describe choices and reserve a native pi-ai level for explicit Off."""
+    reasoning = reasoning or {}
+    options = reasoning.get('options', [])
+    used = {'medium' if option['value'] == 'on' else option['value']
+            for option in options if option['value'] != 'off'}
+    projected = []
+    for option in options:
+        value = option['value']
+        if value == 'off':
+            # Native off and an unset effort share pi-ai's omitted option.
+            # An explicit mapped effort is required to send LM Studio "none".
+            native = next((level for level in ('minimal', 'low', 'medium', 'high', 'xhigh', 'max')
+                           if level not in used), None)
+            if native is None:
+                continue
+        else:
+            native = 'medium' if value == 'on' else value
+        projected.append({**option, 'native_effort': native})
+    return {'options': projected, 'default': reasoning.get('default'), 'budget': reasoning.get('budget') is True}
+
+
+def provider_reasoning(reasoning):
+    wire = {'off': 'none', 'on': 'medium'}
+    options = (reasoning or {}).get('options', [])
+    return {'reasoningEfforts': {'off': None, **{
+        option['native_effort']: wire.get(option['value'], option['value']) for option in options}}} if options else {}
+
+
 def shared_model_state(config, inventory):
     models = ordered_models(inventory['models'])
-    choices = [{'key': row['key'], 'name': inventory_label(row).name, 'loaded': bool(row['instances'])}
+    choices = [{'key': row['key'], 'name': inventory_label(row).name, 'loaded': bool(row['instances']),
+                'reasoning': reasoning_capabilities(row.get('reasoning'))}
                for row in models]
     loaded = [(row, instance) for row in models for instance in row['instances']]
     if len(loaded) != 1:
@@ -24,9 +54,11 @@ def shared_model_state(config, inventory):
         'id': instance['identifier'], 'key': row['key'], 'name': inventory_label(row).name,
         'contextWindow': context,
         'maxTokens': min(MAX_OUTPUT_TOKENS, context - 1), 'input': instance['input_modalities'],
+        'reasoning': reasoning_capabilities(instance.get('reasoning', row.get('reasoning'))),
         'settings': settings}}
 
 
 def provider_models(state):
     model = state.get('model')
-    return [{key: model[key] for key in ('id', 'name', 'contextWindow', 'maxTokens', 'input')}] if model else []
+    return [{**{key: model[key] for key in ('id', 'name', 'contextWindow', 'maxTokens', 'input')},
+             **provider_reasoning(model.get('reasoning'))}] if model else []

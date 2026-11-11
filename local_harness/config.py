@@ -181,7 +181,7 @@ class RuntimeConfig:
             "model": "LOCAL_LLM_MODEL", "state_dir": "LOCAL_HARNESS_STATE_DIR",
             "web_port": "LOCAL_HARNESS_WEB_PORT",
             "context_tokens": "LOCAL_LLM_CONTEXT_TOKENS",
-            "reasoning_effort": "LOCAL_LLM_REASONING_EFFORT", "network_mode": "LOCAL_HARNESS_NETWORK_MODE",
+            "network_mode": "LOCAL_HARNESS_NETWORK_MODE",
             "instruction_policy": "LOCAL_LLM_INSTRUCTION_POLICY", "max_output_tokens": "LOCAL_LLM_MAX_OUTPUT_TOKENS",
             "temperature": "LOCAL_LLM_TEMPERATURE",
             "permission_mode": "LOCAL_HARNESS_PERMISSION_MODE",
@@ -196,6 +196,8 @@ class RuntimeConfig:
                     raise ValueError(f"Invalid {env_name}") from exc
         if "executable" not in values:
             values["executable"] = default_deepseek_executable()
+        from .model_profiles import reasoning_overrides
+        reasoning_overrides()  # Validate the execution-only value independently of legacy settings.
         config = cls(**values)
         object.__setattr__(config, "_source_path", str(path.absolute()))
         return config
