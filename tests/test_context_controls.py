@@ -25,7 +25,7 @@ class ContextPolicyTests(unittest.TestCase):
         result = {'schema': 'qode.native-command', 'version': 1, 'operation': 'context',
                   'sessionId': 'fixture', 'result': {}}
         self.assertEqual(native_command_result(result), result)
-        for change in ({'version': 2}, {'sessionId': '../other'}, {'operation': 'approve'}, {'result': []}):
+        for change in ({'version': 2}, {'version': True}, {'sessionId': '../other'}, {'operation': 'approve'}, {'result': []}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 native_command_result({**result, **change})
         view = {'schema': 'qode.context', 'version': 1, 'measurement_basis': 'native-estimate',

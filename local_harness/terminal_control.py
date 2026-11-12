@@ -112,7 +112,7 @@ class TerminalControl:
             raise ValueError('Invalid terminal control frame')
         kind = frame.get('type')
         if not self.ready:
-            if kind != 'ready' or frame.get('version') != 1:
+            if kind != 'ready' or type(frame.get('version')) is not int or frame['version'] != 1:
                 raise ValueError('Unsupported terminal control protocol')
             self.ready = True
         elif kind == 'permissions':
@@ -287,7 +287,8 @@ def permissions_request(config, *, workspace, session_id=None, preset=None):
 
 
 def native_command_result(value):
-    if not isinstance(value, dict) or value.get('schema') != 'qode.native-command' or value.get('version') != 1:
+    if (not isinstance(value, dict) or value.get('schema') != 'qode.native-command'
+            or type(value.get('version')) is not int or value['version'] != 1):
         raise ValueError('Unsupported native command result')
     if value.get('operation') not in ('context', 'compact', 'tools-reset', 'skill-check'):
         raise ValueError('Unexpected native command operation')
@@ -352,6 +353,10 @@ def native_control_request(config, *, workspace, session_id, operation='context'
             code = run_child(args, runtime_environment(home, runtime, node), output=receive,
                              workspace=workspace, control=control,
                              timeout=None if operation == 'compact' else 20)
+        if code == 130:
+            raise KeyboardInterrupt
+        if code == 143:
+            raise SystemExit(143)
         if code != 0 or control.result is None:
             raise ValueError('Native command failed: ' + ('\n'.join(errors) or f'exit {code}'))
         if control.result['sessionId'] != session_id or control.result['operation'] != operation:

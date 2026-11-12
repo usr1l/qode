@@ -2,7 +2,8 @@
 
 
 def format_context(value):
-    if not isinstance(value, dict) or value.get('schema') != 'qode.context' or value.get('version') != 1:
+    if (not isinstance(value, dict) or value.get('schema') != 'qode.context'
+            or type(value.get('version')) is not int or value['version'] != 1):
         raise ValueError('Unsupported native context snapshot')
     if value.get('measurement_basis') != 'native-estimate':
         raise ValueError('Unsupported context measurement basis')
