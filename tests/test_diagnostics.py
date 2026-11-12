@@ -7,8 +7,10 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from local_harness.diagnostics import export_snapshot, format_diagnostics, validate_snapshot
+from local_harness.http_relay import LocalHTTPRelay
 from local_harness.request_metrics import RequestMetrics, diagnostic_context, interval_union
 import test_http_relay
 
@@ -100,6 +102,28 @@ class DiagnosticsTests(unittest.TestCase):
             '_qode_diagnostics': {**identity(), 'session_id': '../secret'}}).encode())[0], 400)
         self.assertEqual(len(fixture.received), before)
         self.assertNotIn('PRIVATE', encoded.decode())
+
+    def test_identity_stripping_serializes_once_across_prepare_and_transform_paths(self):
+        fixture = test_http_relay.ExternalRelayTests()
+        fixture.setUp()
+        self.addCleanup(fixture.tearDown)
+        real_dumps = json.dumps
+        for transform, prepare in [(False, False), (True, False), (False, True), (True, True)]:
+            with self.subTest(transform=transform, prepare=prepare):
+                fixture.relay.close()
+                fixture.relay = LocalHTTPRelay(fixture.config.endpoint,
+                    routes={('POST', '/v1/chat/completions')}, diagnostics=RequestMetrics(collect_sizes=False),
+                    transform=(lambda value: {**value, 'transformed': True}) if transform else None,
+                    prepare_request=(lambda value: {**value, 'prepared': True}) if prepare else None)
+                for context in (identity(), None):
+                    body = real_dumps({'model': 'instance', 'messages': [], '_qode_diagnostics': context}).encode()
+                    with patch('local_harness.http_relay.json.dumps', side_effect=real_dumps) as encode:
+                        self.assertEqual(fixture.request('/v1/chat/completions', body)[0], 200)
+                        self.assertEqual(encode.call_count, 1)
+                    forwarded = json.loads(fixture.received[-1][1])
+                    self.assertNotIn('_qode_diagnostics', forwarded)
+                    self.assertEqual(forwarded.get('transformed', False), transform)
+                    self.assertEqual(forwarded.get('prepared', False), prepare)
 
 
 if __name__ == '__main__': unittest.main()

@@ -71,7 +71,9 @@ export class NativeDiagnostics {
   visible() { if (this.firstVisible === null) this.firstVisible = Math.max(0, this.clock() - this.started); }
   toolStart(id) {
     if (this.calls.has(id)) return;
-    if (this.calls.size >= this.maxTools) { this.droppedTools = increment(this.droppedTools); return; }
+    if (typeof id !== 'string' || id.length > 256 || this.calls.size >= this.maxTools) {
+      this.droppedTools = increment(this.droppedTools); return;
+    }
     this.calls.add(id); this.tools.start();
   }
   toolEnd(id, failed) {
@@ -108,18 +110,19 @@ export class NativeDiagnostics {
   }
   snapshot() {
     const now = this.ended ?? this.clock(), relay = this.relay;
+    const correlated = relay && relay.model_requests === this.requests;
     return {schema: 'qode.diagnostics', version: 1, clock: 'client-monotonic',
       duration_ms: Math.min(MAX, Math.max(0, now - this.started)),
-      model_requests: relay?.model_requests ?? this.requests,
+      model_requests: Math.max(relay?.model_requests ?? 0, this.requests),
       model_busy_ms: this.model.value(now), first_visible_output_ms: this.firstVisible,
-      tokens: relay?.tokens ?? {...Object.fromEntries(tokenFields.map(key => [key, null])), reported_requests: 0},
+      tokens: relay ? {...relay.tokens} : {...Object.fromEntries(tokenFields.map(key => [key, null])), reported_requests: 0},
       tools: {completed: this.completed, failed: this.failed, active: this.tools.active, busy_ms: this.tools.value(now)},
       approvals: {count: this.approvals, active: this.approval.active, busy_ms: this.approval.value(now)},
       compaction: {count: this.compactions, failures: this.compactionFailures, active: this.compaction.active,
         busy_ms: this.compaction.value(now), before_tokens: this.before, after_tokens: this.after,
         measurement_basis: this.basis, durable_progress: this.durable},
-      coverage: {relay: !relay ? 'unavailable' : relay.dropped_requests ? 'partial' : 'available',
-        tokens: 'provider-reported', correlation: relay ? 'explicit-request-identity' : 'unavailable',
+      coverage: {relay: !relay ? 'unavailable' : relay.dropped_requests || !correlated ? 'partial' : 'available',
+        tokens: 'provider-reported', correlation: correlated ? 'explicit-request-identity' : 'unavailable',
         timing: 'client-observed', backend_phases: 'unavailable'},
       dropped: {requests: relay?.dropped_requests ?? 0,
         tools: Math.min(MAX, this.droppedTools + (relay?.dropped_tool_indexes ?? 0)), contexts: this.droppedContexts}};

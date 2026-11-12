@@ -38,7 +38,8 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
           + '; first visible output ' + (snapshot.first_visible_output_ms === null ? 'unavailable' : seconds(snapshot.first_visible_output_ms))),
         h('p', null, 'Reported tokens: input ' + token(snapshot.tokens.input_tokens) + ', output ' + token(snapshot.tokens.output_tokens)
           + ', cache read ' + token(snapshot.tokens.cached_input_tokens) + ', cache write ' + token(snapshot.tokens.cache_write_tokens)
-          + ', reasoning ' + token(snapshot.tokens.reasoning_tokens)),
+          + ', reasoning ' + token(snapshot.tokens.reasoning_tokens) + ' (' + snapshot.tokens.reported_requests + '/'
+          + snapshot.model_requests + ' requests reported)'),
         h('p', null, 'Tools ' + snapshot.tools.completed + ' completed, ' + snapshot.tools.failed + ' failed, '
           + snapshot.tools.active + ' active; approvals ' + snapshot.approvals.count + '; compactions ' + snapshot.compaction.count
           + ', failures ' + snapshot.compaction.failures),
@@ -49,7 +50,7 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
         h('p', null, 'Times overlap. Backend prefill and decode times are unavailable. Relay coverage: ' + snapshot.coverage.relay + '.'),
         h('button', {type: 'button', onClick: exportSnapshot}, 'Export numerical snapshot')));
   }
-  return {apply(ctx) {
+  return {inject: ['slots'], apply(ctx) {
     ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({name: 'conversation.input.dock',
       id: 'qode-performance-details', order: 20, inject: sessionId => ({sessionId})}, Diagnostics));
   }};
