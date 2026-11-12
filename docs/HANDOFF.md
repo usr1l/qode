@@ -1,6 +1,40 @@
 # Qode: current handoff
 
-Updated 2026-11-10. Verify Git and live service state before relying on observations.
+Updated 2026-11-11. Verify Git and live service state before relying on observations.
+
+## Accepted-work consolidation, 2026-11-11
+
+Consolidated the seven unique commits from the model-profiles report and
+reasoning-controls tips, preserving their common history and author metadata.
+Retained both additive handoff sections. The follow-up fixes close terminal
+resources and restore signals when monitor construction/start fails, and keep
+malformed image Markdown intact without rescanning nested open brackets.
+README now distinguishes the implemented per-chat guard from the original
+headroom mismatch and retains the limits of estimated accounting.
+
+Fresh required checks passed: 422 default tests, 351 active passes and 71 opt-in
+skips; Python compilation; Node model-service checks; Bash syntax; whitespace;
+and the image projection checks. Full controlled native/browser discovery ran
+422 tests with 420 passes and two PTC failures caused by the acceptance runtime
+being placed under /tmp, which native workspace-write sandboxing replaces.
+Moving that fresh runtime outside /tmp preserved native permissions; both failed
+checks and the related selective-SDK check then passed (three targeted checks).
+The original full run is not reported as wholly passing. All other native checks
+passed, including both compositions, approvals, interruption, resume, reasoning
+controls, native compaction and actual Chrome UI checks. Tested Python 3.13.1,
+Linux Node 22.20.0 and pinned DeepSeek 0.2.1-rc.5, freshly installed from the lock
+and reproduced from reviewed guarded patches, including reasoningPayload.
+No user runtime was patched and no live model evaluation or model operation ran.
+
+Before consolidation, deleted the 27 explicitly rejected local branch refs plus
+40 additional refs already merged into dev. All 44 associated worktrees were
+detached at their existing HEADs. Exact index, staged/unstaged diff and untracked
+fingerprints remained unchanged, including the three historical staged snapshots.
+Ten branches remained at that checkpoint. Private branch-tip inventory, verified
+history bundle and preservation results are under
+.git/qode-maintenance/20261111T233753Z/. No remote branches were deleted.
+The primary checkout's edits and paused scripts/dev_runtime remain preserved;
+the later unrelated tests/test_time_context.py edit is excluded from release.
 
 ## Six-model single-chat benchmark, 2026-11-10
 

@@ -583,10 +583,11 @@ providers; live LM Studio results and their limits are in
 [MODEL_TESTS.md](docs/MODEL_TESTS.md).
 
 The [settings and defaults audit](docs/DEFAULTS_AUDIT.md) distinguishes Qode's
-defaults, saved machine settings and native DeepSeek behavior. It records an
-unresolved compaction-headroom mismatch with the current local context settings;
-do not assume long conversations have been validated. Shared behavior changes
-must cover both headless terminal and web profiles.
+defaults, saved machine settings and native DeepSeek behavior. It records the
+original compaction-headroom mismatch. The per-chat guard now reserves output
+and summary headroom through the native engine; token accounting remains
+estimated. Controlled compaction checks do not establish full-window model
+quality. Shared behavior changes cover both headless terminal and web profiles.
 
 Qode retains the legacy top-level `reasoning_effort` for configuration
 compatibility. Set reasoning in Chat settings or in a per-model profile for
