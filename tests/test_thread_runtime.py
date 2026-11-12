@@ -36,6 +36,8 @@ class NativeThreadSettingsTests(unittest.TestCase):
     def setUp(self):
         self.requests = []
         requests = self.requests
+        self.response_text = 'Remember MARKER_NATIVE. Previous work remains available in history.'
+        owner = self
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
             def do_POST(self):
@@ -44,7 +46,7 @@ class NativeThreadSettingsTests(unittest.TestCase):
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream')
                 self.end_headers()
-                content = 'Remember MARKER_NATIVE. Previous work remains available in history.'
+                content = owner.response_text
                 for delta, finish in [({'role': 'assistant', 'content': content}, None), ({}, 'stop')]:
                     event = {'id': 'thread-test', 'object': 'chat.completion.chunk', 'created': 1,
                              'model': data['model'], 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}

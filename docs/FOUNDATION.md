@@ -1,0 +1,97 @@
+# Diagnostics, evaluation and context controls
+
+These controls extend DeepSeek 0.2.1-rc.5. DeepSeek still owns execution,
+permissions, history, compaction and cancellation. Reasoning controls remain the
+existing per-chat `/effort` and Chat settings implementation.
+
+## Everyday measurements
+
+Terminal Details (F2) includes the latest turn's numerical diagnostics.
+`/diagnostics` displays them directly; `/export-diagnostics FILE` creates an
+explicit private JSON export and refuses to replace an existing file. The
+authenticated web conversation has **Performance details** and an export button.
+It polls only while expanded. Collection stays bounded and process-local;
+ordinary turns do not write diagnostic reports or a second history store.
+
+The shared snapshot schema is `qode.diagnostics`, version 1. Python consumers use
+`local_harness.diagnostics.validate_snapshot`, `format_diagnostics` and
+`export_snapshot`. The native `qodeDiagnostics` service supplies the same
+snapshot, and authenticated GET `/api/qode/diagnostics?session_id=ID` exposes it
+for an open conversation. Earlier process lifetimes cannot be reconstructed
+from these in-memory measurements.
+
+Duration begins at native turn/start. First visible output means the native
+observer's first assistant text delta; terminal/browser paint is not measured.
+Model, tool, approval and compaction busy intervals retain overlap. Provider
+token/cache values remain unknown when absent. Private per-request identities
+join relay and native observations explicitly; arrival order is never used.
+Metadata is stripped before upstream dispatch. These timings do not establish
+backend prefill or decode time. Dropped counters and partial coverage stay visible.
+
+## Explicit capability evaluation
+
+```bash
+qode harness evaluate --suite core --surface terminal
+qode harness evaluate --suite extended --surface terminal --execute-live --output report.json
+```
+
+Without `--execute-live`, the command lists cases and prerequisites, without
+probing models, writing state or generating requests. Existing `qode harness
+verify` remains the short probe. Execution uses the already loaded model,
+serializes evaluator suites and retains the real model coordinator and uncertain
+reservations. It never loads a model or changes a profile. Diagnostic workspaces,
+sidecars and native histories stay separate under the owned evaluation directory.
+
+Core cases cover instructions, strict JSON/extraction, arithmetic, two-file
+evidence/citations, scoped edits with real tests, recovery from a tool error, and
+multi-turn corrections. Extended cases add interruption/resume and retention
+across actual native compaction. Images are explicitly untested while the terminal
+has no attachment path, including when a model declares vision support.
+
+Reports use `qode.capability-report`, version 1, and record the model key/instance,
+runtime/patch/lock identity, effective profile and actual SDK load settings.
+Correctness, formatting, permissions, completion and infrastructure are separate.
+Independent edit grading checks scope and frozen tests inside Linux bwrap with
+network isolation and resource limits. Missing grading infrastructure produces
+an infrastructure failure. Manual compaction's requests and diagnostics count too.
+Private case artifacts remain available for inspection; raw answer text is not
+copied into the report. Finite cases cannot establish general model capability.
+
+`local_harness.capability_reports` owns report validation, explicit reads,
+identity comparison and evidence freshness. A report never grants permissions.
+See [skill preflight](SKILL_PREFLIGHT.md) for its consumer and coverage limits.
+
+## Context and tool groups
+
+`/context` shows the native estimate, logical and loaded limits, reserved output,
+trigger, retained-history allowance and summary maximum. Native web commands use
+the same service. `/compact` exposes the existing native manual command to the
+terminal at an idle boundary. It may generate a summary. Cancellation and failure
+preserve native durable progress and writer ownership; no automatic retry or
+generation timeout was added.
+
+The current policy is unchanged: an approximately 80% trigger, reserved response
+and headroom, roughly 16% recent-history allowance, and summary output capped at
+2048 tokens. Context lifecycle observations include before/after estimates,
+failure/cancellation and durable progress. Backend tokenizer/template accounting
+has not been validated for production admission; counts remain explicitly
+estimated. Experimental wire-counting fixtures were not promoted to defaults.
+
+`/tools-reset` explicitly deactivates discovered groups at an idle boundary,
+preserving discovery and explicit task catalogs. Active/unfinished turns, queued
+work and pending tool calls block changes. Automatic expiry remains disabled.
+
+## Adoption and evidence
+
+The version-guarded private adapter composes reasoning and diagnostics payload
+hooks and recognizes the exact previous reviewed reasoning hook. Unknown hooks
+fail closed. Explicit `qode harness configure` prepares the updated private
+runtime. Save drafts before restarting interfaces when idle to adopt new code.
+The release verification uses an isolated runtime; it does not patch or restart
+the user's installation or running interfaces.
+
+Controlled native tests exercise both compositions, real Chrome, approvals,
+interruption/resume, explicit exports, scoped skill inspection without generation,
+and repeated pressure compaction at 8K, 128K and 256K. Controlled summaries test
+lifecycle and retention plumbing. They do not establish live model recall quality,
+full-window inference reliability, concurrency speed or backend timing.

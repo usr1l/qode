@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {apply} from '../scripts/deepseek_runtime/task-progress/index.mjs';
 
-const events = new Map(), agents = new Map(); let route;
+const events = new Map(), agents = new Map(), routes = new Map();
 const ctx = {agents, on: (name, callback) => events.set(name, callback),
+  provide() {}, effect: effect => effect(),
   inject: (_deps, callback) => callback({effect: effect => effect(),
-    connection: {fetch: {register: value => { route = value.fetch; }}}})};
+    connection: {fetch: {register: value => { routes.set(value.path, value.fetch); }}}})};
 apply(ctx, {web: true});
+const route = routes.get('/api/qode/task-progress');
 const agent = {options: {provider: 'qode-local'}, session: {id: 'first', header: {}, requestHeader: () => null}};
 agents.set('first', agent);
 const session = (type, data = {}, surfaceOp) => events.get('session/event')(agent.session, {type, data, surfaceOp});

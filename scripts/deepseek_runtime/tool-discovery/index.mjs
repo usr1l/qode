@@ -3,8 +3,9 @@ import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {availableGroups, discoveryText, GROUPS, GROUP_NAMES, LOADER, SEARCHER, selectCatalog} from './catalog.mjs';
 import {searchCatalog} from './search.mjs';
+import {assertIdleBoundary} from '../idle-boundary.mjs';
 
-export const inject = ['tools', 'systemPrompt', 'sessionProjections', 'qodeThreadSettings'];
+export const inject = ['tools', 'systemPrompt', 'sessionProjections', 'qodeThreadSettings', 'sessions'];
 const RECORD = 'plugin:qode/tool-selection';
 const PROJECTION = 'qodeToolSelection';
 
@@ -49,6 +50,31 @@ export async function apply(ctx, config = {}) {
     return {loaded: requested, tools: catalog.tools.filter(tool => requested.some(name => GROUPS[name].tools.includes(tool.name)))
       .map(tool => tool.name), message: 'Available in the next request. Native permissions still apply.'};
   };
+  ctx.provide('qodeToolDiscovery', {
+    async reset(agent, signal) {
+      assertIdleBoundary(agent);
+      return agent.runMaintenance(async maintenanceSignal => {
+        signal?.throwIfAborted(); maintenanceSignal.throwIfAborted();
+        assertIdleBoundary(agent);
+        const previous = selections(agent);
+        if (previous.length) appendPluginRecord(agent.session, RECORD, {groups: []});
+        return {reset: previous, automatic_expiry: false,
+          message: 'Discovered groups reset. Discovery remains available; explicit task catalogs still apply.'};
+      });
+    },
+  });
+  ctx.inject(['commands'], async commandContext => {
+    const {CommandDefinitionId} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-commands/brand')));
+    commandContext.commands.register({definitionId: CommandDefinitionId('@qode/tools-reset'), name: 'tools-reset',
+      description: 'Reset discovered tool groups at an idle boundary',
+      async handler(invocation) {
+        if (invocation.rawInput.trim()) return {kind: 'error', text: 'Usage: /tools-reset (no arguments)'};
+        const result = await ctx.qodeToolDiscovery.reset(invocation.agent, invocation.signal);
+        if (!await ctx.sessions.flush(invocation.agent.session))
+          throw new Error('The tool-group reset could not be confirmed durable. Inspect state before retrying.');
+        return {kind: 'success', text: JSON.stringify(result)};
+      }});
+  });
   const output = {schema: {type: 'object', properties: {}, additionalProperties: true},
     render: (_args, value) => [{type: 'text', text: JSON.stringify(value)}]};
   const loader = defineTool({name: LOADER,

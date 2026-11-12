@@ -4,8 +4,10 @@ import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {compactionView, createContextGuard, effectiveSettings} from './context.mjs';
 import {reasoningPayload, reasoningPayloadKey} from './reasoning.mjs';
+import {contextSnapshot, observeContextOperation} from './lifecycle.mjs';
+import {assertIdleBoundary} from '../idle-boundary.mjs';
 
-export const inject = ['qodeSharedModel', 'llm', 'agents', 'sessions', 'tokenMeter'];
+export const inject = ['qodeSharedModel', 'llm', 'agents', 'sessions', 'tokenMeter', 'commands'];
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,250}$/.test(value);
 
 export function bridgeClient(config) {
@@ -72,6 +74,7 @@ export async function apply(ctx, config) {
     };
   });
   const snapshots = new WeakMap();
+  const latestCompaction = new WeakMap();
   const turnPreferences = new WeakMap();
   const initialization = new Map();
   let initialAssigned = false;
@@ -101,9 +104,14 @@ export async function apply(ctx, config) {
     if (!(engine instanceof BasicCompactionEngine)) throw new Error('Native basic compaction is required for Chat context limits.');
     return engine;
   };
+  const observe = (agent, trigger, view, signal, operation) => observeContextOperation({
+    agent, trigger, signal, operation, measure: () => view.ctx.tokenMeter.measure(agent.session),
+    notify: event => ctx.get('qodeDiagnostics')?.contextEvent(agent, event),
+    remember: event => latestCompaction.set(agent, event),
+  });
   const guard = createContextGuard({getAgent: id => ctx.agents.get(id),
     getSnapshot: agent => snapshots.get(agent), getEngine: engineOf,
-    compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest});
+    compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest, observe});
   const preferences = (agent, signal) => {
     if (!turnPreferences.has(agent)) {
       const pending = initialize(agent.session, signal).then(() =>
@@ -115,6 +123,14 @@ export async function apply(ctx, config) {
   };
   ctx.provide('qodeThreadSettings', {
     preferences,
+    async context(agent, signal) {
+      signal?.throwIfAborted();
+      await initialize(agent.session, signal);
+      const record = await bridge.call({action: 'read', session_id: agent.session.id}, signal);
+      const current = await ctx.qodeSharedModel.refresh();
+      const settings = effectiveSettings(record.settings, config.overrides ?? {}, current.model);
+      return contextSnapshot(ctx.tokenMeter.measure(agent.session), settings, latestCompaction.get(agent));
+    },
     async compactNow(engine, agent, signal, sourceCommandId) {
       signal?.throwIfAborted();
       await initialize(agent.session, signal);
@@ -123,9 +139,19 @@ export async function apply(ctx, config) {
       const settings = effectiveSettings(record.settings, config.overrides ?? {}, current.model);
       const view = compactionView(engine, settings, {provider: 'qode-local', model: current.model.id});
       Object.defineProperty(view, 'qodeThreadScoped', {value: true, configurable: true});
-      return BasicCompactionEngine.prototype.compactNow.call(view, agent, signal, sourceCommandId);
+      return observe(agent, 'manual', view, signal,
+        () => BasicCompactionEngine.prototype.compactNow.call(view, agent, signal, sourceCommandId));
     },
   });
+  const {CommandDefinitionId} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-commands/brand')));
+  ctx.commands.register({definitionId: CommandDefinitionId('@qode/context'), name: 'context',
+    description: 'Inspect this conversation context estimate and compaction policy',
+    async handler(invocation) {
+      if (invocation.rawInput.trim()) return {kind: 'error', text: 'Usage: /context (no arguments)'};
+      assertIdleBoundary(invocation.agent);
+      const snapshot = await ctx.qodeThreadSettings.context(invocation.agent, invocation.signal);
+      return {kind: 'success', text: JSON.stringify(snapshot)};
+    }});
   ctx.on('session/created', session => { void initialize(session).catch(error => ctx.logger.warn(String(error.message))); });
   ctx.on('session/disposed', session => initialization.delete(session.id));
   ctx.on('agent/request', async ({agent, turn, signal}, next) => {

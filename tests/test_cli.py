@@ -11,6 +11,46 @@ from local_harness.config import RuntimeConfig, saved_settings, save_settings
 ROOT = Path(__file__).resolve().parents[1]
 
 class CliTests(unittest.TestCase):
+    def test_evaluation_requires_explicit_execution_and_preserves_quick_verify(self):
+        from contextlib import redirect_stdout
+        import io
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(state_dir=str(Path(directory) / 'unused-state'))
+            with patch.object(cli.RuntimeConfig, 'from_env', return_value=config), patch(
+                    'local_harness.deepseek_launch.launch') as launch, patch(
+                    'local_harness.harness_evaluation._model_identity') as identity, redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(cli.main(['harness', 'evaluate', '--suite', 'extended']), 0)
+                self.assertIn('No model requests executed', output.getvalue())
+                self.assertIn('Requires:', output.getvalue())
+                self.assertFalse(Path(config.state_dir).exists())
+                launch.assert_not_called()
+                identity.assert_not_called()
+            with patch.object(cli.RuntimeConfig, 'from_env', return_value=config), patch(
+                    'local_harness.harness_verification.verify_harness', return_value=0) as verify:
+                self.assertEqual(cli.main(['harness', 'verify', '--tools']), 0)
+                verify.assert_called_once_with(config, 'deepseek', tools=True)
+            with patch.object(cli.RuntimeConfig, 'from_env', return_value=config), patch(
+                    'local_harness.harness_evaluation.evaluate_harness') as evaluate:
+                self.assertEqual(cli.main(['harness', 'verify', '--execute-live']), 1)
+                evaluate.assert_not_called()
+
+    def test_skill_check_failure_status_and_native_session_dispatch(self):
+        from contextlib import redirect_stdout
+        import io
+        config = RuntimeConfig()
+        with patch.object(cli.RuntimeConfig, 'from_env', return_value=config), patch(
+                'local_harness.skill_preflight.check_skill', return_value={'status': 'blocked'}) as offline, patch(
+                'local_harness.skill_preflight.format_skill_check', return_value='blocked'), redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(['skills', 'check', 'fixture']), 1)
+            offline.assert_called_once()
+        with patch.object(cli.RuntimeConfig, 'from_env', return_value=config), patch(
+                'local_harness.terminal_control.native_control_request',
+                return_value={'result': {'status': 'limited'}}) as native, redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(cli.main(['skills', 'check', 'fixture', '--session', 'native-session', '--json']), 0)
+            self.assertEqual(json.loads(output.getvalue())['status'], 'limited')
+            self.assertEqual(native.call_args.kwargs['operation'], 'skill-check')
+            self.assertEqual(native.call_args.kwargs['session_id'], 'native-session')
+
     def test_default_terminal_enables_background_browser_without_opening_tab(self):
         with patch.object(cli.RuntimeConfig, "from_env", return_value=RuntimeConfig()), patch("local_harness.terminal_chat.run_terminal", return_value=0) as terminal, patch("local_harness.deepseek_launch.launch") as launch:
             self.assertEqual(cli.main([]), 0)

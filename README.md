@@ -280,6 +280,13 @@ search output.
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.
 The effective budget cannot exceed the loaded model's physical context capacity.
+Use `/context` to inspect usage estimates and policy, and `/compact` to explicitly
+compact older native history while idle. `/tools-reset` clears discovered tool
+groups while preserving discovery and explicit task catalogs. Active turns,
+queued work and pending tool calls block changes. Automatic expiry stays off.
+Context counts remain estimated; backend tokenizer/template accounting has not
+been validated for production admission.
+
 A smaller chat budget does not reduce the model's allocated memory, and a larger
 budget does not allocate more. Native token estimates are not exact tokenizer counts.
 
@@ -330,7 +337,9 @@ preserving your message draft.
 Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
-`/session`, `/status`, `/models`, `/settings`, `/effort`, `/model-settings`, `/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;
+`/session`, `/status`, `/models`, `/settings`, `/effort`, `/context`, `/compact`,
+`/tools-reset`, `/diagnostics`, `/export-diagnostics FILE`, `/model-settings`,
+`/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;
 keep typing to filter it. Up/Down selects, Enter runs the selected command,
 Tab fills it without running, and Esc closes the menu while preserving input.
 Selecting `/resume` fills `/resume ` so you can enter the session ID before sending.
@@ -566,6 +575,39 @@ The browser's loaded-model control refreshes inventory live. Its settings model 
 is captured at startup, so newly downloaded models require a server restart to edit
 their defaults in that list.
 Native compaction and image-recovery workflows are separate from provider retries.
+
+## Diagnostics, capability evaluation and skills
+
+F2 Details and `/diagnostics` show duration, model requests, first assistant text,
+reported tokens/cache, tools, approvals and compaction. The authenticated web
+conversation provides **Performance details**. `/export-diagnostics FILE` or the
+web export button creates an explicit numerical snapshot. Times use client
+monotonic clocks; busy categories overlap. Missing provider usage stays unknown,
+and first output does not establish backend prefill/decode time or UI paint time.
+
+```bash
+qode harness evaluate --suite core --surface terminal
+qode harness evaluate --suite extended --surface terminal --execute-live --output report.json
+qode skills check NAME
+qode skills check NAME --session SESSION_ID --report report.json
+```
+
+Evaluation lists cases and prerequisites until `--execute-live` explicitly runs
+them serially on the already loaded model. Quick `qode harness verify` remains
+available. Versioned reports separate correctness, formatting, permissions,
+completion and infrastructure; diagnostic histories/workspaces stay isolated
+while real shared model coordination remains active. Current terminal image
+cases remain untested because terminal attachments are unsupported.
+
+Skill preflight checks declared dependencies without invoking skill scripts or
+making model requests. Offline filesystem coverage and live native-session tool
+state are distinguished. The authenticated web skill panel uses the same checks.
+Missing, deferred, undeclared and stale/untested requirements remain explicit.
+
+See [the foundation controls and coverage](docs/FOUNDATION.md) and
+[skill prerequisite metadata](docs/SKILL_PREFLIGHT.md). Explicit
+`qode harness configure` prepares the updated guarded private runtime. Preserve
+drafts before restarting interfaces when idle to adopt it.
 
 ## Troubleshooting and verification limits
 

@@ -306,6 +306,27 @@ idempotent, and apply only to Qode's private installation. They never modify a
 user's global runtime. Reinstalling applies them again. They do not change tool
 permissions. Telemetry is disabled with DeepSeek's supported environment switch.
 
+## Foundation observations and native controls
+
+The guarded local Chat Completions adapter composes the existing reasoning hook
+with an explicit diagnostics payload scope. The relay removes private metadata
+before admission/upstream forwarding. Numerical snapshots correlate by session,
+turn and request identity, never arrival order. Native context lifecycle events
+share the v1 diagnostics contract. Terminal Details and authenticated web routes
+consume it without owning history or permissions.
+
+Native `/context`, `/compact` and `/tools-reset` use the existing command service.
+Terminal control adopts only idle ordinary sessions under native writer leases,
+refuses unfinished/queued work and pending calls, and preserves cancellation and
+durable compaction progress. The compaction policy and estimated token basis are
+unchanged. No unvalidated tokenizer/template projection was promoted.
+
+Evaluation's `native_state_dir` isolates histories and sidecars while ModelRelay
+retains the production state directory for locks and reservations. Skill preflight
+reuses the pinned native registry/parser and the evaluator's report reader.
+See [contracts, commands and limits](FOUNDATION.md) and
+[skill metadata/coverage](SKILL_PREFLIGHT.md).
+
 ## Interfaces and limitations
 
 Model request completion uses native terminal events and Chat Completions finish

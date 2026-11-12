@@ -1,5 +1,6 @@
 // Terminal presentation of native DeepSeek permissions. No Qode permission policy.
 import {TerminalControlChannel} from './channel.mjs';
+import {assertIdleBoundary} from '../idle-boundary.mjs';
 
 export const name = 'qode-terminal-control';
 export const inject = ['permissionPresets', 'approval', 'sandboxPolicy', 'sessions',
@@ -11,10 +12,15 @@ const rootSession = session => session.header.origin !== 'subagent' && session.h
 
 function configuration(config) {
   const operation = config.operation ?? 'turn';
-  if (!['turn', 'inspect', 'set'].includes(operation)) throw new Error('Unknown terminal permission operation.');
+  if (!['turn', 'inspect', 'set', 'context', 'compact', 'tools-reset', 'skill-check'].includes(operation))
+    throw new Error('Unknown terminal control operation.');
   if (config.sessionId !== undefined && !validId(config.sessionId)) throw new Error('Invalid terminal session identity.');
   if (operation === 'set' && (!config.sessionId || typeof config.preset !== 'string'))
     throw new Error('Changing saved permissions requires a session and native preset.');
+  if (['context', 'compact', 'tools-reset', 'skill-check'].includes(operation) && !config.sessionId)
+    throw new Error('This native command requires an existing conversation.');
+  if (operation === 'skill-check' && (typeof config.skillName !== 'string' || !config.skillName
+      || config.skillName.length > 256)) throw new Error('Choose a skill name.');
   if (config.initialPreset !== undefined && (operation !== 'turn' || config.sessionId !== undefined
       || typeof config.initialPreset !== 'string'))
     throw new Error('An initial permission preset belongs only to a new conversation.');
@@ -95,6 +101,23 @@ async function controlOperation(ctx, config, channel) {
   const {agent} = handle;
   await agent.whenIdle();
   assertEditable(agent.session.header, eventsOf(agent.session), cwd);
+  if (['context', 'compact', 'tools-reset', 'skill-check'].includes(config.operation)) {
+    assertIdleBoundary(agent);
+    if (config.operation === 'skill-check') {
+      const result = await ctx.get('qodeSkillPreflight').check(config.skillName,
+        {agent, signal: channel.abort.signal, reportPath: config.reportPath});
+      return {schema: 'qode.native-command', version: 1, operation: config.operation, sessionId: agent.session.id, result};
+    }
+    const before = config.operation === 'compact'
+      ? await ctx.get('qodeThreadSettings').context(agent, channel.abort.signal) : undefined;
+    const execution = await ctx.commands.execute(agent, '/' + config.operation, [], channel.abort.signal);
+    if (execution?.result?.kind !== 'success') throw new Error(execution?.result?.text || 'Native command unavailable.');
+    if (!await ctx.sessions.flush(agent.session)) throw new Error('Native command progress could not be confirmed durable.');
+    const result = config.operation === 'compact'
+      ? await ctx.get('qodeThreadSettings').context(agent, channel.abort.signal) : JSON.parse(execution.result.text);
+    return {schema: 'qode.native-command', version: 1, operation: config.operation, sessionId: agent.session.id,
+      result, ...(before ? {before, message: execution.result.text} : {})};
+  }
   if (config.operation === 'set') {
     if (!ctx.permissionPresets.names.includes(config.preset)) throw new Error('Choose an available native permission preset.');
     channel.abort.signal.throwIfAborted();
@@ -131,7 +154,7 @@ export function apply(ctx, input = {}) {
   }
   const exit = ctx.get('appExit');
   if (typeof exit !== 'function') throw new Error('Native launcher exit service is unavailable.');
-  controlOperation(ctx, config, channel).then(async result => {
+  const run = () => controlOperation(ctx, config, channel).then(async result => {
     await channel.sendAndFlush({type: 'result', result});
     channel.close();
     exit(0);
@@ -141,4 +164,8 @@ export function apply(ctx, input = {}) {
     channel.close();
     exit(1);
   });
+  if (['context', 'compact', 'tools-reset', 'skill-check'].includes(config.operation))
+    ctx.inject(['qodeThreadSettings', 'qodeToolDiscovery',
+      ...(config.operation === 'skill-check' ? ['qodeSkillPreflight'] : [])], run);
+  else run();
 }

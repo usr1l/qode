@@ -70,10 +70,13 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
         'config': {'runtimePackage': preferences['runtimePackage']}}]})
     entries.append({'insert': [{'id': 'qode-task-progress',
         'name': str(root / 'scripts/deepseek_runtime/task-progress/index.mjs'),
-        'config': {'web': web, 'terminalEvents': terminal_events}}]})
+        'config': {'web': web, 'terminalEvents': terminal_events, 'endpoint': endpoint}}]})
     entries.append({'insert': [{'id': 'qode-retrieval-policy',
         'name': str(root / 'scripts/deepseek_runtime/retrieval-policy/index.mjs'),
         'config': {'runtimePackage': preferences['runtimePackage']}}]})
+    entries.append({'insert': [{'id': 'qode-skill-preflight',
+        'name': str(root / 'scripts/deepseek_runtime/skill-preflight/index.mjs'),
+        'config': {'web': web, 'python': sys.executable, 'helper': str(root / 'scripts/skill_preflight.py')}}]})
     entries.extend([
         {'id': 'web', 'config': {'searchProvider': 'qode-bing-rss', 'fetchProvider': 'http'}},
         # Retain complete source bodies up to the native web tool's output cap.
@@ -191,7 +194,7 @@ def run_child(arguments, environment, *, output=None, workspace=None, control=No
 
 def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False,
            json_events=False, output=None, model_override=None, workspace=None, web_output=None,
-           terminal_control=None, permission_preset=None, thread_settings=None):
+           terminal_control=None, permission_preset=None, thread_settings=None, native_state_dir=None):
     from .profile_store import source_path
     settings_path = source_path(config)
     if web and json_events:
@@ -226,7 +229,12 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
         config = selected
     else:
         config = selected_config(config)
-    state = prepare_state_directory(config.state_dir)
+    state = prepare_state_directory(native_state_dir or config.state_dir)
+    native_config = config
+    if native_state_dir is not None:
+        native_config = replace(config, state_dir=str(state))
+        if hasattr(config, '_source_path'):
+            object.__setattr__(native_config, '_source_path', config._source_path)
     home = state / "deepseek"
     home.mkdir(mode=0o700, exist_ok=True)
     # The web lease protects only the interface; CLI tasks never hold it.
@@ -235,7 +243,7 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
         try:
             with tempfile.TemporaryDirectory(prefix="launch-", dir=home) as temporary:
                 patch = Path(temporary) / "qode.json"
-                rows = launch_patch(config, relay.endpoint, web=web, catalog=relay.catalog, settings_path=settings_path,
+                rows = launch_patch(native_config, relay.endpoint, web=web, catalog=relay.catalog, settings_path=settings_path,
                                     runtime_package=runtime / '@deepseek-ai/dsh/package.json', thread_settings=thread_settings,
                                     terminal_events=not web and json_events)
                 if terminal_control is not None:
