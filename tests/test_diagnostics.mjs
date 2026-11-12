@@ -33,6 +33,8 @@ assert(diagnostics.acceptRelay({model_requests: 1, model_busy_ms: 4, dropped_req
   dropped_tool_indexes: 0, tokens}));
 tokens.input_tokens = 999;
 snapshot = diagnostics.snapshot(); assert.equal(snapshot.tokens.input_tokens, 40);
+snapshot.tokens.input_tokens = 999;
+assert.equal(diagnostics.snapshot().tokens.input_tokens, 40);
 assert.equal(snapshot.coverage.relay, 'available');
 assert(!diagnostics.acceptRelay({model_requests: 'PRIVATE', tokens}));
 
