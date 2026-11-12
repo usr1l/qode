@@ -217,11 +217,12 @@ class LocalHTTPRelay:
                     identity = diagnostic_context(payload.pop('_qode_diagnostics', None))
                     # Transport metadata is private to this relay. It must never
                     # reach a model, be retained in history, or change tools.
-                    if metadata_present:
+                    if metadata_present and self.transform is None and self.prepare_request is None:
                         body = json.dumps(payload, separators=(',', ':')).encode()
                 if self.transform:
                     payload = self.transform(payload)
-                    body = json.dumps(payload, separators=(",", ":")).encode()
+                    if self.prepare_request is None:
+                        body = json.dumps(payload, separators=(",", ":")).encode()
             except (ValueError, TypeError, UnicodeError) as exc:
                 handler.send_error(400, str(exc))
                 return

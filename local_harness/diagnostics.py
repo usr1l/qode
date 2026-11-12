@@ -85,7 +85,8 @@ def format_diagnostics(value):
              f" | First visible output {'unavailable' if first is None else seconds(first)}",
              'Reported tokens: input ' + count(tokens['input_tokens']) + ', output ' + count(tokens['output_tokens'])
              + ', cache read ' + count(tokens['cached_input_tokens']) + ', cache write ' + count(tokens['cache_write_tokens'])
-             + ', reasoning ' + count(tokens['reasoning_tokens']),
+             + ', reasoning ' + count(tokens['reasoning_tokens'])
+             + f" ({tokens['reported_requests']}/{data['model_requests']} requests reported)",
              f"Tools {tools['completed']} completed, {tools['failed']} failed, {tools['active']} active"
              f" | Approvals {approvals['count']} | Compactions {compact['count']}, failures {compact['failures']}",
              f"Busy time: model {seconds(data['model_busy_ms'])}, tools {seconds(tools['busy_ms'])},"
