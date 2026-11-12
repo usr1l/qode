@@ -74,6 +74,9 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
     entries.append({'insert': [{'id': 'qode-retrieval-policy',
         'name': str(root / 'scripts/deepseek_runtime/retrieval-policy/index.mjs'),
         'config': {'runtimePackage': preferences['runtimePackage']}}]})
+    entries.append({'insert': [{'id': 'qode-skill-preflight',
+        'name': str(root / 'scripts/deepseek_runtime/skill-preflight/index.mjs'),
+        'config': {'web': web, 'python': sys.executable, 'helper': str(root / 'scripts/skill_preflight.py')}}]})
     entries.extend([
         {'id': 'web', 'config': {'searchProvider': 'qode-bing-rss', 'fetchProvider': 'http'}},
         # Retain complete source bodies up to the native web tool's output cap.

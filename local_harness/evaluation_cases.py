@@ -189,9 +189,18 @@ def grade_case(case, text, workspace, observed):
     details = {}
     formatting = True
     if case.grader in ('json', 'evidence', 'retention'):
+        def unique_object(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError('Duplicate JSON field')
+                result[key] = value
+            return result
+        def reject_constant(_value):
+            raise ValueError('Nonfinite JSON value')
         try:
-            value = json.loads(text)
-        except (ValueError, TypeError):
+            value = json.loads(text, object_pairs_hook=unique_object, parse_constant=reject_constant)
+        except (ValueError, TypeError, RecursionError):
             value, formatting = None, False
         # Python considers True == 1. Canonical JSON comparison retains types.
         correct = formatting and json.dumps(value, sort_keys=True) == json.dumps(case.expected, sort_keys=True)
@@ -214,9 +223,10 @@ def grade_case(case, text, workspace, observed):
         details['independent_tests'] = tests
         details['native_tests_observed'] = observed.get('test_command_succeeded', False)
         correct = scope and tests['status'] == 'passed' and details['native_tests_observed']
-        formatting = text.strip() == 'DONE'
+        formatting = text == 'DONE'
     else:
         correct = text.strip() == case.expected
+        formatting = text == case.expected
         if case.grader == 'recovery':
             correct = correct and observed['tools_failed'] >= 1 and observed['tools_completed'] >= 2
         if case.grader == 'interruption':

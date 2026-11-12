@@ -53,10 +53,9 @@ def _parser(command):
         if command == "harness":
             parser.add_argument("name", nargs="?", choices=["deepseek"], default="deepseek")
             parser.add_argument("--tools", action="store_true", help="Include a file-read tool probe in harness verify")
-            parser.add_argument('--suite', choices=['core', 'extended'], help='Capability evaluation case suite')
-            parser.add_argument('--surface', choices=['terminal'], help='Native evaluation surface')
-            parser.add_argument('--execute-live', action='store_true', help='Explicitly execute serial evaluations on the already loaded model')
-            parser.add_argument('--output', help='Write a versioned capability report to this explicit path')
+            from local_harness.harness_evaluation import add_evaluation_arguments
+            add_evaluation_arguments(parser)
+            parser.set_defaults(suite=None, surface=None)
         elif command == "server":
             parser.add_argument("--bind", metavar="ADDRESS", help="Server interface IP for this start only")
         elif command == "model":
@@ -125,7 +124,7 @@ def main(argv=None):
             else:
                 result = check_skill(config, args.name, workspace=str(Path.cwd()), report_path=args.report)
             print(json.dumps(result, ensure_ascii=False) if args.json else format_skill_check(result))
-            return 0
+            return 1 if result['status'] in ('blocked', 'not-found', 'invalid-metadata') else 0
         if command == 'browser':
             from local_harness.browser import command as browser_command
             if args.url is not None and args.action not in ('open', 'start'):

@@ -106,6 +106,29 @@ class NativeContextControlsTests(unittest.TestCase):
         self.assertIn('load_tools', names)
         self.assertIn('search_tools', names)
 
+    def test_native_skill_command_reads_scoped_registry_without_running_helper(self):
+        import test_tool_discovery as discovery_fixture
+        f = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        f.setUp()
+        self.addCleanup(f.doCleanups)
+        bundle = f.root / '.agents/skills/context-preflight-fixture'
+        bundle.mkdir(parents=True)
+        (bundle / 'SKILL.md').write_text('---\nname: context-preflight-fixture\n'
+            'description: Controlled dependency check\nmetadata:\n  qode_preflight:\n'
+            '    version: 1\n    executables: []\n    files: [helper.sh]\n'
+            '    tools: []\n    capabilities: []\n---\nRun helper.sh.\n')
+        (bundle / 'helper.sh').write_text('touch MUST_NOT_EXIST\n')
+        session = f.run_turn()
+        count = len(f.requests)
+        with patch('local_harness.model_relay.ModelManager', return_value=f.manager):
+            result = native_control_request(f.config, workspace=str(f.root), session_id=session,
+                                            operation='skill-check', skill_name='context-preflight-fixture')['result']
+        self.assertEqual(result['schema'], 'qode.skill-preflight')
+        self.assertEqual(result['name'], 'context-preflight-fixture')
+        self.assertIn(result['status'], ('checked', 'limited'))
+        self.assertEqual(len(f.requests), count)
+        self.assertFalse(list(f.root.rglob('MUST_NOT_EXIST')))
+
     def test_repeated_native_pressure_compaction_at_small_128k_and_256k(self):
         from dataclasses import replace
         from local_harness.config import RuntimeConfig, save_settings
