@@ -69,6 +69,8 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(interval_union([(0, 4), (1, 3), (5, 7), (6, 8)]), 7)
         metrics.start({}, context=identity('third'))
         self.assertEqual(metrics.summary('third', 'turn')['model_requests'], 1)
+        self.assertEqual(metrics.summary('third', 'turn')['dropped_requests'], 0)
+        self.assertEqual(metrics.summary('second', 'turn')['dropped_requests'], 1)
         self.assertEqual(metrics.snapshot()['dropped_requests'], 1)
         self.assertEqual(len(metrics.snapshot()['requests']), 2)
         self.assertNotIn('PRIVATE', json.dumps(metrics.snapshot()))

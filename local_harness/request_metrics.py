@@ -9,6 +9,7 @@ from serialized byte counts. Native purpose and tool execution need native hooks
 """
 
 from copy import deepcopy
+from collections import OrderedDict
 import json
 import re
 import threading
@@ -82,6 +83,7 @@ class RequestMetrics:
         self._lock = threading.RLock()
         self._rows = []
         self._contexts = []
+        self._evicted_contexts = OrderedDict()
         self._dropped = 0
 
     def start(self, payload, *, context=None):
@@ -117,7 +119,13 @@ class RequestMetrics:
             if len(self._rows) >= self.max_requests:
                 self._dropped += 1
                 self._rows.pop(0)
-                self._contexts.pop(0)
+                previous = self._contexts.pop(0)
+                if previous:
+                    key = (previous['session_id'], previous['turn_id'])
+                    self._evicted_contexts[key] = min(2 ** 53 - 1, self._evicted_contexts.get(key, 0) + 1)
+                    self._evicted_contexts.move_to_end(key)
+                    if len(self._evicted_contexts) > 128:
+                        self._evicted_contexts.popitem(last=False)
             self._rows.append(row)
             self._contexts.append(context)
         return _Request(self, row, payload.get("n", 1))
@@ -141,7 +149,7 @@ class RequestMetrics:
             return {'model_requests': len(rows), 'tokens': tokens,
                     'model_busy_ms': interval_union((row['started_ms'], row['finished_ms']
                                                      if row['finished_ms'] is not None else now) for row in rows),
-                    'dropped_requests': self._dropped,
+                    'dropped_requests': self._evicted_contexts.get((session_id, turn_id), 0),
                     'dropped_tool_indexes': sum(row['dropped_tool_indexes'] for row in rows)}
 
 
