@@ -123,8 +123,40 @@ export async function exerciseThreadSettings(page) {
     assert.deepEqual((await post({action: 'read', session_id: first})).settings,
       {context_tokens: 49152, max_output_tokens: 1024, temperature: .5, tool_loading: 'lazy'});
     assert.equal((await post({action: 'read', session_id: second})).settings.tool_loading, undefined);
-    await click('Close', dialog);
-    console.log('Chat settings UI: presets, custom values, draft/model-change retention, stale saves and independent native chats passed.');
+
+    const reasoning = dialog + ' select[aria-label="Reasoning effort"]';
+    assert.deepEqual(await page.$eval(reasoning, element => Array.from(element.options, option => option.value)),
+      ['auto', 'off', 'on']);
+    const submit = async marker => {
+      await click('Close', dialog);
+      await page.type('[contenteditable="true"]', marker);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(marker => document.body.innerText.includes('DONE_' + marker), {}, marker);
+      await page.waitForSelector('[data-qode-task-progress="completed"]');
+    };
+    await page.select(reasoning, 'on');
+    const budget = dialog + ' select[aria-label="Reasoning token budget preset"]';
+    await page.waitForSelector(budget);
+    assert.deepEqual(await page.$eval(budget, element => Array.from(element.options, option => option.value)),
+      ['64', '128', '256', 'custom']);
+    await page.select(budget, '64');
+    await save();
+    const active = await post({action: 'read', session_id: second});
+    assert.equal(active.settings.reasoning_budget_tokens, 64);
+    await assert.rejects(post({action: 'save', session_id: second, revision: active.revision,
+      settings: {...active.settings, reasoning_effort: 'high', reasoning_budget_tokens: undefined},
+      reasoning: {options: [{value: 'high', label: 'High'}]}}), /supported/);
+    await submit('REASONING_MODE_budget');
+    await open();
+    await page.select(reasoning, 'off');
+    await save();
+    assert.equal((await post({action: 'read', session_id: second})).settings.reasoning_budget_tokens, undefined);
+    await submit('REASONING_MODE_off');
+    await open();
+    await page.select(reasoning, 'auto');
+    await save();
+    await submit('REASONING_MODE_auto');
+    console.log('Chat settings UI: presets, custom values, draft/model-change retention, stale saves, independent chats and reasoning controls passed.');
   } finally {
     page.off('request', observe);
     await page.evaluate(() => {

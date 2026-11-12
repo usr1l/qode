@@ -18,6 +18,7 @@ from local_harness.model_profiles import settings_for_model
 from local_harness.model_selection import read_active_selection
 from local_harness.models import ModelManager
 from local_harness.profile_store import read_profile, save_profile
+from local_harness.thread_settings import ensure_thread, thread_defaults
 from test_model_picker import View
 from test_models import Backend, FakeAdapter, healthy_host, instance, model
 
@@ -139,6 +140,27 @@ class ModelProfileTests(unittest.TestCase):
         self.assertIn(original, [path.read_bytes() for path in backups])
         with self.assertRaisesRegex(ValueError, 'another window'):
             save_profile(self.config, 'a', a['settings'], a['revision'])
+
+    def test_reasoning_model_defaults_seed_new_chats_without_changing_load_settings(self):
+        old_chat = ensure_thread(self.config, 'old-chat', thread_defaults(self.config, 'a'))
+        old_load_settings = settings_for_model(self.config, 'a')
+        caps = {'options': [{'value': 'on', 'label': 'On'}, {'value': 'off', 'label': 'Off'}],
+                'default': 'on', 'budget': True}
+        profile = read_profile(self.config, 'a', reasoning=caps)
+        changed = {**profile['settings'], 'reasoning_effort': 'on', 'reasoning_budget_tokens': 512}
+        saved = save_profile(self.config, 'a', changed, profile['revision'], reasoning=caps)
+        self.assertEqual(saved['settings'], changed)
+        refreshed = saved_settings(self.path)
+        self.assertEqual(settings_for_model(refreshed, 'a'), old_load_settings)
+        defaults = thread_defaults(self.config, 'a')
+        self.assertEqual(defaults['reasoning_budget_tokens'], 512)
+        self.assertEqual(ensure_thread(self.config, 'old-chat', defaults), old_chat)
+        self.assertEqual(ensure_thread(self.config, 'new-chat', defaults)['settings'], defaults)
+        self.assertNotIn('reasoning_effort', thread_defaults(self.config, 'b'))
+        unsupported = {**changed, 'reasoning_effort': 'high'}
+        unsupported.pop('reasoning_budget_tokens')
+        with self.assertRaisesRegex(ValueError, 'supported by this model'):
+            save_profile(self.config, 'a', unsupported, saved['revision'], reasoning=caps)
 
     def test_invalid_and_failed_saves_preserve_user_settings(self):
         original = self.path.read_bytes()

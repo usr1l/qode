@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 export const inject = ['connection', 'qodeSharedModel'];
 
 export function apply(ctx, config) {
-  const keys = new Set(config.models.map(model => model.key));
+  const models = new Map(config.models.map(model => [model.key, model]));
   const children = new Set();
   ctx.on('webserver/index-inject', table => table.push({
     kind: 'global', name: '__QODE_MODEL_SETTINGS__', value: {models: config.models},
@@ -58,8 +58,13 @@ export function apply(ctx, config) {
         const body = await request.text();
         if (Buffer.byteLength(body) > 65536) return Response.json({error: 'Request too large'}, {status: 413});
         const input = JSON.parse(body);
-        if (!input || !keys.has(input.key)) throw new Error('Choose an installed model.');
-        return Response.json(await callBridge(input, request.signal), {headers: {'Cache-Control': 'no-store'}});
+        const model = models.get(input?.key);
+        if (!model) throw new Error('Choose an installed model.');
+        const current = await ctx.qodeSharedModel.refresh();
+        const available = current.models?.find(item => item.key === model.key)?.reasoning ?? model.reasoning;
+        const reasoning = current.model?.key === model.key ? current.model.reasoning : {...available, budget: false};
+        return Response.json(await callBridge({...input, reasoning: reasoning ?? {}}, request.signal),
+          {headers: {'Cache-Control': 'no-store'}});
       } catch (error) {
         return Response.json({error: String(error.message || error)}, {status: 400, headers: {'Cache-Control': 'no-store'}});
       }

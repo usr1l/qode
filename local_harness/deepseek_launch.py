@@ -47,7 +47,7 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
     ]
     from .executables import deepseek_install_directory
     from .profile_store import source_path
-    from .model_profiles import SESSION_ENV
+    from .model_profiles import thread_execution_overrides
     from .thread_settings import thread_defaults, validate_thread_settings
     binding = catalog.bindings.get(catalog.selected, {})
     preferences = {
@@ -56,7 +56,7 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
         'stateDir': config.state_dir, 'web': web,
         'runtimePackage': str(runtime_package or deepseek_install_directory() / 'node_modules/@deepseek-ai/dsh/package.json'),
         'defaults': thread_defaults(config, binding.get('key')),
-        'overrides': {key: getattr(config, key) for key, variable in SESSION_ENV.items() if variable in os.environ},
+        'overrides': thread_execution_overrides(config),
     }
     if thread_settings is not None:
         preferences['initialSettings'] = validate_thread_settings(thread_settings)
@@ -76,6 +76,8 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
         'config': {'runtimePackage': preferences['runtimePackage']}}]})
     entries.extend([
         {'id': 'web', 'config': {'searchProvider': 'qode-bing-rss', 'fetchProvider': 'http'}},
+        # Retain complete source bodies up to the native web tool's output cap.
+        {'id': 'web-fetch-http', 'config': {'maxBodyChars': 200000}},
         {'insert': [{'id': 'qode-web-search', 'name': str(root / 'scripts/deepseek_runtime/web-search/index.mjs'),
                      'config': {'python': sys.executable, 'helper': str(root / 'scripts/search_results.py')}}]},
     ])
@@ -92,7 +94,7 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
         for binding in catalog.bindings.values():
             if binding['key'] is not None:
                 key = config.model_aliases.get(binding['key'], binding['key'])
-                models[key] = {'key': key, 'name': binding['name']}
+                models[key] = {'key': key, 'name': binding['name'], 'reasoning': binding.get('reasoning')}
         entries.append({'insert': [{'id': 'qode-model-settings', 'name': str(root / 'scripts/deepseek_runtime/model-settings/index.mjs'),
                         'config': {'python': sys.executable, 'helper': str(root / 'scripts/model_settings.py'),
                                    'path': str(settings_path or source_path(config)), 'models': list(models.values())}}]})

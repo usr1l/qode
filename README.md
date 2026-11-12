@@ -172,11 +172,20 @@ reported loaded context. `qode models --details` includes exact keys, instance I
 and all reported settings. The browser picker uses the same readable labels and
 variant ordering; loading from the browser still uses the separate CLI command.
 
-Each conversation keeps its own context budget, maximum output and temperature.
+Each conversation keeps its own context budget, maximum output, temperature and
+reasoning settings.
 Use terminal `/settings`, or **Chat settings** beside the web message input. Both
 offer numeric presets and custom values, with an explicit save. Resuming a chat restores
 its settings; switching the shared model preserves them. New chats start from the
 model defaults. Existing chats keep their saved values when defaults change.
+
+Use terminal `/effort` or web **Chat settings** to select a reasoning mode or
+level supported by the loaded model. **Model default** leaves the choice to LM
+Studio. On supported Qwen GGUF runtimes, select **On** or **Medium** and choose
+a reasoning token cap or enter a custom value in Chat settings. The total
+output limit must leave room for the answer and tool calls after reasoning.
+Changes apply on the next turn. See [the preset measurements](docs/MODEL_TESTS.md#november-10-reasoning-caps-and-batch-checks)
+for the tested model profiles and caps.
 
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
 **Task tools: Coding** includes file editing, commands and jobs from the first
@@ -227,7 +236,7 @@ The stop message explains the reason; a follow-up starts a new budget and retain
 the conversation. These checks cover browser search/open, web fetch/search and
 recognizable shell retrieval commands. They do not detect every possible loop.
 
-Large tool results use DeepSeek's private spill files with a preview capped at
+Large tool results use DeepSeek's private spill files with a native preview capped at
 2,048 estimated tokens. The model receives the file location for targeted reading;
 native `read` pagination and tool values remain intact. Existing chat history is
 preserved. Start a new chat to retry a lookup without previously collected page
@@ -241,6 +250,32 @@ recover facts omitted from the middle of a large page; the model still needs to
 read the full spill when the preview lacks required evidence.
 See the [measured latency breakdown](docs/benchmarks/latency-stages.md) for timings,
 quality checks and the limits of the paired results.
+
+The [27B single-chat experiments](docs/benchmarks/qwen38-27b-speed.md) cover input
+batching, hybrid GPU/CPU placement, bundled MTP and complete-task quality. One
+controlled task fell from 480.882 to 180.396 seconds with a checkpoint-enabled
+candidate. A lower-memory, zero-checkpoint profile passed a later standalone
+smoke in 265.701 seconds. Both were temporary profiles. Actual Internet results
+and failed attempts are recorded separately. Concurrent and full-64K behavior
+remain unverified for this profile.
+
+The [six-model benchmark](docs/benchmarks/model-profiles-2026-11-10.md) compares
+batching, offload, quality checks and the three profiles saved on November 10.
+
+Successful dated ESPN NBA scoreboard JSON responses also append a complete game
+index, bounded to 4,096 characters. It includes every event's source ID, raw date,
+status and away/home scores. Invalid, truncated, ambiguous or oversized responses
+receive no index. The index preserves the existing preview, canonical values and
+full native spills. Both interfaces retain up to 200,000 decoded HTTP characters
+within the native 5 MB byte limit, allowing complete responses beyond the old
+100,000-character cutoff. Save drafts before restarting existing interfaces to
+load these changes.
+
+For clear NBA-score searches with one explicit date, Qode can append a labelled
+ESPN API candidate alongside the original search results. It is identified as
+unfetched and separate from search-engine hits. The agent still chooses and
+fetches sources through native permissions. Other queries keep their original
+search output.
 
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.
@@ -295,14 +330,15 @@ preserving your message draft.
 Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
-`/session`, `/status`, `/models`, `/settings`, `/model-settings`, `/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;
+`/session`, `/status`, `/models`, `/settings`, `/effort`, `/model-settings`, `/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;
 keep typing to filter it. Up/Down selects, Enter runs the selected command,
 Tab fills it without running, and Esc closes the menu while preserving input.
 Selecting `/resume` fills `/resume ` so you can enter the session ID before sending.
 The menu scrolls in short windows and never submits hidden choices. `/quit` also
 exits. Unknown names show no matches; `/plan` is not implemented in the terminal.
 Ctrl+D exits when the input is empty; Ctrl+C clears idle input or interrupts a
-running task.
+running task. Once exit begins, Qode finishes restoring the terminal before
+returning to the shell, including when Ctrl+C is pressed again.
 
 Page Up/Down scroll, Ctrl+End returns to the latest entry, and F2 toggles session
 details, tool arguments and routine diagnostics. Errors remain visible. You can
@@ -547,14 +583,16 @@ providers; live LM Studio results and their limits are in
 [MODEL_TESTS.md](docs/MODEL_TESTS.md).
 
 The [settings and defaults audit](docs/DEFAULTS_AUDIT.md) distinguishes Qode's
-defaults, saved machine settings and native DeepSeek behavior. It records an
-unresolved compaction-headroom mismatch with the current local context settings;
-do not assume long conversations have been validated. Shared behavior changes
-must cover both headless terminal and web profiles.
+defaults, saved machine settings and native DeepSeek behavior. It records the
+original compaction-headroom mismatch. The per-chat guard now reserves output
+and summary headroom through the native engine; token accounting remains
+estimated. Controlled compaction checks do not establish full-window model
+quality. Shared behavior changes cover both headless terminal and web profiles.
 
-Legacy `permission_mode`, `network_mode`, `instruction_policy` and
-`reasoning_effort` settings are preserved for migration but do not configure
-DeepSeek's corresponding native controls. The relay coordinates requests sent
+Qode retains the legacy top-level `reasoning_effort` for configuration
+compatibility. Set reasoning in Chat settings or in a per-model profile for
+future chats. DeepSeek owns its native permissions and instruction settings.
+The relay coordinates requests sent
 through Qode; it does not sandbox external processes, block all network access,
 or govern providers the user adds directly in DeepSeek. Telemetry is disabled.
 

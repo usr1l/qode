@@ -65,6 +65,11 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
   const controlStyle = {font: 'inherit', color: 'inherit', background: 'transparent', border: '1px solid var(--dsw-alias-border-l2)',
     borderRadius: '5px', padding: '6px 8px', maxWidth: '100%'};
   const valueAt = (settings, path) => path.reduce((value, key) => value?.[key], settings);
+  const budgetEfforts = ['on', 'medium'];
+  function fieldsForDraft(record, draft) {
+    return record.fields.filter(field => field.path[0] !== 'reasoning_budget_tokens'
+      || budgetEfforts.includes(draft.reasoning_effort) && (!field.unavailable || draft.reasoning_budget_tokens !== undefined));
+  }
   function useSharedModel() {
     const [state, setState] = React.useState({status: 'checking', model: null, models: [], message: 'Checking loaded model'});
     React.useEffect(() => {
@@ -149,6 +154,9 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
     const scale = field.display_scale || 1;
     const displayed = value === undefined || value === null ? '' : scale === 1 ? value : Number((value * scale).toPrecision(12));
     const [custom, setCustom] = React.useState(!presets.some(item => item.value === value));
+    if (field.unavailable) return h(React.Fragment, null,
+      h('span', null, value?.toLocaleString() + ' tokens saved'),
+      h('button', {type: 'button', disabled: busy, style, onClick: () => edit(field, null)}, 'Clear thinking budget'));
     return h(React.Fragment, null,
       h('select', {value: custom ? 'custom' : String(value), disabled: busy, style,
         'aria-label': field.label + ' preset', onChange: event => {
@@ -156,7 +164,7 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
           if (!isCustom) edit(field, Number(event.target.value));
         }}, presets.map(item => h('option', {key: item.value, value: String(item.value)}, item.label)),
         h('option', {value: 'custom'}, 'Custom value...')),
-      custom && h('input', {type: 'number', value: displayed, required: field.path.length === 1,
+      custom && h('input', {type: 'number', value: displayed, required: !field.optional && field.path.length === 1,
         disabled: busy, min: field.min * scale, max: field.max * scale, step: field.type === 'int' ? 1 : 'any',
         'aria-label': 'Custom ' + field.label, placeholder: field.placeholder || 'LM Studio default', style,
         onChange: event => edit(field, event.target.value === '' ? null : Number(event.target.value) / scale)}));
@@ -209,7 +217,13 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
       return () => { lifetime.current++; };
     }, [open, sessionId, reload]);
     function edit(field, value) {
-      setDraft(previous => ({...previous, [field.path[0]]: value}));
+      setDraft(previous => {
+        const key = field.path[0], next = {...previous};
+        if (field.optional && value === null) delete next[key];
+        else next[key] = value;
+        if (key === 'reasoning_effort' && !budgetEfforts.includes(value)) delete next.reasoning_budget_tokens;
+        return next;
+      });
       setDirty(true); setMessage('');
     }
     function close() { setOpen(false); button.current?.focus(); }
@@ -223,7 +237,7 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
         if (generation !== lifetime.current) return;
         setRecord(data); setDraft(data.settings); setDirty(false);
         setMessage(Object.keys(data.execution_overrides || {}).length ?
-          'Saved for this chat. Temporary launch overrides still apply.' : 'Saved for this chat. Applies to its next request.');
+          'Saved for this chat. Temporary launch overrides still apply.' : 'Saved for this chat. Applies to its next turn.');
       } catch (error) { if (generation === lifetime.current) setMessage(error.message); }
       finally { if (generation === lifetime.current) setBusy(false); }
     }
@@ -234,9 +248,18 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
       ? Math.min(capacity, executionContext) : null;
     const overrideLabels = [
       ['context_tokens', 'context', ' tokens'], ['max_output_tokens', 'maximum output', ' tokens'],
-      ['temperature', 'temperature', ''],
+      ['temperature', 'temperature', ''], ['reasoning_effort', 'thinking', ''],
     ].filter(([key]) => overrides[key] !== undefined)
       .map(([key, label, unit]) => label + ' ' + overrides[key].toLocaleString() + unit);
+    const reasoning = model?.reasoning;
+    const effort = overrides.reasoning_effort ?? record?.settings.reasoning_effort ?? 'auto';
+    const effectiveEffort = effort === 'auto' ? reasoning?.default : effort;
+    const option = reasoning?.options?.find(item => item.value === effectiveEffort);
+    const budget = budgetEfforts.includes(effort) ? record?.settings.reasoning_budget_tokens : undefined;
+    const output = overrides.max_output_tokens ?? record?.settings.max_output_tokens;
+    const thinking = effort === 'auto' ? 'Model default' + (option ? ' (' + option.label + ')' : '')
+      : option?.label ?? 'Saved choice unavailable on the loaded model';
+    const modelChanged = record && record.loaded_model_id !== (model?.id ?? null);
     return h('div', {style: {position: 'relative'}},
       h('button', {ref: button, type: 'button', className: 'qode-composer-control', disabled: !sessionId,
         'aria-expanded': open, 'aria-haspopup': 'dialog', 'data-session-id': sessionId,
@@ -250,17 +273,24 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
         className: 'qode-settings-dialog', style: placement},
         h('h3', {style: {marginTop: 0}}, 'Chat settings'),
         h('p', null, 'These values stay with this chat when the shared model changes.'),
-        record && h('div', {style: {display: 'grid', gap: '14px'}}, record.fields.map(field =>
+        record && h('div', {style: {display: 'grid', gap: '14px'}}, fieldsForDraft(record, draft).map(field =>
           h('label', {key: field.path[0], style: {display: 'grid', gap: '6px'}}, field.label,
             field.type === 'enum' ? h('select', {'aria-label': field.label,
               value: valueAt(draft, field.path) ?? field.default, disabled: busy, style: controlStyle,
               onChange: event => edit(field, event.target.value)},
-              field.choices.map(value => h('option', {key: value, value}, field.choice_labels?.[value] ?? value))) :
+              field.choices.map(value => h('option', {key: value, value, disabled: field.disabled_choices?.includes(value)},
+                field.choice_labels?.[value] ?? value))) :
             h(NumberField, {key: sessionId + ':' + record.revision + ':' + field.path[0], field,
               value: valueAt(draft, field.path), busy, style: controlStyle, edit}),
             field.description && h('small', null, field.description)))),
         record && h('p', null, effective === null ? 'Load a model to see this chat’s effective context limit.' :
           'Loaded context limit: ' + capacity.toLocaleString() + ' tokens. Effective chat limit: ' + effective.toLocaleString() + ' tokens.'),
+        record && model && h('p', null, 'Thinking on the next turn: ' + thinking +
+          (budget === undefined ? '.' : !reasoning?.budget
+            ? '. Clear the saved budget to use this model.'
+            : budget >= output ? '. Lower the reasoning budget or increase the maximum output.'
+              : ' with a ' + budget.toLocaleString() + '-token budget.')),
+        modelChanged && h('p', null, 'The loaded model changed. Reload saved values to refresh the available thinking controls.'),
         overrideLabels.length > 0 && h('p', null, 'Temporary launch overrides: ' + overrideLabels.join('; ') +
           '. Saved chat values stay unchanged.'),
         h('p', null, 'Model loading, GPU settings and prediction slots are shared across chats. A larger chat limit requires enough loaded context.'),
@@ -290,8 +320,9 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
         const next = structuredClone(previous);
         let target = next;
         for (const part of field.path.slice(0, -1)) target = target[part] ||= {};
-        if (value === null && field.path.length > 1) delete target[field.path.at(-1)];
+        if (value === null && (field.optional || field.path.length > 1)) delete target[field.path.at(-1)];
         else target[field.path.at(-1)] = value;
+        if (field.path[0] === 'reasoning_effort' && !budgetEfforts.includes(value)) delete next.reasoning_budget_tokens;
         return next;
       });
       setDirty(true); setMessage('');
@@ -307,7 +338,7 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
     }
     return h('section', {style: {padding: '20px', maxWidth: '720px'}},
       h('h2', null, 'Local model defaults'),
-      h('p', null, 'Saved per model and shared by Qode terminal and web. Context, output and temperature seed new chats; existing chats keep their own settings.'),
+      h('p', null, 'Saved per model and shared by Qode terminal and web. Context, output, temperature and thinking seed new chats.'),
       h('p', null, 'Loading and hardware settings apply to the model shared by every chat. Saving does not load a model or interrupt a request.'),
       h('label', {style: {display: 'grid', gap: '8px', margin: '20px 0'}}, 'Model',
         h('select', {value: key, disabled: busy, style: controlStyle, onChange: event => {
@@ -316,17 +347,18 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
       record && h('form', {onSubmit: save},
         h('p', null, record.configured ? 'Using a saved model profile.' : 'No saved profile. These are global defaults; their memory fit is unverified.'),
         h('div', {style: {display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', alignItems: 'start', gap: '16px'}},
-          record.fields.map(original => {
+          fieldsForDraft(record, draft).map(original => {
             const field = original.path.length === 1 ? {...original, label: {
               context_tokens: 'Loaded context tokens / new-chat default',
               max_output_tokens: 'New-chat maximum output tokens', temperature: 'New-chat temperature',
             }[original.path[0]] || original.label} : original;
             const value = valueAt(draft, field.path);
             return h('label', {key: field.path.join('.'), style: {display: 'grid', gap: '6px'}}, field.label,
-              field.type === 'enum' ? h('select', {value: value || '', disabled: busy, style: controlStyle,
+              field.type === 'enum' ? h('select', {value: value ?? field.default ?? '', disabled: busy, style: controlStyle,
                 onChange: event => edit(field, event.target.value)},
-                !value && h('option', {value: '', disabled: true}, 'LM Studio default'),
-                field.choices.map(choice => h('option', {key: choice, value: choice}, choice))) :
+                value === undefined && field.default === undefined && h('option', {value: '', disabled: true}, 'LM Studio default'),
+                field.choices.map(choice => h('option', {key: choice, value: choice,
+                  disabled: field.disabled_choices?.includes(choice)}, field.choice_labels?.[choice] ?? choice))) :
               field.type === 'bool' ? h('select', {value: value === undefined ? '' : String(value), disabled: busy, style: controlStyle,
                 onChange: event => edit(field, event.target.value === 'true')},
                 value === undefined && h('option', {value: '', disabled: true}, 'LM Studio default'),

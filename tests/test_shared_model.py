@@ -71,6 +71,30 @@ class SharedModelTests(unittest.TestCase):
         self.assertEqual(state['status'], 'unavailable')
         self.assertIsNone(state['model'])
 
+    def test_reasoning_uses_loaded_variant_and_reserves_wire_default(self):
+        config = RuntimeConfig(model='preferred', model_aliases={'preferred': 'base'})
+        loaded = instance('current')
+        loaded['config']['reasoning_budget_message'] = ''
+        backend = Backend([model('base', loaded_instances=[loaded]), model('preferred', capabilities={
+            'reasoning': {'allowed_options': ['off', 'low', 'medium', 'high'], 'default': 'medium'}})])
+        manager = ModelManager(config, backend, FakeAdapter(backend))
+        inventory = manager.inventory(config.model)
+        state = shared_model_state(config, inventory)
+        capabilities = state['model']['reasoning']
+        self.assertEqual([option['value'] for option in capabilities['options']], ['off', 'on'])
+        self.assertEqual(capabilities['default'], 'on')
+        self.assertTrue(capabilities['budget'])
+        self.assertEqual(provider_models(state)[0]['reasoningEfforts'],
+                         {'off': None, 'minimal': 'none', 'medium': 'medium'})
+        backend.models[0]['architecture'] = 'unverified'
+        self.assertFalse(shared_model_state(config, manager.inventory(config.model))['model']['reasoning']['budget'])
+        backend.models[0]['architecture'] = 'qwen35'
+        del loaded['config']['reasoning_budget_message']
+        self.assertFalse(shared_model_state(config, manager.inventory(config.model))['model']['reasoning']['budget'])
+        backend.models[0]['loaded_instances'] = []
+        row = manager.inventory('other')['models'][0]
+        self.assertEqual([option['value'] for option in row['reasoning']['options']], ['off', 'on'])
+
     def test_monitor_initializes_owned_state_before_publishing_and_releases_adapter(self):
         with tempfile.TemporaryDirectory() as directory:
             config = RuntimeConfig(state_dir=directory, model='stale')

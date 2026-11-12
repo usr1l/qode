@@ -319,7 +319,8 @@ class NativeDeepSeekTests(unittest.TestCase):
                 # Native web can append user-role context after the submitted
                 # message. Match the latest explicit fixture marker in history.
                 markers = ('DISCOVERY_MODE_lazy', 'DISCOVERY_MODE_eager',
-                           'CATALOG_MODE_coding', 'CATALOG_MODE_general')
+                           'CATALOG_MODE_coding', 'CATALOG_MODE_general',
+                           'REASONING_MODE_budget', 'REASONING_MODE_off', 'REASONING_MODE_auto')
                 return next((marker for message in reversed(payload['messages'])
                              for marker in markers if marker in json.dumps(message)), None)
             class InventoryHandler(http.server.BaseHTTPRequestHandler):
@@ -385,6 +386,7 @@ class NativeDeepSeekTests(unittest.TestCase):
                     self.wfile.write(b'data: [DONE]\n\n'); self.wfile.flush()
             inventory_models = [model('fixture', display_name='Fixture Model', loaded_instances=[instance('fixture')]),
                                 model('other', display_name='Other Model')]
+            inventory_models[0]['loaded_instances'][0]['config']['reasoning_budget_message'] = ''
             inventory=http.server.ThreadingHTTPServer(('127.0.0.1',0),InventoryHandler)
             threading.Thread(target=inventory.serve_forever,daemon=True).start()
             self.addCleanup(inventory.server_close)
@@ -491,6 +493,7 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         settings_request({'action': 'read', 'key': 'fixture'}, origin='http://untrusted.example')
                     self.assertEqual(cross_origin.exception.code, 403)
                     record = settings_request({'action': 'read', 'key': 'fixture'})
+                    self.assertNotIn(['reasoning_budget_tokens'], [field['path'] for field in record['fields']])
                     browser_api = f'http://127.0.0.1:{port}/api/qode/browser'
                     def browser_request(client=opener, origin=None):
                         headers = {'Content-Type': 'application/json'}
@@ -505,6 +508,7 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         browser_request(origin='http://untrusted.example')
                     self.assertEqual(browser_origin.exception.code, 403)
                     inventory_models[0]['loaded_instances'] = [instance('fixture')]
+                    inventory_models[0]['loaded_instances'][0]['config']['reasoning_budget_message'] = ''
                     time.sleep(.25)
                     if os.environ.get('QODE_TEST_BROWSER') == '1':
                         from local_harness.browser import executable, runtime_directory
@@ -535,6 +539,12 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                             matching = [request for request in browser_model_requests if mode_marker(request) == marker]
                             self.assertEqual(len(matching), 1, marker)
                             return {tool['function']['name'] for tool in matching[0]['tools']}
+                        for marker, effort, budget in [('budget', 'medium', 64), ('off', 'none', None), ('auto', None, None)]:
+                            requests = [request for request in browser_model_requests
+                                        if mode_marker(request) == 'REASONING_MODE_' + marker]
+                            self.assertEqual(len(requests), 1)
+                            self.assertEqual(requests[0].get('reasoning_effort'), effort)
+                            self.assertEqual(requests[0].get('thinking_budget_tokens'), budget)
                         self.assertIn('workflow', request_for('DISCOVERY_MODE_eager'))
                         self.assertNotIn('load_tools', request_for('DISCOVERY_MODE_eager'))
                         self.assertNotIn('workflow', request_for('DISCOVERY_MODE_lazy'))

@@ -3,8 +3,10 @@
 from copy import deepcopy
 
 from .coordination import model_access
+from .model_profiles import REASONING_BUDGET_EFFORTS
 from .models import ModelManager, ModelError
 from .profile_store import read_profile, save_profile, field_value, set_field
+from .shared_model import reasoning_capabilities
 
 
 def edit_model_profile(config, current, view):
@@ -18,14 +20,28 @@ def edit_model_profile(config, current, view):
             raise ModelError('Open /models and select an installed model before editing settings.')
     finally:
         manager.adapter.close()
-    saved = read_profile(config, row['key'])
+    reasoning = reasoning_capabilities(row.get('reasoning'))
+    saved = read_profile(config, row['key'], reasoning=reasoning)
     draft = edit_fields(view, 'Model defaults: ' + row['name'], saved['settings'], saved['fields'],
                         'Save defaults for this model')
     if draft is False:
         return False
-    result = save_profile(config, row['key'], draft, saved['revision'])
+    result = save_profile(config, row['key'], draft, saved['revision'], reasoning=reasoning)
     view.say('Model defaults saved. Load settings apply on reload; generation defaults apply to new chats.')
     return result
+
+
+def choose_enum(view, field, current):
+    labels = field.get('choice_labels', {})
+    disabled = field.get('disabled_choices', [])
+    return view.choose(field['label'], [(item, labels.get(item, item)) for item in field['choices']
+                                        if item not in disabled], current)
+
+
+def set_draft_field(draft, path, value):
+    set_field(draft, path, value)
+    if path == ['reasoning_effort'] and value not in REASONING_BUDGET_EFFORTS:
+        draft.pop('reasoning_budget_tokens', None)
 
 
 def edit_fields(view, title, settings, fields, save_label):
@@ -60,8 +76,7 @@ def edit_fields(view, title, settings, fields, save_label):
         if field.get('description'):
             view.say(field['description'])
         if field['type'] == 'enum':
-            value = view.choose(field['label'], [(item, field.get('choice_labels', {}).get(item, item)) for item in field['choices']],
-                                field_value(draft, field['path'], field.get('default')))
+            value = choose_enum(view, field, field_value(draft, field['path'], field.get('default')))
             if value is None:
                 continue
         elif field['type'] == 'bool':
@@ -71,12 +86,20 @@ def edit_fields(view, title, settings, fields, save_label):
                 continue
         else:
             current_value = field_value(draft, field['path'])
-            options = [(item['value'], item['label']) for item in field['presets']]
-            if current_value is not None and current_value not in [value for value, _ in options]:
-                options.insert(0, (current_value, displayed(field, current_value) + ' (current)'))
-            options.append(('custom', 'Custom value...'))
-            value = view.choose(field['label'], options, current_value)
+            options = []
+            if not field.get('unavailable'):
+                options = [(item['value'], item['label']) for item in field['presets']]
+                if current_value is not None and current_value not in [value for value, _ in options]:
+                    options.insert(0, (current_value, displayed(field, current_value) + ' (current)'))
+                options.append(('custom', 'Custom value...'))
+            if field.get('optional'):
+                options.insert(0, ('clear', field.get('placeholder', 'Model default')))
+            selected_value = 'clear' if current_value is None and field.get('optional') else current_value
+            value = view.choose(field['label'], options, selected_value)
             if value is None:
+                continue
+            if value == 'clear':
+                draft.pop(field['path'][0], None)
                 continue
             if value != 'custom':
                 set_field(draft, field['path'], value)
@@ -98,4 +121,4 @@ def edit_fields(view, title, settings, fields, save_label):
             value = view.edit_value(field['label'], current_value * scale if current_value is not None else None, hint, parse)
             if value is None:
                 continue
-        set_field(draft, field['path'], value)
+        set_draft_field(draft, field['path'], value)

@@ -1,9 +1,30 @@
 // Keep policy per request. Native DeepSeek owns every surface replacement.
+import {streamWithReasoningBudget} from './reasoning.mjs';
+
 export const COMPACTED = 'QODE_CONTEXT_COMPACTED';
 export const EXCEEDED = 'QODE_CONTEXT_LIMIT';
+const budgetEfforts = ['on', 'medium'];
+
+export function reasoningSelection(settings, model) {
+  const effort = settings.reasoning_effort ?? 'auto';
+  const option = model?.reasoning?.options?.find(item => item.value === effort);
+  if (effort !== 'auto' && !option?.native_effort)
+    throw new Error('This chat’s thinking setting is unavailable on the loaded model. '
+      + 'Choose Model default or a supported value in Chat settings. No model request was sent.');
+  const budget = settings.reasoning_budget_tokens;
+  if (budget !== undefined) {
+    if (!model?.reasoning?.budget)
+      throw new Error('Thinking budgets are unavailable on the loaded model. Clear the budget in Chat settings.');
+    if (!budgetEfforts.includes(effort) || !Number.isSafeInteger(budget) || budget < 1 || budget >= settings.max_output_tokens)
+      throw new Error('A reasoning budget requires On or Medium and must be below the maximum output tokens. Change Chat settings.');
+  }
+  return effort === 'auto' ? undefined : option.native_effort;
+}
 
 export function effectiveSettings(saved, overrides, model) {
   const settings = {...saved, ...overrides};
+  if (overrides.reasoning_effort !== undefined && !budgetEfforts.includes(overrides.reasoning_effort))
+    delete settings.reasoning_budget_tokens;
   for (const key of ['context_tokens', 'max_output_tokens'])
     if (!Number.isSafeInteger(settings[key]) || settings[key] <= 0)
       throw new Error('Invalid chat ' + key + '. Reopen Chat settings.');
@@ -15,7 +36,8 @@ export function effectiveSettings(saved, overrides, model) {
   const context = Math.min(settings.context_tokens, model.contextWindow);
   if (settings.max_output_tokens >= context)
     throw new Error('Chat output limit must be below the loaded model context. Change Chat settings.');
-  return {...settings, effective_context_tokens: context, loaded_context_tokens: model.contextWindow};
+  return {...settings, effective_context_tokens: context, loaded_context_tokens: model.contextWindow,
+    native_reasoning_effort: reasoningSelection(settings, model)};
 }
 
 export function compactionView(engine, settings, route) {
@@ -77,7 +99,8 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
   }
   async function* stream(options, next) {
     if (options.provider !== 'qode-local' || !isAgentRequest(options) || options.purpose !== undefined) {
-      yield* next(); return;
+      yield* streamWithReasoningBudget(options.model, undefined, next);
+      return;
     }
     const agent = getAgent(options.sessionId);
     const snapshot = agent && getSnapshot(agent);
@@ -133,7 +156,7 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
       return;
     }
     let succeeded = false;
-    for await (const chunk of next()) {
+    for await (const chunk of streamWithReasoningBudget(options.model, settings.reasoning_budget_tokens, next)) {
       if (chunk.type === 'finish' && !['error', 'aborted'].includes(chunk.reason.kind)) succeeded = true;
       yield chunk;
     }

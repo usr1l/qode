@@ -1,6 +1,239 @@
 # Qode: current handoff
 
-Updated 2026-11-08. Verify Git and live service state before relying on observations.
+Updated 2026-11-11. Verify Git and live service state before relying on observations.
+
+## Accepted-work consolidation, 2026-11-11
+
+Consolidated the seven unique commits from the model-profiles report and
+reasoning-controls tips, preserving their common history and author metadata.
+Retained both additive handoff sections. The follow-up fixes close terminal
+resources and restore signals when monitor construction/start fails, and keep
+malformed image Markdown intact without rescanning nested open brackets.
+README now distinguishes the implemented per-chat guard from the original
+headroom mismatch and retains the limits of estimated accounting.
+
+Fresh required checks passed: 422 default tests, 351 active passes and 71 opt-in
+skips; Python compilation; Node model-service checks; Bash syntax; whitespace;
+and the image projection checks. Full controlled native/browser discovery ran
+422 tests with 420 passes and two PTC failures caused by the acceptance runtime
+being placed under /tmp, which native workspace-write sandboxing replaces.
+Moving that fresh runtime outside /tmp preserved native permissions; both failed
+checks and the related selective-SDK check then passed (three targeted checks).
+The original full run is not reported as wholly passing. All other native checks
+passed, including both compositions, approvals, interruption, resume, reasoning
+controls, native compaction and actual Chrome UI checks. Tested Python 3.13.1,
+Linux Node 22.20.0 and pinned DeepSeek 0.2.1-rc.5, freshly installed from the lock
+and reproduced from reviewed guarded patches, including reasoningPayload.
+No user runtime was patched and no live model evaluation or model operation ran.
+
+Before consolidation, deleted the 27 explicitly rejected local branch refs plus
+40 additional refs already merged into dev. All 44 associated worktrees were
+detached at their existing HEADs. Exact index, staged/unstaged diff and untracked
+fingerprints remained unchanged, including the three historical staged snapshots.
+Ten branches remained at that checkpoint. Private branch-tip inventory, verified
+history bundle and preservation results are under
+.git/qode-maintenance/20261111T233753Z/. No remote branches were deleted.
+The primary checkout's edits and paused scripts/dev_runtime remain preserved;
+the later unrelated tests/test_time_context.py edit is excluded from release.
+
+## Six-model single-chat benchmark, 2026-11-10
+
+See the [six-model report](benchmarks/model-profiles-2026-11-10.md) for original
+settings, candidate measurements and rejected configurations. On Qwen3.5 9B
+Q8_K_XL at fixed 8% offload and one slot, the median cold prefill of about 3,500
+tokens fell from 46.701 seconds at 512/128 evaluation/physical batch sizes to
+7.167 seconds at 1024/1024. Placement and cache trials followed that batch test.
+
+The profile store saved Qwen3.5 9B BF16 at 32K with 90% GPU offload, Qwen3.8
+27B UD-Q4_K_M at 64K with all trunk FFNs on CPU and bundled MTP2, and Qwen3.5
+9B Q8_K_XL at 128K with 16% GPU offload and Q8 KV on GPU. All three use one
+slot, 1024/1024 batches and one recurrent checkpoint. Normal reloads reproduced
+each full tested SDK configuration. Q8_K_XL was the final sole loaded instance,
+idle with queue and reservations empty and 7.225 GiB free Windows RAM and
+0.853 GiB free VRAM. Doctor exited zero with no unresolved inference.
+
+The Q6 candidates failed exact command scope before later passing their unit
+tests. The downloaded community Qwen3.8 9B Q8_0 file was verified at 9.786 GB.
+Its tuned candidates stopped incomplete after command or file scope failures.
+The 27B Q5 candidate passed scores and arithmetic and ran all three permitted
+coding tests successfully. The RAM guard stopped its coding turn at 1.941 GiB
+free before completion, leaving recall and vision unevaluated. These candidates
+were excluded from the saved profiles. Serving tests reached about 9K input
+tokens with one chat at a time. Full-window behavior and concurrency remain
+unverified.
+
+Default discovery completed 415 tests with 304 passes and 111 skips. The
+model-service behavior check passed.
+
+## Per-chat reasoning controls and preset screen, 2026-11-10
+
+The local `feat/reasoning-controls` worktree implements capability-based
+reasoning choices in terminal `/effort`, Chat settings and model defaults.
+The initial implementation commit is `e1bac24`. The private DeepSeek adapter
+was updated to the tested, version-matched patch. Fresh launches from this
+worktree use the new controls. The running managed web service picks them up
+when next started from the feature worktree.
+
+See [the model test results](MODEL_TESTS.md#november-10-reasoning-caps-and-batch-checks)
+for the six variants and 48 structured requests. All 36 capped calls used the
+exact selected cap and completed. Only the 9B distill at 256 solved both fixtures.
+The copy checks passed on the reviewed 1024/1024 batch pair for five variants
+and 2048/1024 for the distill. The Q5 64K preflight declined and the guarded
+8K comparison passed its load and copy checks. These observations cover one
+sample per model, cap and fixture.
+
+The default suite passed 351 active tests with 71 expected skips. Targeted
+checks covered persistence, payload admission, observed usage, JavaScript
+syntax and native behavior. The controlled Chrome test passed with actual
+preset selection. Two guarded native headless Q8 smokes returned the exact
+marker. Off reported zero reasoning tokens. The 64-token cap reported 59 and
+completed normally. The smokes used an isolated session store and the real
+coordinated relay. They took 6.744 and 14.405 seconds at the request observer.
+
+The exact prior Qwen3.5 9B Q8_K_XL 128K load configuration was restored under
+a new instance ID. Saved configuration bytes matched the baseline. The final
+smoke verified idle, queue zero and no reservations, and doctor reported no
+unresolved inference. Evidence is under
+`~/outputs/qode-reasoning-presets-2026-11-10/`.
+
+## 27B single-chat optimization complete, 2026-11-09
+
+See [the final benchmark report](benchmarks/qwen38-27b-speed.md) and its
+[205-record ledger](benchmarks/qwen38-27b-attempts.csv). Physical input batching
+reduced short cold prefill from 77.879 to 22.961 seconds. The clean controlled
+scores pair passed at 480.882 seconds originally and 180.396 seconds with hybrid
+placement, bundled MTP2 and one recurrent checkpoint. This is one task pair,
+not a universal speedup or the profile currently loaded.
+
+Host memory declined during testing. The final loaded temporary profile uses
+checkpoint zero and passed the same fixture in a later 265.701-second standalone
+smoke. Directed actual-API retrieval passed in 185.595 seconds. Unrestricted
+source-hint prototype C completed in 361.151 seconds with all seven factual rows
+correct; its original strict FAIL remains because it expanded one source team
+name. The separate alias review adds qualification, not paired speed credit.
+The earlier home/away reversal, missing-evidence interruption, inactive-hint
+probes, resource cancellations and vision encoder-observability gap remain in
+the report. No concurrency or full-window quality claim is supported.
+
+At 19:53 UTC the sole loaded model exactly matched the tested profile: 64K,
+one slot, evaluation/physical batch 1024/1024, 12 threads, GPU ratio 1 with all
+64 trunk FFNs on CPU, CPU KV/projector, bundled MTP draft maximum two, unified
+Q8 KV, flash attention, zero checkpoints, `--cache-ram 0`, mmap/locking/directIO
+off. Effective backend flags confirm the hybrid placement and no external draft
+model. Operation succeeded, model idle, queue zero, reservations empty. There
+was no new generation after restoration; prior inference tested this config.
+Saved configuration bytes match the original SHA-256
+`82059c30f1d803ad8458a2c3e32a88ea2d168e0875f1f8dcbd37d5f783166915`.
+No permanent profile default was saved. The restored load sampled minimum
+2.244 GiB available host RAM and 0.858 GiB VRAM, close to the 2/0.5 GiB guards.
+
+Final checks: 415 default tests, 346 passed and 69 expected opt-in skips;
+38 native regressions passed; seven focused source-hint and four focused
+HTTP/configuration checks passed. Model-service behavior, compilation, Bash
+syntax and whitespace passed. Private runner checks passed 95/95; private
+quality checks passed 56 with one skip. Native regressions used controlled
+providers, separate from the live inference in the report. Doctor exited zero
+and reported no unresolved inference. Existing interfaces, drafts, settings,
+histories, weights and unrelated `scripts/dev_runtime/` were preserved.
+
+Runtime commits `496953c` and `bb74338` are local on
+`perf/qwen38-27b-optimization`. Fresh Qode processes load the shared retrieval
+changes; existing managed web needs its normal idle restart after drafts are
+saved. No interface restart, merge, push or deployment was performed. Private
+raw evidence and exclusive/hash-checked export remain under
+`~/outputs/qode-27b-speed-2026-11-09/`. The conventional decode aggregate was
+accidentally overwritten during private reporting; intact per-trial files support
+only the explicitly derived descriptive result. Main controlled-task evidence
+is unaffected, and original failed/corrupted artifacts remain preserved.
+
+## Dated NBA source candidates, 2026-11-09
+
+The shared retrieval policy now appends a bounded, explicitly unfetched ESPN API
+candidate after successful local NBA-score searches with one unambiguous explicit
+date. Original engine sources, RSS, preview blocks and full spills remain intact.
+The agent still owns source selection and fetching under native permissions.
+Unknown terms, contradictory dates/weekdays, ranges, predictions, player/boxscore
+queries and batches of four or more queries receive no hint. The append is at
+most 512 characters; the tested block is 329. Registration occurs once in each
+agent's own native context after preset spill hooks mount, and native disposal
+removes the hook. No second loop, automatic fetch or reasoning override was added.
+
+The live private prototype used the unchanged search-based task and normal model
+reasoning. It reached the complete API index in three model calls and completed
+in 361.151 seconds. Independent review verified all seven team-score associations,
+home/away assignments, dates, statuses and citations. Its original strict grade
+remains FAIL because it expanded source label `LA Clippers` to `Los Angeles
+Clippers`. An [official NBA page](https://www.nba.com/clippers/company/careers) uses both names. Adoption
+accepts that naming variation for the factual-score task; it does not promote the
+strict grade or award paired speed credit. An earlier unrestricted run reversed
+all seven home/away assignments and remains failed. Two unactivated phrase-matcher
+probes were stopped normally and receive no completion credit.
+
+All seven focused source-candidate checks passed with controlled providers,
+including actual native terminal/web byte equivalence, original permissions,
+repeated-search isolation and native listener disposal. Default discovery passed
+346 active tests with 69 expected opt-in skips (415 discovered). The 38-check
+native lifecycle/permission/image/scoreboard regression batch passed. Model-service
+behavior, compilation, shell syntax and whitespace checks passed. These native
+regressions used simulated providers, not inference. Existing interfaces and drafts
+were preserved; fresh processes load the updated composition.
+
+## Complete NBA scoreboard retrieval, 2026-11-09
+
+Implemented on `perf/qwen38-27b-optimization`, based on `6d87a21`. The live
+27B optimization probe exposed missing evidence: native HTTP cut a 167,749-character
+ESPN response at 100,000 characters, and native file reads cut its minified line
+at 2,000 characters. The last two games were absent from retained source. The
+owned probe was interrupted for that proven data-loss failure and receives no
+completion-time credit; normal cleanup established idle and zero reservations.
+
+Shared launch configuration now retains 200,000 HTTP characters, matching the
+native web formatter limit while preserving its 5 MB byte bound, SSRF checks,
+redirect limits, cancellation and permissions. After native spill retention, a
+strict dated official NBA JSON parser appends every game's IDs, raw timestamps,
+status and away/home scores. The whole index must fit 4,096 characters; invalid,
+truncated, ambiguous or oversized input gets no index. Existing preview blocks,
+canonical values and full spills stay intact. Both terminal and Standard web
+use this shared implementation. The captured seven-game index is 2,359 characters.
+
+Verification: default discovery passed 345 active tests with 63 expected opt-in
+skips (408 discovered). Model-service behavior, Python compilation, shell syntax
+and whitespace checks passed. Four focused native HTTP/configuration checks,
+the new terminal/web projection and denial checks, and all five existing native
+image-preview regressions passed using controlled providers. The first valid-source
+fixture observed the inner native render rather than the final model-facing
+decision; correcting that observer verified both affected compositions. No live
+model inference belongs to those checks. A live direct official-API request passed
+all seven facts and source/canonical/spill checks in 185.595 seconds with the
+complete index visible to the model. This is a directed-source smoke, not an
+unrestricted-search or paired-speed result. Existing interfaces and drafts were not
+restarted. Private evidence: `~/outputs/qode-27b-speed-2026-11-09/`.
+
+## Terminal cleanup on interrupted exit, 2026-11-08
+
+Implemented on `fix/terminal-cleanup`, based on dev `6bd33a0`. An interrupt during
+the passive model monitor's shutdown could previously skip renderer cleanup,
+leaving the shell prompt inside Qode's alternate screen. Full-screen shutdown
+now closes the renderer first and ignores additional SIGINT/SIGTERM signals only
+during the existing bounded cleanup waits. Nested finally blocks close the
+monitor and restore the previous signal handlers even when startup, chat or a
+cleanup step raises. The original SIGTERM exit status remains 143.
+
+The new regression failed on the original implementation and passes with the fix.
+Real isolated PTYs cover Ctrl+D, `/exit` and SIGTERM, with repeated SIGINT/SIGTERM
+during both cleanup steps. They verify exact terminal input-mode restoration,
+alternate-screen exit, mouse/paste reporting shutdown and cursor visibility before
+shell output. Separate failure fixtures cover startup, chat and both cleanup
+steps. All fixtures use temporary state and a controlled monitor, without inference.
+
+Verification: default discovery passed all 343 active tests, with 56 expected
+opt-in skips (399 discovered). The installed native full-screen follow-up/draft
+test also passed with a controlled provider. Python compilation, model-service
+behavior, Bash syntax and whitespace checks passed. Socket-using checks ran outside
+the restricted sandbox. No manual Windows Terminal walkthrough or live LM Studio
+inference ran. Existing interfaces, drafts, settings, histories and models were
+preserved, along with unrelated `scripts/dev_runtime/`. A fresh `qode` process
+imports the fix; no existing interface was restarted.
 
 ## Native clock integration, 2026-11-08
 
