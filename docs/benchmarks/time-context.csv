@@ -1,0 +1,7 @@
+case,turn,date,surface,revision,prompt_kind,reviewed_quality,quality_note,elapsed_seconds,timing_boundary,input_tokens,output_tokens,reasoning_tokens,actual_evaluated_input_tokens,prefill_seconds,generation_seconds,tool_calls,cleanup_verified,evidence_summary
+terminal-a,1,2026-11-08,terminal,59d21e7,date,fail,Wrong weekday; initial grader missed it,26.019785,submit_to_cleanup,1442,113,92,1442,10.405050,13.890690,0,True,terminal-a-summary.json
+terminal-a,2,2026-11-08,terminal,59d21e7,time_zone,pass,Correct sampled date/time and any weekday or AM/PM claims,31.621281,submit_to_cleanup,1573,150,100,1573,10.628520,19.274940,0,True,terminal-a-summary.json
+terminal-b,1,2026-11-08,terminal,539cd3f,date,pass,Correct sampled date/time and any weekday or AM/PM claims,26.908979,submit_to_cleanup,1449,116,96,1449,10.940090,14.414730,0,True,terminal-b-summary.json
+terminal-b,2,2026-11-08,terminal,539cd3f,time_zone,pass,Correct sampled date/time and any weekday or AM/PM claims,31.087521,submit_to_cleanup,1582,138,96,1582,11.655770,17.683700,0,True,terminal-b-summary.json
+web-a,1,2026-11-08,web,539cd3f,date,pass,Correct sampled date/time and any weekday or AM/PM claims,28.102028,enter_to_completion_poll,2022,108,79,2022,14.025450,13.671280,0,True,web-a-summary.json
+web-a,2,2026-11-08,web,539cd3f,time_zone,pass,Correct sampled date/time and any weekday or AM/PM claims,34.917366,enter_to_completion_poll,2158,147,101,2158,14.949390,19.612770,0,True,web-a-summary.json

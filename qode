@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+QODE_SCRIPT="$(readlink -f -- "${BASH_SOURCE[0]}")"
+exec python3 "$(dirname -- "$QODE_SCRIPT")/cli.py" "$@"

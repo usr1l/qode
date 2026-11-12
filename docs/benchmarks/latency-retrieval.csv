@@ -1,0 +1,5 @@
+case_id,surface,variant,elapsed_s,prefill_s,decode_s,evaluated_prompt_tokens,output_tokens,reasoning_tokens,passed,evidence
+hygiene-baseline-terminal-a,terminal,baseline,222.075,39.053,180.155,5550,1249,761,True,hygiene-baseline-terminal-a/result.json
+hygiene-candidate-terminal-a,terminal,candidate,126.64,19.39,105.361,2861,773,208,True,hygiene-candidate-terminal-a/result.json
+hygiene-candidate-web-a,web,candidate,113.35,25.804,86.819,3524,677,163,True,hygiene-candidate-web-a/result.json
+hygiene-baseline-web-a,web,baseline,150.061,44.858,104.584,6215,759,199,True,hygiene-baseline-web-a/result.json

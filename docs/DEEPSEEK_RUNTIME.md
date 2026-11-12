@@ -1,0 +1,509 @@
+# DeepSeek Harness integration
+
+Qode launches the native DeepSeek Harness web and headless profiles. Its initial
+terminal UI presents successive headless tasks as one interactive chat. It does not
+embed a second agent loop or reimplement DeepSeek's tools, approvals, sandbox,
+compaction, workspace picker, image composer, or session persistence.
+
+The tested private distribution is `@deepseek-ai/dsh` 0.2.1-rc.5, installed by
+`setup.sh` or `qode harness configure`. Its dependency lock is under
+`scripts/deepseek_runtime/`. Startup never downloads packages. A version change
+requires adapter verification. Upstream is a developer preview with breaking
+changes: https://github.com/deepseek-ai/deepseek-harness.
+
+## Process and configuration ownership
+
+`deepseek_launch.py` creates a private per-launch JSON/YAML overlay. It selects
+`qode-local`, sets the installed models' context/output metadata, configures Chat
+Completions through an ephemeral loopback relay, and disables provider retries.
+The overlay is deleted after the child exits. Ordinary native profile files stay
+under `state_dir/deepseek/profiles/`; Qode does not overwrite user plugin patches.
+Explicit launch overlays take precedence for Qode's provider/default selection.
+The native web owns each conversation's model selection. Headless uses the explicit
+default selection on every turn, including resume, while retaining native history.
+The terminal passes its client selection explicitly so later global load-journal
+changes cannot override a choice made in that terminal.
+
+`model_catalog.py` builds one per-launch catalog from `ModelManager.inventory`
+for both web and headless profiles. It groups configured native preset aliases,
+excludes embeddings, and provides readable names, quantization, loaded status,
+and declared vision support. `model_display.py` supplies shared names, retaining
+precision and variant tags, and orders variants by file size within each model.
+These are display labels; the exact download keys and loaded instance IDs still
+route requests. Terminal `/models` presents names and selection controls without
+statistics. `qode models` separates model capacity from reported loaded context;
+`qode models --details` exposes identifiers and raw load settings. Loaded
+settings come from the same inventory snapshot, not a second REST catalog read.
+Context metadata advertises physical loaded capacity. Inference verifies the
+actual SDK instance, canonical key and capacity independently of prospective
+load defaults. All downloaded language models remain discoverable,
+including ones that cannot serve the configured context yet. A failed inventory
+read fails launch explicitly, rather than silently supplying a one-model list.
+
+All local conversations share the sole loaded language-model instance. The relay's
+`/v1/models` returns live provider metadata for that instance plus shared display
+state. Zero or multiple loaded instances block inference. Terminal `/models`
+explicitly loads through `ModelOperations` after confirmation and any memory-warning
+acknowledgement. A loaded entry with incompatible settings offers an explicit reload.
+The browser shows live shared status; loading still uses terminal `/models` or
+`qode load MODEL`. Switching preserves native session IDs and conversation history.
+
+`shared-model/` runs in both native launch modes. It refreshes metadata every two
+seconds and before local requests, using the pinned Loader's validated volatile
+provider-update mechanism. The pi-ai adapter freezes in-flight calls. The plugin
+updates assembled model metadata and the outgoing local route; the relay rechecks
+identity/readiness under shared model access and validates explicit per-thread
+output and temperature. A change racing request assembly fails visibly without retry. This
+integration depends on DeepSeek 0.2.1-rc.5's internal volatile-config API and requires
+native tests when upgrading it. No user runtime configuration is rewritten.
+
+The web `ui-model-selection` contribution is replaced by the Qode shared-model
+control. Its authenticated `/api/qode/model-state` route uses native Connection
+authorization. Existing session model metadata follows the loaded instance; all
+local routing remains enforced in shared runtime code, including hidden sessions.
+Terminal polling uses the same shared-state formatter. Neither poller loads weights
+or sends prompts, and unavailable status clears the old loaded-model label.
+
+Model operations retain their shared phase and SDK progress snapshots. Terminal
+loading now renders those in a temporary progress panel, with real percentages
+only during loading and indeterminate animation during unload/verification/cleanup.
+The plain terminal and `qode load` share the formatting; native web loading still
+uses that CLI path, without an in-page progress panel. Presentation polling does
+not alter model ownership, cancellation deadlines or uncertain-outcome recovery.
+
+The web presets and headless base mount separate compaction trees. Qode's
+`thread-settings/` plugin reads each conversation's validated preferences through
+`scripts/thread_settings.py`, snapshots them per turn, and sets native output and
+temperature. Its authenticated `/api/qode/thread-settings` route verifies native
+session identity before editing a settings-only sidecar.
+
+After native request assembly, an `llm/stream` guard measures the complete admitted
+surface. A scoped view of the installed BasicCompactionEngine supplies the chat's
+context ceiling and appropriately sized headroom without mutating shared services.
+Native compaction owns durable summaries; successful reduction permits bounded
+request rebuilding. The guard rejects an uncompactable oversized request before
+provider dispatch. Summaries use the currently loaded model after a global switch.
+Token counts remain native estimates. This replaces the unsuitable 65,536-token
+headroom identified in [the defaults audit](DEFAULTS_AUDIT.md). Provider retry zero
+still does not disable native compaction/image recovery workflows.
+
+`model_relay.py` reuses `http_relay.py`. It holds shared access before readiness
+checks until request cleanup, preserves valid explicit per-thread output and
+temperature (defaulting omitted fields for other callers), and keeps
+the upstream fixed. Incoming cloud credentials are discarded. Optional
+`QODE_MODEL_API_KEY` authenticates only to the local server. The relay forwards
+tool schemas/results without an allowlist. A lost final response retains an
+uncertain inference record, even if DeepSeek says the local task was interrupted.
+
+The web process alone holds the browser lease. Headless tasks hold no lifetime
+lease and can run concurrently. The parent owns the child process group, forwards
+signals, waits for exit, and closes all relay workers. Startup does not load models.
+
+## Shared model settings editor
+
+`model_profiles.py` resolves canonical per-model defaults for inventory, loading,
+readiness and provider metadata. `profile_store.py` validates and transactionally
+saves user edits with backups and per-model revision checks. Terminal `/model-settings`
+uses `profile_editor.py`; native web Settings has a **Local model defaults** page
+provided by `scripts/deepseek_runtime/model-settings/`. This local extension is
+inserted through the native launch overlay and uses the installed React/slot API.
+It has no additional npm dependencies and does not replace the native settings UI.
+
+The web extension registers `/api/qode/model-settings` through native Connection,
+which supplies authentication, owner access and Host/Origin checks. Only cataloged
+model keys and read/save actions are accepted. A bounded structured-argument Python
+bridge calls the same store as terminal. The helper inherits only basic process
+environment values; no model request, shell evaluation or permission change occurs.
+Helpers are tracked and stopped during disposal. The ten-second helper timeout
+bounds file access, not generation. Native Models/provider editing remains separate.
+
+Saving preserves user changes for future loads. It never reloads a model or changes
+an existing request's catalog. Terminal `/models` refreshes saved profiles and can
+explicitly reload through the coordinator. For web, use `qode load MODEL` for changed
+load settings. Provider metadata refreshes automatically. Existing conversations retain saved settings. Numeric
+fields in both interfaces use common presets plus custom entry, with explicit save.
+GPU offload uses shared percentage display metadata; both editors convert custom
+percentages to the existing SDK ratio without changing storage or loading policy.
+See [configuration](CONFIGURATION.md#editable-model-defaults) for precedence and fields.
+
+### Local request context
+
+Qode mounts `@deepseek-ai/dsh-time-context` in both host compositions. The pinned
+headless base and Minimal web preset otherwise omit it. Standard, PTC and Creator
+already mount native clock instances; trusted source metadata deduplicates those
+readings at the pre-step boundary. User text resembling a reading cannot suppress
+the clock. No new tool schema or permission grant is involved.
+
+With `QODE_TIME_CONTEXT=1` and routed provider `qode-local`, a version-guarded
+private patch samples every turn's first step. Later tool steps retain the native
+ten-minute refresh interval. The timestamp includes the system-computed weekday.
+A validated browser timezone takes precedence; otherwise the process's system
+timezone is explicitly identified. Mixed browser timezones retain native
+clarification behavior. Rejected or cancelled pre-steps do not add a reading.
+
+Native snapshots and projections remain authoritative. Readings append to the
+conversation; earlier timestamps and the system prefix are not rewritten.
+They describe preparation time, not continuous time or response-completion time.
+Other providers retain native refresh and missing-browser-zone behavior. Existing
+terminal and web processes need a restart after preserving drafts to adopt the
+launch flag and composition. See [clock verification](benchmarks/time-context.md)
+and `tests/test_time_context.py` / `tests/test_time_context.mjs` for coverage.
+
+The [November 6 efficiency audit](EFFICIENCY_AUDIT.md) compares measured terminal,
+Standard web and PTC payloads, live cache boundaries and thinking behavior with
+Codex's documented architecture. It contains proposed experiments, not adopted
+runtime changes. Terminal and web share catalog policy but retain different
+native instructions; one PTC schema can still embed a large tool SDK.
+
+Before Qode's on-demand loader, controlled captures with the pinned 0.2.1-rc.5 runtime found 26 tool definitions
+in the headless profile (21,565 bytes of compact JSON) and 32 in Standard web
+(29,761 bytes). Each captured initial turn, follow-up and tool continuation sent
+the same complete schema set in `tools`, alongside system instructions and active
+history in `messages`. These are JSON sizes, not tokenizer measurements. The model
+receives names, descriptions and parameter schemas, not tool implementation code.
+
+Native compaction can shorten active history but does not remove these definitions.
+The local OpenAI-compatible completions route does not advertise native tool-update
+support; the pinned dispatcher strips deferred-loading flags on that route. Merely
+adding `deferLoading` therefore does not reduce its catalog. Request repetition
+does not prove repeated prefill computation; LM Studio cache reuse was not measured.
+Qode now mounts `scripts/deepseek_runtime/tool-discovery/` through the shared
+launch overlay. On demand is the default for headless and Standard web agents;
+All tools restores the baseline catalog. Other presets, PTC and subagents keep
+their native compositions. Unknown custom tools remain visible; an existing
+custom `load_tools` or `search_tools` registration keeps the full catalog without being shadowed.
+
+The plugin filters known optional schemas and their matching prompt sections in
+the native `system-prompt/assemble` waterfall, before header persistence and
+token accounting. Required instructions, runtime contexts and native skill
+loading remain intact. The six built-in core tools are `read`, `skill`,
+`web_search`, `web_fetch`, `search_tools` and the compatible `load_tools` loader.
+Coding and jobs, planning, images, structured questions and presentation now join
+the existing browsing/goals/delegation/scheduling bundles. Job instructions travel
+with the coding tools. Active plan restrictions and general web file-link rules
+remain in the prompt. Only the exact pinned native `present` usage paragraph is
+deferred; unrecognized text is preserved.
+
+`search.mjs` ranks registered names/descriptions and curated group keywords locally.
+A 1-256 character query selects at most two matches; exact tool names resolve to
+their bundle (or report an already-visible tool). It loads matching bundles during
+the same call, without remote search, another model, or implementation/schema text
+in its index. Empty, invalid and unmatched queries do not expand the catalog.
+`load_tools` offers explicit group selection. Both share one activation path and
+native session projection, so concurrent selections and repeated loading preserve
+the union without granting execution rights. A monotonic native guard rejects
+direct calls absent from the admitted header, including calls issued in the same
+batch as discovery. Workflow nested dispatch and native permissions stay upstream.
+
+Selections use `appendPluginRecord` and a validated host-only session projection;
+arbitrary custom required event types would break native resume. Missing records
+permit rediscovery, including after native format migration. No second history
+store or source patch is involved. The reader remains mounted in eager mode so
+rollback preserves existing histories and selection records. Per-turn preferences
+are shared with context enforcement and refresh on the next idle/turn boundary.
+Loaded definitions still accompany subsequent Chat Completions requests. Adding
+schemas may invalidate the local template prefix; no append-only cache behavior
+or latency gain is assumed. Native-provider tests and live-model results must be
+reported separately.
+
+### Retrieval loops and tool output
+
+Native `web_search` and `web_fetch` remain in the core catalog. The shared
+`web-search/` plugin registers the `qode-bing-rss` search provider through
+`ctx.web.registerSearchProvider`; the launch overlay selects it alongside native
+anonymous HTTP fetch (`http`). It retrieves Bing RSS through `ctx.web.fetch`, then
+uses the bounded Python RSS parser to return titles, source URLs, snippets and
+available dates. It creates no browser worker or auxiliary model request and
+requires no search API key. See [web research](WEB_RESEARCH.md) for limits and
+verification. Installed native dependencies and the runtime lock are unchanged.
+
+The `browsing` discovery group now holds interactive `browser` and its matching
+instructions. Existing saved group names remain readable; saved selections keep
+their scope. Default instructions prefer search/fetch for factual research and
+reserve browser tools for interaction, sign-in, screenshots or JavaScript content.
+All tools/PTC/custom compositions retain their existing catalog policy. Browser
+actions and permissions remain unchanged. Native web settings still own explicit
+provider changes; no search-provider retry or fallback is added.
+
+The shared `retrieval-policy/` plugin uses native `tools.guard`, `tools/result`
+and `agent/pre-step` hooks. Each local-provider agent gets a fresh budget on
+`turn/start`: at most two identical retrievals and 12 total retrieval attempts,
+with a stop after three consecutive failed or empty results. Failure checks use
+tool errors, exit/status codes, empty search results and narrow error-only response
+patterns. Browser navigation returns its actual HTTP status. Successful retrieval
+resets the consecutive-failure count. Native guards only deny; they grant no
+permission. Already admitted actions retain native completion/cancellation handling.
+The next step ends with `QODE_RETRIEVAL_STOP` instead of another inference request.
+Native history and a subsequent user follow-up remain available.
+
+Classification covers browser search/open, web fetch/search, common curl/wget
+commands and recognizable Python/JavaScript HTTP calls. It is a bounded heuristic,
+not a complete network detector or permission boundary. Changed shell syntax,
+background jobs, unrelated tools and semantic reasoning loops can fall outside it.
+The native search tool's `queries` array is normalized for repeated-call detection;
+a multi-query tool call consumes one retrieval attempt in this heuristic budget.
+The budget also limits valid long research turns; a user follow-up starts a fresh
+budget. PTC nested retrievals share their calling agent's budget. No model-driven
+retry, generation timeout, custom agent loop or automatic history rewrite is added.
+
+The plugin mounts the pinned native `dsh-spill-policy` at `maxInlineTokens: 2048`.
+Native storage retains the complete formatted result while model-facing content
+gets a head/tail preview and a real retrieval locator. Canonical tool values and
+PTC program access remain intact; native paginated `read` is exempt. Native policy
+keeps the original content and logs a warning if safe spilling/pricing fails, so
+this is not an absolute request-size guarantee. It does not shrink older tool
+results already in a saved conversation. Test fixtures verify both native launch
+compositions, private recoverable output, repeated and distinct retrieval limits,
+failure stops and subsequent turns. Live-model answer quality remains separate.
+
+`retrieval-policy/web-images.mjs` installs an outer post-execution projection
+after native spill registration. It waits for native acceptance and spill
+retention, then omits complete base64 data-image destinations only from text
+blocks of successful, top-level local-provider HTML fetches. Alt labels and
+titles remain. HTTP/FTP URL spans, canonical values, existing additional
+contexts, full spill bytes and locators remain unchanged. Code-bearing HTML is
+excluded as a whole because a retained tail can lose its opening code fence.
+Blocked/error results, non-HTML results, nested dispatch and value-replacement
+decisions are excluded. Clipped image destinations and previously omitted facts
+are not reconstructed. Controlled tests cover native terminal and Standard web;
+they establish projection preservation, not live latency or answer quality.
+
+## Narrow private runtime patches
+
+Upstream has a mandatory five-minute provider-idle watchdog and its OpenAI SDK
+interprets zero as an immediate timeout. `deepseek_runtime.py` adds an explicit
+zero/no-timeout setting to those paths. The provider uses zero; nonzero behavior
+is preserved. The Node preload sets HTTP headers/body timeouts to zero while
+retaining a ten-second connection timeout. SDK retries are already zero upstream;
+the profile also sets agent retry count to zero. Background model-generated
+session titles are disabled because that plugin has a separate fixed deadline;
+DeepSeek's fallback titles remain available.
+
+A further scoped patch makes native automatic compaction callbacks defer only
+for `qode-local` requests when Qode sets `QODE_THREAD_CONTEXT=1`. This covers both
+headless and separately constructed web preset engines, preserving automatic
+compaction for other native providers. Qode's per-thread guard then owns automatic
+triggering while retaining the native compaction implementation and history format.
+Native manual compaction delegates through the same scoped conversation policy,
+using the current loaded model and preserving native maintenance, cancellation
+and history ownership. A scoped marker prevents recursive delegation.
+
+The per-chat settings plugin snapshots reasoning with the other generation
+settings. LM Studio capabilities come from the exact loaded descriptor. The
+native pi-ai effort mapping omits the parameter for Model default, sends
+`reasoning_effort: "none"` for Off and maps the binary On choice to
+`"medium"`. Graded choices retain the model's advertised values.
+
+The pinned adapter passes an optional request callback to pi-ai for Qode's local
+Chat Completions route. During a budgeted native agent call, the callback adds
+`thinking_budget_tokens` to that request. The relay rechecks the loaded model
+and the total output limit before forwarding. Native compaction and other
+auxiliary requests use their normal provider settings. Existing private
+installations can acquire the updated patch through `qode harness configure`.
+
+Patches validate expected source text and package identity before writing, are
+idempotent, and apply only to Qode's private installation. They never modify a
+user's global runtime. Reinstalling applies them again. They do not change tool
+permissions. Telemetry is disabled with DeepSeek's supported environment switch.
+
+## Interfaces and limitations
+
+Model request completion uses native terminal events and Chat Completions finish
+reasons. A downstream disconnect after a known end does not create an unresolved
+inference record. Startup/admission and model commands can reconcile stale records
+using same-server SDK idle/queue state under exclusive access. See
+[inference ownership and recovery](CONFIGURATION.md) for the retained failure cases.
+
+Current clients inspect the legacy frontend lock with a shared probe. Simultaneous
+terminal/web admission checks can overlap; a running legacy interface's exclusive
+lock still blocks both. The separate model-access lock continues to exclude model
+changes during active inference.
+
+`qode` opens the terminal frontend in `terminal_chat.py`, using the full-screen
+`terminal_screen.py` layout where supported. Each message
+uses the shared launch/provider path with native JSON events and continues the
+returned session ID on the next turn. `/new` drops only the current session selection;
+`/resume ID` defers native validation until the next message. `/session` reports
+the identity, `/models` selects from shared inventory, `/settings` edits chat preferences; `/model-settings` saves per-model
+defaults, `/permissions` selects native sandbox/approval presets, `/status` reports configuration,
+and `/help`/`/exit` control the UI.
+The full-screen `/` menu filters supported commands, accepts arrow-key selection,
+uses Enter to run or Tab to fill, and closes with Esc. `/resume` waits for an ID;
+`/quit` aliases `/exit`. Help and input validation use the same command registry
+as the picker. Unknown commands, including `/plan`, never become model requests.
+Command discovery does not change permissions. Only the explicit `/permissions`
+selection or approval response changes the native permission decision.
+Startup shows the caller's directory and configured selection without starting
+inference. Redirected stdin requires the explicit one-shot `qode chat` command.
+Pinned prompt_toolkit handles the composer, keyboard decoding and resize on a
+rendering thread; the existing chat/launch loop retains main-thread signal ownership.
+Mouse reporting distinguishes conversation wheel events from keyboard history.
+`terminal_scroll.py` routes wheel events to the conversation viewport, ignores
+them over editable fields, and overrides coordinate-free wheel-to-arrow fallback.
+It preserves keyboard focus, drafts and read position during new output. Pickers,
+value entry and undersized layouts ignore wheel scrolling; Up/Down controls remain
+native keyboard operations. This is terminal presentation only; the native web
+composer, shared runtime and plain fallback retain their existing input handling.
+Drafts remain editable during tasks but cannot be submitted until cleanup completes.
+UI input history is memory-only; no separate conversation store or tools
+implementation is introduced. `qode --plain` and missing dependencies/unsupported
+terminals retain the readline scrollback fallback. Explicit setup owns dependency
+installation; see [terminal design](TERMINAL_DESIGN.md).
+
+Typed terminal transcript entries distinguish speakers from system notices,
+errors and tool activity. Model loading occupies a separate bordered panel.
+F2 reveals detailed browser startup URLs; normal startup uses a short notice.
+The terminal uses one width-aware phase/counter row and a consistent message
+gutter. Native tool starts/results supply bounded action summaries and identified
+outcomes; full arguments remain in F2 details. A task timing footer measures the
+terminal turn through cleanup and preserves its actual outcome. These are terminal
+presentation changes; native web retains its own tools/process/duration views.
+The web-only `interface-presentation` plugin styles native chat flow attributes
+with speaker labels, smaller activity text and separate notice borders. It does
+not replace native components, event ownership or controls. See terminal design
+for typography, color and resize behavior.
+Activity framing belongs to the native settled-turn disclosure button. Its empty
+live wrapper has no caption, padding or border, preserving native collapse/layout
+behavior during generation.
+
+`process_output.py` drains both child pipes through selectors, caps individual
+lines at 1 MiB and decodes split UTF-8 only at line boundaries. Invalid/oversized
+events stop the owned child with normal cleanup and an explicit error. The UI
+sanitizes terminal controls in events and diagnostics. Native JSON text events arrive
+at committed steps. The shared `task-progress` plugin additionally observes native
+`agent/assistant-stream` frames and emits bounded `qode_stream` display events only
+for headless JSON launches. It forwards text deltas, never reasoning text or tool
+arguments. The terminal renders one provisional assistant entry, then reconciles
+it with the committed text/final event without duplicating it. Abandoned attempts
+are removed from the full-screen display; plain scrollback marks their text as
+discarded. Native interrupted commits remain labeled interrupted. A child exit
+without settlement discards its provisional display. Neither display events nor
+progress metadata create session records or change native execution.
+
+The same plugin observes step, tool, approval and turn events in both compositions.
+Terminal progress is emitted over stdout, separately from the approval socket.
+An authenticated native web GET route exposes in-memory per-agent snapshots;
+it never resumes or mounts a saved agent. The existing model-settings client
+shows progress for the currently selected native web chat and polls every 500 ms,
+aborting polling on selection changes. Counts, phases and last-activity timestamps
+come from native events. There is no progress percentage or synthetic event while
+a provider waits silently. The approval observer delegates the original decision
+unchanged; terminal permission controls retain their private transport.
+Web progress uses the native full-width `conversation.input.dock` above the
+composer, with the same side clearance and maximum width as the message card.
+Its counters wrap independently of the native toolbar. Ended turns show the
+observed turn duration instead of an increasing last-activity age. Settings/model
+controls use the native model-text collapse variables; full status and switching
+instructions remain in the model popover. Both popovers use opaque theme backgrounds
+and support Escape without submitting the composer draft. Chat settings resets
+its loading state before reopening and restores focus to its toolbar button.
+
+The final event restores a truncated answer within the line limit.
+Ctrl+C forwards to the native process group and returns
+to the prompt after cleanup. SIGTERM exits the terminal after cleanup. Session
+identity survives failed/interrupted turns; uncertain provider reservations remain
+unresolved until the existing recovery workflow verifies them. Idle chat owns no
+browser or inference lease. Each turn has a new process/catalog snapshot. Native
+headless installs the terminal's explicit model selection into the existing agent
+context, preserving earlier messages and recording the native model-change notice.
+No additional native runtime patch or conversation store is required.
+
+The terminal has no interactive question answerer or attachments. `/chats` and Left
+Arrow on empty idle input select compatible saved terminal sessions by workspace,
+show a bounded text preview and route the next task to that workspace. The model
+selection stays unchanged. Native persistence remains authoritative; history reads
+never mount user plugins or invoke inference. See [terminal design](TERMINAL_DESIGN.md)
+for read limits and native profile exclusions.
+
+### Native permissions and terminal approvals
+
+Interactive `/permissions` reads DeepSeek's native catalog, currently Read only,
+Workspace write and Full access. Full access retains explicit confirmation. An
+existing conversation changes through native `/permission` command execution and
+flushes native persistence before reporting success. A choice before the first
+message applies when the conversation is created. `/new` discards that pending
+choice and uses the native default. Reading the menu creates no conversation and
+sends no model request. This does not change the global default or another session.
+Web continues to use its existing native picker and approval service.
+
+The repository's `terminal-control` plugin answers native `approval/request`
+events over a private inherited Unix socket. It reports the native tool name,
+session/call identity, reason and correlated tool arguments. Model stdout and tool
+output cannot generate a control event. The terminal offers Reject (default) or
+Allow once; Esc rejects and Ctrl+C interrupts the task. The native service owns
+grant scope, audit events and execution. Lost/invalid answers never become approval.
+There is no new tool allowlist, prompt filter or network policy.
+
+The main thread owns decisions and signals. A control reader can withdraw a prompt
+while the UI is active; a separate bounded pipe reader keeps stdout/stderr draining.
+Control frames are limited to 256 KiB and pending display output to 4 MiB. Display
+failure reports unavailable approval rather than approving an incomplete action.
+The initial control handshake and idle permission operation each have a 15-second
+bound. Generation and human approval have no total deadline. Cleanup still follows
+the existing owned-process and unresolved-inference rules.
+
+Idle changes use a short native composition with headless startup/runner disabled,
+then acquire the native session writer through resume. They reject incompatible
+web/child sessions, different workspaces and unfinished turns. One-shot CLI tasks
+have no interactive approval answerer and retain native fail-closed behavior.
+
+### Browser and one-shot tasks
+
+The shared launch overlay mounts Qode's `browser` tool in terminal and web, plus a
+web-only authenticated Browser panel. A private worker owns the dedicated Chrome
+profile independently of native per-turn processes. Headless is the default;
+explicit headed launch uses a Linux display. Native approval services handle agent
+interactions. See [browser architecture and limits](BROWSER.md).
+
+Interactive `qode` asynchronously ensures one native browser server is running;
+`--no-web` opts out. `qode web` opens that existing authenticated loopback app or
+starts it, then exits. The managed server survives the terminal. `qode web --status`
+reports its owner/address and `qode web --stop` explicitly closes it when inference
+is idle. `--foreground` retains the previous dedicated-process lifecycle. The
+supervisor reuses the existing launch path and pinned native browser opener; it
+adds no alternative browser frontend or agent. Readiness checks the owned process
+and native token/cookie exchange. Errors leave the terminal usable, and existing
+listeners are preserved. This does not restore source watching or automatic reload.
+See [configuration](CONFIGURATION.md) for private records, limits and precedence.
+
+`qode web` opens DeepSeek's authenticated loopback web app. Open the
+complete tokenized address printed by DeepSeek. The browser exchanges that token
+for a cookie. Choose a workspace there; terminal tasks use the invoking directory.
+
+`qode chat "task"` runs one headless task and prints the final answer. Upstream
+streams reasoning diagnostics to stderr. `qode resume ID --prompt "continue"`
+continues a native DeepSeek session; `qode resume` or `qode /resume` opens terminal
+history. Adding an ID selects that session before the first terminal message.
+Use the web composer for attachments. There is no CLI attachment mapping in
+this integration. Unknown Codex session IDs are not
+converted to DeepSeek sessions. The native headless runner also rejects sessions
+carrying a web agent preset; shared history storage does not establish cross-profile
+resume compatibility. Legacy histories remain on disk.
+
+The previous custom browser, reload supervisor, Codex RPC/Responses adapter,
+branding patches, and build tooling were retired. The old browser permission and
+network controls are not DeepSeek controls. The relay coordinates only its own
+requests; it does not constrain native tools, user-added providers, or process-wide
+network access. There is no automatic hosted-model fallback.
+
+## References
+
+- [Native launch profiles](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md)
+- [Headless events and native session continuation](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md)
+- [Provider configuration](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/providers.md)
+- [Plugin architecture](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/architecture.md)
+
+Implementation decisions were checked against the installed 0.2.1-rc.5 package;
+upstream master documentation can change independently.
+
+## Explicit per-chat Coding catalog
+
+`tool_catalog: coding` seeds the coding bundle at each on-demand assembly before
+native header persistence. It adds no planning or browser tools. General uses the
+absence of this optional setting and retains its original payload. Catalog
+selection creates no tool-selection records; returning to General preserves
+previously discovered native selections and history. Both shared editors expose
+the per-chat choice. Eager, PTC and unsupported presets retain native behavior.
+General already has text web search/fetch, so a Research choice adds no capability.
+Native headless and Standard-web verification and the measured acceptance are
+recorded in [the Coding catalog report](benchmarks/efficiency-catalog.md).

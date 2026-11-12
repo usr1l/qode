@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Qode command-line interface."""
+
+import argparse
+import sys
+import subprocess
+
+from local_harness import HarnessError, RuntimeConfig
+from local_harness.state import FRONTEND_BUSY_EXIT_CODE, FrontendBusyError
+from local_harness.terminal_text import terminal_text
+
+
+def _command_arguments(arguments):
+    """Find an explicit command without treating an option's value as one."""
+    index = 0
+    while index < len(arguments):
+        value = arguments[index]
+        if value in ("--config", "--image", "-i"):
+            index += 2
+        elif value in ("--no-open", "--no-web", "--json", "--plain", "--details") or value.startswith(("--config=", "--image=")):
+            index += 1
+        else:
+            if value == '/resume':
+                return 'resume', arguments[:index] + arguments[index + 1:]
+            if value in ("chat", "web", "browser", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model"):
+                return value, arguments[:index] + arguments[index + 1:]
+            break
+    return None, arguments
+
+
+def _parser(command):
+    parser = argparse.ArgumentParser(
+        prog="qode" + (" " + command if command else ""),
+        description="Qode setup, shared model management, and DeepSeek Harness." if command != "web" else "Start DeepSeek Harness locally.",
+        epilog="Commands: setup, doctor, harness configure/verify, server start/status, models, load, unload, model recover, chat, resume, web, browser install/open/status/stop. qode opens terminal chat. qode web opens the web app. qode chat PROMPT runs one task.",
+    )
+    parser.add_argument("--config", help="Path to Qode's JSON configuration")
+    if command == 'browser':
+        parser.add_argument('action', choices=['install', 'open', 'start', 'status', 'stop'])
+        parser.add_argument('url', nargs='?')
+        mode = parser.add_mutually_exclusive_group()
+        mode.add_argument('--headless', dest='headless', action='store_const', const=True, default=None)
+        mode.add_argument('--headed', dest='headless', action='store_const', const=False,
+                          help='Open a visible Linux browser window; requires a desktop display')
+    elif command in {"harness", "server", "model"}:
+        parser.add_argument("action", choices={"harness": ["configure", "verify"], "server": ["start", "status"], "model": ["recover"]}[command])
+        if command == "harness":
+            parser.add_argument("name", nargs="?", choices=["deepseek"], default="deepseek")
+            parser.add_argument("--tools", action="store_true", help="Include a file-read tool probe in harness verify")
+        elif command == "server":
+            parser.add_argument("--bind", metavar="ADDRESS", help="Server interface IP for this start only")
+        elif command == "model":
+            parser.add_argument("--confirm-stopped", action="store_true", help="Confirm you stopped unresolved work in LM Studio")
+    elif command in {"load", "unload"}:
+        parser.add_argument("target", nargs="?", metavar="MODEL" if command == "load" else "INSTANCE")
+        if command == "load":
+            parser.add_argument("--accept-warnings", action="store_true", help="Accept the displayed memory assessment warnings")
+    elif command == "setup":
+        parser.add_argument("--no-path", action="store_true", help="Skip launcher and PATH registration")
+    elif command == "models":
+        parser.add_argument("--details", action="store_true", help="Show exact model keys, instance IDs and reported load settings")
+    elif command == "doctor":
+        pass
+    elif command == "web":
+        parser.add_argument("--port", type=int, help="Port for a new server (default: saved web_port, otherwise 8765)")
+        parser.add_argument("--no-open", action="store_true", help="Print the browser address without opening it")
+        control = parser.add_mutually_exclusive_group()
+        control.add_argument('--status', action='store_true', help='Show the managed browser server and its address')
+        control.add_argument('--stop', action='store_true', help='Stop the managed browser server when inference is idle')
+        control.add_argument('--foreground', action='store_true', help='Run a dedicated foreground server; Ctrl+C stops it')
+    else:
+        parser.add_argument("-i", "--image", action="append", default=[], metavar="FILE", help="Unsupported in CLI; use the DeepSeek web composer")
+        parser.add_argument("--no-open", action="store_true", help="Do not open a browser")
+        parser.add_argument("--json", action="store_true", help="Emit native headless events, including the session ID")
+        parser.add_argument("--plain", action="store_true", help="Use the simple scrollback terminal interface")
+        parser.add_argument('--no-web', action='store_true', help='Skip automatic browser-server startup for this terminal')
+        if command == "resume":
+            selection = parser.add_mutually_exclusive_group()
+            selection.add_argument("session_id", nargs="?", help="Session ID; omit to open the session picker")
+            selection.add_argument("--last", action="store_true", help="Unsupported; select a session in DeepSeek web")
+            parser.add_argument("--prompt", help="Continue this DeepSeek session with a headless task")
+        else:
+            parser.add_argument("prompt", nargs="?", help="Optional initial prompt, quoted when it contains spaces")
+    return parser
+
+
+def main(argv=None):
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    command, arguments = _command_arguments(arguments)
+    parser = _parser(command)
+    args = parser.parse_args(arguments)
+    try:
+        from local_harness.config import saved_settings
+        editing_settings = command == "setup" or command == "harness" and args.action == "configure"
+        config = saved_settings(args.config) if editing_settings else RuntimeConfig.from_env(args.config)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+
+    try:
+        if command == "setup":
+            from local_harness.setup_workflow import guided_setup
+            return guided_setup(args.config, register_path=not args.no_path)
+        if command == "doctor":
+            from local_harness.installation import doctor
+            return doctor(config)
+        if command == 'browser':
+            from local_harness.browser import command as browser_command
+            if args.url is not None and args.action not in ('open', 'start'):
+                raise ValueError('A URL applies only to qode browser open/start.')
+            if args.headless is not None and args.action not in ('open', 'start'):
+                raise ValueError('Browser mode applies only to qode browser open/start.')
+            return browser_command(config, args.action, args.url, args.headless)
+        if command == "server":
+            from local_harness.installation import server_command
+            if args.bind is not None:
+                if args.action != "start":
+                    raise ValueError("--bind applies only to qode server start")
+                from dataclasses import replace
+                config = replace(config, lms_server_bind=args.bind)
+            return server_command(config, args.action)
+        if command == "harness":
+            if args.tools and args.action != "verify":
+                raise ValueError("--tools applies only to qode harness verify")
+            if args.action == "verify":
+                from local_harness.harness_verification import verify_harness
+                return verify_harness(config, args.name, tools=args.tools)
+            from local_harness.config import save_settings
+            if args.action == "configure":
+                from local_harness.harness_profiles import configure_harness
+                from dataclasses import replace
+                configured = replace(configure_harness(config, "deepseek"), terminal_harness="deepseek")
+                save_settings(configured, args.config)
+                print("DeepSeek configuration saved.")
+                return 0
+        if command in {"models", "load", "unload", "model"}:
+            from local_harness.model_commands import run_model_command
+            return run_model_command(config, "recover" if command == "model" else command,
+                                     getattr(args, "target", None), getattr(args, "accept_warnings", False),
+                                     confirm_stopped=getattr(args, "confirm_stopped", False),
+                                     details=getattr(args, "details", False))
+        from local_harness.deepseek_launch import launch
+        if command == "web":
+            from local_harness.web_commands import run_web
+            return run_web(config, port=args.port, no_open=args.no_open, status=args.status,
+                           stop=args.stop, foreground=args.foreground)
+        if args.image:
+            raise ValueError("Attach images in DeepSeek's web composer; CLI attachments are not supported.")
+        if command == 'resume':
+            if args.last:
+                raise ValueError('Use qode resume to choose a conversation, or qode resume ID')
+            if args.prompt and not args.session_id:
+                raise ValueError('Headless resume requires a DeepSeek session ID')
+            if args.prompt is None:
+                if args.json:
+                    raise ValueError('--json requires a task: qode resume ID --prompt TEXT')
+                from local_harness.deepseek_launch import validate_session_id
+                from local_harness.terminal_chat import run_terminal
+                initial = '/resume ' + validate_session_id(args.session_id) if args.session_id else '/chats'
+                return run_terminal(config, plain=args.plain, start_browser=not args.no_web, initial_command=initial)
+        if command is None and args.prompt is None:
+            if args.json:
+                raise ValueError('--json requires a task: qode chat --json "your task"')
+            from local_harness.terminal_chat import run_terminal
+            return run_terminal(config, plain=args.plain, start_browser=not args.no_web)
+        if args.no_web:
+            raise ValueError('--no-web applies only to interactive qode without a task prompt')
+        if args.plain:
+            raise ValueError('--plain applies only to interactive qode without a task prompt')
+        if command == "chat" and (args.prompt is None or not args.prompt.strip()):
+            raise ValueError('qode chat needs a task; use qode for interactive terminal chat')
+        return launch(config, prompt=args.prompt, session_id=getattr(args, "session_id", None),
+                      web=args.prompt is None, no_open=args.no_open, json_events=args.json)
+    except FrontendBusyError as exc:
+        print(terminal_text(f"qode: error: {exc}"), file=sys.stderr)
+        return FRONTEND_BUSY_EXIT_CODE
+    except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(terminal_text(f"qode: error: {exc}"), file=sys.stderr)
+        return 1
+    except (EOFError, KeyboardInterrupt):
+        print("\nqode: stopped", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
