@@ -85,3 +85,62 @@ class NativeContextControlsTests(unittest.TestCase):
         self.assertEqual(len(list((isolated / 'deepseek/sessions').rglob('session.v*.jsonl*'))), 1)
         self.assertEqual(list((Path(f.config.state_dir) / 'deepseek/sessions').rglob('session.v*.jsonl*')), [])
         self.assertEqual(_records(f.config.state_dir), [])
+
+    def test_explicit_reset_removes_discovered_groups_and_preserves_discovery(self):
+        import test_tool_discovery as discovery_fixture
+        f = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        f.setUp()
+        self.addCleanup(f.doCleanups)
+        f.responses = [[('load_tools', {'groups': ['coding']})]]
+        session = f.run_turn()
+        self.assertIn('bash', f.names(f.requests[-1]))
+        count = len(f.requests)
+        with patch('local_harness.model_relay.ModelManager', return_value=f.manager):
+            result = native_control_request(f.config, workspace=str(f.root), session_id=session,
+                                            operation='tools-reset')
+        self.assertIn('coding', result['result']['reset'])
+        self.assertEqual(len(f.requests), count)
+        f.run_turn(session)
+        names = f.names(f.requests[-1])
+        self.assertNotIn('bash', names)
+        self.assertIn('load_tools', names)
+        self.assertIn('search_tools', names)
+
+    def test_repeated_native_pressure_compaction_at_small_128k_and_256k(self):
+        from dataclasses import replace
+        from local_harness.config import RuntimeConfig, save_settings
+        f = self.fixture
+        facts = ('CORRECTION: use 23, replacing 17. Task: fix parser.py only. '
+                 'TEST_FACT: tests/parser_test.py passed. EVIDENCE: notes/source.txt:8. '
+                 'PENDING: inspect the second fixture. CONSTRAINT: preserve unrelated files.')
+        # A controlled summary verifies lifecycle and durable retention, not a
+        # real model's ability to choose what to remember at these capacities.
+        f.response_text = facts
+        for context in (8192, 131072, 262144):
+            with self.subTest(context=context):
+                save_settings(replace(f.config, context_tokens=context), f.directory / 'config.json')
+                f.config = RuntimeConfig.from_env(f.directory / 'config.json')
+                f.manager.config = f.config
+                f.manager.backend.models[0]['max_context_length'] = context
+                f.manager.backend.models[0]['loaded_instances'][0]['config']['context_length'] = context
+                start = len(f.requests)
+                session = None
+                summaries = lambda: [row for row in f.requests[start:]
+                    if 'Output only the checkpoint text' in json.dumps(row['messages'])]
+                filler = ('evidence-note-23456789 ' * 5000)[:1800 if context == 8192 else 94000]
+                for _ in range(30):
+                    previous = f.session_ids()
+                    self.assertEqual(f.run_turn(facts + '\n' + filler, session), 0)
+                    if session is None:
+                        session = next(iter(f.session_ids() - previous))
+                    if len(summaries()) >= 2:
+                        break
+                self.assertGreaterEqual(len(summaries()), 2)
+                for request in summaries():
+                    source = json.dumps(request['messages'])
+                    for marker in ('CORRECTION', '23', 'parser.py', 'TEST_FACT', 'EVIDENCE', 'PENDING', 'CONSTRAINT'):
+                        self.assertIn(marker, source)
+                admitted = json.dumps(f.requests[-1]['messages'])
+                self.assertIn('<compacted-summary>', admitted)
+                for marker in ('CORRECTION', '23', 'parser.py', 'TEST_FACT', 'EVIDENCE', 'PENDING', 'CONSTRAINT'):
+                    self.assertIn(marker, admitted)
