@@ -100,7 +100,7 @@ export class Engine {
         self.assertEqual(compaction.count('return settings.compactNow(this, agent, signal, sourceCommandId);'), 1)
         self.assertIn('streamIdleTimeoutMs < 0',
                       (self.root / '@deepseek-ai/dsh-llm-pi-ai/lib/index.js').read_text())
-        self.assertIn("onPayload: globalThis[Symbol.for('qode.reasoningPayload')]",
+        self.assertIn("globalThis[Symbol.for('qode.diagnosticsPayload')]?.(budgeted, model)",
                       (self.root / '@deepseek-ai/dsh-llm-pi-ai/lib/index.js').read_text())
         self.assertIn('if (timeoutMs === 0)', (self.root / '@deepseek-ai/dsh-timeout/lib/index.js').read_text())
         self.assertIn('ms === 0 ? undefined', (self.root / 'openai/client.mjs').read_text())
