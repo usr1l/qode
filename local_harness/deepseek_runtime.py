@@ -74,7 +74,10 @@ def patch_runtime(executable, *, apply=True):
             ('streamIdleTimeoutMs <= 0', 'streamIdleTimeoutMs < 0'),
             ('headers: requestHeaders(profile.headers)', '''...options.provider === 'qode-local' && model.api === 'openai-completions'
                         && process.env.QODE_THREAD_CONTEXT === '1'
-                        ? {onPayload: globalThis[Symbol.for('qode.reasoningPayload')]} : {},
+                        ? {onPayload: (payload, model) => {
+                            const budgeted = globalThis[Symbol.for('qode.reasoningPayload')]?.(payload, model) ?? payload;
+                            return globalThis[Symbol.for('qode.diagnosticsPayload')]?.(budgeted, model) ?? budgeted;
+                        }} : {},
                     headers: requestHeaders(profile.headers)'''),
         ],
         "@deepseek-ai/dsh-timeout/lib/index.js": [
@@ -94,6 +97,19 @@ def patch_runtime(executable, *, apply=True):
     for relative, pairs in replacements.items():
         path = root / relative
         original = text = path.read_text()
+        # Migrate only the exact previous reviewed hook on the pinned adapter.
+        # A fresh install starts at the upstream headers expression below.
+        if relative == '@deepseek-ai/dsh-llm-pi-ai/lib/index.js':
+            previous = """...options.provider === 'qode-local' && model.api === 'openai-completions'
+                        && process.env.QODE_THREAD_CONTEXT === '1'
+                        ? {onPayload: globalThis[Symbol.for('qode.reasoningPayload')]} : {},
+                    headers: requestHeaders(profile.headers)"""
+            if text.count(previous) > 1:
+                raise ValueError('DeepSeek reasoning hook does not match the reviewed adapter')
+            text = text.replace(previous, 'headers: requestHeaders(profile.headers)')
+            expected = next(new for old, new in pairs if old == 'headers: requestHeaders(profile.headers)')
+            if 'onPayload:' in text and expected not in text:
+                raise ValueError('DeepSeek payload hook does not match the reviewed adapter')
         for old, new in pairs:
             if new in text:
                 continue

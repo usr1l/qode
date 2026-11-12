@@ -66,7 +66,7 @@ class TerminalControl:
     Only the main thread calls the user's answerer or sends an approval response.
     """
 
-    def __init__(self, callback=None):
+    def __init__(self, callback=None, *, result_validator=permission_state):
         self.callback = callback or (lambda event, cancelled: None)
         self.parent, self.child = socket.socketpair()
         self.parent.settimeout(.1)
@@ -79,6 +79,7 @@ class TerminalControl:
         self.error = None
         self.ready = False
         self.result = None
+        self.result_validator = result_validator
         self.state = None
         self.prompting = False
         self.interrupted = False
@@ -119,7 +120,7 @@ class TerminalControl:
         elif kind == 'result':
             if self.result is not None:
                 raise ValueError('Duplicate terminal permission result')
-            self.result = permission_state(frame.get('result'))
+            self.result = self.result_validator(frame.get('result'))
         elif kind == 'approval':
             identity = _text(frame.get('id'), 'approval identity', 128)
             _text(frame.get('sessionId'), 'approval session', 256)
@@ -283,3 +284,80 @@ def permissions_request(config, *, workspace, session_id=None, preset=None):
         return control.result
     finally:
         control.close()
+
+
+def native_command_result(value):
+    if not isinstance(value, dict) or value.get('schema') != 'qode.native-command' or value.get('version') != 1:
+        raise ValueError('Unsupported native command result')
+    if value.get('operation') not in ('context', 'compact', 'tools-reset', 'skill-check'):
+        raise ValueError('Unexpected native command operation')
+    from .session_identity import validate_session_id
+    validate_session_id(value.get('sessionId'))
+    if not isinstance(value.get('result'), dict):
+        raise ValueError('Invalid native command data')
+    return value
+
+
+def native_control_request(config, *, workspace, session_id, operation='context', output=None,
+                           native_state_dir=None, skill_name=None, report_path=None):
+    """Use the native idle-session command service under its exclusive writer lease.
+
+    Only explicit compact may generate. Its relay retains the real shared model
+    coordinator even when a diagnostic caller isolates native history/sidecars.
+    """
+    from dataclasses import replace
+    from .deepseek_launch import launch_patch, run_child, runtime_environment, validate_session_id
+    from .deepseek_runtime import patch_runtime
+    from .executables import linux_node
+    from .harnesses import executable_version
+    from .model_relay import ModelRelay
+    from .state import atomic_write, prepare_state_directory
+    if operation not in ('context', 'compact', 'tools-reset', 'skill-check'):
+        raise ValueError('Choose context, compact, tools-reset or skill-check')
+    if not Path(workspace).is_absolute() or not Path(workspace).is_dir():
+        raise ValueError('Choose an existing absolute conversation workspace')
+    session_id = validate_session_id(session_id)
+    executable, _ = executable_version(config.executable)
+    runtime = patch_runtime(executable, apply=False)
+    node = linux_node(config.model_service_node)
+    state = prepare_state_directory(native_state_dir or config.state_dir)
+    native_config = replace(config, state_dir=str(state))
+    if hasattr(config, '_source_path'):
+        object.__setattr__(native_config, '_source_path', config._source_path)
+    home = state / 'deepseek'
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    control = TerminalControl(result_validator=native_command_result)
+    errors = []
+    def receive(channel, line):
+        if channel == 'stderr':
+            errors.append(line[-2000:])
+            del errors[:-4]
+        if output is not None:
+            output(channel, line)
+    relay = None
+    try:
+        relay = ModelRelay(config)
+        with tempfile.TemporaryDirectory(prefix='command-', dir=home) as temporary:
+            patch = Path(temporary) / 'qode.json'
+            settings = {'sessionId': session_id}
+            if operation == 'skill-check':
+                settings['skillName'] = _text(skill_name, 'skill name', 256)
+                if report_path is not None:
+                    settings['reportPath'] = str(report_path)
+            rows = launch_patch(native_config, relay.endpoint, web=False, catalog=relay.catalog,
+                                runtime_package=runtime / '@deepseek-ai/dsh/package.json', terminal_events=True)
+            rows.extend(control_overlay(operation, **settings))
+            atomic_write(patch, json.dumps(rows))
+            args = [node, str(Path(executable).resolve()), '--profile', 'headless', '--patch', str(patch)]
+            code = run_child(args, runtime_environment(home, runtime, node), output=receive,
+                             workspace=workspace, control=control,
+                             timeout=None if operation == 'compact' else 20)
+        if code != 0 or control.result is None:
+            raise ValueError('Native command failed: ' + ('\n'.join(errors) or f'exit {code}'))
+        if control.result['sessionId'] != session_id or control.result['operation'] != operation:
+            raise ValueError('DeepSeek returned a different native command identity')
+        return control.result
+    finally:
+        control.close()
+        if relay is not None:
+            relay.close()
