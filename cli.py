@@ -22,7 +22,7 @@ def _command_arguments(arguments):
         else:
             if value == '/resume':
                 return 'resume', arguments[:index] + arguments[index + 1:]
-            if value in ("chat", "web", "browser", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model"):
+            if value in ("chat", "web", "browser", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model", "skills"):
                 return value, arguments[:index] + arguments[index + 1:]
             break
     return None, arguments
@@ -32,10 +32,16 @@ def _parser(command):
     parser = argparse.ArgumentParser(
         prog="qode" + (" " + command if command else ""),
         description="Qode setup, shared model management, and DeepSeek Harness." if command != "web" else "Start DeepSeek Harness locally.",
-        epilog="Commands: setup, doctor, harness configure/verify, server start/status, models, load, unload, model recover, chat, resume, web, browser install/open/status/stop. qode opens terminal chat. qode web opens the web app. qode chat PROMPT runs one task.",
+        epilog="Commands: setup, doctor, harness configure/verify/evaluate, skills check, server start/status, models, load, unload, model recover, chat, resume, web, browser install/open/status/stop. qode opens terminal chat. qode web opens the web app. qode chat PROMPT runs one task.",
     )
     parser.add_argument("--config", help="Path to Qode's JSON configuration")
-    if command == 'browser':
+    if command == 'skills':
+        parser.add_argument('action', choices=['check'])
+        parser.add_argument('name', metavar='NAME')
+        parser.add_argument('--report', help='Explicit capability evaluation report to inspect')
+        parser.add_argument('--session', help='Inspect the live native scope of an idle terminal session')
+        parser.add_argument('--json', action='store_true', help='Print the versioned preflight result')
+    elif command == 'browser':
         parser.add_argument('action', choices=['install', 'open', 'start', 'status', 'stop'])
         parser.add_argument('url', nargs='?')
         mode = parser.add_mutually_exclusive_group()
@@ -43,10 +49,14 @@ def _parser(command):
         mode.add_argument('--headed', dest='headless', action='store_const', const=False,
                           help='Open a visible Linux browser window; requires a desktop display')
     elif command in {"harness", "server", "model"}:
-        parser.add_argument("action", choices={"harness": ["configure", "verify"], "server": ["start", "status"], "model": ["recover"]}[command])
+        parser.add_argument("action", choices={"harness": ["configure", "verify", "evaluate"], "server": ["start", "status"], "model": ["recover"]}[command])
         if command == "harness":
             parser.add_argument("name", nargs="?", choices=["deepseek"], default="deepseek")
             parser.add_argument("--tools", action="store_true", help="Include a file-read tool probe in harness verify")
+            parser.add_argument('--suite', choices=['core', 'extended'], help='Capability evaluation case suite')
+            parser.add_argument('--surface', choices=['terminal'], help='Native evaluation surface')
+            parser.add_argument('--execute-live', action='store_true', help='Explicitly execute serial evaluations on the already loaded model')
+            parser.add_argument('--output', help='Write a versioned capability report to this explicit path')
         elif command == "server":
             parser.add_argument("--bind", metavar="ADDRESS", help="Server interface IP for this start only")
         elif command == "model":
@@ -103,6 +113,19 @@ def main(argv=None):
         if command == "doctor":
             from local_harness.installation import doctor
             return doctor(config)
+        if command == 'skills':
+            import json
+            from pathlib import Path
+            from local_harness.skill_preflight import check_skill, format_skill_check
+            if args.session:
+                from local_harness.terminal_control import native_control_request
+                result = native_control_request(config, workspace=str(Path.cwd()), session_id=args.session,
+                                                operation='skill-check', skill_name=args.name,
+                                                report_path=args.report)['result']
+            else:
+                result = check_skill(config, args.name, workspace=str(Path.cwd()), report_path=args.report)
+            print(json.dumps(result, ensure_ascii=False) if args.json else format_skill_check(result))
+            return 0
         if command == 'browser':
             from local_harness.browser import command as browser_command
             if args.url is not None and args.action not in ('open', 'start'):
@@ -121,6 +144,13 @@ def main(argv=None):
         if command == "harness":
             if args.tools and args.action != "verify":
                 raise ValueError("--tools applies only to qode harness verify")
+            if args.action != 'evaluate' and (args.suite is not None or args.surface is not None
+                                              or args.execute_live or args.output is not None):
+                raise ValueError('Evaluation options apply only to qode harness evaluate')
+            if args.action == 'evaluate':
+                from local_harness.harness_evaluation import evaluate_harness
+                return evaluate_harness(config, suite=args.suite or 'core', surface=args.surface or 'terminal',
+                                        execute_live=args.execute_live, output=args.output)
             if args.action == "verify":
                 from local_harness.harness_verification import verify_harness
                 return verify_harness(config, args.name, tools=args.tools)
