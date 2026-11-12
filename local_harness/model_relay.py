@@ -12,6 +12,7 @@ from .model_catalog import HarnessModelCatalog
 from .models import ModelManager
 from .config import MAX_OUTPUT_TOKENS
 from .profile_store import refresh_profiles
+from .request_metrics import RequestMetrics
 from .shared_model import shared_model_state, provider_models
 from .state import prepare_state_directory
 
@@ -86,10 +87,11 @@ class ModelRelay(LocalHTTPRelay):
         headers = {"Authorization": "Bearer " + key} if key else None
         super().__init__(config.endpoint, routes={
             ("POST", "/v1/responses"), ("POST", "/v1/chat/completions"),
-            ("POST", "/v1/messages"), ("GET", "/v1/models")},
+            ("POST", "/v1/messages"), ("GET", "/v1/models"), ("GET", "/v1/qode-diagnostics")},
             transform=transform, prepare_request=prepare, request_context=self.request_access,
             reservation_factory=lambda payload: InferenceReservation(config.state_dir, config.endpoint, payload["model"]),
-            upstream_headers=headers, models_response=self.live_models)
+            upstream_headers=headers, models_response=self.live_models,
+            diagnostics=RequestMetrics(max_requests=1024, collect_sizes=False))
 
     def request_access(self, payload):
         reconcile_idle_inference(self.config, self.models)
