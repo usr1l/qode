@@ -58,6 +58,15 @@ behavior; document discrepancies rather than assuming historical plans still app
   cross-process locks and durable uncertain operations.
 - `model_downloads.py`, `terminal_process.py`: explicit foreground host downloads.
 - `config.py`, `state.py`: validated settings, atomic persistence, interface lease.
+- `request_metrics.py`, `diagnostics.py`, `scripts/deepseek_runtime/task-progress/`:
+  bounded numerical snapshots, explicit request identities, native observations
+  and authenticated web diagnostics. Client timing does not establish backend phases.
+- `harness_evaluation.py`, `evaluation_cases.py`, `capability_reports.py`: explicit
+  serial evaluation, independent graders and the authoritative versioned report reader.
+  Isolate native artifacts while retaining real shared model coordination.
+- `skill_preflight.py`, `scripts/skill_preflight.py`,
+  `scripts/deepseek_runtime/skill-preflight/`: read-only native prerequisite checks;
+  filesystem-only coverage must not imply scoped provider/tool coverage.
 - `harness_probe.py`, `harness_verification.py`, `model_observation.py`: explicit
   observed probes; never treat availability as proof of generation or tools.
 - `tests/`: deterministic checks and opt-in installed-runtime checks.

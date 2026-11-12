@@ -1,5 +1,6 @@
 // Keep policy per request. Native DeepSeek owns every surface replacement.
 import {streamWithReasoningBudget} from './reasoning.mjs';
+import {contextPolicy} from './lifecycle.mjs';
 
 export const COMPACTED = 'QODE_CONTEXT_COMPACTED';
 export const EXCEEDED = 'QODE_CONTEXT_LIMIT';
@@ -53,8 +54,7 @@ export function compactionView(engine, settings, route) {
     ...session.requestHeader(), config: {...session.requestHeader()?.config, ...route,
       maxTokens: settings.max_output_tokens, temperature: settings.temperature},
   });
-  const messageBudget = settings.effective_context_tokens - settings.max_output_tokens;
-  const headroom = Math.min(1024, Math.floor(messageBudget / 8));
+  const {headroom, retain, summaryMaximum} = contextPolicy(settings);
   // Service views are also the native Cordis extension convention. Never mutate
   // the shared service, provider metadata, agent identity, or native Session.
   Object.defineProperties(view, {
@@ -64,8 +64,8 @@ export function compactionView(engine, settings, route) {
     }},
     config: {configurable: true, writable: true, value: {
       ...engine.config, modelPolicies: [], headroomTokens: headroom,
-      retainTokens: Math.floor(messageBudget * .16), retainRatio: undefined,
-      maxTokens: Math.min(settings.max_output_tokens, 2048, Math.max(1, Math.floor(messageBudget / 4))),
+      retainTokens: retain, retainRatio: undefined,
+      maxTokens: summaryMaximum,
       summarizationProvider: route.provider, summarizationModel: route.model,
       compactionRetries: 1,
     }},
@@ -77,7 +77,8 @@ export function failure(code, message) {
   return {type: 'finish', reason: {kind: 'error', failure: {code, message}}};
 }
 
-export function createContextGuard({getAgent, getSnapshot, getEngine, compact, isAgentRequest}) {
+export function createContextGuard({getAgent, getSnapshot, getEngine, compact, isAgentRequest,
+    observe = (_agent, _trigger, _view, _signal, operation) => operation()}) {
   const retries = new WeakMap();
   const grants = new WeakMap();
   const MAX_REBUILDS = 2;
@@ -87,7 +88,7 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     const engine = getEngine(agent);
     const view = compactionView(engine, settings, options);
     const generation = agent.session.surface.replaceGeneration;
-    try { await compact.call(view, agent, trigger, signal); }
+    try { await observe(agent, trigger, view, signal, () => compact.call(view, agent, trigger, signal)); }
     catch (error) {
       if (signal?.aborted || agent.session.surface.replaceGeneration <= generation) throw error;
       // The native transaction can commit useful progress before a later
@@ -128,8 +129,7 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     }
     // Trigger ahead of the cap, leaving room for the next tool result. A large
     // newest message remains verbatim in native compaction's retained tail.
-    const threshold = Math.min(settings.effective_context_tokens * .8,
-      messageBudget - Math.min(1024, Math.floor(messageBudget / 8)));
+    const {threshold} = contextPolicy(settings);
     let currentTokens = before;
     if (before >= threshold && (retries.get(agent) ?? 0) < MAX_REBUILDS) {
       let changed;

@@ -180,10 +180,14 @@ class TerminalTurn:
         self.started = time.monotonic()
         self.finished = False
         self.outcome = None
+        self.diagnostics = None
 
     def finish(self, outcome):
         if not self.finished:
             self.finished = True
+            if self.diagnostics is not None:
+                from .diagnostics import format_diagnostics
+                self.view.say(format_diagnostics(self.diagnostics), detail=True)
             self.view.turn_finished(outcome, time.monotonic() - self.started)
 
     def _identity(self, event):
@@ -241,7 +245,11 @@ class TerminalTurn:
         if not isinstance(event, dict) or not isinstance(event.get("type"), str):
             raise ValueError("DeepSeek returned invalid terminal event data")
         kind = event["type"]
-        if kind == 'qode_progress':
+        if kind == 'qode_diagnostics':
+            from .diagnostics import validate_snapshot
+            self._identity(event)
+            self.diagnostics = validate_snapshot(event.get('snapshot'))
+        elif kind == 'qode_progress':
             from .terminal_task_progress import progress_snapshot
             self._identity(event)
             self.progress_seen = True
@@ -405,6 +413,7 @@ def _chat_loop(config, ask, view, initial_command=None):
     show_preferences()
     pending_preset = None
     permission_snapshot = None
+    last_diagnostics = None
     while True:
         try:
             if initial_command is not None:
@@ -445,6 +454,7 @@ def _chat_loop(config, ask, view, initial_command=None):
                 preferences = new_preferences()
                 show_preferences()
                 pending_preset, permission_snapshot = None, None
+                last_diagnostics = None
                 view.conversation({'id': None, 'cwd': workspace, 'messages': [], 'truncated': False})
                 say("New conversation. History is preserved.")
             elif command == '/chats':
@@ -454,6 +464,7 @@ def _chat_loop(config, ask, view, initial_command=None):
                     if chat is not None:
                         preferences = resume_preferences(chat['id'])
                         session_id, workspace = chat['id'], chat['cwd']
+                        last_diagnostics = None
                         preferences_custom = False
                         show_preferences()
                         pending_preset, permission_snapshot = None, None
@@ -465,6 +476,49 @@ def _chat_loop(config, ask, view, initial_command=None):
                     say('Error: ' + str(exc))
             elif command == "/session":
                 say("Session: " + session_id if session_id else "No session yet. Send a message first.")
+            elif command in ('/diagnostics', '/export-diagnostics'):
+                from .diagnostics import export_snapshot, format_diagnostics
+                try:
+                    if last_diagnostics is None:
+                        say('No measurements in this terminal yet. Complete a turn first.')
+                    elif command == '/diagnostics':
+                        say(format_diagnostics(last_diagnostics))
+                    else:
+                        export_snapshot(last_diagnostics, argument)
+                        say('Diagnostics exported to ' + argument)
+                except (OSError, ValueError) as exc:
+                    say('Error: ' + str(exc))
+            elif command in ('/context', '/compact', '/tools-reset'):
+                if session_id is None:
+                    say(f"No native session yet. Chat budget: {preferences['context_tokens']:,}; "
+                        f"reserved output: {preferences['max_output_tokens']:,} tokens. Send a message first.")
+                    continue
+                from .terminal_control import native_control_request
+                from .context_status import format_context
+                def command_output(channel, line):
+                    nonlocal last_diagnostics
+                    if channel == 'stdout':
+                        try:
+                            event = json.loads(line)
+                            if event.get('type') == 'qode_diagnostics' and event.get('sessionId') == session_id:
+                                from .diagnostics import validate_snapshot
+                                last_diagnostics = validate_snapshot(event.get('snapshot'))
+                        except (ValueError, AttributeError):
+                            pass
+                try:
+                    view.status('Compacting native history' if command == '/compact' else 'Reading native conversation state')
+                    result = native_control_request(config, workspace=workspace, session_id=session_id,
+                                                    operation=command[1:], output=command_output)
+                    if command == '/tools-reset':
+                        say(result['result']['message'])
+                    else:
+                        if result.get('message'):
+                            say(result['message'])
+                        say(format_context(result['result']))
+                except KeyboardInterrupt:
+                    say('Native command interrupted. Durable progress remains in native history; inspect before retrying.')
+                except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                    say('Error: ' + str(exc))
             elif command == "/status":
                 thinking = reasoning_text(preferences, (shared or {}).get('model'), thread_execution_overrides(config))
                 thinking_line = f"Thinking: {thinking}\n" if thinking else ""
@@ -481,6 +535,7 @@ def _chat_loop(config, ask, view, initial_command=None):
                     identifier = validate_session_id(argument)
                     preferences = resume_preferences(identifier)
                     session_id = identifier
+                    last_diagnostics = None
                     preferences_custom = False
                     show_preferences()
                     pending_preset, permission_snapshot = None, None
@@ -612,6 +667,7 @@ def _chat_loop(config, ask, view, initial_command=None):
             raise
         finally:
             turn.finish(outcome)
+            last_diagnostics = turn.diagnostics
             session_id = turn.session_id
             if session_id:
                 pending_preset = None

@@ -100,7 +100,7 @@ export class Engine {
         self.assertEqual(compaction.count('return settings.compactNow(this, agent, signal, sourceCommandId);'), 1)
         self.assertIn('streamIdleTimeoutMs < 0',
                       (self.root / '@deepseek-ai/dsh-llm-pi-ai/lib/index.js').read_text())
-        self.assertIn("onPayload: globalThis[Symbol.for('qode.reasoningPayload')]",
+        self.assertIn("globalThis[Symbol.for('qode.diagnosticsPayload')]?.(budgeted, model)",
                       (self.root / '@deepseek-ai/dsh-llm-pi-ai/lib/index.js').read_text())
         self.assertIn('if (timeoutMs === 0)', (self.root / '@deepseek-ai/dsh-timeout/lib/index.js').read_text())
         self.assertIn('ms === 0 ? undefined', (self.root / 'openai/client.mjs').read_text())
@@ -115,6 +115,28 @@ export class Engine {
         before = self.snapshot()
         with self.assertRaisesRegex(ValueError, 'needs Qode integration patches'):
             patch_runtime(self.executable, apply=False)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_previous_reviewed_payload_hook_migrates_and_unknown_hooks_fail_closed(self):
+        target = self.root / '@deepseek-ai/dsh-llm-pi-ai/lib/index.js'
+        previous = """...options.provider === 'qode-local' && model.api === 'openai-completions'
+                        && process.env.QODE_THREAD_CONTEXT === '1'
+                        ? {onPayload: globalThis[Symbol.for('qode.reasoningPayload')]} : {},
+                    headers: requestHeaders(profile.headers)"""
+        target.write_text(self.sources['@deepseek-ai/dsh-llm-pi-ai/lib/index.js'].replace(
+            'headers: requestHeaders(profile.headers)', previous))
+        patch_runtime(self.executable)
+        result = target.read_text()
+        self.assertEqual(result.count('onPayload:'), 1)
+        self.assertIn("qode.reasoningPayload", result)
+        self.assertIn("qode.diagnosticsPayload", result)
+        patch_runtime(self.executable, apply=False)
+        target.write_text('onPayload: unreviewedCallback,\n' + self.sources['@deepseek-ai/dsh-llm-pi-ai/lib/index.js'])
+        before = self.snapshot()
+        with patch('local_harness.deepseek_runtime.atomic_write') as write:
+            with self.assertRaisesRegex(ValueError, 'payload hook does not match'):
+                patch_runtime(self.executable)
+            write.assert_not_called()
         self.assertEqual(self.snapshot(), before)
 
     def test_external_install_is_refused_without_writing_any_dependency(self):

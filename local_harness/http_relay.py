@@ -9,9 +9,10 @@ import re
 import select
 import socket
 import threading
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from .model_observation import current_observer
+from .request_metrics import diagnostic_context
 
 
 CONNECT_TIMEOUT_SECONDS = 10
@@ -21,6 +22,20 @@ MAX_EVENT_BYTES = 8 * 1024 * 1024
 PROTOCOL_HEADERS = ("Accept", "Anthropic-Version", "Anthropic-Beta")
 RESPONSE_HEADERS = ("Content-Type", "Cache-Control", "Retry-After", "Request-Id", "X-Request-Id")
 TERMINAL_EVENTS = {"response.completed", "response.failed", "response.incomplete", "message_stop"}
+
+
+class _Observations:
+    """Send numerical events to ordinary and explicitly scoped observers."""
+    def __init__(self, observations):
+        self.observations = observations
+
+    def event(self, value):
+        for observation in self.observations:
+            observation.event(value)
+
+    def finish(self, status, confirmed):
+        for observation in self.observations:
+            observation.finish(status, confirmed)
 
 
 class _Completion:
@@ -71,7 +86,8 @@ class LocalHTTPRelay:
     """
     def __init__(self, endpoint, *, routes, transform=None, before_request=None,
                  request_context=None, reservation_factory=None, upstream_headers=None,
-                 keepalive=None, keepalive_seconds=10, models_response=None, prepare_request=None):
+                 keepalive=None, keepalive_seconds=10, models_response=None, prepare_request=None,
+                 diagnostics=None):
         self.upstream = urlsplit(endpoint)
         if (self.upstream.scheme not in {"http", "https"} or not self.upstream.hostname
                 or self.upstream.username or self.upstream.password or self.upstream.query
@@ -85,6 +101,7 @@ class LocalHTTPRelay:
         self.reservation_factory = reservation_factory
         self.models_response = models_response
         self.observer = current_observer()
+        self.diagnostics = diagnostics
         self.upstream_headers = dict(upstream_headers or {})
         if any(key.lower() not in {"authorization", "x-api-key"} for key in self.upstream_headers):
             raise ValueError("Only explicit local-server authentication headers are configurable")
@@ -159,7 +176,25 @@ class LocalHTTPRelay:
         if handler.headers.get("Transfer-Encoding") is not None:
             handler.send_error(400, "Request transfer encoding is unsupported")
             return
+        if handler.command == 'GET' and target.path == '/v1/qode-diagnostics' and self.diagnostics is not None:
+            try:
+                query = parse_qs(target.query, strict_parsing=True)
+                identity = diagnostic_context({'version': 1, 'session_id': query['session_id'][0],
+                    'turn_id': query['turn_id'][0], 'request_id': 'inspection', 'purpose': 'agent'})
+                result = self.diagnostics.summary(identity['session_id'], identity['turn_id'])
+            except (KeyError, ValueError, IndexError):
+                handler.send_error(400, 'Choose a diagnostics session and turn')
+                return
+            encoded = json.dumps(result, allow_nan=False, separators=(',', ':')).encode()
+            handler.send_response(200)
+            handler.send_header('Content-Type', 'application/json')
+            handler.send_header('Cache-Control', 'no-store')
+            handler.send_header('Content-Length', str(len(encoded)))
+            handler.end_headers()
+            handler.wfile.write(encoded)
+            return
         body, payload = None, None
+        identity = None
         if handler.command == "POST":
             if handler.headers.get_content_type() != "application/json":
                 handler.send_error(415, "application/json is required")
@@ -177,9 +212,17 @@ class LocalHTTPRelay:
                 payload = json.loads(body)
                 if not isinstance(payload, dict):
                     raise ValueError("Provider request must be an object")
+                if self.diagnostics is not None:
+                    metadata_present = '_qode_diagnostics' in payload
+                    identity = diagnostic_context(payload.pop('_qode_diagnostics', None))
+                    # Transport metadata is private to this relay. It must never
+                    # reach a model, be retained in history, or change tools.
+                    if metadata_present and self.transform is None and self.prepare_request is None:
+                        body = json.dumps(payload, separators=(',', ':')).encode()
                 if self.transform:
                     payload = self.transform(payload)
-                    body = json.dumps(payload, separators=(",", ":")).encode()
+                    if self.prepare_request is None:
+                        body = json.dumps(payload, separators=(",", ":")).encode()
             except (ValueError, TypeError, UnicodeError) as exc:
                 handler.send_error(400, str(exc))
                 return
@@ -207,9 +250,9 @@ class LocalHTTPRelay:
                 handler.end_headers()
                 handler.wfile.write(body)
                 return
-            self._forward(handler, payload, body)
+            self._forward(handler, payload, body, identity)
 
-    def _forward(self, handler, payload, body):
+    def _forward(self, handler, payload, body, identity=None):
         connection_class = http.client.HTTPSConnection if self.upstream.scheme == "https" else http.client.HTTPConnection
         connection = connection_class(self.upstream.hostname, self.upstream.port, timeout=CONNECT_TIMEOUT_SECONDS)
         with self._lock:
@@ -234,8 +277,13 @@ class LocalHTTPRelay:
         completion = _Completion(observation.event if observation is not None else None,
                                  chat_choices=choices if type(choices) is int and 0 < choices <= 128 else None)
         try:
-            if self.observer is not None and payload is not None:
-                observation = self.observer.start(payload)
+            if payload is not None and (self.observer is not None or self.diagnostics is not None):
+                observations = []
+                if self.observer is not None:
+                    observations.append(self.observer.start(payload))
+                if self.diagnostics is not None:
+                    observations.append(self.diagnostics.start(payload, context=identity))
+                observation = _Observations(observations)
                 completion.observe = observation.event
             connection.connect()
             connection._local_harness_socket = connection.sock

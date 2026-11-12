@@ -2,6 +2,52 @@
 
 Updated 2026-11-11. Verify Git and live service state before relying on observations.
 
+## Foundation integration verified, 2026-11-11
+
+Implemented after accepted-work release PR #1, merged on main as d302936.
+Reviewed the plan against consolidated code: existing reasoning controls and
+native compaction remain authoritative. No second agent loop/history store,
+automatic model load/profile change, permission bypass or generation retry was added.
+
+Diagnostics extend RequestMetrics/native progress with bounded numerical v1
+snapshots, explicit session/turn/request correlation, overlap-aware monotonic
+timing and raw provider token/cache values. Terminal Details, explicit view/export
+and authenticated web details share the contract. Missing usage stays unknown;
+backend prefill/decode and UI paint times remain unavailable. Ordinary collection
+is process-local; exact per-request byte scans remain opt-in.
+
+`qode harness evaluate` lists broad core/extended cases and prerequisites until
+explicit --execute-live. Native launches, independent graders and versioned reports
+separate correctness, formatting, permission, completion and infrastructure.
+Histories/workspaces are isolated, with real shared coordinator locks/reservations.
+Actual compaction and interruption/resume have controlled native coverage.
+Terminal image cases remain not-tested because the attachment path is unsupported.
+
+/context, native /compact and /tools-reset operate through native command/lease
+boundaries. Repeated pressure compaction passed twice at each of 8192, 131072 and
+262144 declared fixture contexts, retaining corrections, task state, file/test
+facts, evidence references, pending work and constraints in controlled summaries.
+This verifies lifecycle/retention plumbing, not live full-window model quality.
+Policy remains approximately 80% pressure, 16% recent-history allowance and at
+most 2048 summary tokens. Admission accounting stays explicitly estimated;
+experimental wire/template counters and automatic expiry remain disabled.
+
+Skill preflight reuses the native registry, filesystem provider, scope, precedence
+and invocation rules. Optional metadata declares prerequisites without executing
+skill scripts. CLI offline/session checks and authenticated web checks distinguish
+missing, deferred, undeclared and stale/untested evidence. The evaluator reader
+owns report validation. Incomplete current identity cannot turn a recorded pass
+into a claim of current capability. See FOUNDATION.md and SKILL_PREFLIGHT.md.
+
+Final default discovery: 470 tests, 387 passed and 83 expected opt-in skips,
+49.909 seconds. Full controlled native/browser discovery: all 470 passed in
+634.823 seconds, with both surfaces and actual Chrome. Python compilation,
+Node model-service behavior, Bash syntax and whitespace passed. Native checks
+used a fresh pinned DeepSeek 0.2.1-rc.5 runtime reproduced from reviewed guarded
+patches, Linux Node 22.20.0 and Python 3.13.1. No live model quality evaluation,
+GPU benchmark or concurrency benchmark ran. User runtime/interfaces, drafts,
+models, histories, configuration and primary worktree edits remain preserved.
+
 ## Accepted-work consolidation, 2026-11-11
 
 Consolidated the seven unique commits from the model-profiles report and

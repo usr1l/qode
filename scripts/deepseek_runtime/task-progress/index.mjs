@@ -1,4 +1,5 @@
 // Observe native events. Progress and live text never execute tools or own history.
+import {NativeDiagnostics, diagnosticsPayload, payloadKey, refreshRelay, scopedRequest} from './diagnostics.mjs';
 export const inject = ['agents'];
 const phases = {
   preparing: 'Preparing model request', waiting: 'Waiting for model output',
@@ -12,6 +13,9 @@ const root = agent => agent.session.header.origin !== 'subagent' && agent.sessio
 
 export function apply(ctx, config = {}) {
   const states = new WeakMap();
+  const makeState = () => ({phase: '', label: '', step: 0, requests: 0, completed: 0, failed: 0,
+    calls: new Map(), active: 0, approvals: 0, started: Date.now(), updated: Date.now(), sent: 0,
+    diagnostics: new NativeDiagnostics()});
   const local = agent => (agent.session.requestHeader()?.config.provider ?? agent.options.provider) === 'qode-local';
   const emit = (agent, message) => {
     if (!config.terminalEvents || !root(agent) || agent.session.header.agentPreset !== undefined) return;
@@ -23,6 +27,7 @@ export function apply(ctx, config = {}) {
       tools_completed: state.completed, tools_failed: state.failed, active_tools: state.active,
       started_at: state.started, last_activity_at: state.updated};
   }
+  const emitDiagnostics = (agent, state) => emit(agent, {type: 'qode_diagnostics', snapshot: state.diagnostics.snapshot()});
   function update(agent, phase, label, force = false) {
     const state = states.get(agent);
     if (!state) return;
@@ -31,14 +36,53 @@ export function apply(ctx, config = {}) {
     if (force || changed || state.updated - state.sent >= 500) {
       state.sent = state.updated;
       emit(agent, {type: 'qode_progress', ...snapshot(state)});
+      emitDiagnostics(agent, state);
     }
   }
+  ctx.effect(() => {
+    globalThis[payloadKey] = diagnosticsPayload;
+    return () => { if (globalThis[payloadKey] === diagnosticsPayload) delete globalThis[payloadKey]; };
+  });
+  ctx.provide('qodeDiagnostics', {
+    snapshot(agent) { return states.get(agent)?.diagnostics.snapshot() ?? null; },
+    async refresh(agent) {
+      const state = states.get(agent);
+      if (!state) return null;
+      await refreshRelay(state.diagnostics, config.endpoint, agent.session.id);
+      return state.diagnostics.snapshot();
+    },
+    contextEvent(agent, event) {
+      let state = states.get(agent);
+      if (!state || event.phase === 'started' && state.ended) {
+        state = makeState(); state.contextOnly = true; states.set(agent, state);
+      }
+      state.diagnostics.contextEvent(event);
+      if (state.contextOnly && event.phase !== 'started') { state.ended = true; state.diagnostics.finish(); }
+      update(agent, !state.contextOnly || event.phase === 'started' ? 'preparing' : event.phase === 'failed' ? 'failed'
+        : event.phase === 'cancelled' ? 'interrupted' : 'completed',
+        event.phase === 'started' ? 'Compacting context' : event.phase === 'failed' ? 'Context compaction failed'
+          : event.phase === 'cancelled' ? 'Context compaction interrupted' : 'Context compaction complete', true);
+    },
+  });
+  ctx.on('llm/stream', async function* (options, next) {
+    const agent = options.provider === 'qode-local' && options.sessionId && ctx.agents.get(options.sessionId);
+    const state = agent && states.get(agent);
+    if (!state) { yield* scopedRequest(options, null, next); return; }
+    const diagnostics = state.diagnostics;
+    const identity = diagnostics.requestIdentity(agent.session.id, options.purpose);
+    diagnostics.requestStart();
+    try { yield* scopedRequest(options, identity, next); }
+    finally {
+      diagnostics.requestEnd();
+      await refreshRelay(diagnostics, config.endpoint, agent.session.id);
+      if (states.get(agent) === state) emitDiagnostics(agent, state);
+    }
+  });
   ctx.on('session/event', (session, event) => {
     const agent = ctx.agents.get(session.id);
     if (!agent || !local(agent)) return;
     if (event.type === 'turn/start') {
-      states.set(agent, {phase: '', label: '', step: 0, requests: 0, completed: 0, failed: 0,
-        calls: new Map(), active: 0, approvals: 0, started: Date.now(), updated: Date.now(), sent: 0});
+      states.set(agent, makeState());
       update(agent, 'preparing'); return;
     }
     const state = states.get(agent);
@@ -46,10 +90,12 @@ export function apply(ctx, config = {}) {
     if (event.type === 'step/start') {
       state.step = event.data.step; update(agent, 'preparing', undefined, true);
     } else if (event.type === 'tool/call') {
+      state.diagnostics.toolStart(event.data.callId);
       state.active++;
       if (state.calls.size < 64) state.calls.set(event.data.callId, clean(event.data.name));
       update(agent, 'tools', state.active > 1 ? `Running ${state.active} tools` : 'Using ' + clean(event.data.name), true);
     } else if (event.type === 'tool/result' && event.surfaceOp === 'append') {
+      state.diagnostics.toolEnd(event.data.message.toolCallId, event.data.message.isError === true);
       const name = state.calls.get(event.data.message.toolCallId) ?? 'tool';
       state.calls.delete(event.data.message.toolCallId);
       state.active = Math.max(0, state.active - 1);
@@ -60,6 +106,7 @@ export function apply(ctx, config = {}) {
     else if (event.type === 'turn/end') {
       const reason = typeof event.data.reason === 'string' ? event.data.reason : event.data.reason?.kind;
       state.ended = true;
+      state.diagnostics.finish();
       update(agent, {completed: 'completed', error: 'failed', aborted: 'interrupted', interrupted: 'interrupted',
         blocked: 'blocked', 'max-tokens': 'limited'}[reason] ?? 'stopped', undefined, true);
     }
@@ -75,6 +122,7 @@ export function apply(ctx, config = {}) {
     } else if (frame.type === 'chunk') {
       const chunk = frame.chunk;
       if (chunk.type === 'text-delta' && chunk.text) {
+        state.diagnostics.visible();
         update(agent, 'responding');
         // Bound each display frame and keep Unicode code points intact.
         let part = '';
@@ -95,9 +143,11 @@ export function apply(ctx, config = {}) {
   ctx.on('approval/request', async (request, next) => {
     const state = states.get(request.agent);
     if (!state) return next();
+    state.diagnostics.approvalStart();
     state.approvals++; update(request.agent, 'approval', undefined, true);
     try { return await next(); }
     finally {
+      state.diagnostics.approvalEnd();
       state.approvals--;
       if (!state.ended) update(request.agent, state.approvals ? 'approval' : 'tools', undefined, true);
     }
@@ -109,6 +159,16 @@ export function apply(ctx, config = {}) {
         if (!id || !/^[A-Za-z0-9_-]{1,250}$/.test(id)) return Response.json({error: 'Choose a native conversation.'}, {status: 400});
         const agent = ctx.agents.get(id), state = agent && states.get(agent);
         return Response.json(state ? snapshot(state) : {phase: 'idle'}, {headers: {'Cache-Control': 'no-store'}});
+      }}));
+    web.effect(() => web.connection.fetch.register({path: '/api/qode/diagnostics', methods: ['GET'], requestBody: 'buffered',
+      async fetch(request) {
+        const id = new URL(request.url).searchParams.get('session_id');
+        if (!id || !/^[A-Za-z0-9_-]{1,250}$/.test(id)) return Response.json({error: 'Choose a native conversation.'}, {status: 400});
+        const agent = ctx.agents.get(id), state = agent && states.get(agent);
+        if (!state) return Response.json({error: 'No diagnostics collected in this process for this conversation.'}, {status: 404,
+          headers: {'Cache-Control': 'no-store'}});
+        await refreshRelay(state.diagnostics, config.endpoint, id);
+        return Response.json(state.diagnostics.snapshot(), {headers: {'Cache-Control': 'no-store'}});
       }}));
   });
 }
