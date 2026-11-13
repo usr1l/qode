@@ -71,6 +71,141 @@ class EvaluationCompletionTests(unittest.TestCase):
 
     def setUp(self):
         self.launches = 0
+        self.compactions = 0
+
+    def compaction(self, *, outcome='success', confirmed=True):
+        def command(config, **options):
+            self.compactions += 1
+            request = current_observer().start({'messages': []})
+            request.event({'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}]})
+            request.finish(200, confirmed)
+            if not confirmed:
+                reservation = InferenceReservation(config.state_dir, config.endpoint, 'fixture').begin()
+                reservation.unknown('Controlled unconfirmed compaction exchange')
+            options['output']('stdout', json.dumps({'type': 'qode_diagnostics',
+                'sessionId': options['session_id'], 'snapshot': snapshot()}))
+            if outcome == 'keyboard':
+                raise KeyboardInterrupt
+            if outcome == 'terminate':
+                raise SystemExit(143)
+            if outcome == 'failed':
+                raise ValueError('Controlled native compaction failure')
+            if outcome == 'none':
+                return None
+            return {'result': {'last_compaction': {'durable_progress': True}}}
+        return command
+
+    def test_initial_identity_interrupt_does_not_invent_a_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(state_dir=str(Path(directory) / 'state'))
+            target = Path(directory) / 'requested.json'
+            with patch('local_harness.harness_evaluation._model_identity', side_effect=KeyboardInterrupt) as identity, patch.object(
+                    EvaluationRun, 'case') as run, redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(evaluate_harness(config, execute_live=True, output=target), 130)
+            identity.assert_called_once()
+            run.assert_not_called()
+            self.assertFalse(target.exists())
+            self.assertEqual(list(Path(config.state_dir).rglob('report.json')), [])
+            self.assertIn('No cases executed or capability report written', output.getvalue())
+
+    def test_identity_interrupt_checkpoints_case_and_stops_without_another_probe(self):
+        for phase, failed in (('before-case', False), ('after-case', False), ('after-case', True)):
+            with self.subTest(phase=phase, failed=failed), tempfile.TemporaryDirectory() as directory:
+                config = RuntimeConfig(state_dir=str(Path(directory) / 'state'))
+                identity = report_fixture()['identity']
+                result = deepcopy(report_fixture()['cases'][0])
+                result.update(id=CORE_CASES[0].id, capability_id=CORE_CASES[0].capability_id,
+                              diagnostics=[snapshot()], requests=7, tools_completed=6,
+                              details={'exit_codes': [0]})
+                if failed:
+                    result['status'] = 'infrastructure-failure'
+                    result['dimensions']['infrastructure'] = 'failed'
+                    result['details']['unconfirmed_request_observed'] = True
+                probes = [identity, KeyboardInterrupt] if phase == 'before-case' else [identity, identity, KeyboardInterrupt]
+                with patch('local_harness.harness_evaluation._model_identity', side_effect=probes) as probe, patch.object(
+                        EvaluationRun, 'case', return_value=result) as run, redirect_stdout(io.StringIO()):
+                    self.assertEqual(evaluate_harness(config, execute_live=True), 1)
+                self.assertEqual(probe.call_count, len(probes))
+                self.assertEqual(run.call_count, 0 if phase == 'before-case' else 1)
+                report = read_report(next((Path(config.state_dir) / 'evaluations').rglob('report.json')))
+                case = report['cases'][0]
+                self.assertEqual(case['dimensions']['completion'], 'interrupted')
+                self.assertEqual(case['dimensions']['infrastructure'], 'failed' if failed else 'unavailable')
+                self.assertTrue(case['details']['user_interrupted'])
+                self.assertEqual(case['details']['identity_check_failure']['phase'], phase)
+                if phase == 'after-case':
+                    self.assertEqual(case['requests'], 7)
+                    self.assertEqual(case['tools_completed'], 6)
+                    self.assertEqual(case['diagnostics'], [snapshot()])
+                    self.assertEqual(case['details']['exit_codes'], [0])
+                    self.assertEqual(case['details'].get('unconfirmed_request_observed', False), failed)
+                self.assertTrue(all(row['status'] == 'not-tested' for row in report['cases'][1:]))
+
+    def test_failed_compaction_cannot_complete_from_a_previous_seed_turn(self):
+        case = suite_cases('extended')[-1]
+        for outcome in ('failed', 'none'):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as directory:
+                self.launches = self.compactions = 0
+                runner = self.runner(directory, answer=json.dumps(case.expected))
+                runner.native_command = self.compaction(outcome=outcome)
+                result = runner.case(case)
+                self.assertEqual(self.launches, 6)
+                self.assertEqual(self.compactions, 1)
+                self.assertEqual(result['requests'], 7)
+                self.assertEqual(len(result['diagnostics']), 7)
+                self.assertEqual(result['commands'], 1)
+                self.assertEqual(result['details']['exit_codes'], [0] * 6)
+                self.assertIsNone(result['details']['manual_compaction'])
+                self.assertEqual(result['dimensions']['completion'], 'failed')
+                self.assertEqual(result['status'], 'infrastructure-failure')
+
+    def test_compaction_cancel_retains_observations_and_pending_uncertainty(self):
+        case = suite_cases('extended')[-1]
+        for outcome in ('keyboard', 'terminate'):
+            for confirmed in (True, False):
+                with self.subTest(outcome=outcome, confirmed=confirmed), tempfile.TemporaryDirectory() as directory:
+                    self.launches = self.compactions = 0
+                    runner = self.runner(directory, answer=json.dumps(case.expected))
+                    runner.native_command = self.compaction(outcome=outcome, confirmed=confirmed)
+                    result = runner.case(case)
+                    self.assertEqual(self.launches, 6)
+                    self.assertEqual(self.compactions, 1)
+                    self.assertEqual(result['requests'], 7)
+                    self.assertEqual(len(result['diagnostics']), 7)
+                    self.assertEqual(result['dimensions']['completion'], 'interrupted')
+                    self.assertEqual(result['dimensions']['infrastructure'], 'passed' if confirmed else 'failed')
+                    self.assertTrue(result['details']['user_interrupted'])
+                    self.assertEqual(result['details']['manual_compaction_error'],
+                                     'KeyboardInterrupt' if outcome == 'keyboard' else 'SystemExit:143')
+                    reservations = _records(runner.config.state_dir)
+                    self.assertEqual(len(reservations), 0 if confirmed else 1)
+                    self.assertTrue(all(row['phase'] == 'unknown' for row in reservations))
+
+    def test_post_compaction_query_interrupt_never_reports_completion(self):
+        case = suite_cases('extended')[-1]
+        for outcome in (130, 143, 'keyboard'):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as directory:
+                self.launches = self.compactions = 0
+                runner = self.runner(directory, answer=json.dumps(case.expected))
+                original = runner.launcher
+                def launch(config, **options):
+                    code = original(config, **options)
+                    if self.launches == 7:
+                        if outcome == 'keyboard':
+                            raise KeyboardInterrupt
+                        return outcome
+                    return code
+                runner.launcher = launch
+                runner.native_command = self.compaction()
+                result = runner.case(case)
+                self.assertEqual(self.launches, 7)
+                self.assertEqual(self.compactions, 1)
+                self.assertEqual(result['requests'], 8)
+                self.assertEqual(len(result['diagnostics']), 8)
+                self.assertEqual(result['details']['durable_compactions'], 1)
+                self.assertEqual(result['dimensions']['completion'], 'interrupted')
+                self.assertEqual(result['dimensions']['infrastructure'], 'passed')
+                self.assertTrue(result['details']['user_interrupted'])
 
     def test_post_case_identity_failure_preserves_collected_observations(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -79,10 +214,7 @@ class EvaluationCompletionTests(unittest.TestCase):
             result = deepcopy(report_fixture()['cases'][0])
             result.update(id=CORE_CASES[0].id, capability_id=CORE_CASES[0].capability_id,
                           diagnostics=[snapshot()], requests=7, tools_completed=6,
-                          details={'user_interrupted': True, 'exit_codes': [130]})
-            result['dimensions']['completion'] = 'interrupted'
-            result['status'] = 'failed'
-            result['reason'] = 'Evaluation was interrupted by the user.'
+                          details={'exit_codes': [0]})
             with patch('local_harness.harness_evaluation._model_identity',
                        side_effect=[identity, identity, InferenceUnresolved('pending')]), patch.object(
                     EvaluationRun, 'case', return_value=result) as run, redirect_stdout(io.StringIO()):
@@ -93,9 +225,8 @@ class EvaluationCompletionTests(unittest.TestCase):
             self.assertEqual(case['diagnostics'], [snapshot()])
             self.assertEqual(case['requests'], 7)
             self.assertEqual(case['tools_completed'], 6)
-            self.assertEqual(case['dimensions']['completion'], 'interrupted')
-            self.assertTrue(case['details']['user_interrupted'])
-            self.assertEqual(case['details']['exit_codes'], [130])
+            self.assertEqual(case['dimensions']['completion'], 'passed')
+            self.assertEqual(case['details']['exit_codes'], [0])
             self.assertEqual(case['details']['identity_check_failure']['error'], 'InferenceUnresolved')
             self.assertEqual(case['status'], 'infrastructure-failure')
             self.assertTrue(all(row['status'] == 'not-tested' for row in report['cases'][1:]))
@@ -128,10 +259,11 @@ class EvaluationCompletionTests(unittest.TestCase):
                 self.assertEqual(result['dimensions']['infrastructure'], 'passed')
                 self.assertTrue(result['details']['user_interrupted'])
                 self.assertEqual(result['requests'], 1)
-                with patch('local_harness.harness_evaluation._model_identity', return_value=runner.identity), patch.object(
+                with patch('local_harness.harness_evaluation._model_identity', return_value=runner.identity) as identity, patch.object(
                         EvaluationRun, 'case', return_value=result) as run, redirect_stdout(io.StringIO()):
                     self.assertEqual(evaluate_harness(runner.config, execute_live=True), 1)
                 run.assert_called_once()
+                self.assertEqual(identity.call_count, 2)
                 report = read_report(next((Path(runner.config.state_dir) / 'evaluations').rglob('report.json')))
                 self.assertEqual(report['cases'][0]['dimensions']['completion'], 'interrupted')
                 self.assertTrue(all(row['status'] == 'not-tested' for row in report['cases'][1:]))

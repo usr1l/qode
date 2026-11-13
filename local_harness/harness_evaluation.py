@@ -315,6 +315,10 @@ class EvaluationRun:
         except KeyboardInterrupt:
             if not capture.request_budget_exhausted:
                 capture.infrastructure_error = 'KeyboardInterrupt'
+        except SystemExit as exc:
+            if exc.code != 143:
+                raise
+            capture.infrastructure_error = 'SystemExit:143'
         except _RequestBudgetExceeded:
             pass
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
@@ -348,6 +352,7 @@ class EvaluationRun:
         relay_rows = []
         dropped_relay = 0
         missing_diagnostics = 0
+        workflow_completed = False
         def record(capture, metrics, *, turn=True, expected_interrupt=False):
             nonlocal unresolved, permissions_denied, dropped_relay, missing_diagnostics, infrastructure
             result['turns' if turn else 'commands'] += 1
@@ -420,12 +425,20 @@ class EvaluationRun:
                     break
                 if case.grader == 'interruption' and index > 0:
                     observed['resumed'] = True
-            if case.grader == 'retention' and session and last and exit_codes[-1] == 0:
+            else:
+                workflow_completed = True
+            if case.grader == 'retention' and workflow_completed:
+                workflow_completed = False
                 self._budget.require_capacity()
                 compact, capture, metrics = self.compact(session, workspace, native_state)
                 record(capture, metrics, turn=False)
+                result['details']['manual_compaction'] = compact
                 if self._budget.exhausted:
                     raise _RequestBudgetExceeded()
+                if capture.infrastructure_error:
+                    result['details']['manual_compaction_error'] = capture.infrastructure_error
+                if capture.infrastructure_error in ('KeyboardInterrupt', 'SystemExit:143'):
+                    raise KeyboardInterrupt
                 if capture.infrastructure_error or compact is None:
                     raise ValueError('Explicit native compaction did not complete')
                 # Task 3 returns measured context and durable progress from the
@@ -433,7 +446,6 @@ class EvaluationRun:
                 if (compact.get('result', {}).get('last_compaction') or {}).get('durable_progress') is True and not (
                         capture.snapshot and capture.snapshot.get('compaction', {}).get('durable_progress')):
                     observed['durable_compactions'] += 1
-                result['details']['manual_compaction'] = compact
                 query = ('Return JSON only with public_function, retry_limit, release_code, approved_count, citation, '
                          'money_representation, patch_state, test_state, migration_authorized, tool_evidence_id. '
                          'Use the latest corrections and preserve unverified test status and pending permissions.')
@@ -450,6 +462,7 @@ class EvaluationRun:
                         infrastructure = last.infrastructure_error + ' prevented the post-compaction native turn.'
                 if code in (130, 143) and not self._budget.exhausted:
                     result['details']['user_interrupted'] = True
+                workflow_completed = bool(code == 0 and last.final_seen and not last.infrastructure_error)
             if last is None or not result['requests']:
                 infrastructure = infrastructure or 'No model request was observed through the coordinated relay.'
             grade = grade_case(case, last.final_text if last else '', workspace, observed)
@@ -484,7 +497,7 @@ class EvaluationRun:
         result['relay_metrics'] = {'clock': 'client-monotonic', 'tokens': 'provider-reported', 'requests': relay_rows,
                                    'dropped_requests': dropped_relay}
         user_interrupted = result['details'].get('user_interrupted', False)
-        completed = bool(last and last.final_seen and exit_codes and exit_codes[-1] == 0
+        completed = bool(workflow_completed and last and last.final_seen and exit_codes and exit_codes[-1] == 0
                          and not self._budget.exhausted and not user_interrupted)
         result['dimensions']['completion'] = ('passed' if completed else 'interrupted'
             if observed['interrupted'] or user_interrupted else 'failed')
@@ -526,7 +539,12 @@ def evaluate_harness(config, *, suite='core', surface='terminal', execute_live=F
         raise ValueError('Choose a new report path in an existing directory')
     state = prepare_state_directory(config.state_dir)
     with _serial_evaluator(state):
-        identity = _model_identity(config)
+        try:
+            identity = _model_identity(config)
+        except KeyboardInterrupt:
+            print('Evaluation interrupted before model identity was verified. '
+                  'No cases executed or capability report written.', flush=True)
+            return 130
         root = state / 'evaluations'
         root.mkdir(mode=0o700, exist_ok=True)
         if root.is_symlink():
@@ -549,17 +567,37 @@ def evaluate_harness(config, *, suite='core', surface='terminal', execute_live=F
                           'reason': 'Suite stopped after ' + stopped + '.'}
             else:
                 result = None
+                identity_phase = 'before-case'
                 try:
                     if _model_identity(config) != identity:
                         raise ValueError('Model/profile/runtime changed after evaluation began')
                     print('Evaluating ' + case.id + ' through the native terminal.', flush=True)
+                    identity_phase = 'case'
                     result = runner.case(case)
-                    if _model_identity(config) != identity:
-                        result['status'] = 'infrastructure-failure'
-                        result['dimensions']['infrastructure'] = 'failed'
-                        result['reason'] = 'Model/profile/runtime changed during this case.'
+                    if not result.get('details', {}).get('user_interrupted'):
+                        identity_phase = 'after-case'
+                        if _model_identity(config) != identity:
+                            result['status'] = 'infrastructure-failure'
+                            result['dimensions']['infrastructure'] = 'failed'
+                            result['reason'] = 'Model/profile/runtime changed during this case.'
                     if result['status'] == 'infrastructure-failure' or result.get('details', {}).get('user_interrupted'):
                         stopped = case.id
+                except KeyboardInterrupt:
+                    stopped = case.id
+                    if result is None:
+                        result = {'id': case.id, 'capability_id': case.capability_id, 'status': 'failed',
+                                  'dimensions': {key: 'not-tested' for key in DIMENSIONS}, 'diagnostics': []}
+                    details = result.setdefault('details', {})
+                    if identity_phase != 'case':
+                        details['identity_check_failure'] = {'phase': identity_phase, 'error': 'KeyboardInterrupt',
+                            'case_status': result['status'], 'case_reason': result.get('reason')}
+                    details['user_interrupted'] = True
+                    result['dimensions']['completion'] = 'interrupted'
+                    if result['dimensions']['infrastructure'] != 'failed':
+                        result['dimensions']['infrastructure'] = 'unavailable'
+                        result['status'] = 'failed'
+                    result['reason'] = ('Evaluation was interrupted during the case.' if identity_phase == 'case'
+                        else 'Evaluation was interrupted during model identity verification.')
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                     stopped = case.id
                     if result is None:
