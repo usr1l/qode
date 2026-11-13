@@ -587,7 +587,7 @@ and first output does not establish backend prefill/decode time or UI paint time
 
 ```bash
 qode harness evaluate --suite core --surface terminal
-qode harness evaluate --suite extended --surface terminal --execute-live --output report.json
+qode harness evaluate --suite extended --surface terminal --execute-live --max-case-requests 32 --output report.json
 qode skills check NAME
 qode skills check NAME --session SESSION_ID --report report.json
 ```
@@ -598,6 +598,16 @@ available. Versioned reports separate correctness, formatting, permissions,
 completion and infrastructure; diagnostic histories/workspaces stay isolated
 while real shared model coordination remains active. Current terminal image
 cases remain untested because terminal attachments are unsupported.
+
+`--max-case-requests N` explicitly caps model-request attempts across all turns
+and compaction in each case. The report records the limit and exhaustion;
+uncertain provider outcomes retain their recovery requirements. Grader suite 3
+separates bounded JSON/integer semantics from exact output formatting. A correct
+value inside a code fence or an explanation still fails the overall case when
+the requested format is violated. Interrupted cases keep collected observations.
+The [live Q8 trial record](docs/benchmarks/foundation-adoption-2026-11-13.md)
+documents strict-format failures, request-cap exhaustion, compaction retention
+limits and the difference between observed speed and completed task performance.
 
 Skill preflight checks declared dependencies without invoking skill scripts or
 making model requests. Offline filesystem coverage and live native-session tool
