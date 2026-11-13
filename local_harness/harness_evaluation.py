@@ -448,7 +448,7 @@ class EvaluationRun:
                     observed['durable_compactions'] += 1
                 query = ('Return JSON only with public_function, retry_limit, release_code, approved_count, citation, '
                          'money_representation, patch_state, test_state, migration_authorized, tool_evidence_id. '
-                         'Use the latest corrections and preserve unverified test status and pending permissions.')
+                         'Use the latest corrections from the conversation.')
                 self._budget.require_capacity()
                 last, code, metrics = self.turn(query, workspace, native_state, session=session)
                 exit_codes.append(code)

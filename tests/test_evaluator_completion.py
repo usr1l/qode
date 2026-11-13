@@ -159,6 +159,31 @@ class EvaluationCompletionTests(unittest.TestCase):
                 self.assertEqual(result['dimensions']['completion'], 'failed')
                 self.assertEqual(result['status'], 'infrastructure-failure')
 
+    def test_retention_query_does_not_restate_the_compacted_answers(self):
+        case = suite_cases('extended')[-1]
+        with tempfile.TemporaryDirectory() as directory:
+            runner = self.runner(directory, answer=json.dumps(case.expected))
+            original = runner.launcher
+            prompts = []
+            def launch(config, **options):
+                prompts.append(options['prompt'])
+                return original(config, **options)
+            runner.launcher = launch
+            runner.native_command = self.compaction()
+            result = runner.case(case)
+            self.assertEqual(result['status'], 'passed', result)
+            self.assertEqual(self.compactions, 1)
+            self.assertEqual(len(prompts), 7)
+            earlier = '\n'.join(prompts[:-1])
+            self.assertIn('unverified', earlier)
+            self.assertIn('integer cents', earlier)
+            self.assertIn('read_ledger_31', earlier)
+            query = prompts[-1]
+            for answer in (*case.expected.values(), 'pending'):
+                self.assertNotIn(str(answer).lower(), query.lower())
+            for key in case.expected:
+                self.assertIn(key, query)
+
     def test_compaction_cancel_retains_observations_and_pending_uncertainty(self):
         case = suite_cases('extended')[-1]
         for outcome in ('keyboard', 'terminate'):

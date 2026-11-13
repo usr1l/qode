@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 
-SUITE_VERSION = 2
+SUITE_VERSION = 3
 
 
 @dataclass(frozen=True)

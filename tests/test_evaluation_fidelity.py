@@ -151,7 +151,7 @@ class GradingFidelityTests(unittest.TestCase):
     def test_new_suite_version_keeps_old_report_schema_and_reader_compatible(self):
         from local_harness.capability_reports import VERSION, validate_report
         from test_capability_reports import report_fixture
-        self.assertEqual(SUITE_VERSION, 2)
+        self.assertEqual(SUITE_VERSION, 3)
         self.assertEqual(VERSION, 1)
         old = report_fixture()
         old['suite_version'] = 1
