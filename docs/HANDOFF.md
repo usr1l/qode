@@ -1,6 +1,62 @@
 # Qode: current handoff
 
-Updated 2026-11-11. Verify Git and live service state before relying on observations.
+Updated 2026-11-13. Verify Git and live service state before relying on observations.
+
+## Foundation adoption and live evaluator follow-up, 2026-11-13
+
+Adopted the foundation release from PR #2 (main 54ba8f3). Preserved the original
+checkout edits, paused scripts/dev_runtime, native histories and linked worktrees.
+After existing terminal/web owners stopped, applied one version-guarded private
+pi-ai adapter update for composed reasoning/diagnostics payload hooks. No package
+reinstall or saved configuration change occurred. Restarted the managed native web
+server without opening a browser tab. Existing per-chat reasoning controls remain
+authoritative.
+
+Fresh adoption checks passed on terminal and authenticated web: 17 selected
+installed-native/browser checks using controlled providers, plus explicit terminal
+and browser diagnostic exports and terminal Details/draft preservation checks.
+These establish native integration, not real-model quality or physical UI paint
+timing. The user then selected Qwen3.5 9B Q8_K_XL for serialized live evaluation.
+
+Live trials exposed evaluator failures now fixed: preserve collected case evidence
+when post-case identity verification fails; checkpoint cancellation during metadata
+checks; require compaction and the final query to complete; and offer an explicit
+--max-case-requests limit shared across turns and compaction. Exhaustion blocks the
+next request before forwarding/reservation creation. It does not resolve uncertain
+provider outcomes. Grader suite 3 separates bounded semantic extraction from exact
+formatting and removes answer hints from the post-compaction question. Original
+reports remain unchanged; derived regrades retain source identity and trial time.
+
+The final code passed 493 default tests (409 passed, 84 expected opt-in skips,
+46.656 seconds), Python compilation, Node model-service behavior, Bash syntax and
+whitespace. Four targeted installed-native evaluator checks passed after the
+budget/cancellation/grading integration; the affected manual-compaction check
+passed again after the final prompt change (13.118 seconds). Controlled providers
+used pinned DeepSeek 0.2.1-rc.5 and Linux Node 22.20.0. The pre-existing
+tests/test_time_context.py adjustment remains outside this release.
+
+Real Q8 trials used a temporary physical 32768-token allocation, 2048 output,
+temperature 0.1, 16% GPU offload, Q8 GPU KV, unified cache, flash attention,
+1024/1024 batches, one recurrent checkpoint and one slot. The saved 128K profile
+and default model were not changed. Auto core passed 2/7 strict cases; Off passed
+1/7. Both exhausted the explicit eight-request coding limit. Off took 193.629
+seconds versus Auto 603.820 seconds, with worse exact instruction compliance;
+this does not justify changing the default. A Coding catalog trial made an edit
+but also exhausted the same cap, so it establishes no completed coding speed win.
+
+Two durable automatic compactions at a 16K logical budget reduced native estimates
+14258 to 4130 and 13765 to 4178. Final output failed exact formatting/canonical
+grading; review found eight exact fields and two semantically consistent wording
+variants. A separate 32K manual-compaction case reduced estimates 21709 to 1481
+but lost the literal source citation while retaining its tool evidence ID. Real
+interruption/resume passed. Terminal images remain unsupported. Original 128K
+loading left insufficient memory headroom; 256K SDK estimates failed guardrails.
+Live retention at 128K/256K and concurrency remain unverified. Policy defaults,
+automatic tool expiry and estimated admission accounting remain unchanged.
+
+See [the live trial record](benchmarks/foundation-adoption-2026-11-13.md) for
+per-case observations, grading limits and private evidence hashes. Raw reports,
+histories and exact backups remain private; no evaluation artifacts enter Git.
 
 ## Foundation integration verified, 2026-11-11
 

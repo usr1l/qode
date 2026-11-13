@@ -32,7 +32,7 @@ backend prefill or decode time. Dropped counters and partial coverage stay visib
 
 ```bash
 qode harness evaluate --suite core --surface terminal
-qode harness evaluate --suite extended --surface terminal --execute-live --output report.json
+qode harness evaluate --suite extended --surface terminal --execute-live --max-case-requests 32 --output report.json
 ```
 
 Without `--execute-live`, the command lists cases and prerequisites, without
@@ -41,6 +41,16 @@ verify` remains the short probe. Execution uses the already loaded model,
 serializes evaluator suites and retains the real model coordinator and uncertain
 reservations. It never loads a model or changes a profile. Diagnostic workspaces,
 sidecars and native histories stay separate under the owned evaluation directory.
+
+An explicit `--max-case-requests N` (1 through 256) caps admitted relay request
+attempts across all turns and manual or automatic compaction within each case.
+The cap blocks the next request before upstream forwarding or reservation
+creation and records exhaustion as a completion failure. Failed protocols,
+unconfirmed outcomes and missing diagnostics remain infrastructure failures.
+Without the option, execution retains its existing request policy. Cancellation
+stops the suite and checkpoints collected observations, including interruptions
+during identity verification. Required compaction and its final query must finish
+before the retention workflow can count as completed.
 
 Core cases cover instructions, strict JSON/extraction, arithmetic, two-file
 evidence/citations, scoped edits with real tests, recovery from a tool error, and
@@ -51,6 +61,17 @@ has no attachment path, including when a model declares vision support.
 Reports use `qode.capability-report`, version 1, and record the model key/instance,
 runtime/patch/lock identity, effective profile and actual SDK load settings.
 Correctness, formatting, permissions, completion and infrastructure are separate.
+Grader suite 3 accepts strict JSON or one entire JSON fence for semantic checking,
+and bounded unambiguous integer forms for arithmetic. Duplicate/nonfinite JSON
+values, wrong types, and ambiguous or conflicting integer claims fail semantic
+checking. Exact formatting remains a separate requirement; every dimension must
+pass for the overall case to pass. Extractor and coverage details remain explicit.
+Fixture values remain canonical; equivalent natural-language labels require
+separate review and retain their original automated result.
+Earlier reports retain their original grader version and results. A derived
+regrade identifies its source report and preserves the original trial timestamp.
+The post-compaction question names the required fields without restating their
+answers, including test status and pending authorization.
 Independent edit grading checks scope and frozen tests inside Linux bwrap with
 network isolation and resource limits. Missing grading infrastructure produces
 an infrastructure failure. Manual compaction's requests and diagnostics count too.
