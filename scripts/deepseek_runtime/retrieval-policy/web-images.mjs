@@ -1,15 +1,17 @@
 // Change only the model-facing projection after native spill retention.
 // The canonical HTML and any full spilled result keep their original bytes.
-const DATA_IMAGE = /(?<!\\)!\[((?:\\.|[^\]\\\r\n])*)\]\([ \t]*<?data:image\/[a-z0-9.+-]+(?:;[a-z0-9.+_-]+=[a-z0-9.+_:%-]+)*;base64,([a-z0-9+/]*={0,2})>?(?:[ \t]+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))?[ \t]*\)/gi;
+// Do not consume unescaped nested brackets as image-alt text. This also
+// avoids repeatedly rescanning open brackets in malformed source text.
+const DATA_IMAGE = /(?<!\\)!\[((?:\\.|[^\[\]\\\r\n])*)\]\([ \t]*(<)?data:image\/[a-z0-9.+-]+(?:;[a-z0-9.+_-]+=[a-z0-9.+_:%-]+)*;base64,([a-z0-9+/]*={0,2})(>)?(?:[ \t]+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))?[ \t]*\)/gi;
 
 function imageText(text) {
   // Source headers and link destinations may themselves contain image-like
   // query strings. Never rewrite any part of those URLs.
   return text.split(/((?:https?|ftp):\/\/[^\s<>]+)/i).map((part, index) => {
     if (index % 2) return part;
-    return part.replace(DATA_IMAGE, (original, alt, payload, title) => {
+    return part.replace(DATA_IMAGE, (original, alt, opening, payload, closing, title) => {
       // Short/malformed destinations do not justify changing their display.
-      if (payload.length < 64 || payload.length % 4 !== 0) return original;
+      if (payload.length < 64 || payload.length % 4 !== 0 || !!opening !== !!closing) return original;
       return `[Image${alt ? ': ' + alt : ''}${title ? '; title ' + title : ''}; inline data omitted]`;
     });
   }).join('');
