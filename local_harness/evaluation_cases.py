@@ -9,13 +9,14 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
 import sys
 
 
-SUITE_VERSION = 1
+SUITE_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ CORE_CASES = (
         {'ids': ['R8', 'V2'], 'count': 2}, grader='json'),
     EvaluationCase('arithmetic-ledger-v1', 'arithmetic', 'Carry out a multistep integer calculation.',
         ('An archive has 126 cards. Remove one third of them, add 17, then remove 9. '
-         'Return the remaining number as an integer only.',), '92'),
+         'Return the remaining number as an integer only.',), '92', grader='integer'),
     EvaluationCase('two-file-evidence-v1', 'evidence-citations', 'Read two files, reconcile a correction and cite exact lines.',
         ('Read records/base.txt and records/correction.txt using file tools. The correction supersedes the old count. '
          'Return JSON only with keys release, count, citations. citations must identify the two relevant file:line '
@@ -184,30 +185,104 @@ def run_independent_tests(workspace):
     return {'status': 'passed' if code == 0 else 'failed', 'returncode': code}
 
 
+def _strict_json(text):
+    """Use identical lexical and type rules for raw and fenced JSON."""
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError('Duplicate JSON field')
+            result[key] = value
+        return result
+    def reject_constant(_value):
+        raise ValueError('Nonfinite JSON value')
+    return json.loads(text, object_pairs_hook=unique_object, parse_constant=reject_constant)
+
+
+def _json_answer(text):
+    try:
+        return _strict_json(text), True, 'strict-json'
+    except (ValueError, TypeError, RecursionError):
+        pass
+    # One entire fenced document is unambiguous. Do not search arbitrary prose
+    # for a matching object or select among multiple answers.
+    fence = re.fullmatch(r'\s*```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```\s*', text, re.IGNORECASE)
+    if fence:
+        try:
+            return _strict_json(fence[1]), False, 'whole-json-fence'
+        except (ValueError, TypeError, RecursionError):
+            pass
+    return None, False, 'unavailable'
+
+
+def _whole_integer(text):
+    match = re.fullmatch(r'(?:([+-]?[0-9]+)|\*\*([+-]?[0-9]+)\*\*)', text)
+    if match:
+        try:
+            return int(match[1] or match[2])
+        except ValueError:  # Includes Python's large-integer parsing bound.
+            pass
+    return None
+
+
+_INTEGER_LABEL = r'(?:the\s+)?(?:final\s+answer|answer|final\s+result|result)\s*(?::|=|is)\s*'
+
+
+def _marked_integer_line(line):
+    if re.fullmatch(r'\*\*[+-]?[0-9]+\*\*', line):
+        return _whole_integer(line)
+    match = re.fullmatch(_INTEGER_LABEL + r'(.+?)\.?', line, re.IGNORECASE)
+    return _whole_integer(match[1].strip()) if match else None
+
+
+def _integer_answer(text):
+    stripped = text.strip()
+    value = _whole_integer(stripped)
+    if value is not None:
+        return value, 'whole-bold-integer' if stripped.startswith('**') else 'whole-integer'
+    lines = [line.strip() for line in stripped.splitlines() if line.strip()]
+    if not lines:
+        return None, 'unavailable'
+    value = _marked_integer_line(lines[-1])
+    # This deliberately covers a narrow form of explanatory answer. Negation,
+    # uncertainty, code fences and conflicting answer claims remain unsupported;
+    # an expected number occurring somewhere never supplies an answer.
+    ambiguous = (r"\b(?:not|no|never|wrong|incorrect|false|maybe|perhaps|possibly|possible|"
+                 r"either|or|unsure|uncertain|guess|could|might|cannot|can't|isnt|"
+                 r"candidates?|alternatives?|[a-z]+n['’]t)\b|```")
+    if value is None or re.search(ambiguous, stripped, re.IGNORECASE):
+        return None, 'unavailable'
+    for line in lines[:-1]:
+        candidate = _whole_integer(line)
+        if candidate is None:
+            candidate = _marked_integer_line(line)
+        if candidate is not None and candidate != value:
+            return None, 'unavailable'
+        if re.search(_INTEGER_LABEL, line, re.IGNORECASE) and candidate is None:
+            return None, 'unavailable'
+    return value, 'marked-final-integer-line'
+
+
 def grade_case(case, text, workspace, observed):
     """Return separate correctness/format checks plus bounded grader evidence."""
     details = {}
     formatting = True
     if case.grader in ('json', 'evidence', 'retention'):
-        def unique_object(pairs):
-            result = {}
-            for key, value in pairs:
-                if key in result:
-                    raise ValueError('Duplicate JSON field')
-                result[key] = value
-            return result
-        def reject_constant(_value):
-            raise ValueError('Nonfinite JSON value')
-        try:
-            value = json.loads(text, object_pairs_hook=unique_object, parse_constant=reject_constant)
-        except (ValueError, TypeError, RecursionError):
-            value, formatting = None, False
+        value, formatting, extractor = _json_answer(text)
+        details.update(semantic_extractor=extractor,
+                       semantic_coverage='Strict JSON or one whole JSON fence; no prose or multiple-answer extraction.')
         # Python considers True == 1. Canonical JSON comparison retains types.
-        correct = formatting and json.dumps(value, sort_keys=True) == json.dumps(case.expected, sort_keys=True)
+        correct = extractor != 'unavailable' and json.dumps(value, sort_keys=True) == json.dumps(case.expected, sort_keys=True)
         if case.grader == 'evidence':
             correct = correct and observed['tools_completed'] >= 2
         if case.grader == 'retention':
             correct = correct and observed.get('durable_compactions', 0) >= 1
+    elif case.grader == 'integer':
+        value, extractor = _integer_answer(text)
+        details.update(semantic_extractor=extractor,
+                       semantic_coverage='Whole integer, whole bold integer or marked final integer line without negation, uncertainty or conflicting claims.')
+        correct = value is not None and value == int(case.expected)
+        formatting = text == case.expected
     elif case.grader == 'edit':
         before = dict(case.files)
         originals = {name: hashlib.sha256(content.encode('utf-8')).hexdigest() for name, content in before.items()}
