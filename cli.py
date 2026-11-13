@@ -144,12 +144,14 @@ def main(argv=None):
             if args.tools and args.action != "verify":
                 raise ValueError("--tools applies only to qode harness verify")
             if args.action != 'evaluate' and (args.suite is not None or args.surface is not None
-                                              or args.execute_live or args.output is not None):
+                                              or args.execute_live or args.output is not None
+                                              or args.max_case_requests is not None):
                 raise ValueError('Evaluation options apply only to qode harness evaluate')
             if args.action == 'evaluate':
                 from local_harness.harness_evaluation import evaluate_harness
                 return evaluate_harness(config, suite=args.suite or 'core', surface=args.surface or 'terminal',
-                                        execute_live=args.execute_live, output=args.output)
+                                        execute_live=args.execute_live, output=args.output,
+                                        max_case_requests=args.max_case_requests)
             if args.action == "verify":
                 from local_harness.harness_verification import verify_harness
                 return verify_harness(config, args.name, tools=args.tools)
