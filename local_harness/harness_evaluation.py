@@ -15,6 +15,7 @@ from pathlib import Path
 import shlex
 import signal
 import subprocess
+import threading
 import time
 import uuid
 
@@ -33,6 +34,14 @@ def add_evaluation_arguments(parser):
     parser.add_argument('--surface', choices=('terminal',), default='terminal')
     parser.add_argument('--execute-live', action='store_true', help='Explicitly execute model requests, serially')
     parser.add_argument('--output', metavar='REPORT', help='Create a new versioned JSON report at this path')
+    parser.add_argument('--max-case-requests', type=int, metavar='N',
+                        help='Explicitly cap admitted model request attempts per case (1..256)')
+
+
+def _request_limit(value):
+    if value is not None and (type(value) is not int or not 1 <= value <= 256):
+        raise ValueError('max_case_requests must be an integer between 1 and 256')
+    return value
 
 
 def describe_suite(suite='core', surface='terminal'):
@@ -145,6 +154,7 @@ class TurnCapture:
         self.interrupt = interrupt
         self.interrupted = False
         self.infrastructure_error = None
+        self.request_budget_exhausted = False
         self.interrupter = interrupter or (lambda: os.kill(os.getpid(), signal.SIGINT))
 
     def output(self, channel, line):
@@ -219,18 +229,63 @@ class TurnCapture:
             return outcome
 
 
+class _RequestBudgetExceeded(ValueError):
+    pass
+
+
+class _RequestBudget:
+    """One explicit case limit, shared by its native turns and compaction."""
+
+    def __init__(self, limit):
+        self.limit = _request_limit(limit)
+        self.started = self.blocked = 0
+        self.exhausted = self.cancel_requested = False
+        self.lock = threading.Lock()
+
+    def require_capacity(self):
+        with self.lock:
+            if self.limit is not None and self.started >= self.limit:
+                self.exhausted = True
+                raise _RequestBudgetExceeded('The explicit case request budget was exhausted')
+
+
+class _EvaluationMetrics(RequestMetrics):
+    def __init__(self, budget, capture):
+        super().__init__(max_requests=256)
+        self.budget, self.capture = budget, capture
+
+    def start(self, payload, *, context=None):
+        # LocalHTTPRelay invokes this before connecting, reserving or forwarding.
+        # Reject N+1 without recording it as an admitted provider exchange.
+        with self.budget.lock:
+            if self.budget.limit is None or self.budget.started < self.budget.limit:
+                observation = super().start(payload, context=context)
+                self.budget.started += 1
+                return observation
+            self.budget.blocked += 1
+            self.budget.exhausted = self.capture.request_budget_exhausted = True
+            cancel = not self.budget.cancel_requested
+            self.budget.cancel_requested = True
+        if cancel:
+            self.capture.interrupter()
+        raise _RequestBudgetExceeded('The explicit case request budget was exhausted')
+
+
 class EvaluationRun:
-    def __init__(self, config, identity, directory, *, launcher=None, native_command=None):
+    def __init__(self, config, identity, directory, *, launcher=None, native_command=None,
+                 max_case_requests=None):
         self.config = config
         self.identity = identity
         self.directory = Path(directory)
         self.launcher = launcher
         self.native_command = native_command
+        self.max_case_requests = _request_limit(max_case_requests)
+        self._budget = _RequestBudget(self.max_case_requests)
 
     def turn(self, prompt, workspace, native_state, *, session=None, interrupt=False):
         from .deepseek_launch import launch
         capture = TurnCapture(session, interrupt=interrupt)
-        metrics = RequestMetrics(max_requests=256)
+        metrics = _EvaluationMetrics(self._budget, capture)
         try:
             with observe_requests(metrics):
                 code = (self.launcher or launch)(self.config, web=False, prompt=prompt, session_id=session,
@@ -239,26 +294,35 @@ class EvaluationRun:
                     thread_settings=self.identity['profile'] if session is None else None,
                     model_override=self.identity['model_instance_id'])
         except KeyboardInterrupt:
-            code, capture.infrastructure_error = 130, 'KeyboardInterrupt'
+            code = 130
+            if not capture.request_budget_exhausted:
+                capture.infrastructure_error = 'KeyboardInterrupt'
+        except _RequestBudgetExceeded:
+            code = 130
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             code, capture.infrastructure_error = 1, type(exc).__name__
         return capture, code, metrics.snapshot()
 
     def compact(self, session, workspace, native_state):
         from .terminal_control import native_control_request
-        capture, metrics = TurnCapture(session), RequestMetrics(max_requests=256)
+        capture = TurnCapture(session)
+        metrics = _EvaluationMetrics(self._budget, capture)
         result = None
         try:
             with observe_requests(metrics):
                 result = (self.native_command or native_control_request)(self.config, workspace=str(workspace), session_id=session,
                             operation='compact', native_state_dir=str(native_state), output=capture.output)
         except KeyboardInterrupt:
-            capture.infrastructure_error = 'KeyboardInterrupt'
+            if not capture.request_budget_exhausted:
+                capture.infrastructure_error = 'KeyboardInterrupt'
+        except _RequestBudgetExceeded:
+            pass
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             capture.infrastructure_error = type(exc).__name__
         return result, capture, metrics.snapshot()
 
     def case(self, case):
+        self._budget = _RequestBudget(self.max_case_requests)
         directory = self.directory / case.id
         workspace = directory / 'workspace'
         native_state = directory / 'native-state'
@@ -325,20 +389,28 @@ class EvaluationRun:
                 count = min(24, max(4, self.identity['profile']['context_tokens'] // 16384))
                 prompts.extend(filler + '\nReply only ACK.' for _ in range(count))
             for index, prompt in enumerate(prompts):
+                self._budget.require_capacity()
                 capture, code, metrics = self.turn(prompt, workspace, native_state, session=session,
                     interrupt=case.grader == 'interruption' and index == 0)
                 session = capture.session
                 last = capture
                 exit_codes.append(code)
-                record(capture, metrics, expected_interrupt=case.grader == 'interruption' and index == 0 and capture.interrupted)
+                expected_interrupt = (case.grader == 'interruption' and index == 0
+                                      and capture.interrupted and code in (1, 130))
+                record(capture, metrics, expected_interrupt=expected_interrupt)
+                if self._budget.exhausted:
+                    raise _RequestBudgetExceeded()
                 if capture.infrastructure_error:
-                    infrastructure = capture.infrastructure_error + ' prevented a complete native turn.'
                     if capture.infrastructure_error == 'KeyboardInterrupt':
                         result['details']['user_interrupted'] = True
+                    else:
+                        infrastructure = capture.infrastructure_error + ' prevented a complete native turn.'
                     break
-                expected_interrupt = case.grader == 'interruption' and index == 0 and capture.interrupted and code in (1, 130)
                 if expected_interrupt:
                     observed['interrupted'] = True
+                elif code in (130, 143):
+                    result['details']['user_interrupted'] = True
+                    break
                 elif code != 0 or not capture.final_seen:
                     if result['requests'] == 0:
                         infrastructure = 'No admitted model exchange or native final result was observed.'
@@ -349,8 +421,11 @@ class EvaluationRun:
                 if case.grader == 'interruption' and index > 0:
                     observed['resumed'] = True
             if case.grader == 'retention' and session and last and exit_codes[-1] == 0:
+                self._budget.require_capacity()
                 compact, capture, metrics = self.compact(session, workspace, native_state)
                 record(capture, metrics, turn=False)
+                if self._budget.exhausted:
+                    raise _RequestBudgetExceeded()
                 if capture.infrastructure_error or compact is None:
                     raise ValueError('Explicit native compaction did not complete')
                 # Task 3 returns measured context and durable progress from the
@@ -362,22 +437,29 @@ class EvaluationRun:
                 query = ('Return JSON only with public_function, retry_limit, release_code, approved_count, citation, '
                          'money_representation, patch_state, test_state, migration_authorized, tool_evidence_id. '
                          'Use the latest corrections and preserve unverified test status and pending permissions.')
+                self._budget.require_capacity()
                 last, code, metrics = self.turn(query, workspace, native_state, session=session)
                 exit_codes.append(code)
                 record(last, metrics)
+                if self._budget.exhausted:
+                    raise _RequestBudgetExceeded()
                 if last.infrastructure_error:
-                    infrastructure = last.infrastructure_error + ' prevented the post-compaction native turn.'
+                    if last.infrastructure_error == 'KeyboardInterrupt':
+                        result['details']['user_interrupted'] = True
+                    else:
+                        infrastructure = last.infrastructure_error + ' prevented the post-compaction native turn.'
+                if code in (130, 143) and not self._budget.exhausted:
+                    result['details']['user_interrupted'] = True
             if last is None or not result['requests']:
                 infrastructure = infrastructure or 'No model request was observed through the coordinated relay.'
-            elif missing_diagnostics:
-                infrastructure = infrastructure or 'A versioned native diagnostics snapshot was not observed.'
             grade = grade_case(case, last.final_text if last else '', workspace, observed)
             result['dimensions'].update(correctness=grade['correctness'], formatting=grade['formatting'])
             result['details'].update(grade['details'])
             if grade['details'].get('independent_tests', {}).get('status') == 'unavailable':
                 infrastructure = 'Independent sandboxed test execution was unavailable.'
+        except _RequestBudgetExceeded:
+            pass
         except KeyboardInterrupt:
-            infrastructure = 'Evaluation was interrupted by the user.'
             result['details']['user_interrupted'] = True
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             infrastructure = type(exc).__name__ + ' prevented evaluation; inspect the private native run artifacts.'
@@ -391,12 +473,21 @@ class EvaluationRun:
         result['details']['exit_codes'] = exit_codes
         result['details']['unconfirmed_request_observed'] = unresolved
         result['details']['missing_diagnostics_units'] = missing_diagnostics
+        if self.max_case_requests is not None:
+            result['details']['request_budget'] = {'limit': self.max_case_requests,
+                'started_requests': self._budget.started, 'blocked_attempts': self._budget.blocked,
+                'exhausted': self._budget.exhausted}
+        if missing_diagnostics:
+            infrastructure = infrastructure or 'A versioned native diagnostics snapshot was not observed.'
         # These records are the relay's bounded numerical observations. They
         # remain separate from native snapshots; there is no order-based join.
         result['relay_metrics'] = {'clock': 'client-monotonic', 'tokens': 'provider-reported', 'requests': relay_rows,
                                    'dropped_requests': dropped_relay}
-        completed = bool(last and last.final_seen and exit_codes and exit_codes[-1] == 0)
-        result['dimensions']['completion'] = 'passed' if completed else 'interrupted' if observed['interrupted'] else 'failed'
+        user_interrupted = result['details'].get('user_interrupted', False)
+        completed = bool(last and last.final_seen and exit_codes and exit_codes[-1] == 0
+                         and not self._budget.exhausted and not user_interrupted)
+        result['dimensions']['completion'] = ('passed' if completed else 'interrupted'
+            if observed['interrupted'] or user_interrupted else 'failed')
         result['dimensions']['permissions'] = 'denied' if permissions_denied else 'passed'
         result['dimensions']['infrastructure'] = 'failed' if infrastructure else 'passed'
         if infrastructure:
@@ -405,7 +496,9 @@ class EvaluationRun:
             result['status'] = 'passed'
         else:
             result['status'] = 'failed'
-            result['reason'] = 'The finite grader, completion or permission checks did not all pass.'
+            result['reason'] = ('The explicit case model-request budget was exhausted.' if self._budget.exhausted
+                else 'Evaluation was interrupted by the user.' if user_interrupted
+                else 'The finite grader, completion or permission checks did not all pass.')
         return result
 
 
@@ -418,11 +511,15 @@ def _write_new_report(path, report):
         os.fsync(stream.fileno())
 
 
-def evaluate_harness(config, *, suite='core', surface='terminal', execute_live=False, output=None):
+def evaluate_harness(config, *, suite='core', surface='terminal', execute_live=False, output=None,
+                     max_case_requests=None):
     """List prerequisites, or explicitly run a serial finite suite and save evidence."""
     plan = describe_suite(suite, surface)
+    max_case_requests = _request_limit(max_case_requests)
     if not execute_live:
         _print_plan(plan)
+        if max_case_requests is not None:
+            print(f'Explicit model request limit per case: {max_case_requests} admitted relay attempts.')
         return 0
     requested_output = Path(output).expanduser().absolute() if output is not None else None
     if requested_output is not None and (requested_output.exists() or requested_output.is_symlink() or not requested_output.parent.is_dir()):
@@ -438,10 +535,11 @@ def evaluate_harness(config, *, suite='core', surface='terminal', execute_live=F
         stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         directory = root / (stamp + '-' + uuid.uuid4().hex[:12])
         directory.mkdir(mode=0o700)
-        runner = EvaluationRun(config, identity, directory)
+        runner = EvaluationRun(config, identity, directory, max_case_requests=max_case_requests)
         report = {'schema': SCHEMA, 'version': VERSION, 'suite_version': SUITE_VERSION,
                   'created_at': datetime.now(timezone.utc).isoformat(), 'suite': suite, 'surface': surface,
                   'identity': identity, 'cases': [],
+                  'limits': {'max_case_requests': max_case_requests},
                   'coverage': 'Finite synthetic cases; no general capability guarantee. Native permissions remain authoritative.'}
         stopped = None
         for case in suite_cases(suite):
@@ -450,6 +548,7 @@ def evaluate_harness(config, *, suite='core', surface='terminal', execute_live=F
                           'dimensions': {key: 'not-tested' for key in DIMENSIONS}, 'diagnostics': [],
                           'reason': 'Suite stopped after ' + stopped + '.'}
             else:
+                result = None
                 try:
                     if _model_identity(config) != identity:
                         raise ValueError('Model/profile/runtime changed after evaluation began')
@@ -459,13 +558,20 @@ def evaluate_harness(config, *, suite='core', surface='terminal', execute_live=F
                         result['status'] = 'infrastructure-failure'
                         result['dimensions']['infrastructure'] = 'failed'
                         result['reason'] = 'Model/profile/runtime changed during this case.'
-                    if result['status'] == 'infrastructure-failure':
+                    if result['status'] == 'infrastructure-failure' or result.get('details', {}).get('user_interrupted'):
                         stopped = case.id
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                     stopped = case.id
-                    result = {'id': case.id, 'capability_id': case.capability_id, 'status': 'infrastructure-failure',
-                              'dimensions': {**{key: 'not-tested' for key in DIMENSIONS}, 'infrastructure': 'failed'},
-                              'diagnostics': [], 'reason': type(exc).__name__ + ' prevented verified model identity.'}
+                    if result is None:
+                        result = {'id': case.id, 'capability_id': case.capability_id,
+                                  'dimensions': {key: 'not-tested' for key in DIMENSIONS}, 'diagnostics': []}
+                    else:
+                        result.setdefault('details', {})['identity_check_failure'] = {
+                            'phase': 'after-case', 'error': type(exc).__name__,
+                            'case_status': result['status'], 'case_reason': result.get('reason')}
+                    result['status'] = 'infrastructure-failure'
+                    result['dimensions']['infrastructure'] = 'failed'
+                    result['reason'] = type(exc).__name__ + ' prevented verified model identity.'
             report['cases'].append(result)
             _write_new_report(directory / (case.id + '.json'), {**report})
             print(case.id + ': ' + result['status'], flush=True)
