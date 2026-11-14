@@ -16,7 +16,8 @@ export async function apply(ctx, config) {
     if (agent && options.provider === 'qode-local' && options.purpose === undefined) {
       appendFileSync(config.path, JSON.stringify({session: agent.session.id,
         tools: options.tools?.map(tool => tool.name), header: agent.session.requestHeader()?.tools?.map(tool => tool.name),
-        measurement: ctx.tokenMeter.measure(agent.session).totalTokens}) + '\n');
+        measurement: ctx.tokenMeter.measure(agent.session).totalTokens,
+        ...config.inspectPolicy ? {policy: await ctx.get('qodeToolDiscovery').snapshot(agent, options.signal)} : {}}) + '\n');
     }
     yield* next();
   }, {prepend: true});

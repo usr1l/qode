@@ -1,7 +1,7 @@
 // A local tool catalog projection; DeepSeek owns execution, approvals and history.
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
-import {availableGroups, discoveryText, GROUPS, GROUP_NAMES, LOADER, SEARCHER, selectCatalog} from './catalog.mjs';
+import {availableGroups, discoveryText, GROUPS, GROUP_NAMES, LOADER, SEARCHER, resolveToolPolicy, selectCatalog} from './catalog.mjs';
 import {searchCatalog} from './search.mjs';
 import {assertIdleBoundary} from '../idle-boundary.mjs';
 
@@ -51,6 +51,26 @@ export async function apply(ctx, config = {}) {
       .map(tool => tool.name), message: 'Available in the next request. Native permissions still apply.'};
   };
   ctx.provide('qodeToolDiscovery', {
+    async snapshot(agent, signal) {
+      const preferences = await ctx.qodeThreadSettings.inspectPreferences(agent, signal);
+      const policy = resolveToolPolicy(preferences);
+      const header = agent.session.requestHeader();
+      const admitted = header?.tools?.map(tool => tool.name) ?? [];
+      let resetAllowed = true, resetReason = null;
+      try { assertIdleBoundary(agent); }
+      catch (error) { resetAllowed = false; resetReason = String(error.message); }
+      return {schema: 'qode.tool-policy', version: 1,
+        configured_policy: policy.policy, configured_label: policy.label,
+        tool_loading: policy.loading, tool_catalog: policy.catalog,
+        default_groups: policy.default_groups, core_tools: policy.core_tools,
+        discovered_groups: [...selections(agent)],
+        last_admitted_tools: admitted.slice(0, 256), dropped_tool_names: Math.max(0, admitted.length - 256),
+        admitted_basis: header ? 'last-native-request-header' : 'no-request-yet',
+        projection_scope: 'terminal-and-standard-web',
+        projection_observed_in_process: catalogs.has(agent), automatic_expiry: false,
+        reset_allowed: resetAllowed, reset_reason: resetReason,
+        permissions: 'Native execution permissions and approvals still apply.'};
+    },
     async reset(agent, signal) {
       assertIdleBoundary(agent);
       return agent.runMaintenance(async maintenanceSignal => {
@@ -59,12 +79,18 @@ export async function apply(ctx, config = {}) {
         const previous = selections(agent);
         if (previous.length) appendPluginRecord(agent.session, RECORD, {groups: []});
         return {reset: previous, automatic_expiry: false,
-          message: 'Discovered groups reset. Discovery remains available; explicit task catalogs still apply.'};
+          message: 'Discovered groups reset. Core tools, discovery and explicit task overrides still apply.'};
       });
     },
   });
   ctx.inject(['commands'], async commandContext => {
     const {CommandDefinitionId} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-commands/brand')));
+    commandContext.commands.register({definitionId: CommandDefinitionId('@qode/tools'), name: 'tools',
+      description: 'Inspect configured tool policy and last-admitted tools',
+      async handler(invocation) {
+        if (invocation.rawInput.trim()) return {kind: 'error', text: 'Usage: /tools (no arguments)'};
+        return {kind: 'success', text: JSON.stringify(await ctx.qodeToolDiscovery.snapshot(invocation.agent, invocation.signal))};
+      }});
     commandContext.commands.register({definitionId: CommandDefinitionId('@qode/tools-reset'), name: 'tools-reset',
       description: 'Reset discovered tool groups at an idle boundary',
       async handler(invocation) {
@@ -95,7 +121,7 @@ export async function apply(ctx, config = {}) {
     output, isConcurrencySafe: () => false,
     async execute(args, exec) {
       const catalog = catalogFor(exec);
-      const found = searchCatalog(catalog.tools, args?.query);
+      const found = searchCatalog(catalog.tools, args?.query, {visible_tools: catalog.visible_tools});
       if (!found.matches.length) return {loaded: [], matches: [],
         message: 'No matching tools. Try a specific task or exact tool name, or load a listed group.'};
       const result = activate(exec, found.groups, catalog);
@@ -116,7 +142,8 @@ export async function apply(ctx, config = {}) {
     // Preserve an existing custom tool with the same name instead of shadowing it.
     if (!registrations.has(agent) && assembly.tools.some(tool => ownedNames.has(tool.name))) return assembly;
     const preferences = await ctx.qodeThreadSettings.preferences(agent, context.signal);
-    if ((preferences.tool_loading ?? 'lazy') === 'eager') {
+    const policy = resolveToolPolicy(preferences);
+    if (policy.loading === 'eager') {
       return fullCatalog(assembly, agent);
     }
     const tools = assembly.tools.filter(tool => !ownedNames.has(tool.name));
@@ -130,11 +157,11 @@ export async function apply(ctx, config = {}) {
     const schemas = ctx.tools.schemas(agent).filter(tool => ownedNames.has(tool.name));
     if (schemas.length !== ownedNames.size) throw new Error('Native tool discovery registration is unavailable.');
     const available = availableGroups(tools);
-    catalogs.set(agent, {tools, available});
-    const groups = [...new Set([...selections(agent), ...(preferences.tool_catalog === 'coding' ? ['coding'] : [])])];
-    const selected = selectCatalog({...assembly, tools: [...tools, ...schemas]}, groups);
+    const groups = [...new Set([...selections(agent), ...policy.default_groups])];
+    const selected = selectCatalog({...assembly, tools: [...tools, ...schemas]}, groups, policy);
+    catalogs.set(agent, {tools, available, visible_tools: selected.tools.map(tool => tool.name)});
     return {...selected, sections: [...selected.sections,
-      {name: 'qode-tool-discovery', text: discoveryText(tools, groups)}]};
+      {name: 'qode-tool-discovery', text: discoveryText(tools, groups, policy)}]};
   }, {prepend: true});
   ctx.tools.guard(exec => {
     // Nested workflow dispatch retains native capability restrictions. The

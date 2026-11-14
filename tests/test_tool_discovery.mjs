@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {availableGroups, discoveryText, selectCatalog, PRESENT_GUIDANCE} from '../scripts/deepseek_runtime/tool-discovery/catalog.mjs';
+import {availableGroups, discoveryText, selectCatalog, resolveToolPolicy, AUTO_TOOLS, PRESENT_GUIDANCE} from '../scripts/deepseek_runtime/tool-discovery/catalog.mjs';
 const assembly = {tools: ['bash', 'read', 'job_kill', 'skill', 'browser', 'web_search', 'web_fetch', 'get_goal', 'workflow',
   'schedule_list', 'custom_tool'].map(name => ({name})), sections: ['policy', 'agent-instructions', 'qode-browser',
   'qode-web-research', 'tool:goal', 'tool:workflow', 'tool:web_search', 'tool:web_fetch'].map(name => ({name, text: name}))};
@@ -36,6 +36,23 @@ assert.throws(() => searchCatalog(assembly.tools, ''), /non-empty/);
 assert.throws(() => searchCatalog(assembly.tools, 'x'.repeat(257)), /256/);
 assert.deepEqual(selectCatalog(assembly, ['coding']).tools.map(t => t.name),
   ['bash', 'read', 'job_kill', 'skill', 'web_search', 'web_fetch', 'custom_tool']);
+const autoPolicy = resolveToolPolicy({tool_catalog: 'auto'});
+const auto = selectCatalog({...assembly, sections: [...assembly.sections,
+  {name: 'tool:bash', text: 'Command rules'}, {name: 'tool:jobs', text: 'Jobs'}]}, [], autoPolicy);
+assert(auto.tools.some(tool => tool.name === 'bash'));
+assert(!auto.tools.some(tool => tool.name === 'job_kill'));
+assert(!auto.tools.some(tool => tool.name === 'browser'));
+assert(auto.sections.some(section => section.name === 'tool:bash'));
+assert(!auto.sections.some(section => section.name === 'tool:jobs'));
+assert(auto.sections.some(section => section.name === 'policy'));
+assert.match(discoveryText(assembly.tools, [], autoPolicy), /Tool policy: Auto/);
+assert.equal(resolveToolPolicy().policy, 'general', 'Absent policy preserves established chats');
+assert.equal(resolveToolPolicy({tool_catalog: 'coding'}).default_groups[0], 'coding');
+assert.equal(resolveToolPolicy({tool_catalog: 'auto', tool_loading: 'eager'}).policy, 'all');
+assert.deepEqual(searchCatalog(assembly.tools, 'bash', {visible_tools: AUTO_TOOLS}).groups, []);
+assert.equal(searchCatalog(assembly.tools, 'bash', {visible_tools: AUTO_TOOLS}).matches[0].already_available, true);
+assert.throws(() => resolveToolPolicy({tool_catalog: 'unknown'}), /Unknown/);
+assert.throws(() => resolveToolPolicy({tool_loading: 'unknown'}), /Unknown/);
 console.log('Tool discovery catalog and search checks passed');
 
 const {RetrievalBudget, retrievalKey, retrievalFailed} = await import('../scripts/deepseek_runtime/retrieval-policy/policy.mjs');

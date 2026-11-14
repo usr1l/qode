@@ -69,7 +69,7 @@ class ThreadSettingsTests(unittest.TestCase):
         view = PlainTerminal(ask=lambda _: self.fail('Enum must not require typed input'))
         with patch.object(view, 'choose', side_effect=[3, 'eager', 'save']) as choose, patch.object(view, 'say'):
             edited = edit_thread(self.config, 'session-a', first['settings'], view)
-        self.assertIn((3, 'Tool loading: On demand'), choose.call_args_list[0].args[1])
+        self.assertIn((3, 'Advanced tool loading: On demand'), choose.call_args_list[0].args[1])
         self.assertEqual(edited['tool_loading'], 'eager')
         self.assertEqual(view_thread(self.config, 'session-b'), second)
         for mode in ('invalid', None, True, ['lazy']):
@@ -101,7 +101,8 @@ class ThreadSettingsTests(unittest.TestCase):
             self.assertEqual(runtime.reasoning_effort, 'medium')
             self.assertEqual(reasoning_overrides(), {'reasoning_effort': 'off'})
             values = ensure_thread(runtime, 'session-env')['settings']
-        self.assertEqual(values, {'context_tokens': 65536, 'max_output_tokens': 2048, 'temperature': .1})
+        self.assertEqual(values, {'context_tokens': 65536, 'max_output_tokens': 2048, 'temperature': .1,
+                                  'tool_catalog': 'auto'})
         self.assertEqual(config_path.read_bytes(), original)
         with patch.dict(os.environ, {'LOCAL_LLM_REASONING_EFFORT': 'always'}):
             with self.assertRaisesRegex(ValueError, 'LOCAL_LLM_REASONING_EFFORT'):
@@ -264,10 +265,11 @@ class ThreadSettingsTests(unittest.TestCase):
         view = PlainTerminal(ask=lambda _: self.fail('Enum must not require typed input'))
         with patch.object(view, 'choose', side_effect=[4, 'coding', 'save']) as choose, patch.object(view, 'say'):
             edited = edit_thread(self.config, 'session-a', first['settings'], view)
-        self.assertIn((4, 'Task tools: General'), choose.call_args_list[0].args[1])
+        self.assertIn((4, 'Tool policy: Auto'), choose.call_args_list[0].args[1])
         self.assertEqual(edited['tool_catalog'], 'coding')
         self.assertEqual(view_thread(self.config, 'session-b'), second)
-        self.assertEqual(validate_thread_settings({**first['settings'], 'tool_catalog': 'general'}), first['settings'])
+        self.assertEqual(validate_thread_settings({**first['settings'], 'tool_catalog': 'general'}),
+                         {key: value for key, value in first['settings'].items() if key != 'tool_catalog'})
         for catalog in ('research', '', None, True, ['coding']):
             with self.subTest(catalog=catalog), self.assertRaises(ValueError):
                 validate_thread_settings({**first['settings'], 'tool_catalog': catalog})
