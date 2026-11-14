@@ -548,7 +548,10 @@ def _run_case(config, identity, plan, workload, seed, manager, counter, evidence
         identity=identity, requests=case['requests'], concurrency=plan['concurrency'])
     resource_result = resources.snapshot()
     checks = {dimension: 'passed' if all(row.get('grade', {}).get(dimension) == 'passed' for row in case['requests']) else 'failed'
-              for dimension in ('correctness', 'formatting', 'isolation')}
+              for dimension in ('correctness', 'formatting')}
+    isolation = [row.get('grade', {}).get('isolation') for row in case['requests']]
+    checks['isolation'] = ('failed' if 'failed' in isolation else
+        'passed' if isolation and all(value == 'passed' for value in isolation) else 'unverified')
     checks.update(completion='passed' if all(row.get('completion') == 'passed' for row in case['requests']) else 'failed',
         accounting='passed' if all(row['accounting']['status'] == 'passed' for row in case['requests']) else
             'failed' if any(row['accounting']['status'] == 'failed' for row in case['requests']) else 'unverified',

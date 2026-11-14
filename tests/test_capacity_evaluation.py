@@ -456,6 +456,8 @@ class CapacityHTTPTests(unittest.TestCase):
                     owner.release.wait(3)
                     return
                 owner.provider_barrier.wait(3)
+                if owner.mode in ('one-empty', 'one-empty-foreign') and slot == 1:
+                    return  # Known HTTP headers, no answer or completion event.
                 if owner.mode == 'provider-error':
                     if slot == 0:
                         partial = {'choices': [{'index': 0, 'delta': {'content': 'before-error'}}]}
@@ -489,6 +491,10 @@ class CapacityHTTPTests(unittest.TestCase):
                 expected.update(approved_count=int(correction[2]),
                     citation=content.splitlines()[0].removeprefix('Source ') + ':' + correction[1],
                     test_state='unverified', migration_authorized=False)
+                if owner.mode == 'one-empty-foreign':
+                    other = next(row for row in owner.received if row['user'] != payload['user'])
+                    expected['begin_marker'] = re.search(r'^\d+: begin_marker=(\w+)',
+                        other['messages'][-1]['content'], re.MULTILINE)[1]
                 if 'sequence must contain' in content:
                     expected['sequence'] = list(range(256))
                 event = {'id': 'provider-' + payload['user'], 'choices': [{'index': 0,
@@ -642,6 +648,31 @@ class CapacityHTTPTests(unittest.TestCase):
         records = _records(self.config.state_dir)
         self.assertEqual(len(records), 2)
         self.assertTrue(all(record['phase'] == 'unknown' for record in records))
+
+    def test_partial_case_empty_unconfirmed_answer_keeps_isolation_unverified(self):
+        self.mode = 'one-empty'
+        case = self.run_case()
+        grades = [row['grade'] for row in case['requests']]
+        self.assertCountEqual([row['isolation'] for row in grades], ['passed', 'unverified'])
+        self.assertTrue(all(row['foreign_canaries_seen'] == 0 for row in grades))
+        self.assertEqual(case['checks']['isolation'], 'unverified')
+        self.assertEqual(case['status'], 'infrastructure-failure')
+        self.assertTrue(case['unknown_outcome'])
+        self.assertFalse(case['cleanup_pending'])
+        self.assertEqual(sum(row['exchange_confirmed'] for row in case['requests']), 1)
+        self.assertEqual(len(_records(self.config.state_dir)), 1)
+
+    def test_observed_foreign_canary_failure_wins_over_empty_unverified_answer(self):
+        self.mode = 'one-empty-foreign'
+        case = self.run_case()
+        grades = [row['grade'] for row in case['requests']]
+        self.assertCountEqual([row['isolation'] for row in grades], ['failed', 'unverified'])
+        self.assertEqual(sum(row['foreign_canaries_seen'] for row in grades), 1)
+        self.assertEqual(case['checks']['isolation'], 'failed')
+        self.assertEqual(case['status'], 'infrastructure-failure')
+        self.assertTrue(case['unknown_outcome'])
+        self.assertFalse(case['cleanup_pending'])
+        self.assertEqual(sum(row['exchange_confirmed'] for row in case['requests']), 1)
 
     def test_explicit_sse_error_cancels_owned_peer_and_preserves_partial_unknown_evidence(self):
         self.mode = 'provider-error'
