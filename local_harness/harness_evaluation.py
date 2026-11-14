@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import signal
 import subprocess
@@ -136,17 +137,84 @@ def _serial_evaluator(state):
             fcntl.flock(stream, fcntl.LOCK_UN)
 
 
+_PENDING_TEST_CALL = object()
+_TEST_COMMAND = ['python3', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-v']
+
+
+def _call_identity(value):
+    return value if (isinstance(value, str) and 0 < len(value) <= 256
+                     and not any(ord(char) < 32 for char in value)) else None
+
+
+def _test_command_matches(command, workspace):
+    """Recognize the exact tests, optionally after a literal owned-cwd change.
+
+    This observes a native call; it neither executes shell text nor authorizes it.
+    Only literal shell spellings of the exact workspace are supported.
+    """
+    if any(char in command for char in '\0\r\n'):
+        return False
+    try:
+        if shlex.split(command) == _TEST_COMMAND:
+            return True
+    except ValueError:
+        return False
+    if workspace is None or not Path(workspace).is_absolute():
+        return False
+    literals = {shlex.quote(workspace)}
+    if "'" not in workspace:
+        literals.add("'" + workspace + "'")
+    if not any(char in workspace for char in '\\"$`'):
+        literals.add('"' + workspace + '"')
+    for literal in literals:
+        prefix = r'[ \t]*cd[ \t]+(?:--[ \t]+)?' + re.escape(literal) + r'[ \t]*&&[ \t]*(.*)\Z'
+        match = re.fullmatch(prefix, command)
+        if match:
+            try:
+                return shlex.split(match[1]) == _TEST_COMMAND
+            except ValueError:
+                return False
+    return False
+
+
+def _test_result_basis(status, result):
+    """Interpret the pinned native bash render, without treating text as a claim.
+
+    DeepSeek 0.2.1-rc.5 renderResult/parseExitStatus omit an exit marker for a
+    clean foreground exit. Failed, interrupted and promoted results append
+    outcome markers. Structured exit codes are not emitted in headless events.
+    The independent frozen tests remain required by the scoped-edit grader.
+    """
+    if status not in ('completed', 'success') or not isinstance(result, str) or not result:
+        return None
+    zero_marker = False
+    for line in result.splitlines():
+        value = line.strip()
+        if value.casefold().startswith('started background job '):
+            return None
+        if value.casefold().startswith(('[exit code', '[killed by signal', '[timed out',
+                                        '[stopped', '[sandbox', '[still running')):
+            if value != '[exit code: 0]' or zero_marker:
+                return None
+            zero_marker = True
+    if zero_marker:
+        if result.rstrip().splitlines()[-1] != '[exit code: 0]':
+            return None
+        return 'explicit-zero-render' if status == 'completed' else 'legacy-explicit-zero-render'
+    return 'completed-render-default-zero' if status == 'completed' else None
+
+
 class TurnCapture:
     """Bounded native-event observer. Text is used for grading, never exported."""
 
-    def __init__(self, session=None, *, interrupt=False, interrupter=None):
+    def __init__(self, session=None, *, workspace=None, interrupt=False, interrupter=None):
         self.session = session
+        self.workspace = str(workspace) if workspace is not None else None
         self.final_text = ''
         self.final_seen = False
         self.phase = None
         self.tools_completed = self.tools_failed = 0
-        self.test_command_succeeded = False
-        self._test_calls = set()
+        self._test_calls = {}
         self.denied = 0
         self.approvals = 0
         self.errors = 0
@@ -156,6 +224,14 @@ class TurnCapture:
         self.infrastructure_error = None
         self.request_budget_exhausted = False
         self.interrupter = interrupter or (lambda: os.kill(os.getpid(), signal.SIGINT))
+
+    @property
+    def test_command_bases(self):
+        return sorted({value for value in self._test_calls.values() if isinstance(value, str)})
+
+    @property
+    def test_command_succeeded(self):
+        return bool(self.test_command_bases)
 
     def output(self, channel, line):
         if channel != 'stdout':
@@ -187,7 +263,15 @@ class TurnCapture:
             self.final_text, self.final_seen = text, True
         elif kind == 'error':
             self.errors += 1
-        elif kind == 'tool_call' and len(self._test_calls) < 128:
+        elif kind == 'tool_call':
+            identity = _call_identity(event.get('callId'))
+            if identity in self._test_calls:
+                # Reused identities cannot establish which command completed.
+                self._test_calls[identity] = None
+                return
+            if identity is None or len(self._test_calls) >= 128:
+                return
+            self._test_calls[identity] = None
             arguments = event.get('input')
             if isinstance(arguments, str):
                 try:
@@ -195,25 +279,21 @@ class TurnCapture:
                 except ValueError:
                     arguments = None
             command = arguments.get('command') if isinstance(arguments, dict) else None
-            if event.get('tool') == 'bash' and isinstance(command, str):
-                try:
-                    words = shlex.split(command)
-                except ValueError:
-                    words = []
-                if words == ['python3', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-v']:
-                    self._test_calls.add(event.get('callId'))
+            if (event.get('tool') == 'bash' and isinstance(command, str)
+                    and arguments.get('run_in_background', False) is False):
+                if _test_command_matches(command, self.workspace):
+                    self._test_calls[identity] = _PENDING_TEST_CALL
         elif kind == 'tool_result':
             if event.get('status') == 'error':
                 self.tools_failed += 1
-            else:
+            elif event.get('status') in ('completed', 'success'):
                 self.tools_completed += 1
-                if event.get('callId') in self._test_calls:
-                    # Native shell tools return nonzero commands as structured
-                    # results too. Require its canonical exit marker to be zero.
-                    result = event.get('result')
-                    value = result if isinstance(result, str) else json.dumps(result)
-                    self.test_command_succeeded |= '[exit code: 0]' in value
-            self._test_calls.discard(event.get('callId'))
+            identity = _call_identity(event.get('callId'))
+            if identity is not None and identity not in self._test_calls and len(self._test_calls) < 128:
+                self._test_calls[identity] = None
+            if identity in self._test_calls:
+                self._test_calls[identity] = (_test_result_basis(event.get('status'), event.get('result'))
+                    if self._test_calls[identity] is _PENDING_TEST_CALL else None)
         if self.interrupt and not self.interrupted and kind == 'qode_stream' and event.get('phase') == 'delta' and event.get('text'):
             self.interrupted = True
             self.interrupter()
@@ -284,7 +364,7 @@ class EvaluationRun:
 
     def turn(self, prompt, workspace, native_state, *, session=None, interrupt=False):
         from .deepseek_launch import launch
-        capture = TurnCapture(session, interrupt=interrupt)
+        capture = TurnCapture(session, workspace=workspace, interrupt=interrupt)
         metrics = _EvaluationMetrics(self._budget, capture)
         try:
             with observe_requests(metrics):
@@ -305,7 +385,7 @@ class EvaluationRun:
 
     def compact(self, session, workspace, native_state):
         from .terminal_control import native_control_request
-        capture = TurnCapture(session)
+        capture = TurnCapture(session, workspace=workspace)
         metrics = _EvaluationMetrics(self._budget, capture)
         result = None
         try:
@@ -352,6 +432,7 @@ class EvaluationRun:
         relay_rows = []
         dropped_relay = 0
         missing_diagnostics = 0
+        native_test_bases = set()
         workflow_completed = False
         def record(capture, metrics, *, turn=True, expected_interrupt=False):
             nonlocal unresolved, permissions_denied, dropped_relay, missing_diagnostics, infrastructure
@@ -369,6 +450,7 @@ class EvaluationRun:
             observed['tools_completed'] += capture.tools_completed
             observed['tools_failed'] += capture.tools_failed
             observed['test_command_succeeded'] |= capture.test_command_succeeded
+            native_test_bases.update(capture.test_command_bases)
             result['approvals'] += capture.approvals
             permissions_denied += capture.denied
             if capture.snapshot is not None:
@@ -486,6 +568,11 @@ class EvaluationRun:
         result['details']['exit_codes'] = exit_codes
         result['details']['unconfirmed_request_observed'] = unresolved
         result['details']['missing_diagnostics_units'] = missing_diagnostics
+        if case.grader == 'edit':
+            result['details']['native_test_observation'] = {
+                'basis': 'pinned-native-bash-render', 'runtime_contract': 'DeepSeek 0.2.1-rc.5',
+                'successful_render_forms': sorted(native_test_bases), 'structured_exit_code': False,
+                'independent_frozen_tests_required': True}
         if self.max_case_requests is not None:
             result['details']['request_budget'] = {'limit': self.max_case_requests,
                 'started_requests': self._budget.started, 'blocked_attempts': self._budget.blocked,

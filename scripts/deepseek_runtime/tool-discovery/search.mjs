@@ -9,7 +9,7 @@ const words = text => [...new Set(text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?
 const stem = word => word.length > 4 ? word.replace(/(?:ing|s)$/, '') : word;
 const terms = text => new Set(words(text).map(stem));
 
-export function searchCatalog(tools, query) {
+export function searchCatalog(tools, query, {visible_tools = []} = {}) {
   if (typeof query !== 'string' || !query.trim() || query.length > 256)
     throw new Error('Use a non-empty capability query of at most 256 characters.');
   const normalized = query.trim().toLowerCase();
@@ -17,8 +17,10 @@ export function searchCatalog(tools, query) {
   const available = availableGroups(tools);
   const exact = tools.find(tool => tool.name.toLowerCase() === normalized);
   if (exact && ![LOADER, SEARCHER].includes(exact.name)) {
-    const group = available.find(name => GROUPS[name].tools.includes(exact.name));
-    return {groups: group ? [group] : [], matches: [{name: exact.name, description: exact.description?.slice(0, 180) ?? ''}]};
+    const group = visible_tools.includes(exact.name) ? undefined
+      : available.find(name => GROUPS[name].tools.includes(exact.name));
+    return {groups: group ? [group] : [], matches: [{name: exact.name,
+      description: exact.description?.slice(0, 180) ?? '', ...!group ? {already_available: true} : {}}]};
   }
   if (!tokens.length) return {groups: [], matches: []};
   const scoreOf = (labels, descriptions) => tokens.reduce((sum, token) =>

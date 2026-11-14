@@ -43,12 +43,29 @@ try {
   await page.click(selector + ' summary');
   await page.waitForFunction(selector => [...document.querySelector(selector).querySelectorAll('button')]
     .some(button => button.textContent === 'Check prerequisites' && !button.disabled), {}, selector);
-  await page.type(selector + ' input[aria-label="Skill name"]', 'preflight-fixture');
+  const checks = [];
+  page.on('request', request => {if (request.url().endsWith('/api/qode/skills/check')) checks.push(request.url());});
+  const [listing] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/qode/skills/list')),
+    page.evaluate(selector => [...document.querySelector(selector).querySelectorAll('button')]
+      .find(button => button.textContent === 'List native skills').click(), selector),
+  ]);
+  const catalog = await listing.json();
+  assert.equal(listing.status(), 200, JSON.stringify(catalog));
+  assert.equal(catalog.schema, 'qode.skill-list');
+  assert.equal(catalog.coverage.definitions_loaded, false);
+  assert.equal(catalog.coverage.prerequisites, 'unchecked');
+  assert.equal(catalog.skills.find(skill => skill.name === 'preflight-fixture').prerequisites, 'unchecked');
+  await page.waitForSelector(selector + ' select[aria-label="Discovered skill"]');
+  await page.select(selector + ' select[aria-label="Discovered skill"]', 'preflight-fixture');
+  assert.equal(await page.$eval(selector + ' input[aria-label="Skill name"]', input => input.value), 'preflight-fixture');
+  assert.equal(checks.length, 0, 'Listing and selecting must not automatically preflight skills');
   const [response] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/api/qode/skills/check')),
     page.click(selector + ' button[type="submit"]'),
   ]);
   const result = await response.json();
+  assert.equal(checks.length, 1);
   assert.equal(response.status(), 200, JSON.stringify(result));
   assert.equal(result.schema, 'qode.skill-preflight');
   assert.equal(result.name, 'preflight-fixture');
@@ -59,9 +76,11 @@ try {
   assert.equal(result.status, 'limited');
   assert.ok(result.checks.some(row => row.kind === 'files' && row.name === 'helper.sh' && row.status === 'found'));
   await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('preflight-fixture: limited'), {}, selector);
+  assert.match(await page.$eval(selector + ' select[aria-label="Discovered skill"]', select => select.selectedOptions[0].textContent),
+    /prerequisites declared; limited/);
   assert.equal(await page.$eval('[contenteditable="true"]', element => element.innerText), 'UNSENT_SKILL_PREFLIGHT_DRAFT');
   assert.deepEqual(errors, []);
-  console.log('Native skill panel: authenticated registry inspection, preserved draft and zero model requests.');
+  console.log('Native skill panel: bounded authenticated discovery, explicit selected check, preserved draft and zero model requests.');
   } catch (error) {
     console.error(JSON.stringify({errors, text: await page.evaluate(() => document.body.innerText.slice(-6000)),
       panel: await page.evaluate(() => document.querySelector('[data-qode-skill-preflight]')?.outerHTML)}));

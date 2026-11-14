@@ -90,7 +90,9 @@ def format_diagnostics(value):
              f"Tools {tools['completed']} completed, {tools['failed']} failed, {tools['active']} active"
              f" | Approvals {approvals['count']} | Compactions {compact['count']}, failures {compact['failures']}",
              f"Busy time: model {seconds(data['model_busy_ms'])}, tools {seconds(tools['busy_ms'])},"
-             f" approvals {seconds(approvals['busy_ms'])}, compaction {seconds(compact['busy_ms'])} (overlap retained)"]
+             f" approvals {seconds(approvals['busy_ms'])}, compaction {seconds(compact['busy_ms'])} (overlap retained)",
+             'Model intervals can include server waiting and processing; their separate times are unavailable. '
+             'Backend prefill/decode and screen painting are not measured.']
     if compact['count']:
         lines.append('Context ' + count(compact['before_tokens']) + ' to ' + count(compact['after_tokens'])
                      + ' tokens (' + compact['measurement_basis'] + ')')

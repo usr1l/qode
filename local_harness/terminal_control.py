@@ -290,7 +290,7 @@ def native_command_result(value):
     if (not isinstance(value, dict) or value.get('schema') != 'qode.native-command'
             or type(value.get('version')) is not int or value['version'] != 1):
         raise ValueError('Unsupported native command result')
-    if value.get('operation') not in ('context', 'compact', 'tools-reset', 'skill-check'):
+    if value.get('operation') not in ('context', 'compact', 'tools', 'tools-reset', 'skill-check', 'skill-list'):
         raise ValueError('Unexpected native command operation')
     from .session_identity import validate_session_id
     validate_session_id(value.get('sessionId'))
@@ -313,8 +313,8 @@ def native_control_request(config, *, workspace, session_id, operation='context'
     from .harnesses import executable_version
     from .model_relay import ModelRelay
     from .state import atomic_write, prepare_state_directory
-    if operation not in ('context', 'compact', 'tools-reset', 'skill-check'):
-        raise ValueError('Choose context, compact, tools-reset or skill-check')
+    if operation not in ('context', 'compact', 'tools', 'tools-reset', 'skill-check', 'skill-list'):
+        raise ValueError('Choose context, compact, tools, tools-reset, skill-check or skill-list')
     if not Path(workspace).is_absolute() or not Path(workspace).is_dir():
         raise ValueError('Choose an existing absolute conversation workspace')
     session_id = validate_session_id(session_id)

@@ -14,6 +14,7 @@ from .terminal_text import terminal_text
 SCHEMA = 'qode.skill-preflight'
 VERSION = 1
 MAX_REQUIREMENTS = 64
+MAX_SKILLS = 128
 GROUPS = ('executables', 'files', 'tools', 'capabilities')
 NAME = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*\Z')
 
@@ -68,6 +69,64 @@ def _tool_state(value):
     return value
 
 
+def _coverage(mode, complete):
+    if mode not in ('filesystem-only', 'native-session') or type(complete) is not bool:
+        raise ValueError('Invalid skill inspection coverage.')
+    coverage = {'mode': mode, 'discovery_complete': complete,
+                'skill_scripts_executed': False, 'model_requests': 0,
+                'limitations': [
+                    'Checks declared requirements only; undeclared dependencies and script behavior are untested.',
+                    'Finding a tool or executable does not prove permission, usability or model competence.',
+                ]}
+    if mode == 'filesystem-only':
+        coverage['limitations'].append(
+            'Uses only the native filesystem provider and registry. Runtime, plugin, remote and preset-scoped '
+            'skills and tool catalogs are not mounted; custom roots require explicit selection.')
+    return coverage
+
+
+def evaluate_skill_list(observation, *, mode='filesystem-only'):
+    """Bounded winning native summaries, without prerequisite checks or bodies."""
+    if not isinstance(observation, dict):
+        raise ValueError('Invalid native skill list.')
+    coverage = _coverage(mode, observation.get('complete'))
+    skills = observation.get('skills')
+    count = observation.get('discovered_count')
+    if (not isinstance(skills, list) or len(skills) > MAX_SKILLS or type(count) is not int
+            or not len(skills) <= count <= 2 ** 31 or type(observation.get('truncated')) is not bool
+            or observation['truncated'] != (len(skills) < count)):
+        raise ValueError('Invalid bounded native skill list.')
+    entries, names = [], set()
+    for summary in skills:
+        if not isinstance(summary, dict):
+            raise ValueError('Invalid native skill summary.')
+        name = _name(summary.get('name'))
+        if name in names:
+            raise ValueError('Native winning skill names must be unique.')
+        names.add(name)
+        entry = {'name': name, 'prerequisites': 'unchecked'}
+        for key, maximum in (('description', 1000), ('source', 256), ('provider', 256), ('path', 4096)):
+            if key in summary:
+                if not isinstance(summary[key], str) or len(summary[key]) > maximum:
+                    raise ValueError('Invalid bounded native skill summary text.')
+                entry[key] = summary[key]
+        if 'invocation' in summary:
+            invocation = summary['invocation']
+            if not isinstance(invocation, dict) or any(type(invocation.get(key)) is not bool
+                    for key in ('userInvocable', 'modelInvocable')):
+                raise ValueError('Invalid native skill invocation policy.')
+            entry['invocation'] = {key: invocation[key] for key in ('userInvocable', 'modelInvocable')}
+        entries.append(entry)
+    coverage.update(prerequisites='unchecked', definitions_loaded=False,
+                    tool_permissions='not-exercised', current_model_identity='not-inspected')
+    coverage['limitations'][0] = 'Listing reads native discovery summaries only; prerequisite declarations and dependencies remain unchecked.'
+    return {'schema': 'qode.skill-list', 'version': VERSION,
+            'status': 'listed' if observation['complete'] and not observation['truncated'] else 'limited',
+            'skills': entries, 'discovered_count': count, 'returned_count': len(entries),
+            'truncated': observation['truncated'], 'coverage': coverage,
+            'warnings': [str(item)[:1000] for item in list(observation.get('warnings', ()))[:20]]}
+
+
 def evaluate_skill(definition, *, name=None, tools=None, report_path=None, identity=None,
                    mode='filesystem-only', complete=True, warnings=()):
     """Shared terminal/web checks on a definition already resolved by DeepSeek.
@@ -76,29 +135,16 @@ def evaluate_skill(definition, *, name=None, tools=None, report_path=None, ident
     Reports are read only when explicitly selected. Their schema and freshness
     decisions belong to capability_reports, not to this module.
     """
-    if mode not in ('filesystem-only', 'native-session'):
-        raise ValueError('Invalid skill inspection coverage.')
-    if type(complete) is not bool:
-        raise ValueError('Invalid native discovery completeness.')
+    coverage = _coverage(mode, complete)
     tools = _tool_state(tools)
     name = _name(name if name is not None else (definition or {}).get('name'))
-    coverage = {
-        'mode': mode, 'discovery_complete': complete,
-        'skill_scripts_executed': False, 'model_requests': 0,
+    coverage.update({
         'tool_permissions': 'not-exercised', 'dependency_versions': 'not-exercised',
         'tool_admission_basis': tools.get('basis', 'not-inspected') if tools else 'not-inspected',
         'current_model_identity': ('provided' if isinstance(identity, dict) and all(key in identity
             for key in ('model_key', 'runtime_version', 'profile', 'load_settings')) else
             'partial' if identity is not None else 'not-inspected'),
-        'limitations': [
-            'Checks declared requirements only; undeclared dependencies and script behavior are untested.',
-            'Finding a tool or executable does not prove permission, usability or model competence.',
-        ],
-    }
-    if mode == 'filesystem-only':
-        coverage['limitations'].append(
-            'Uses only the native filesystem provider and registry. Runtime, plugin, remote and preset-scoped '
-            'skills and tool catalogs are not mounted; custom roots require explicit selection.')
+    })
     result = {'schema': SCHEMA, 'version': VERSION, 'name': name, 'coverage': coverage,
               'warnings': [str(item)[:1000] for item in list(warnings)[:20]], 'checks': []}
     if definition is None:
@@ -119,7 +165,8 @@ def evaluate_skill(definition, *, name=None, tools=None, report_path=None, ident
     try:
         declared = _declarations(definition.get('metadata'))
     except ValueError as exc:
-        return {**result, 'status': 'invalid-metadata', 'error': str(exc)}
+        return {**result, 'status': 'invalid-metadata', 'declarations': 'invalid', 'error': str(exc)}
+    result['declarations'] = 'undeclared' if declared is None else 'declared'
     if declared is None:
         checks.append({'kind': 'declarations', 'status': 'undeclared',
                        'reason': 'No versioned metadata.qode_preflight declaration.'})
@@ -182,9 +229,10 @@ def evaluate_skill(definition, *, name=None, tools=None, report_path=None, ident
     return result
 
 
-def check_skill(config, name, *, workspace=None, report_path=None, custom_skill_dirs=()):
-    """Offline filesystem inspection through pinned native parsing and precedence."""
-    name = _name(name)
+def _filesystem_observation(config, *, name=None, workspace=None, custom_skill_dirs=(), limit=MAX_SKILLS):
+    """Reuse watcher-free native parsing and precedence for list and check."""
+    if type(limit) is not int or not 1 <= limit <= MAX_SKILLS:
+        raise ValueError('Choose a skill list limit from 1 through 128.')
     executable = shutil.which(str(Path(config.executable).expanduser()))
     if executable is None and config.executable == 'dsh':
         executable = default_deepseek_executable()
@@ -196,9 +244,12 @@ def check_skill(config, name, *, workspace=None, report_path=None, custom_skill_
     except (OSError, TypeError) as exc:
         raise ValueError('Install the pinned DeepSeek runtime with qode harness configure before checking skills.') from exc
     script = Path(__file__).resolve().parents[1] / 'scripts/deepseek_runtime/skill-preflight/filesystem.mjs'
-    request = {'name': name, 'cwd': str(Path(workspace or os.getcwd()).resolve()),
+    request = {'action': 'check' if name is not None else 'list', 'limit': limit,
+               'cwd': str(Path(workspace or os.getcwd()).resolve()),
                'dshHome': str(Path(config.state_dir) / 'deepseek'),
                'customSkillDirs': [str(Path(value).expanduser().resolve()) for value in custom_skill_dirs]}
+    if name is not None:
+        request['name'] = name
     if len(request['customSkillDirs']) > 32:
         raise ValueError('Select at most 32 additional skill roots.')
     try:
@@ -214,10 +265,38 @@ def check_skill(config, name, *, workspace=None, report_path=None, custom_skill_
         observed = json.loads(completed.stdout)
     except (ValueError, RecursionError) as exc:
         raise ValueError('Native skills returned invalid inspection data.') from exc
-    if not isinstance(observed, dict) or observed.get('name') != name:
+    if not isinstance(observed, dict) or name is not None and observed.get('name') != name:
         raise ValueError('Native skill identity is unavailable.')
+    return observed
+
+
+def list_skills(config, *, workspace=None, custom_skill_dirs=(), limit=MAX_SKILLS):
+    """Offline discovery summaries only; no definition or dependency preflight."""
+    return evaluate_skill_list(_filesystem_observation(config, workspace=workspace,
+        custom_skill_dirs=custom_skill_dirs, limit=limit))
+
+
+def check_skill(config, name, *, workspace=None, report_path=None, custom_skill_dirs=()):
+    """Offline filesystem inspection through pinned native parsing and precedence."""
+    name = _name(name)
+    observed = _filesystem_observation(config, name=name, workspace=workspace, custom_skill_dirs=custom_skill_dirs)
     return evaluate_skill(observed.get('definition'), name=name, report_path=report_path,
                           complete=observed.get('complete'), warnings=observed.get('warnings', ()))
+
+
+def format_skill_list(result):
+    lines = [f"Skills: {result['returned_count']} of {result['discovered_count']} native winning entries",
+             'Coverage: ' + result['coverage']['mode'] + '; prerequisites unchecked; no skill scripts or model requests.']
+    for entry in result['skills']:
+        invocation = entry.get('invocation')
+        flags = ('; user invocation ' + ('enabled' if invocation['userInvocable'] else 'disabled')
+                 + ', model invocation ' + ('enabled' if invocation['modelInvocable'] else 'disabled')) if invocation else ''
+        lines.append(entry['name'] + ': ' + entry.get('description', '') + '; prerequisites unchecked' + flags)
+    if result['truncated']:
+        lines.append('List truncated at the bounded discovery limit. Select an explicit skill name to inspect it.')
+    lines.extend(result['coverage']['limitations'])
+    lines.extend('Native discovery warning: ' + warning for warning in result['warnings'])
+    return terminal_text('\n'.join(lines))
 
 
 def format_skill_check(result):

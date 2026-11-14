@@ -27,6 +27,7 @@ COMMANDS = (
     TerminalCommand('/effort', 'Choose the reasoning level for this chat'),
     TerminalCommand('/context', 'Inspect context estimates and compaction policy'),
     TerminalCommand('/compact', 'Compact older native history in this idle chat'),
+    TerminalCommand('/tools', 'Inspect tool policy, discovery and last admitted tools'),
     TerminalCommand('/tools-reset', 'Reset discovered tool groups at an idle boundary'),
     TerminalCommand('/diagnostics', 'Show the latest turn measurements'),
     TerminalCommand('/export-diagnostics', 'Export the latest measurements explicitly', argument='FILE'),

@@ -186,15 +186,24 @@ a reasoning token cap or enter a custom value in Chat settings. The total
 output limit must leave room for the answer and tool calls after reasoning.
 Changes apply on the next turn. See [the preset measurements](docs/MODEL_TESTS.md#november-10-reasoning-caps-and-batch-checks)
 for the tested model profiles and caps.
+The editors explain whether the model exposes binary thinking or graded effort.
+Model default uses the provider setting; Qode does not choose effort from the task.
+Thinking, answers and tool calls share the total output allowance. Budget presets
+follow the current draft output limit and show the remaining answer/tool allowance.
 
 **Tool loading** defaults to **On demand** in the terminal and Standard web mode.
-**Task tools: Coding** includes file editing, commands and jobs from the first
-request. **General** keeps the smaller initial catalog and already supports text
-web research. This per-chat choice preserves other chats and native permissions.
-Fresh General chats start with six built-in tools: `read`, `skill`, `web_search`,
-`web_fetch`, `search_tools` and `load_tools`. The agent calls, for example,
-`search_tools({"query":"edit files"})` to find and load the coding bundle, including
-background-job controls. Search runs locally against registered capability
+New chats use **Auto**: `read`, `skill`, `web_search`, `web_fetch`, `bash`, `edit`,
+`write`, `glob`, `grep`, `working_directory`, `search_tools` and `load_tools` appear
+from the first request. Ordinary work does not require selecting General or Coding.
+Optional groups remain discoverable. **Advanced tools** in Chat settings contains
+explicit loading and policy overrides, including the previous General and Coding
+policies. Existing chats retain their saved policy; established histories without
+settings retain the previous General behavior. Tool visibility never grants permission.
+
+Legacy General starts with six tools, deferring the coding bundle. Legacy Coding
+includes file editing, commands and jobs immediately. Auto defers job management
+while keeping everyday editing and commands available. The agent can call
+`search_tools({"query":"background jobs"})` to load additional tools. Search runs locally against registered capability
 metadata, without another model or an Internet request. Tools and their usage
 instructions become available in the next model request; native permissions
 still govern execution. You can ask normally without typing tool calls yourself.
@@ -206,6 +215,10 @@ loaded groups across resume and compaction. Choose **All tools** in chat setting
 to expose the full catalog on the next turn. PTC, Minimal, Creator, custom presets
 and subagents retain their existing catalogs. Unknown custom tools remain visible.
 Discovery can add a model request; fewer schemas do not guarantee lower latency.
+`/tools` shows saved policy, discovered groups and the last admitted request's tools.
+The authenticated web Advanced panel provides explicit inspection and idle reset.
+Inspection generates no model request and does not change the policy. The last
+admitted list does not establish the next request's tools or an execution grant.
 See the [efficiency results](docs/benchmarks/efficiency-combined.md) for measured
 Coding repairs, concurrency limits and rejected changes.
 
@@ -337,7 +350,7 @@ preserving your message draft.
 Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
 multiline paste preserves indentation. `/help` lists `/new`, `/resume ID`,
-`/session`, `/status`, `/models`, `/settings`, `/effort`, `/context`, `/compact`,
+`/session`, `/status`, `/models`, `/settings`, `/effort`, `/context`, `/compact`, `/tools`,
 `/tools-reset`, `/diagnostics`, `/export-diagnostics FILE`, `/model-settings`,
 `/permissions`, `/browser`, and `/exit`. Type `/` to open the command menu;
 keep typing to filter it. Up/Down selects, Enter runs the selected command,
@@ -525,6 +538,8 @@ use `qode web --stop`; closing a terminal does not stop them.
 Qode waits for child/relay cleanup.
 Normal completed generations clear their request records automatically, including
 responses stopped by the output-token limit and turns that return tool calls.
+Status refresh tolerates records removed by completed requests and keeps existing
+unreadable records unresolved.
 If a connection ends without that final signal, Qode checks the exact instance on
 the configured LM Studio server before another request or model operation. Idle
 with no queued predictions, or a confirmed unloaded instance, clears the stale
@@ -588,6 +603,8 @@ and first output does not establish backend prefill/decode time or UI paint time
 ```bash
 qode harness evaluate --suite core --surface terminal
 qode harness evaluate --suite extended --surface terminal --execute-live --max-case-requests 32 --output report.json
+qode harness capacity --context-tokens 131072 --concurrency 2
+qode skills list
 qode skills check NAME
 qode skills check NAME --session SESSION_ID --report report.json
 ```
@@ -601,10 +618,20 @@ cases remain untested because terminal attachments are unsupported.
 
 `--max-case-requests N` explicitly caps model-request attempts across all turns
 and compaction in each case. The report records the limit and exhaustion;
-uncertain provider outcomes retain their recovery requirements. Grader suite 3
+uncertain provider outcomes retain their recovery requirements. Grader suite 5
 separates bounded JSON/integer semantics from exact output formatting. A correct
 value inside a code fence or an explanation still fails the overall case when
 the requested format is violated. Interrupted cases keep collected observations.
+Native bash exit zero normally omits an exit marker; the scoped-edit grader
+recognizes the pinned renderer's completion contract and separately requires the
+independent frozen tests. The observer also accepts an exact literal owned-workspace
+`cd` prefix and refuses extra shell syntax or ambiguous call IDs. Independent
+checks copy the bounded candidate into a read-only fixture with canonical tests;
+the sandbox hides host private paths and
+isolates networking. Exit zero alone does not establish test completion: a fresh,
+bounded completion receipt must confirm all four tests succeeded. This finite
+grader does not claim protection against deliberate interpreter or unittest
+monkeypatching. Reports identify the parsed native-render observation basis.
 The [live Q8 trial record](docs/benchmarks/foundation-adoption-2026-11-13.md)
 documents strict-format failures, request-cap exhaustion, compaction retention
 limits and the difference between observed speed and completed task performance.
@@ -613,6 +640,43 @@ Skill preflight checks declared dependencies without invoking skill scripts or
 making model requests. Offline filesystem coverage and live native-session tool
 state are distinguished. The authenticated web skill panel uses the same checks.
 Missing, deferred, undeclared and stale/untested requirements remain explicit.
+`qode skills list`, optionally with `--session SESSION_ID`, lists the native
+winning skills and invocation controls. Listing leaves prerequisites unchecked;
+select a skill and explicitly check it. The web panel offers the same sequence.
+
+Capacity evaluation is separate from native capability evaluation. Without
+`--execute-live`, it only prints workloads and prerequisites. Explicit execution
+uses the already loaded model and concurrent coordinated relay requests, isolated
+fixtures and private versioned reports; it never loads a model or saves profiles.
+Choose `short`, `sustained`, `asymmetric`, `near-full` or `all` with `--workload`.
+`--reasoning-effort` is an explicit model-capability-checked override; omission
+retains the provider default. Configured slots and client overlap cannot establish
+active backend concurrency. Verification requires scoped backend evidence supplied
+with `--backend-evidence`, final token usage, correctness and memory-floor checks.
+Short requests establish no full-window capacity. Prompt-template counts remain
+estimated until actual prediction accounting validates them.
+Provider error events stop the measured case through normal owned cleanup;
+uncertain backend outcomes remain reserved until explicit reconciliation, with
+no automatic retry. Incomplete answers leave isolation unverified unless a
+foreign fixture marker was actually observed. The
+[final context/concurrency report](docs/benchmarks/context-concurrency-final-2026-11-14.md)
+and [sanitized attempt ledger](docs/benchmarks/context-concurrency-2026-11-14-attempts.csv)
+separate physical completion, task quality and native-agent coverage. Q6 and
+9B distill completed the physical 256K/two-request suite; Q8 completed 128K/two.
+Exact citations still failed, and no complete four-request profile qualified.
+BF16/27B target windows remain unqualified within the tested memory floors.
+Higher and intermediate safety omissions are recorded as unmeasured frontiers.
+
+Real Q6 baseline/candidate pressure comparisons completed two durable automatic
+compactions per arm at 32K, 128K and 256K logical budgets. Original quality and
+formatting failures remain; the candidate retention directive stays unadopted.
+At 128K, wrong final citations appeared despite the correct locator surviving
+summaries and admitted requests. All four 256K query citations were correct.
+These estimated native measurements do not establish full-window occupancy.
+In the finite live tool-policy sample, Coding passed two of three cases after a
+provenance-preserving offline grader correction; Auto/General passed one each.
+One sample does not establish a universal policy or speed winner. The original
+Q8 allocation was restored exactly, and no benchmark profile became a saved default.
 
 See [the foundation controls and coverage](docs/FOUNDATION.md) and
 [skill prerequisite metadata](docs/SKILL_PREFLIGHT.md). Explicit

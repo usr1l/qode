@@ -5,6 +5,21 @@ from .model_profiles import settings_for_model
 from .config import MAX_OUTPUT_TOKENS
 
 
+def loaded_capacity(instance):
+    """Report load configuration without promising full context to every slot."""
+    config = instance.get('config') or {}
+    parallel = config.get('parallel')
+    if type(parallel) is not int or not 1 <= parallel <= 128:
+        parallel = None
+    return {'schema': 'qode.loaded-capacity', 'version': 1,
+            'configured_context_tokens': instance.get('context_tokens'),
+            'configured_parallel_predictions': parallel,
+            'active_predictions': None, 'queued_requests': None,
+            'cache_sharing': 'not-reported',
+            'verified_context_per_active_chat_tokens': None,
+            'basis': 'loaded-configuration; concurrent full-context capacity unverified'}
+
+
 def reasoning_capabilities(reasoning):
     """Describe choices and reserve a native pi-ai level for explicit Off."""
     reasoning = reasoning or {}
@@ -53,6 +68,7 @@ def shared_model_state(config, inventory):
     return {'status': 'loaded', 'message': 'Shared by all chats', 'models': choices, 'model': {
         'id': instance['identifier'], 'key': row['key'], 'name': inventory_label(row).name,
         'contextWindow': context,
+        'capacity': loaded_capacity(instance),
         'maxTokens': min(MAX_OUTPUT_TOKENS, context - 1), 'input': instance['input_modalities'],
         'reasoning': reasoning_capabilities(instance.get('reasoning', row.get('reasoning'))),
         'settings': settings}}

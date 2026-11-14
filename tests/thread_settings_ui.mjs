@@ -46,7 +46,10 @@ export async function exerciseThreadSettings(page) {
     await page.type('[contenteditable="true"]', 'UNSENT_SETTINGS_DRAFT');
     await open();
     const first = sessionId;
-    const loading = dialog + ' select[aria-label="Tool loading"]';
+    const loading = dialog + ' select[aria-label="Advanced tool loading"]';
+    assert.equal(await page.$eval(dialog + ' .qode-settings-advanced', element => element.open), false);
+    assert.match(await page.$eval(dialog, element => element.textContent), /Saved tool policy: Auto/);
+    await page.click(dialog + ' .qode-settings-advanced > summary');
     assert.equal(await page.$eval(loading, element => element.value), 'lazy');
     await page.select(loading, 'eager');
     await save();
@@ -57,7 +60,7 @@ export async function exerciseThreadSettings(page) {
     await select('Temperature', .3);
     await save();
     assert.deepEqual((await post({action: 'read', session_id: first})).settings,
-      {context_tokens: 65536, max_output_tokens: 1024, temperature: .3, tool_loading: 'lazy'});
+      {context_tokens: 65536, max_output_tokens: 1024, temperature: .3, tool_loading: 'lazy', tool_catalog: 'auto'});
 
     await select('Context tokens', 'custom');
     const custom = dialog + ' input[aria-label="Custom Context tokens"]';
@@ -83,11 +86,11 @@ export async function exerciseThreadSettings(page) {
         return Response.json(state);
       };
     });
-    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Effective chat limit: 16,384 tokens'), {}, dialog);
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Effective chat budget: 16,384 tokens'), {}, dialog);
     assert.equal(await page.$eval(custom, input => input.value), '49152');
     assert.equal((await post({action: 'read', session_id: first})).settings.context_tokens, 49152);
     await click('Reload saved values', dialog);
-    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Effective chat limit: 8,192 tokens'), {}, dialog);
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Effective chat budget: 8,192 tokens'), {}, dialog);
     assert.match(await page.$eval(dialog, element => element.textContent),
       /Temporary launch overrides: context 8,192 tokens; maximum output 256 tokens; temperature 0.9/);
     assert.equal(await page.$eval(custom, input => input.value), '49152');
@@ -121,12 +124,14 @@ export async function exerciseThreadSettings(page) {
     await save();
     assert.equal((await post({action: 'read', session_id: second})).settings.context_tokens, 8192);
     assert.deepEqual((await post({action: 'read', session_id: first})).settings,
-      {context_tokens: 49152, max_output_tokens: 1024, temperature: .5, tool_loading: 'lazy'});
+      {context_tokens: 49152, max_output_tokens: 1024, temperature: .5, tool_loading: 'lazy', tool_catalog: 'auto'});
     assert.equal((await post({action: 'read', session_id: second})).settings.tool_loading, undefined);
 
     const reasoning = dialog + ' select[aria-label="Reasoning effort"]';
     assert.deepEqual(await page.$eval(reasoning, element => Array.from(element.options, option => option.value)),
       ['auto', 'off', 'on']);
+    assert.match(await page.$eval(dialog, element => element.textContent), /Model default uses the provider setting; Qode does not choose effort from the task/);
+    assert.match(await page.$eval(dialog, element => element.textContent), /On\/Off thinking, without graded effort levels/);
     const submit = async marker => {
       await click('Close', dialog);
       await page.type('[contenteditable="true"]', marker);
@@ -140,6 +145,21 @@ export async function exerciseThreadSettings(page) {
     assert.deepEqual(await page.$eval(budget, element => Array.from(element.options, option => option.value)),
       ['64', '128', '256', 'custom']);
     await page.select(budget, '64');
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes(
+      'Budget left after the full thinking cap: 448 tokens'), {}, dialog);
+    await select('Maximum output tokens', 'custom');
+    const output = dialog + ' input[aria-label="Custom Maximum output tokens"]';
+    await page.$eval(output, input => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(input, '32'); input.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    const customBudget = dialog + ' input[aria-label="Custom Reasoning token budget"]';
+    await page.waitForFunction(selector => document.querySelector(selector)?.max === '31', {}, customBudget);
+    assert.equal(await page.$eval(customBudget, input => input.checkValidity()), false);
+    assert.match(await page.$eval(dialog, element => element.textContent), /Lower the thinking cap or increase maximum output before saving/);
+    await select('Maximum output tokens', 512);
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes(
+      'Budget left after the full thinking cap: 448 tokens'), {}, dialog);
     await save();
     const active = await post({action: 'read', session_id: second});
     assert.equal(active.settings.reasoning_budget_tokens, 64);
@@ -148,6 +168,16 @@ export async function exerciseThreadSettings(page) {
       reasoning: {options: [{value: 'high', label: 'High'}]}}), /supported/);
     await submit('REASONING_MODE_budget');
     await open();
+    await page.click(dialog + ' .qode-settings-advanced > summary');
+    await click('Inspect tool access', dialog);
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Last model request admitted'), {}, dialog);
+    assert.match(await page.$eval(dialog, element => element.textContent), /Full context per simultaneous chat is unverified/);
+    await click('Reset discovered tools', dialog);
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Discovered groups reset'), {}, dialog);
+    const denied = await fetch(new URL('/api/qode/tools', page.url()), {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'read', session_id: second})});
+    assert.ok([401, 403].includes(denied.status), 'Tool inspection must require the native owner authentication');
+    await denied.body?.cancel();
     await page.select(reasoning, 'off');
     await save();
     assert.equal((await post({action: 'read', session_id: second})).settings.reasoning_budget_tokens, undefined);

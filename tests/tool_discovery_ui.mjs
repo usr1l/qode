@@ -25,12 +25,13 @@ export async function exerciseToolDiscovery(page) {
   assert.equal(await page.$eval('[contenteditable="true"]', element => element.innerText), '');
   console.log('Tool discovery web: same agent adopts eager/lazy preferences on subsequent turns.');
   const dialog = '[role="dialog"][aria-label="Chat settings"]';
-  for (const value of ['coding', 'general']) {
+  for (const value of ['auto', 'coding', 'general']) {
     await page.type('[contenteditable="true"]', 'UNSENT_CATALOG_DRAFT');
     await page.evaluate(() => [...document.querySelectorAll('button')]
       .find(button => button.textContent === 'Chat settings').click());
-    await page.waitForSelector(dialog + ' select[aria-label="Task tools"]');
-    await page.select(dialog + ' select[aria-label="Task tools"]', value);
+    await page.waitForSelector(dialog + ' select[aria-label="Tool policy"]');
+    await page.click(dialog + ' .qode-settings-advanced > summary');
+    await page.select(dialog + ' select[aria-label="Tool policy"]', value);
     await page.evaluate(selector => [...document.querySelector(selector).querySelectorAll('button')]
       .find(button => button.textContent === 'Save chat settings').click(), dialog);
     await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Saved for this chat'), {}, dialog);
@@ -50,5 +51,5 @@ export async function exerciseToolDiscovery(page) {
     await page.keyboard.press('Enter');
     await page.waitForFunction(marker => document.body.innerText.includes('DONE_' + marker), {timeout: 20000}, marker);
   }
-  console.log('Task catalogs web: visible Coding/General settings persist, preserve drafts and apply on the next turn.');
+  console.log('Tool policy web: Auto and legacy Coding/General settings persist, preserve drafts and apply on the next turn.');
 }

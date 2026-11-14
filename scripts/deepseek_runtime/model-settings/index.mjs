@@ -1,7 +1,7 @@
 // Native Connection supplies browser authentication, Host/Origin checks and owner-only access.
 import {spawn} from 'node:child_process';
 
-export const inject = ['connection', 'qodeSharedModel'];
+export const inject = ['connection', 'qodeSharedModel', 'agents', 'sessions'];
 
 export function apply(ctx, config) {
   const models = new Map(config.models.map(model => [model.key, model]));
@@ -47,6 +47,36 @@ export function apply(ctx, config) {
     path: '/api/qode/model-state', methods: ['GET'], requestBody: 'buffered',
     async fetch() {
       return Response.json(await ctx.qodeSharedModel.refresh(), {headers: {'Cache-Control': 'no-store'}});
+    },
+  }));
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: '/api/qode/tools', methods: ['POST'], requestBody: 'buffered',
+    async fetch(request) {
+      const response = (body, status = 200) => Response.json(body, {
+        status, headers: {'Cache-Control': 'no-store'}});
+      try {
+        if (!request.headers.get('content-type')?.startsWith('application/json'))
+          return response({error: 'Send JSON tool settings.'}, 415);
+        const body = await request.text();
+        if (Buffer.byteLength(body) > 4096) return response({error: 'Request too large.'}, 413);
+        const input = JSON.parse(body);
+        if (!input || typeof input !== 'object' || Array.isArray(input)
+            || Object.keys(input).some(key => !['action', 'session_id'].includes(key))
+            || !['read', 'reset'].includes(input.action)
+            || typeof input.session_id !== 'string' || !/^[A-Za-z0-9_-]{1,250}$/.test(input.session_id))
+          return response({error: 'Choose a conversation and a read or reset action.'}, 400);
+        const agent = ctx.agents.get(input.session_id);
+        if (!agent || agent.session.header.origin === 'subagent' || agent.session.header.parentSession !== undefined)
+          return response({error: 'Open an ordinary conversation to inspect its tool access.'}, 409);
+        const service = ctx.get('qodeToolDiscovery');
+        if (!service) return response({error: 'Tool inspection is unavailable in this composition.'}, 409);
+        if (input.action === 'reset') {
+          await service.reset(agent, request.signal);
+          if (!await ctx.sessions.flush(agent.session))
+            throw new Error('Tool reset durability is unconfirmed. Inspect state before retrying.');
+        }
+        return response(await service.snapshot(agent, request.signal));
+      } catch (error) { return response({error: String(error.message || error).slice(0, 2000)}, 400); }
     },
   }));
   ctx.effect(() => ctx.connection.fetch.register({

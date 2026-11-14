@@ -38,6 +38,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.fetches = []
         self.ptc = False
         self.collision = False
+        self.inspect_policy = False
         owner = self
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
@@ -71,12 +72,16 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.manager = fixture_manager(self.config)
         self.metadata = self.root / 'metadata.jsonl'
 
-    def run_turn(self, session=None, settings=None, prompt='Exercise the fixture.', expected_code=0):
+    def run_turn(self, session=None, settings=None, prompt='Exercise the fixture.', expected_code=0,
+                 legacy_default=True):
         events, errors = [], []
+        if session is None and settings is None and legacy_default:
+            settings = {**thread_defaults(self.config), 'tool_catalog': 'general'}
         def overlay(*args, **kwargs):
             return launch_patch(*args, **kwargs) + [{'insert': [{'id': 'fixture-discovery',
                 'name': str(ROOT / 'tests/fixtures/tool_discovery.mjs'),
-                'config': {'path': str(self.metadata), 'ptc': self.ptc, 'collision': self.collision}}]}]
+                'config': {'path': str(self.metadata), 'ptc': self.ptc, 'collision': self.collision,
+                           'inspectPolicy': self.inspect_policy}}]}]
         def output(channel, line):
             (events if channel == 'stdout' else errors).append(json.loads(line) if channel == 'stdout' else line)
         with patch('local_harness.model_relay.ModelManager', return_value=self.manager), \
@@ -288,6 +293,120 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.assertNotIn('bash', self.names(self.requests[-1]))
         self.assertIn('INITIAL_CODE', json.dumps(self.requests[-1]['messages']))
         self.responses = [[('load_tools', {'groups': ['coding']})]]
+        self.run_turn(session)
+        self.assertIn('bash', self.names(self.requests[-1]))
+        self.run_turn(session)
+        self.assertIn('bash', self.names(self.requests[-1]))
+
+    def test_auto_exposes_everyday_tools_immediately_and_preserves_required_guidance(self):
+        self.inspect_policy = True
+        self.run_turn(legacy_default=False)
+        names = self.names(self.requests[0])
+        self.assertTrue({'read', 'skill', 'web_search', 'web_fetch', 'bash', 'write', 'edit',
+                         'glob', 'grep', 'working_directory', 'search_tools', 'load_tools'} <= names)
+        self.assertFalse({'job_list', 'job_kill', 'browser', 'workflow', 'read_image'} & names)
+        self.assertIn('Tool policy: Auto', self.requests[0]['messages'][0]['content'])
+        row = json.loads(self.metadata.read_text().splitlines()[0])['policy']
+        self.assertEqual(row['configured_policy'], 'auto')
+        self.assertIn('bash', row['last_admitted_tools'])
+        self.assertEqual(row['admitted_basis'], 'last-native-request-header')
+        self.assertFalse(row['reset_allowed'])
+
+    def test_auto_scoped_edit_and_real_tests_need_no_discovery_roundtrip(self):
+        from local_harness.evaluation_cases import CORE_CASES, run_independent_tests
+        case = next(case for case in CORE_CASES if case.id == 'scoped-parser-edit-v1')
+        fixed = '''def read_flags(text):
+    if not text.strip(): return {}
+    result = {}
+    for pair in text.split(","):
+        key, separator, value = pair.partition("=")
+        if not separator or not key.strip(): raise ValueError("invalid")
+        result[key.strip()] = value.strip()
+    return result
+'''
+        for policy in ('auto', 'general', 'coding'):
+            with self.subTest(policy=policy):
+                fixture = NativeToolDiscoveryTests('runTest')
+                fixture.setUp()
+                self.addCleanup(fixture.doCleanups)
+                case.prepare(fixture.root)
+                calls = [[('read', {'file_path': 'parser.py'})],
+                         [('write', {'file_path': 'parser.py', 'content': fixed})],
+                         [('bash', {'command': 'python3 -B -m unittest discover -s tests -v',
+                                    'description': 'Run the real frozen parser tests'})]]
+                if policy == 'general':
+                    calls.insert(0, [('load_tools', {'groups': ['coding']})])
+                fixture.responses = calls
+                fixture.run_turn(prompt=case.prompts[0],
+                                 settings={**thread_defaults(fixture.config), 'tool_catalog': policy})
+                self.assertEqual(len(fixture.requests), 5 if policy == 'general' else 4)
+                self.assertEqual('write' in self.names(fixture.requests[0]), policy != 'general')
+                self.assertEqual((fixture.root / 'parser.py').read_text(), fixed)
+                self.assertEqual((fixture.root / 'notes.txt').read_text(), dict(case.files)['notes.txt'])
+                self.assertEqual((fixture.root / 'tests/test_parser.py').read_text(), dict(case.files)['tests/test_parser.py'])
+                command_ids = {event['callId'] for event in fixture.events
+                    if event.get('type') == 'tool_call' and event.get('tool') == 'bash'}
+                results = [event for event in fixture.events
+                    if event.get('type') == 'tool_result' and event.get('callId') in command_ids]
+                self.assertEqual(len(results), 1)
+                self.assertEqual(results[0]['status'], 'completed')
+                self.assertEqual(run_independent_tests(fixture.root)['status'], 'passed')
+                # Scripted providers compare the real native read/write/test
+                # path. Native read-before-write protection remains in place.
+
+    def test_auto_optional_discovery_waits_for_admission_and_reset_retains_core(self):
+        from local_harness.terminal_control import native_control_request
+        self.responses = [[('search_tools', {'query': 'read_image'}),
+                           ('read_image', {'file_path': 'not-an-image.png'})]]
+        session = self.run_turn(legacy_default=False)
+        self.assertNotIn('read_image', self.names(self.requests[0]))
+        self.assertIn('read_image', self.names(self.requests[1]))
+        self.assertIn('TOOL_NOT_LOADED', json.dumps(self.requests[1]['messages']))
+        count = len(self.requests)
+        with patch('local_harness.model_relay.ModelManager', return_value=self.manager):
+            result = native_control_request(self.config, workspace=str(self.root), session_id=session,
+                                            operation='tools-reset')
+        self.assertIn('images', result['result']['reset'])
+        self.assertEqual(len(self.requests), count)
+        self.run_turn(session)
+        self.assertIn('bash', self.names(self.requests[-1]))
+        self.assertNotIn('read_image', self.names(self.requests[-1]))
+
+    def test_auto_core_recovers_from_missing_file_without_loading_a_group(self):
+        (self.root / 'manifest.txt').write_text('ledger.txt')
+        (self.root / 'ledger.txt').write_text('RECOVERED_LEDGER')
+        self.responses = [[('read', {'file_path': 'missing.txt'})],
+                          [('read', {'file_path': 'manifest.txt'})],
+                          [('read', {'file_path': 'ledger.txt'})]]
+        self.run_turn(legacy_default=False)
+        self.assertEqual(len(self.requests), 4)
+        self.assertIn('RECOVERED_LEDGER', json.dumps(self.requests[-1]['messages']))
+        self.assertTrue(any(event.get('type') == 'tool_result' and event.get('status') == 'error'
+                            for event in self.events))
+
+    def test_auto_tool_visibility_keeps_native_read_only_and_approval_denial(self):
+        import test_terminal_permissions as permission_fixture
+        fixture = permission_fixture.NativeTerminalPermissionTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        target = fixture.workspace / 'denied-auto.txt'
+        fixture.responses = [fixture.write(target), fixture.write(target, escalate=True)]
+        session = fixture.run_turn(permission_preset='read-only', outcome='rejected',
+                                   tool_loading='lazy', tool_catalog='auto')
+        self.assertIn('write', self.names(fixture.requests[0]))
+        self.assertFalse(target.exists())
+        self.assertEqual(fixture.permissions(session)['current'], 'read-only')
+        self.assertEqual(len([event for event in fixture.controls if event['type'] == 'approval']), 1)
+
+    def test_established_native_chat_without_sidecar_keeps_general_until_explicit_change(self):
+        session = self.run_turn()
+        sidecar = Path(self.config.state_dir) / 'thread-settings' / (session + '.json')
+        sidecar.unlink()
+        self.run_turn(session)
+        self.assertNotIn('bash', self.names(self.requests[-1]))
+        saved = view_thread(self.config, session)
+        self.assertNotIn('tool_catalog', saved['settings'])
+        save_thread(self.config, session, {**saved['settings'], 'tool_catalog': 'auto'}, saved['revision'])
         self.run_turn(session)
         self.assertIn('bash', self.names(self.requests[-1]))
         self.run_turn(session)

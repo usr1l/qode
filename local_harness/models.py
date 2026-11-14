@@ -212,9 +212,14 @@ class ModelManager:
             if key == "gpu":
                 if not isinstance(value, dict):
                     raise ModelError("model_load_options.gpu must be an object.")
-                expected = {k: {"off": 0, "max": 1}.get(v, v) if isinstance(v, str) and k.endswith("atio") else v
-                            for k, v in value.items()}
-                if any((config.get("gpu") or {}).get(k) != v for k, v in expected.items()):
+                def normalized(name, setting):
+                    # SDK 2.0 accepts these aliases for both offload ratios;
+                    # getLoadConfig may preserve an alias instead of a number.
+                    if name in ("ratio", "numCpuExpertLayersRatio") and isinstance(setting, str):
+                        return {"off": 0, "max": 1}.get(setting, setting)
+                    return setting
+                actual = config.get("gpu") or {}
+                if any(normalized(k, actual.get(k)) != normalized(k, v) for k, v in value.items()):
                     mismatches.append("gpu")
             elif config.get(key) != value:
                 mismatches.append(key)

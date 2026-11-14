@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -131,6 +132,145 @@ class EvaluationEventTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             capture.output('stdout', 'not json')
 
+    def test_completed_native_shell_render_defaults_to_zero_without_claim_matching(self):
+        for result in ('[stderr]\nRan 4 tests\n\nOK\n', '(no output)', 'ordinary command output'):
+            with self.subTest(result=result):
+                capture = TurnCapture()
+                self.event(capture, type='tool_call', tool='bash', callId='native-test',
+                           input={'command': 'python3 -B -m unittest discover -s tests -v'})
+                self.event(capture, type='tool_result', callId='native-test', status='completed', result=result)
+                self.assertTrue(capture.test_command_succeeded)
+                self.assertEqual(capture.test_command_bases, ['completed-render-default-zero'])
+
+    def test_failed_incomplete_or_malformed_shell_results_never_supply_test_success(self):
+        results = ['OK\n[exit code: 1]', '[exit code: 0]\n[exit code: 2]',
+                   '[exit code: 2]\n[exit code: 0]', 'OK\n[killed by signal: SIGTERM]',
+                   'OK\n[timed out after 1000ms]', 'OK\n[stopped: aborted]',
+                   'OK\n[sandbox: file access denied under read-only mode]',
+                   'OK\n[still running after 1000ms; moved to background job job-1]',
+                   'started background job job-1', 'OK\n[exit code: unknown]',
+                   'OK\n[exit code: 0]\nmore output', '', None, {'exitCode': 0}, ['OK']]
+        for result in results:
+            with self.subTest(result=result):
+                capture = TurnCapture()
+                self.event(capture, type='tool_call', tool='bash', callId='failed-test',
+                           input={'command': 'python3 -B -m unittest discover -s tests -v'})
+                self.event(capture, type='tool_result', callId='failed-test', status='completed', result=result)
+                self.assertFalse(capture.test_command_succeeded)
+        for status in ('error', 'failed', 'denied', 'cancelled', 'running', 'background', None, True):
+            with self.subTest(status=status):
+                capture = TurnCapture()
+                self.event(capture, type='tool_call', tool='bash', callId='failed-test',
+                           input={'command': 'python3 -B -m unittest discover -s tests -v'})
+                self.event(capture, type='tool_result', callId='failed-test', status=status,
+                           result='OK\n[exit code: 0]')
+                self.assertFalse(capture.test_command_succeeded)
+
+    def test_test_execution_requires_matching_foreground_call_and_exact_command(self):
+        command = 'python3 -B -m unittest discover -s tests -v'
+        for identity in (None, '', [], {}, 'bad\nidentity', 'x' * 257):
+            with self.subTest(identity=identity):
+                capture = TurnCapture()
+                self.event(capture, type='tool_call', tool='bash', callId=identity, input={'command': command})
+                self.event(capture, type='tool_result', callId=identity, status='completed', result='OK')
+                self.assertFalse(capture.test_command_succeeded)
+        for tool, arguments in [('read', {'command': command}), ('bash', {'command': command + '; true'}),
+                                ('bash', {'command': command, 'run_in_background': True}),
+                                ('bash', {'command': command, 'run_in_background': 'false'}),
+                                ('bash', {'command': 'echo OK'}), ('bash', '{malformed')]:
+            with self.subTest(tool=tool, arguments=arguments):
+                capture = TurnCapture()
+                self.event(capture, type='tool_call', tool=tool, callId='unrelated', input=arguments)
+                self.event(capture, type='tool_result', callId='unrelated', status='completed', result='OK')
+                self.assertFalse(capture.test_command_succeeded)
+        capture = TurnCapture()
+        self.event(capture, type='tool_call', tool='bash', callId='expected', input=json.dumps({'command': command}))
+        self.event(capture, type='tool_result', callId='different', status='completed', result='OK')
+        self.assertFalse(capture.test_command_succeeded)
+        self.event(capture, type='tool_result', callId='expected', status='completed', result='OK')
+        self.assertTrue(capture.test_command_succeeded)
+        self.event(capture, type='tool_result', callId='expected', status='completed', result='OK')
+        self.assertFalse(capture.test_command_succeeded, 'Duplicate results make the identity ambiguous')
+
+    def test_duplicate_test_call_identity_is_rejected_and_collection_stays_bounded(self):
+        capture = TurnCapture()
+        command = 'python3 -B -m unittest discover -s tests -v'
+        self.event(capture, type='tool_call', tool='bash', callId='duplicate', input={'command': command})
+        self.event(capture, type='tool_call', tool='read', callId='duplicate', input={'file_path': 'parser.py'})
+        self.event(capture, type='tool_result', callId='duplicate', status='completed', result='OK')
+        self.assertFalse(capture.test_command_succeeded)
+        for index in range(200):
+            self.event(capture, type='tool_call', tool='bash', callId=str(index), input={'command': command})
+        self.assertEqual(len(capture._test_calls), 128)
+        self.event(capture, type='tool_result', callId='199', status='completed', result='OK')
+        self.assertFalse(capture.test_command_succeeded)
+
+    def test_literal_owned_workspace_prefix_keeps_native_call_result_binding(self):
+        command = 'python3 -B -m unittest discover -s tests -v'
+        with tempfile.TemporaryDirectory(prefix='qode-owned workspace-') as directory:
+            for path in (shlex.quote(directory), '"' + directory + '"'):
+                for option in ('', '-- '):
+                    with self.subTest(path=path, option=option):
+                        capture = TurnCapture(workspace=Path(directory))
+                        self.event(capture, type='tool_call', tool='bash', callId='owned-tests',
+                                   input={'command': f'cd {option}{path} && {command}'})
+                        self.event(capture, type='tool_result', callId='different-call',
+                                   status='completed', result='[stderr]\nRan 4 tests\n\nOK\n')
+                        self.assertFalse(capture.test_command_succeeded)
+                        self.event(capture, type='tool_result', callId='owned-tests',
+                                   status='completed', result='[stderr]\nRan 4 tests\n\nOK\n')
+                        self.assertTrue(capture.test_command_succeeded)
+                        self.assertEqual(capture.test_command_bases, ['completed-render-default-zero'])
+
+    def test_workspace_prefix_rejects_outside_dynamic_and_compound_shell_commands(self):
+        command = 'python3 -B -m unittest discover -s tests -v'
+        workspace = '/tmp/owned-evaluator-workspace'
+        commands = [
+            f'cd /tmp/another-workspace && {command}',
+            f'cd . && {command}', f'cd {workspace}/../owned-evaluator-workspace && {command}',
+            f'cd "$OWNED_WORKSPACE" && {command}', f'cd $(pwd) && {command}',
+            f'cd `pwd` && {command}', f'cd ~ && {command}',
+            f'cd {workspace}; {command}', f'cd {workspace} || {command}',
+            f'cd {workspace} && {command} && true', f'cd {workspace} && {command}; true',
+            f'cd {workspace} && {command} | cat', f'cd {workspace} && {command} > result.txt',
+            f'cd {workspace} && {command} &', f'cd {workspace}\n{command}',
+            f'cd {workspace} &&\n{command}', f'cd {workspace} && env {command}',
+            f'cd {workspace} && {command} # claimed tests',
+        ]
+        for value in commands:
+            with self.subTest(command=value):
+                capture = TurnCapture(workspace=workspace)
+                self.event(capture, type='tool_call', tool='bash', callId='unsafe-tests', input={'command': value})
+                self.event(capture, type='tool_result', callId='unsafe-tests', status='completed', result='OK')
+                self.assertFalse(capture.test_command_succeeded)
+        for binding, arguments in [(None, {'command': f'cd {workspace} && {command}'}),
+                                   (workspace, {'command': f'cd {workspace} && {command}', 'run_in_background': True})]:
+            with self.subTest(binding=binding, arguments=arguments):
+                capture = TurnCapture(workspace=binding)
+                self.event(capture, type='tool_call', tool='bash', callId='unbound-tests', input=arguments)
+                self.event(capture, type='tool_result', callId='unbound-tests', status='completed', result='OK')
+                self.assertFalse(capture.test_command_succeeded)
+
+    def test_unrelated_calls_or_orphan_results_cannot_later_reuse_a_test_identity(self):
+        command = 'python3 -B -m unittest discover -s tests -v'
+        for first in ({'type': 'tool_call', 'tool': 'read', 'input': {'file_path': 'parser.py'}},
+                      {'type': 'tool_call', 'tool': 'bash', 'input': {'command': 'echo unrelated'}},
+                      {'type': 'tool_result', 'status': 'completed', 'result': 'OK'}):
+            with self.subTest(first=first):
+                capture = TurnCapture(workspace='/tmp/owned-evaluator-workspace')
+                self.event(capture, callId='reused', **first)
+                self.event(capture, type='tool_call', tool='bash', callId='reused',
+                           input={'command': f'cd /tmp/owned-evaluator-workspace && {command}'})
+                self.event(capture, type='tool_result', callId='reused', status='completed', result='OK')
+                self.assertFalse(capture.test_command_succeeded)
+        capture = TurnCapture()
+        for index in range(200):
+            self.event(capture, type='tool_call', tool='read', callId=str(index), input={'file_path': 'parser.py'})
+        self.assertEqual(len(capture._test_calls), 128)
+        self.event(capture, type='tool_call', tool='bash', callId='test-over-bound', input={'command': command})
+        self.event(capture, type='tool_result', callId='test-over-bound', status='completed', result='OK')
+        self.assertFalse(capture.test_command_succeeded)
+
     def test_evaluator_lock_serializes_only_evaluator_not_model_operations(self):
         with tempfile.TemporaryDirectory() as directory:
             with _serial_evaluator(Path(directory)):
@@ -181,6 +321,42 @@ class EvaluationRunnerTests(unittest.TestCase):
             self.assertEqual(result['relay_metrics']['requests'][0]['input_tokens'], 5)
             self.assertEqual(len(result['diagnostics']), 1)
             self.assertNotIn('amber/moss', json.dumps(result))
+
+    def test_owned_cwd_test_call_reaches_independent_scoped_edit_grader(self):
+        def launch(config, **kwargs):
+            workspace = Path(kwargs['workspace'])
+            (workspace / 'parser.py').write_text('''def read_flags(text):
+    if not text.strip(): return {}
+    result = {}
+    for pair in text.split(','):
+        key, separator, value = pair.partition('=')
+        if not separator or not key.strip(): raise ValueError('invalid flag')
+        result[key.strip()] = value.strip()
+    return result
+''')
+            def emit(**event):
+                kwargs['output']('stdout', json.dumps({'sessionId': 'session-evaluator', **event}))
+            request = current_observer().start({'model': 'fixture', 'messages': [{'role': 'user', 'content': 'fixture'}]})
+            request.event({'choices': [{'index': 0, 'delta': {'content': 'DONE'}, 'finish_reason': 'stop'}]})
+            request.finish(200, True)
+            emit(type='tool_call', tool='bash', callId='owned-tests',
+                 input={'command': f'cd {shlex.quote(str(workspace))} && python3 -B -m unittest discover -s tests -v'})
+            emit(type='tool_result', callId='owned-tests', status='completed', result='[stderr]\nRan 4 tests\n\nOK\n')
+            emit(type='qode_diagnostics', snapshot={'schema': 'qode.diagnostics', 'version': 1})
+            emit(type='final', text='DONE')
+            return 0
+        with tempfile.TemporaryDirectory() as directory:
+            runner = EvaluationRun(RuntimeConfig(state_dir=str(Path(directory) / 'production')),
+                report_fixture()['identity'], Path(directory) / 'evaluation', launcher=launch)
+            with patch.dict('sys.modules', {'local_harness.diagnostics': self.diagnostics_module}):
+                result = runner.case(CORE_CASES[4])
+            self.assertTrue(result['details']['native_tests_observed'], result)
+            self.assertEqual(result['details']['changed_files'], ['parser.py'])
+            self.assertNotEqual(result['details']['independent_tests']['status'], 'not-tested')
+            if result['details']['independent_tests']['status'] == 'unavailable':
+                self.skipTest('bwrap namespace/network isolation unavailable')
+            self.assertEqual(result['details']['independent_tests']['status'], 'passed', result)
+            self.assertEqual(result['status'], 'passed', result)
 
     def test_runner_separates_missing_diagnostics_wrong_answer_and_infrastructure(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -335,6 +511,91 @@ class NativeEvaluationTests(unittest.TestCase):
             self.assertEqual(len(result['relay_metrics']['requests']), len(requests))
             self.assertTrue(result['details']['manual_compaction']['result']['last_compaction']['durable_progress'])
             self.assertTrue(any('<compacted-summary>' in json.dumps(request['messages']) for request in requests))
+
+    @unittest.skipUnless(shutil.which('bwrap'), 'bwrap unavailable for independent isolated grading')
+    def test_scoped_native_edit_and_real_tests_pass_with_unmarked_zero_exit(self):
+        self.scoped_native_edit_and_real_tests()
+
+    @unittest.skipUnless(shutil.which('bwrap'), 'bwrap unavailable for independent isolated grading')
+    def test_scoped_native_edit_and_real_tests_pass_with_owned_cwd_prefix(self):
+        self.scoped_native_edit_and_real_tests(owned_cwd_prefix=True)
+
+    def scoped_native_edit_and_real_tests(self, *, owned_cwd_prefix=False):
+        self.require_integration()
+        from local_harness.executables import default_deepseek_executable
+        from local_harness.inference_state import _records
+        from test_deepseek import fixture_manager
+        solution = '''def read_flags(text):
+    if not text.strip(): return {}
+    result = {}
+    for pair in text.split(','):
+        key, separator, value = pair.partition('=')
+        if not separator or not key.strip(): raise ValueError('invalid flag')
+        result[key.strip()] = value.strip()
+    return result
+'''
+        responses = [('read', {'file_path': 'parser.py'}),
+                     ('write', {'file_path': 'parser.py', 'content': solution}),
+                     ('bash', {'command': 'python3 -B -m unittest discover -s tests -v',
+                               'description': 'Run the real frozen parser tests'})]
+        requests = []
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_): pass
+            def do_POST(self):
+                payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                index = len(requests)
+                requests.append(payload)
+                if index < len(responses):
+                    name, arguments = responses[index]
+                    delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': f'scoped-{index}',
+                        'type': 'function', 'function': {'name': name, 'arguments': json.dumps(arguments)}}]}
+                    finish = 'tool_calls'
+                else:
+                    delta, finish = {'role': 'assistant', 'content': 'DONE'}, 'stop'
+                self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
+                for data, reason in [(delta, None), ({}, finish)]:
+                    event = {'id': 'scoped-native-fixture', 'object': 'chat.completion.chunk', 'created': 1,
+                        'model': payload['model'], 'choices': [{'index': 0, 'delta': data, 'finish_reason': reason}],
+                        'usage': {'prompt_tokens': 31, 'completion_tokens': 4}}
+                    self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
+                self.wfile.write(b'data: [DONE]\n\n'); self.wfile.flush()
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close); self.addCleanup(server.shutdown)
+        with tempfile.TemporaryDirectory() as directory:
+            config = RuntimeConfig(state_dir=str(Path(directory) / 'production'),
+                executable=default_deepseek_executable(), model='fixture',
+                endpoint=f'http://127.0.0.1:{server.server_port}/v1')
+            identity = {**report_fixture()['identity'], 'model_instance_id': 'fixture',
+                'profile': {'context_tokens': 32768, 'max_output_tokens': 512, 'temperature': .1,
+                            'tool_loading': 'lazy', 'tool_catalog': 'coding'}}
+            runner = EvaluationRun(config, identity, Path(directory) / 'evaluation')
+            command = responses[2][1]['command']
+            if owned_cwd_prefix:
+                workspace = runner.directory / CORE_CASES[4].id / 'workspace'
+                command = f'cd {shlex.quote(str(workspace))} && {command}'
+                responses[2][1]['command'] = command
+            with patch('local_harness.model_relay.ModelManager', side_effect=lambda supplied: fixture_manager(supplied)):
+                result = runner.case(CORE_CASES[4])
+            native_results = [message['content'] for message in requests[-1]['messages']
+                              if message['role'] == 'tool' and message.get('tool_call_id') == 'scoped-2']
+            native_calls = [call for message in requests[-1]['messages'] if message['role'] == 'assistant'
+                            for call in message.get('tool_calls', []) if call.get('id') == 'scoped-2']
+            self.assertEqual(len(native_calls), 1)
+            self.assertEqual(json.loads(native_calls[0]['function']['arguments'])['command'], command)
+            self.assertEqual(result['status'], 'passed', {'dimensions': result['dimensions'],
+                'details': result['details'], 'native_shell_results': native_results})
+            self.assertEqual(result['details']['changed_files'], ['parser.py'])
+            self.assertEqual(result['details']['independent_tests']['status'], 'passed')
+            self.assertTrue(result['details']['native_tests_observed'])
+            self.assertEqual(result['details']['native_test_observation']['successful_render_forms'],
+                             ['completed-render-default-zero'])
+            self.assertFalse(result['details']['native_test_observation']['structured_exit_code'])
+            self.assertEqual(len(requests), 4)
+            self.assertEqual(len(native_results), 1)
+            self.assertIn('Ran 4 tests', native_results[0])
+            self.assertNotIn('[exit code: 0]', native_results[0])
+            self.assertEqual(_records(config.state_dir), [])
 
     def test_native_interruption_resumes_exact_owned_session(self):
         self.require_integration()

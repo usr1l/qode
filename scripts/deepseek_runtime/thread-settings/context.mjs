@@ -38,6 +38,7 @@ export function effectiveSettings(saved, overrides, model) {
   if (settings.max_output_tokens >= context)
     throw new Error('Chat output limit must be below the loaded model context. Change Chat settings.');
   return {...settings, effective_context_tokens: context, loaded_context_tokens: model.contextWindow,
+    loaded_parallel_predictions: model.capacity?.configured_parallel_predictions ?? null,
     native_reasoning_effort: reasoningSelection(settings, model)};
 }
 
