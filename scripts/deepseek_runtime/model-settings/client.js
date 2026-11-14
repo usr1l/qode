@@ -68,7 +68,22 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
   const budgetEfforts = ['on', 'medium'];
   function fieldsForDraft(record, draft) {
     return record.fields.filter(field => field.path[0] !== 'reasoning_budget_tokens'
-      || budgetEfforts.includes(draft.reasoning_effort) && (!field.unavailable || draft.reasoning_budget_tokens !== undefined));
+      || budgetEfforts.includes(draft.reasoning_effort) && (!field.unavailable || draft.reasoning_budget_tokens !== undefined))
+      .map(field => {
+        if (field.path[0] !== 'reasoning_budget_tokens') return field;
+        const output = draft.max_output_tokens, budget = draft.reasoning_budget_tokens;
+        const max = Math.min(field.max, output - 1);
+        let description = field.description;
+        if (!field.unavailable) {
+          description += ' Total output limit: ' + output.toLocaleString() + ' tokens.';
+          if (max < field.min) description += ' Increase maximum output before adding a thinking cap.';
+          else if (budget !== undefined) description += budget < output
+            ? ' Budget left after the full thinking cap: ' + (output - budget).toLocaleString() + ' tokens for the answer and tool calls.'
+            : ' Lower the thinking cap or increase maximum output before saving.';
+        }
+        return {...field, max, description, unavailable: field.unavailable || max < field.min,
+          presets: (field.presets || []).filter(item => item.value <= max)};
+      });
   }
   function useSharedModel() {
     const [state, setState] = React.useState({status: 'checking', model: null, models: [], message: 'Checking loaded model'});
@@ -154,17 +169,19 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
     const scale = field.display_scale || 1;
     const displayed = value === undefined || value === null ? '' : scale === 1 ? value : Number((value * scale).toPrecision(12));
     const [custom, setCustom] = React.useState(!presets.some(item => item.value === value));
+    const showCustom = custom || !presets.some(item => item.value === value);
     if (field.unavailable) return h(React.Fragment, null,
-      h('span', null, value?.toLocaleString() + ' tokens saved'),
-      h('button', {type: 'button', disabled: busy, style, onClick: () => edit(field, null)}, 'Clear thinking budget'));
+      value !== undefined && value !== null && h('span', null, value.toLocaleString() + ' tokens saved'),
+      value !== undefined && value !== null && h('button', {type: 'button', disabled: busy, style,
+        onClick: () => edit(field, null)}, 'Clear thinking budget'));
     return h(React.Fragment, null,
-      h('select', {value: custom ? 'custom' : String(value), disabled: busy, style,
+      h('select', {value: showCustom ? 'custom' : String(value), disabled: busy, style,
         'aria-label': field.label + ' preset', onChange: event => {
           const isCustom = event.target.value === 'custom'; setCustom(isCustom);
           if (!isCustom) edit(field, Number(event.target.value));
         }}, presets.map(item => h('option', {key: item.value, value: String(item.value)}, item.label)),
         h('option', {value: 'custom'}, 'Custom value...')),
-      custom && h('input', {type: 'number', value: displayed, required: !field.optional && field.path.length === 1,
+      showCustom && h('input', {type: 'number', value: displayed, required: !field.optional && field.path.length === 1,
         disabled: busy, min: field.min * scale, max: field.max * scale, step: field.type === 'int' ? 1 : 'any',
         'aria-label': 'Custom ' + field.label, placeholder: field.placeholder || 'LM Studio default', style,
         onChange: event => edit(field, event.target.value === '' ? null : Number(event.target.value) / scale)}));

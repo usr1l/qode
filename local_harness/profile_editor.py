@@ -5,7 +5,7 @@ from copy import deepcopy
 from .coordination import model_access
 from .model_profiles import REASONING_BUDGET_EFFORTS
 from .models import ModelManager, ModelError
-from .profile_store import read_profile, save_profile, field_value, set_field
+from .profile_store import read_profile, save_profile, field_value, set_field, reasoning_field_for_draft
 from .shared_model import reasoning_capabilities
 
 
@@ -60,9 +60,19 @@ def edit_fields(view, title, settings, fields, save_label):
             return f"{value * field['display_scale']:g}{field.get('display_unit', '')}"
         return str(value)
 
+    def apply_value(field, value):
+        set_draft_field(draft, field['path'], value)
+        if field['path'] == ['reasoning_budget_tokens']:
+            original = next(item for item in fields if item['path'] == field['path'])
+            view.say(reasoning_field_for_draft(original, draft)['description'])
+
     while True:
+        current_fields = [reasoning_field_for_draft(field, draft) for field in fields]
         choices = [(index, field['label'] + ': ' + displayed(field, field_value(draft, field['path'])))
-                   for index, field in enumerate(fields)]
+                   for index, field in enumerate(current_fields)
+                   if field['path'] != ['reasoning_budget_tokens']
+                   or draft.get('reasoning_effort') in REASONING_BUDGET_EFFORTS
+                   or 'reasoning_budget_tokens' in draft]
         choices.extend([('save', save_label), ('cancel', 'Cancel')])
         chosen = view.choose(title, choices, selected)
         if chosen in (None, 'cancel'):
@@ -71,7 +81,7 @@ def edit_fields(view, title, settings, fields, save_label):
             return draft
         if type(chosen) is not int or not 0 <= chosen < len(fields):
             raise ValueError('Choose a displayed setting.')
-        field = fields[chosen]
+        field = current_fields[chosen]
         selected = chosen
         if field.get('description'):
             view.say(field['description'])
@@ -102,7 +112,7 @@ def edit_fields(view, title, settings, fields, save_label):
                 draft.pop(field['path'][0], None)
                 continue
             if value != 'custom':
-                set_field(draft, field['path'], value)
+                apply_value(field, value)
                 continue
             kind = 'a whole number' if field['type'] == 'int' else 'a number'
             scale = field.get('display_scale', 1)
@@ -121,4 +131,4 @@ def edit_fields(view, title, settings, fields, save_label):
             value = view.edit_value(field['label'], current_value * scale if current_value is not None else None, hint, parse)
             if value is None:
                 continue
-        set_draft_field(draft, field['path'], value)
+        apply_value(field, value)
