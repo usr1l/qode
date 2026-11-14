@@ -83,6 +83,36 @@ finals results, give me deatiled report".
     Previous authorization permits dev/main release by normal merge and PR;
     verify actual remote reachability and report commits/PRs separately from tests.
 
+## Final finite campaign cutoff, 2026-11-14
+
+All twelve requirements were reviewed against code and completed checks. The
+[final report](benchmarks/context-concurrency-final-2026-11-14.md) and
+[published ledger](benchmarks/context-concurrency-2026-11-14-attempts.csv) supersede
+older pending-trial notes below. Remaining target-window, four-request, quality
+and supported-image limits are explicit measured failures or unverified safety
+omissions, not absolute hardware maxima. No further automatic sweep is queued.
+
+Q6/distill completed physical 256K/two and Q8 128K/two; strict citations still
+failed and no complete four-request suite qualified. Standard 27B and Medium
+passed strict 128K/one short work; standard near-full preparation hit RAM before
+any model admission. BF16's final 128K/one load hit RAM before inference. Normal
+recovery settled every current operation; historical unknown reports stay intact.
+Q6 native pressure at 32K/128K/256K completed durable compaction with original
+quality failures and unchanged policy defaults. The saved Coding edit regrade
+passed independent tests, giving Coding 2/3 versus Auto/General 1/3 in one sample.
+
+Required checks at 3db985a: 605 discovered, 512 active passes, 93 opt-in skips,
+60.725 seconds; compilation/Node/Bash/whitespace passed. Both affected native
+scoped-edit regressions passed in 5.068 seconds. Unchanged composition coverage
+remains 43 native and 3 browser checks at its recorded checkpoint. The original
+Q8 physical 32K/one was restored with all 30 SDK fields equal, idle/queue zero,
+no reservations and original preservation
+hashes. No benchmark profile was saved. Normal dev-to-main release preserves
+existing history; actual release and merge identity are recorded in its PR.
+
+The following entries preserve intermediate evidence and checkpoint-specific
+verification; references to pending work describe their original checkpoint.
+
 ## Ownership and current state
 
 - Root owns this checklist, shared CLI/launch/context/diagnostics integration,

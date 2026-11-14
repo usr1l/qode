@@ -2,222 +2,94 @@
 
 Updated 2026-11-14. Verify Git and live service state before relying on observations.
 
-## Context/concurrency redesign and testing in progress, 2026-11-14
+## Context/concurrency controls and final finite measurements, 2026-11-14
 
-The accepted work checklist is [CONTEXT_CONCURRENCY_REVIEW.md](CONTEXT_CONCURRENCY_REVIEW.md).
-Integration is on feat/context-concurrency-2026-11-14 in an isolated worktree;
-this work is not yet released to dev/main. Primary checkout edits, paused
-scripts/dev_runtime, dependency symlinks, user settings, native histories and
-running interfaces remain preserved. Only root performs real model operations.
+Read the [final report](benchmarks/context-concurrency-final-2026-11-14.md),
+[accepted twelve-point checklist](CONTEXT_CONCURRENCY_REVIEW.md) and
+[sanitized attempt ledger](benchmarks/context-concurrency-2026-11-14-attempts.csv)
+with its [metadata](benchmarks/context-concurrency-2026-11-14-attempts.metadata.json).
+Implementation was verified at 3db985a; the final documentation/evidence closeout
+uses normal dev-to-main release history. Individual inference reports retain their
+actual source/model/settings identity. Historical working notes are preserved in
+[the measurement history](benchmarks/context-concurrency-2026-11-14.md).
 
-New chats use Auto with ordinary read/search/edit/command tools immediately
-available and optional groups discovered on demand. Existing chats retain their
-prior policies; manual choices stay under Advanced. Model-aware reasoning labels
-distinguish provider default from adaptive selection, and budget presets track
-total output. Configured context/parallel limits stay separate from unmeasured
-activity and unverified full per-chat capacity. Tool inspection/reset and native
-skill listing/checking have terminal and authenticated web paths. Permissions,
-native compaction policy and history ownership remain unchanged.
+New chats use Auto with ordinary tools immediately available and optional groups
+discovered on demand. Existing chats and explicit selections survive; General,
+Coding and eager loading remain Advanced options. Model default reasoning means
+provider default, not adaptive task classification. Actual supported efforts and
+budget limits stay separate from tools, permissions and concurrency. Terminal and
+authenticated web expose configured physical versus logical context, bounded v1
+numerical diagnostics, native context/compact commands, safe idle tool reset and
+native skill listing/checking. Native histories, writer leases, approvals,
+pending calls and cancellation remain authoritative. Automatic expiry stays off.
 
-`qode harness capacity` is a separate explicit backend evaluator. Planning is
-offline. Live execution uses the loaded model and coordinated parallel relays,
-distinct seeded inputs, final provider token accounting, backend overlap evidence
-and memory floors. It never loads a model or saves profiles. The versioned reader
-rejects contradictory verification labels, overlap numbers and memory measurements.
-Fixture v2 states citation format explicitly; original failed v1 records remain
-unchanged. Native scoped-edit grader suite 4 recognizes the pinned bash renderer's
-omitted exit-zero marker while still requiring independent frozen tests.
+Physical direct-backend suites completed all seven stages for Q6 256K/two,
+9B distill 256K/two and Q8 128K/two. Citations failed; distill also failed strict
+sustained formatting. Distill 128K/four completed seven scheduled workloads, but
+only six physical cells qualify because sustained output retains an outside-
+activity flag. Two Q6 128K/four near-full attempts failed infrastructure with
+unconfirmed usage; the newer GPU25 short case verified four occupied slots.
+No full four-request recommendation or every-model maximum is established.
 
-Fresh checks at ea61efb passed 573 default tests: 481 active passes and 92
-expected opt-in skips, zero failures/errors, 60.994 seconds. The first full run
-had a five-second setup-cancellation timeout; its isolated rerun and then the
-fresh full run passed. The original failure remains recorded. Compilation,
-Node model-service behavior, Bash syntax and whitespace passed. Fresh controlled
-acceptance passed 43 native checks in 209.269 seconds and three actual-browser
-checks in 34.847 seconds, using the isolated pinned DeepSeek 0.2.1-rc.5 runtime
-and simulated providers. The user's installed runtime remains unchanged.
+Six requested descriptors represent five weight variants. Both 27B Q4 names
+reference the same GGUF base. Standard 27B 128K/one passed strict short work,
+then near-full preparation crossed RAM before any model admission. Medium's
+exact registered-descriptor short screen passed and verified the corrected capture
+path; it is not independent weight or full-window evidence. Q8 256K/one crossed
+RAM during short work. BF16 128K/one crossed RAM while loading, before inference.
+Original unknown results remain intact; exact idle/queue-zero or settled-cancel,
+dead-owner and SDK/REST-absence checks preceded normal recovery/unloading.
+Higher/intermediate omissions are explicit safety decisions under the reduced
+resource epoch, not measured hardware maxima. Floors remain 2 GiB RAM/512 MiB
+VRAM, reactive and capable of overshoot. Qwen3.8 Q5 and embeddings were excluded.
 
-Following the user's resource release, Q6 and the 9B distill completed all seven
-256K/two stages, including near-full distinct inputs, sustained output,
-asymmetric work and three one-request references. Q6 near-full inputs were
-254872/254860 tokens in 1576.903 client seconds; distill CPU25 inputs were
-254868/254872 in 1671.937 seconds. Both certified backend overlap, final accounting,
-resource floors and normal cleanup. Strict correctness failed on citations;
-distill also failed formatting in the sustained stage. These are completed
-physical measurements, not strict task passes or native-agent quality proof.
+Real Q6 pressure at logical 32K/128K/256K completed two durable automatic
+replacements per baseline/candidate arm and fresh-launch replay. Exact grades
+still failed. At 128K, the correct citation survived native summaries and admitted
+requests but the final answer assigned the wrong locator. All four 256K query
+citations were exact. Keep the approximately 80% threshold, 16% recent-history
+budget, summary cap 2048 and other current defaults. Main Off reported zero
+reasoning across 88 admissions; twelve auxiliary summaries omitted those fields
+and reported reasoning. Main Off does not configure every auxiliary request.
 
-Q8 256K/two has no completed near-full pass. One placement produced an unresolved
-provider streaming error; later placements crossed reactive memory floors.
-Unknown inference was reconciled only after exact-instance idle/queue-zero proof,
-then normal unload recovered memory. The capacity runner now detects explicit
-provider error events immediately, preserves unknown outcomes without retries,
-and leaves isolation unverified when output is incomplete.
+The matched live tool-policy sample passed recovery under all three policies.
+Auto/General passed 1/3 cases; Coding passed 2/3 after a saved-evidence regrade
+with no new inference. The suite-5 observer recognizes a literal exact owned-cwd
+prefix, retains strict call-ID binding and requires contained independent tests.
+The original suite-4 report remains unchanged. One fixed-order sample does not
+establish a universal policy/speed ranking. Independent grading now uses an empty-
+root read-only bwrap fixture and a unique fresh four-test completion receipt;
+exit zero alone fails. Deliberate interpreter/framework tampering is outside its
+finite guarantees. Unsupported confinement has no unconfined fallback.
 
-The interrupted 256K/two 27B load reached 375484416 bytes free RAM before
-cancellation. Recovery confirmed absence in SDK and REST, no reservations,
-unchanged saved settings and 18.506 GiB RAM/7.318 GiB VRAM. The original finite
-batch is explicitly superseded, preserving every journal and raw result. Safer
-128K/two baselines with 128/128 batches precede further heavy-model expansion.
-Four-request frontiers and all-model one-request maxima remain pending.
+Fresh required checks at 3db985a passed 605 tests (512 active passes, 93 expected
+opt-in skips) in 60.725 seconds, plus compilation, Node model-service behavior,
+Bash syntax and whitespace checks. Two affected controlled native regressions
+passed in 5.068 seconds. Earlier same-composition acceptance at 91fc passed 43
+native checks in 228.905 seconds and three authenticated real-browser checks in
+37.633 seconds; later grader-only changes repeated their affected native flow.
+Tests use isolated DeepSeek 0.2.1-rc.5 and controlled providers. These establish
+integration behavior; real-model measurements are separately identified.
 
-An exact-target audit found that the benchmark helper inherited a saved native
-preset: seven earlier requests labeled standard 27B resolved to UD-Q4-Medium.
-None ran inference. Fresh SDK metadata and the current native descriptor confirm both
-names reference the same Q4 GGUF base. Six requested descriptors represent five
-weight variants. Earlier failures count by resolved descriptor, not as independent
-models or exact-standard-descriptor trials. Benchmark-only configuration now
-clears aliases and load presets without saving them, checks resolution before loading and independently
-checks the actual downloaded model key before any generation. Ordinary product
-preset behavior and user configuration remain unchanged.
+The published CSV has 128 rows: 65 load operations and 63 capacity cells.
+Only two short single-request cells are strict verified; 45 cells completed
+physically. Original failures/unknowns remain, with separate recovery receipts.
+One exact zero-admission preparation row has a documented derived correction to
+avoid inventing interruption/uncertain generation from omitted source flags.
+Native policy/pressure/warm-session evidence and restoration remain separate.
 
-BF16 at 128K/two, .75 hybrid, CPU q4 KV/projector, 32 CPU FFNs and mmap disabled
-completed two native cold turns and follow-ups with 128/128 batches. A matched
-checkpoint0/1 comparison passed each turn's checks: four cold turns checked the
-archive-status response and four follow-ups checked exact citations, corrections,
-constraints and isolation. Checkpoint1 follow-ups took 24.059/23.804
-client seconds versus checkpoint0's 159.068/224.571. Backend prompt work was
-200/196 tokens versus 12632/12634. Provider cache-hit counts were unavailable.
-These roughly 12.6K-input samples do not establish full 128K capacity; one
-checkpoint remains the balanced default. Completed Q6 pressure comparisons at
-32K/128K/256K are recorded below; policy comparison and remaining model quality
-are still outstanding. Compaction policy and automatic tool expiry are unchanged;
-no benchmark settings became saved defaults.
-
-The conservative 128K/two follow-up is also explicitly superseded after normal
-recovery. BF16 .75 crossed RAM during short work; .8125 completed its short pair
-but near-full resource preflight blocked before any admission. Q8 CPU16/CPU25,
-CPU q4 KV and 128/128 batches completed short pairs but both near-full pairs hit
-provider streaming errors at 283.357/285.362 client seconds, with resource floors
-intact. The new provider-error handler stopped both pairs through normal cleanup.
-The exact standard-27B descriptor loaded at CPU25 placement, then short work
-crossed RAM at 2042187776 bytes; no final output/usage was confirmed. Exact-instance
-idle/queue-zero reconciliation and normal unload cleared each uncertain pair.
-The final unloaded boundary was 19.115 GiB RAM/7.318 GiB VRAM, settings unchanged.
-Unrun CPU-heavier/duplicate-base placements are explicit operator omissions, not
-measured failures. The Q8 batch/KV and 27B GPU follow-ups are recorded below;
-four-request frontiers remain required.
-
-Q8 GPU16/GPU q4 KV with 512/512 batches completed all seven physical 128K/two
-stages: near-full inputs 126432/126420 in 819.369 client seconds, sustained outputs
-1364/1361 in 324.195 seconds, asymmetric work and three single-request references.
-All 11 exchanges completed with accounting, overlap, resources and cleanup verified;
-strict citations failed throughout. Minimum free memory across the seven cells was
-4650016768 bytes RAM and 2034237440 bytes VRAM. The long single-request reference
-took 401.877 seconds; the short reference took 35.013 seconds versus 414.480 seconds
-for the short request mixed with a long one. Admission order was uncontrolled.
-
-Standard 27B GPU28 loaded but short work crossed RAM at 2101608448 bytes. GPU30
-completed its short pair physically (100.329 seconds, minima 2558627840
-RAM/731906048 GPU); one answer failed its strict citation check. Its subsequent
-near-full work hit a provider error at 305.513 seconds with resource floors intact.
-No full-window usage was confirmed. The Medium descriptor loaded with an identical
-SDK configuration to standard GPU28, but a private measurement guard refused its
-descriptor path before any model request. The finite batch is superseded after
-normal unloading and empty-reservation verification. The private capture helper now
-checks the exact registered descriptor and both metadata receipts by hash before
-and after mapping its backend GGUF reference; 18 targeted and 57 private guard
-checks passed. Fresh actual capture of that preset remains pending. No user runtime
-or preset file was changed.
-
-Q6 128K/four completed short work but its overlap certificate was unverified
-after a split backend clock record. Near-full work ended on engine-protocol
-fetch errors after 303.718 seconds, with resource floors intact. Four unknown
-reservations were cleared only after exact-instance idle/queue-zero proof and
-dead owners, followed by normal unload. The batch was superseded. Installed
-server code supports a possible 300-second response-header timeout, but its error
-wrapper discarded the cause; the historical cause remains unproven.
-
-Distill CPU25/CPU q4 KV at 128K/four completed seven scheduled workloads and
-19 exchanges. Four near-full inputs of 126441/126401/126445/126419 tokens completed
-in 1564.275 client seconds with certified four-slot overlap. Asymmetric work took
-483.119 seconds; the single-long reference took 365.396. All-cell memory minima
-were 3090374656 RAM/1792016384 GPU bytes. Citations failed throughout and formatting
-failed in five workloads. Six physical cells qualified; the sustained cell kept
-an outside-reservation flag, so overall seven-stage qualification remains
-incomplete. The triggering record details were not retained. This is backend
-measurement, with native-session quality still pending.
-
-A separately reproduced reservation-read race is fixed in 621b85c, merged locally
-as 2caef78. A completed file that disappears during enumeration is skipped only
-after lstat confirms absence; existing unreadable, malformed, oversized or
-dangling entries remain unknown. Eight new and six existing focused checks passed.
-This does not establish the historical outside-reservation flag's cause. Fresh
-required checks at 2caef78 passed 581 tests (489 passes, 92 expected opt-in skips)
-in 60.938 seconds, plus Python compilation, Node model-service behavior, Bash
-syntax and whitespace checks. Later native/browser and grader verification are
-recorded below. Distill's retained allocation supplied the native continuation
-recorded below, then was normally unloaded. Initial-Q8 restoration and remaining
-live evaluations are still pending.
-
-The latest offline v6 evidence inventory contains 116 rows: 58 started load jobs,
-one verified reuse and 57 validated capacity cells. Fourteen selected separate
-recovery receipts preserve captured boundaries. Export validation found no
-rejected or pending inputs. These counts preserve failed and historical unknown
-outcomes; they do not establish current host state or count the Medium capture
-refusal as a measured cell.
-The private export now includes fixture-scoped worker and relay timing. First-text
-admission delay subtracts two offsets from the same relay observer; the precise
-Q8 values in the report are corrected accordingly. Native turn timing and all
-worker/case durations remain unchanged. Missing timing stays unknown.
-
-Real distill four-session native continuation completed eight turns at f651173,
-using roughly 12.4K to 13.2K inputs. Four follow-ups retained all six fields,
-including corrections and exact citations; three used strict JSON and one a
-fence. Every cold reply failed the explicit archived response contract, confirmed
-against actual wire prompts/model output. Overall qualification remains false.
-All eight Task1 snapshots matched explicit scopes/usage, all four generated
-assistant histories replayed, and both phases certified four occupied slots.
-Outer minima were 2946543616 RAM/1792016384 GPU bytes. Normal cleanup confirmed
-idle/queue-zero/no reservations and unchanged source/configuration. This is
-modest-history coverage; it does not establish full-window native occupancy.
-
-Real Q6 pressure comparisons at source 344b8ee completed two durable automatic
-replacements per arm at each of 32K, 128K and 256K logical budgets, using the
-same 256K/two physical allocation. Fresh-launch replay, explicit native identities
-and native summary/wire hashes support the proof. Accounting remains estimated.
-At 32K, baseline queries matched 10/13 fields and candidate 11/13, all fenced.
-At 128K, baseline matched 11/13 then 10/13 (strict JSON); candidate matched 11/13
-then 9/13 (second fenced). The wrong final citations, parser.py:7 and parser.py:0,
-appeared in query responses despite exact locators surviving both summaries and
-admitted requests. This is answer-time citation misassignment, not demonstrated
-summary erasure. At 256K, baseline matched 11/13 twice (strict JSON), candidate
-10/13 twice (first fenced), and all four citations/evidence IDs were correct.
-Original grades remain failed; the additional retention directive is unadopted.
-
-Across these comparisons, 88 main requests explicitly used Off and reported zero
-reasoning tokens. Twelve auxiliary native summaries omitted reasoning/budget
-fields and reported positive reasoning tokens. Main Off does not imply summary
-Off. Normal cleanup confirmed unchanged identity/settings, idle/queue zero and
-no reservations. The 256K guard retained all-time minima of 2863505408 RAM and
-2184183808 GPU bytes, with zero probe errors. It evicted 3651 individual rows
-from its bounded 4096-row deque; minima and sticky errors update before eviction.
-This preserves the minima, not the evicted rows or evidence between samples.
-
-Independent grader confinement 481f972 was integrated as 91fc: an empty-root
-sandbox exposes required Python/system libraries and a read-only snapshot with
-canonical tests, without host private paths or network access. Completion-receipt
-follow-up 558b39b was integrated as 12f33a8. Actual exit zero and a unique fresh,
-well-typed four-test-success receipt within 16 KiB are required. Premature exit
-zero no longer passes. Deliberate interpreter/unittest monkeypatching remains
-outside this finite grader's guarantees. Nineteen focused sandbox checks passed
-(15 initial and four follow-up); native permissions remain unchanged.
-
-At 91fc, fresh default discovery passed 596 tests (504 active, 92 expected
-opt-in skips) in 61.766 seconds after a preserved setup-cancellation failure,
-a successful isolated rerun in 0.078 seconds and the fresh pass. Controlled
-acceptance passed 43 native checks in 228.905 seconds and three browser checks
-in 37.633 seconds. At 12f33a8, fresh discovery passed 600 tests (508 active,
-92 expected skips) in 61.677 seconds; the affected native scoped-edit/frozen-four-
-test completion-receipt flow passed in 3.168 seconds. Those grader changes were
-Python-only; the affected native flow was repeated after the follow-up. Root
-temporarily unloaded benchmark models for the controlled checks on 2026-11-14,
-then normally reloaded the same full Q6 256K/two SDK configuration for the queued
-policy comparison, without saving configuration changes. Remaining model/policy
-trials, final report, exact initial-Q8 restoration and dev/main release are pending.
-
-See [the evolving benchmark report](benchmarks/context-concurrency-2026-11-14.md)
-for completed evidence and limitations. Original reports/logs/settings backups
-remain private under .git/qode-maintenance/20261114T035005Z-context-concurrency.
+The initial Q8 physical 32768/one allocation was restored through normal loading;
+all 30 SDK settings matched, including the prompt template and experimental
+fields. The sole instance was idle/queue zero with no reservations. Original
+saved configuration, recorded installed adapter, primary clock-test edit and
+paused manifests matched original hashes. This restores the starting state;
+32K is not the target recommendation. Benchmark settings were never saved.
+The default qode launcher uses this repository's primary checkout. Native patch,
+launch and dependency definitions did not change from the starting release;
+no runtime reinstall/patch is required. Existing running interfaces/drafts were
+not restarted; they may need an explicit idle restart to use new source behavior.
+Preserve the primary clock-test edit, scripts/dev_runtime, all histories/models,
+staged historical worktrees and untracked dependency symlinks.
 
 ## Foundation adoption and live evaluator follow-up, 2026-11-13
 

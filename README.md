@@ -618,14 +618,16 @@ cases remain untested because terminal attachments are unsupported.
 
 `--max-case-requests N` explicitly caps model-request attempts across all turns
 and compaction in each case. The report records the limit and exhaustion;
-uncertain provider outcomes retain their recovery requirements. Grader suite 4
+uncertain provider outcomes retain their recovery requirements. Grader suite 5
 separates bounded JSON/integer semantics from exact output formatting. A correct
 value inside a code fence or an explanation still fails the overall case when
 the requested format is violated. Interrupted cases keep collected observations.
 Native bash exit zero normally omits an exit marker; the scoped-edit grader
 recognizes the pinned renderer's completion contract and separately requires the
-independent frozen tests. Independent checks copy the bounded candidate into a
-read-only fixture with canonical tests; the sandbox hides host private paths and
+independent frozen tests. The observer also accepts an exact literal owned-workspace
+`cd` prefix and refuses extra shell syntax or ambiguous call IDs. Independent
+checks copy the bounded candidate into a read-only fixture with canonical tests;
+the sandbox hides host private paths and
 isolates networking. Exit zero alone does not establish test completion: a fresh,
 bounded completion receipt must confirm all four tests succeeded. This finite
 grader does not claim protection against deliberate interpreter or unittest
@@ -656,17 +658,25 @@ estimated until actual prediction accounting validates them.
 Provider error events stop the measured case through normal owned cleanup;
 uncertain backend outcomes remain reserved until explicit reconciliation, with
 no automatic retry. Incomplete answers leave isolation unverified unless a
-foreign fixture marker was actually observed. The evolving
-[context/concurrency report](docs/benchmarks/context-concurrency-2026-11-14.md)
-separates physical measurements, strict task quality and native-agent coverage.
-Real Q6 baseline/candidate pressure trials completed two durable automatic
-compactions per arm at 32K, 128K and 256K logical budgets. Original strict
-wording/formatting failures remain. At 128K, wrong final citations appeared despite
-the correct locator surviving summaries and admitted requests; all four 256K
-query citations were correct. The candidate remains unadopted. These estimated
-pressure measurements do not establish full-window occupancy or every model's
-quality. Remaining model/policy trials, original-setting restoration and release
-are still pending; benchmark allocations did not become saved defaults.
+foreign fixture marker was actually observed. The
+[final context/concurrency report](docs/benchmarks/context-concurrency-final-2026-11-14.md)
+and [sanitized attempt ledger](docs/benchmarks/context-concurrency-2026-11-14-attempts.csv)
+separate physical completion, task quality and native-agent coverage. Q6 and
+9B distill completed the physical 256K/two-request suite; Q8 completed 128K/two.
+Exact citations still failed, and no complete four-request profile qualified.
+BF16/27B target windows remain unqualified within the tested memory floors.
+Higher and intermediate safety omissions are recorded as unmeasured frontiers.
+
+Real Q6 baseline/candidate pressure comparisons completed two durable automatic
+compactions per arm at 32K, 128K and 256K logical budgets. Original quality and
+formatting failures remain; the candidate retention directive stays unadopted.
+At 128K, wrong final citations appeared despite the correct locator surviving
+summaries and admitted requests. All four 256K query citations were correct.
+These estimated native measurements do not establish full-window occupancy.
+In the finite live tool-policy sample, Coding passed two of three cases after a
+provenance-preserving offline grader correction; Auto/General passed one each.
+One sample does not establish a universal policy or speed winner. The original
+Q8 allocation was restored exactly, and no benchmark profile became a saved default.
 
 See [the foundation controls and coverage](docs/FOUNDATION.md) and
 [skill prerequisite metadata](docs/SKILL_PREFLIGHT.md). Explicit

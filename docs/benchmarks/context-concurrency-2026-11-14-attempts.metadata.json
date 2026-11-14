@@ -1,0 +1,653 @@
+{
+  "schema": "qode.private-attempt-ledger-export",
+  "version": 4,
+  "status": "FINAL-SANITIZED-CAPACITY-CUTOFF",
+  "created_at": "2026-11-14T23:27:33.410906+00:00",
+  "csv_sha256": "63ea9b2ce4fabcb043b1cc12b774364298596e2a7ac8cd14eff1f0aba1c1a8e9",
+  "csv_rows": 128,
+  "csv_columns": 110,
+  "load_operations": 65,
+  "load_rows": 65,
+  "load_source_copies": 65,
+  "deduplicated_load_copy_count": 0,
+  "requested_resolved_mismatch_count": 7,
+  "resolved_target_coverage_models": [
+    "harnessbench20261023/qwen38-27b-ud-q4-medium",
+    "qwen3.5-9b@bf16",
+    "qwen3.5-9b@q6_k",
+    "qwen3.5-9b@q8_k_xl",
+    "qwen3.8-27b@q4_k_m",
+    "qwen3.8-9b-distill"
+  ],
+  "descriptor_weight_grouping": {
+    "eligible_descriptors_or_presets": 6,
+    "base_weight_groups": 5,
+    "standard_and_medium_group_key": "qwen3.8-27b@q4_k_m",
+    "current_base_reference_sha256": "e5dcfa4d8078ea38fcde460f59939b4c3aa9e5d50969180dfeb2a61184bd92c7",
+    "current_exact_base_reference_confirmed": true,
+    "descriptor_receipt_sha256": "da2372a2d2e2e223d136e4d0dcf6f82c7c54f34662829906ab654a3737b44564",
+    "downloaded_models_receipt_sha256": "71f130665e555416d8d2056510edae47a1b6716028a7df62cbd75c9fb93f1660",
+    "limits": "Current descriptor-to-base references, not a fresh GGUF byte hash or independent performance ranking. Six requested descriptors remain separate test cases."
+  },
+  "historical_outcome_scope": "All row unknown, pending and phase flags describe the captured attempt or cell. They do not assert a currently unresolved operation or current loaded state.",
+  "current_host_state": "Not assessed by this offline exporter. Root owns live state verification and final restoration.",
+  "separate_recovery_receipts": [
+    {
+      "source_sha256": "69f3a72e1d3f2a99a7a3b9dde23bb495651d191f7ab6a2a42f6b77bbc0db7a2a",
+      "explicit_failed_report_sha256": null,
+      "explicit_operation_sha256s": [
+        "803d2ee2f3655d1591c55600391e8782ac0b5fb0d0847914e482871236689748"
+      ],
+      "after_snapshot_absent": "unknown",
+      "after_reservations_empty": "unknown",
+      "settled_operation_phase": "cancelled",
+      "unload_phase": "unknown",
+      "saved_configuration_unchanged": "unknown",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "86e7699f517513a48ce8a34f972134308c96cd058e7f036fa1cac19759f0ca94",
+      "explicit_failed_report_sha256": null,
+      "explicit_operation_sha256s": [
+        "cfe11a7fa758fc430951108eb08053130345c169911eceb5f561dd412a2de22c"
+      ],
+      "after_snapshot_absent": "unknown",
+      "after_reservations_empty": "unknown",
+      "settled_operation_phase": "cancelled",
+      "unload_phase": "unknown",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "dd9d32ab2e860a3cb87cd8bd4e7a2a0844744a6ba385e07bdef46eca328538ba",
+      "explicit_failed_report_sha256": "61d0703c9b2c97df6e60061c494d10a94baa445dcf44f84679db71bcc449f23b",
+      "explicit_operation_sha256s": [],
+      "after_snapshot_absent": "unknown",
+      "after_reservations_empty": "true",
+      "settled_operation_phase": "unknown",
+      "unload_phase": "unknown",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "19debe0e3c68e6206c1db0ffaacc0016c11d8d42e4ee118111d017acded68736",
+      "explicit_failed_report_sha256": "4ef8d83d3b4c2d2c4e2f34b0c4d8acfd9683e8f9861b0d28a0d7626f7c5fa18d",
+      "explicit_operation_sha256s": [],
+      "after_snapshot_absent": "unknown",
+      "after_reservations_empty": "true",
+      "settled_operation_phase": "unknown",
+      "unload_phase": "unknown",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "014663fbcb7159c0a4cfedb8c154259a9991f360fa908c7800d7b252f4a709bf",
+      "explicit_failed_report_sha256": null,
+      "explicit_operation_sha256s": [
+        "eb84f8bdaa05de071333dfa31c6e5298780db35cc8ea80c0b331cb77a01742c5"
+      ],
+      "after_snapshot_absent": "true",
+      "after_reservations_empty": "true",
+      "settled_operation_phase": "unknown",
+      "unload_phase": "succeeded",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "66e46f078e899f49f34a46b0feaaecbc04d987c1f4adec52e7f6e88183e17567",
+      "explicit_failed_report_sha256": "040816bd47b64f77f0f685844d153b5280f40044fcb5c834085590bf31a971a9",
+      "explicit_operation_sha256s": [
+        "1407900dbdd7b48090db94d366cc890a6be4301ea94176d80dbd67c9e58431ef"
+      ],
+      "after_snapshot_absent": "true",
+      "after_reservations_empty": "true",
+      "settled_operation_phase": "unknown",
+      "unload_phase": "succeeded",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "a3030e39c6bc808554364d2fc612add1f8f47c9122dc6c59c21fc6d8e50e0a65",
+      "explicit_failed_report_sha256": "088eb1e0f04e1afc7666baaf5ef3e5751473acd41c61d6a61d257d5c5bd1230a",
+      "explicit_operation_sha256s": [
+        "1a8762323728353092a66b9e6ea92cc1b020001d1e4b0730fe13e87a8df6f294"
+      ],
+      "after_snapshot_absent": "true",
+      "after_reservations_empty": "true",
+      "settled_operation_phase": "unknown",
+      "unload_phase": "succeeded",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "819d3f2fb23d0c49d95d24fa1637c4ed0fddb89c9a9fcbc383030c94dd576048",
+      "explicit_failed_report_sha256": "b7b387100012ec81b08b886141c92efd9f1ee5a225a254236309d5d66851e5ca",
+      "explicit_operation_sha256s": [
+        "7b43696089b7057ce5beeda50403fd2ba3b30b19de08c1169b534b42bf9ae31d"
+      ],
+      "after_snapshot_absent": "true",
+      "after_reservations_empty": "true",
+      "settled_operation_phase": "unknown",
+      "unload_phase": "succeeded",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "2fc3c1cbc2f497cb9b899ef1d0cc58e7bb6b8f577346662feca57ecf5f9f9027",
+      "explicit_failed_report_sha256": null,
+      "explicit_operation_sha256s": [
+        "dab15bac54d38ac0e706da9ff244dd04bb1253169d5a29e1db398fe16f44148f"
+      ],
+      "after_snapshot_absent": "unknown",
+      "after_reservations_empty": "unknown",
+      "settled_operation_phase": "cancelled",
+      "unload_phase": "unknown",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "c5ac4e9e43040582e1593ee607381cca49b3cc680a99f69731136b29bffc5480",
+      "explicit_failed_report_sha256": "96dcc9f48380b590ce64ddd73aaf3411818772d6dc5d3c284886347971851366",
+      "explicit_operation_sha256s": [],
+      "after_snapshot_absent": "unknown",
+      "after_reservations_empty": "true",
+      "settled_operation_phase": "unknown",
+      "unload_phase": "unknown",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "db09a082dad9790c5b6da0b4d24fc37abe56fa6f199f2fd6b67563bf5e93f2b2",
+      "explicit_failed_report_sha256": null,
+      "explicit_operation_sha256s": [
+        "dea25a79069934929663da0f01532026a13450de8288e70a8654911f63f296e7"
+      ],
+      "after_snapshot_absent": "unknown",
+      "after_reservations_empty": "unknown",
+      "settled_operation_phase": "cancelled",
+      "unload_phase": "unknown",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "7f6ad7b72bc5fd0e0ec9b134665977d1f2e08b6c5a81d13908779919600e89c3",
+      "explicit_failed_report_sha256": "b6fbde2b8450c418669a500414997da639a3d99ee352960433a824a6b7de70e0",
+      "explicit_operation_sha256s": [
+        "69029adf6e2bebdc4dcd48758bf6bc0858d45249a2208b987256f67a73874868"
+      ],
+      "after_snapshot_absent": "true",
+      "after_reservations_empty": "true",
+      "settled_operation_phase": "unknown",
+      "unload_phase": "succeeded",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "70a684761a657a94d1933614a342a077d7bd35bcfbc1c02ace91de88c732aee4",
+      "explicit_failed_report_sha256": "04a9c946ead2355e08eb74749cdbe125135c41d31e7f71ff85866d23a9d308b3",
+      "explicit_operation_sha256s": [
+        "b42287fb40c16de1de13332be54cd54ae4a771ca07e537cfc7365a559962e6fe"
+      ],
+      "after_snapshot_absent": "true",
+      "after_reservations_empty": "true",
+      "settled_operation_phase": "unknown",
+      "unload_phase": "succeeded",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    },
+    {
+      "source_sha256": "474b0025033751f08e44b1f5288f299a3f7ecb2c3432dfb8b291e5de3930de84",
+      "explicit_failed_report_sha256": "0dbe3c5c4fdd6f88358a84863e14513bded9e1d651f7c4338923cc6eaf0e7b52",
+      "explicit_operation_sha256s": [
+        "1ce5b98e7deb8f4bea4f93ba9266e7cfd340fb93f2eb9b54e20bb014223dfd0f"
+      ],
+      "after_snapshot_absent": "true",
+      "after_reservations_empty": "true",
+      "settled_operation_phase": "unknown",
+      "unload_phase": "succeeded",
+      "saved_configuration_unchanged": "true",
+      "scope": "Separate captured recovery boundary only; does not overwrite historical row outcomes or establish current host state."
+    }
+  ],
+  "distinct_resolved_allocations": 48,
+  "capacity_cells": 63,
+  "rejected_inputs": [],
+  "pending_inputs": [],
+  "script_sha256": "1c4d1adcd4f95838adb602ba3478257d86494409bca3d777b2e76e8fb3b91c1d",
+  "summary_helper_sha256": "a263fb3f0138166d2bbc05f54778058ed76fc1cd612c8f6d0ac42b239d14f4e3",
+  "authoritative_capacity_reader_sha256": "f314657f0d3f05cdaee8ccb4afce0de0d6b2b0259e1b853be749b0ba0c38bc23",
+  "actual_calls": {
+    "SDK": 0,
+    "models": 0,
+    "host_probes": 0
+  },
+  "epoch_policy": "Known six-model-screen and initialQ6 names are original epoch; screen-after-free, balanced-frontier, heavy128, tune128 and BF16balanced/rescue names are after user memory release. An epoch identifies the user-memory-release boundary, not an identical unloaded baseline. Per-attempt sampled minima remain authoritative. Other names stay unknown.",
+  "privacy": "Only fixed enums, requested/SDKobserved selected numerical settings, booleans and artifact/job fingerprints. No raw errors, filesystem paths, commandlines, credentials, config objects, prompttemplates, prompts, answers or canary values.",
+  "columns": [
+    "record_kind",
+    "run_class",
+    "resource_epoch",
+    "operation_sha256",
+    "source_sha256s",
+    "source_copy_count",
+    "distinct_source_variants",
+    "duplicate_conflict",
+    "model_key",
+    "requested_model_key",
+    "resolved_target_model_key",
+    "sdk_observed_model_key",
+    "requested_resolved_mismatch",
+    "resolved_observed_mismatch",
+    "coverage_identity_basis",
+    "resolved_allocation_sha256",
+    "resolved_allocation_operation_count",
+    "invocation_kind",
+    "new_load_attempt",
+    "phase",
+    "phase_history",
+    "load_started_recorded",
+    "sdk_snapshot_available",
+    "sdk_settings_verification",
+    "reason_category",
+    "outcome_unknown",
+    "outcome_unknown_any_copy",
+    "cleanup_pending",
+    "saved_config_unchanged",
+    "source_unchanged",
+    "requested_context_tokens",
+    "requested_slots",
+    "requested_gpu_ratio",
+    "requested_kv_location",
+    "requested_k_quant",
+    "requested_v_quant",
+    "requested_checkpoints",
+    "requested_eval_batch",
+    "requested_physical_batch",
+    "requested_mmap",
+    "requested_mtp",
+    "requested_cpu_ffn",
+    "requested_projector",
+    "requested_cache_ram",
+    "requested_keep_in_memory",
+    "requested_flash_attention",
+    "requested_unified_kv",
+    "sdk_observed_context_tokens",
+    "sdk_observed_slots",
+    "sdk_observed_gpu_ratio",
+    "sdk_observed_kv_location",
+    "sdk_observed_k_quant",
+    "sdk_observed_v_quant",
+    "sdk_observed_checkpoints",
+    "sdk_observed_eval_batch",
+    "sdk_observed_physical_batch",
+    "sdk_observed_mmap",
+    "sdk_observed_mtp",
+    "sdk_observed_cpu_ffn",
+    "sdk_observed_projector",
+    "sdk_observed_cache_ram",
+    "sdk_observed_keep_in_memory",
+    "sdk_observed_flash_attention",
+    "sdk_observed_unified_kv",
+    "workload",
+    "scope",
+    "native_quality",
+    "permissions",
+    "strict_report_status",
+    "strict_case_status",
+    "correctness",
+    "formatting",
+    "completion",
+    "infrastructure",
+    "accounting",
+    "isolation_original_status",
+    "isolation_evidence",
+    "strict_verified",
+    "physical_measurement_completed",
+    "safe_after_state",
+    "provider_input_tokens",
+    "provider_output_tokens",
+    "cached_input_tokens",
+    "cache_write_tokens",
+    "client_case_elapsed_ms",
+    "client_output_tokens_per_second",
+    "backend_peak",
+    "backend_overlap_ms",
+    "backend_clock",
+    "client_clock",
+    "minimum_free_ram_bytes",
+    "minimum_free_vram_bytes",
+    "ram_floor_bytes",
+    "vram_floor_bytes",
+    "requested_settings_sha256",
+    "sdk_settings_sha256",
+    "identity_sha256",
+    "base_weight_group_key",
+    "base_weight_group_basis",
+    "outcome_time_basis",
+    "current_operation_state",
+    "request_fixture_indices",
+    "request_identity_sha256s",
+    "request_worker_elapsed_ms",
+    "request_relay_duration_ms",
+    "request_relay_started_observer_ms",
+    "request_relay_first_visible_observer_ms",
+    "request_first_visible_after_admission_ms",
+    "request_timing_status",
+    "request_timing_basis"
+  ],
+  "limits": [
+    "Final finite benchmark cutoff, including explicit unmeasured safety frontiers. It does not establish absolute hardware maxima or universal model quality.",
+    "One row per loadjob ID; duplicatecopies aggregated with phasehistory, sourcehashes and counts. Same-ID conflicting settings remainexplicit.",
+    "Requested model labels do not establish actualcoverage. Resolvedtarget and SDKobserved identities are separate; coverageusesresolved/observedidentity.",
+    "Historical requested/resolved differences remainexplicit; originalv1ledger/modelcoverage interpretation is supersededbytheseidentitycolumns.",
+    "Distinctjob IDs with the same resolvedallocation remain separateattempts, but their common allocationfingerprint/count prevents doublecountingaliasconfigcoverage.",
+    "Six requested descriptors represent five current base-weight groups. Standard and Medium Q4 share the exact current GGUF base reference; keep both descriptor cases without independent-model performance claims.",
+    "Recovery receipts remain separate captured boundaries. Only explicit source report hashes or operation IDs establish an association; filenames, order and timestamps do not.",
+    "Historical unknown outcomes stay unchanged even when separate later recovery evidence exists. This export does not inspect live state or claim current unresolved operations.",
+    "SDKobserved settings and verifiedjobmetadata do not establish actualbuffer placement or full-window capacity.",
+    "Unknown defaults remainunknown, including CPUFFN/projector overrides that were not explicitly supplied.",
+    "Original strictisolation status is preserved; empty/partial answers areunverified, never labeledcross-chatleak without observed foreignmarker count.",
+    "Cell physical gates are separate from strictquality, nativequality and permissions. Cacheunknown remainsunknown.",
+    "Backendoverlap and clientduration retain separateclocks; no arrival-order taskjoin or decode-speed inference.",
+    "Per-request timing stays fixture-index and owned-request scoped. First-visible admission latency subtracts two reported offsets of the same final relay observer; it never substitutes first event or reasoning, worker/case elapsed, or backend timing.",
+    "Unknown resourceepoch staysunknown; timestamps alone are not used to assign hostconditions."
+  ],
+  "draft_revision": 8,
+  "publication_targets": {
+    "csv": "docs/benchmarks/context-concurrency-2026-11-14-attempts.csv",
+    "metadata": "docs/benchmarks/context-concurrency-2026-11-14-attempts.metadata.json"
+  },
+  "capacity_cutoff": {
+    "export_completed_at_utc": "2026-11-14T23:27:33.410906+00:00",
+    "publication_candidate_created_at_utc": "2026-11-14T23:33:29.524453+00:00",
+    "all_benchmark_matrices_terminal": true,
+    "further_capacity_generation_planned": false,
+    "input_selection": "Eligible exporter glob paths were frozen for this invocation; preservation-restoration artifacts were excluded before reading.",
+    "excluded_preservation_prefix": "restore-initial-q8-32768",
+    "restoration_is_separate_from_benchmark_rows": true,
+    "native_scope_exclusion": "Native policy, warm sessions, compaction pressure and derived capability grading are reported separately; this CSV covers load attempts and direct capacity cells.",
+    "q4_and_medium_scope": "Each completed a strict short single-request stage at physical128K. Neither establishes full-window or two/four-request capacity. Medium shares the standard Q4 base-weight group.",
+    "q4_nearfull_scope": "Preparation RAM-floor block with zero provider admissions; no user interruption or uncertain provider exchange is inferred.",
+    "bf16_scope": "Load-only RAM-floor cancellation. Original unknown receipt remains unchanged; explicit later settled-cancellation reconciliation is separate.",
+    "current_host_state": "Only saved boundary receipts are inspected; no current host, model, SDK or interface probe was performed by this export."
+  },
+  "derived_row_mapping": {
+    "schema": "qode.attempt-ledger-derived-row-map",
+    "version": 1,
+    "raw_exporter_csv_sha256": "1d2faa12c86c91a7c4db1654aa4e8cb2e906a00f0077e2e1239a9663dddc1622",
+    "raw_exporter_metadata_sha256": "89fc2533d9d32cc15c284b9954cd3db1ef0e77112cf7443c5aa8d51407d80b39",
+    "source_report_sha256": "23f2bf2d74c920e537fc76fe11289fbda7593a8cebe1867b6e58cb2fd18a864b",
+    "source_case_id": "9c474f443f9d42319151a67c6c37698a",
+    "csv_operation_sha256": "10ba238db86e4c926353b07716ebe4dc14f4e69ca2ae1e82d93765558dc85eaf",
+    "guard": {
+      "source_status": "blocked",
+      "provider_request_rows": 0,
+      "resources_status": "failed",
+      "after_fixture_preparation": true
+    },
+    "exact_field_changes": {
+      "phase": {
+        "before": "interrupted",
+        "after": "blocked"
+      },
+      "reason_category": {
+        "before": "uncertain-or-incomplete",
+        "after": "preparation-ram-floor-zero-admissions"
+      },
+      "outcome_unknown": {
+        "before": "true",
+        "after": ""
+      },
+      "cleanup_pending": {
+        "before": "true",
+        "after": ""
+      }
+    },
+    "blank_field_semantics": "For this exact zero-admission record, blank outcome_unknown and cleanup_pending mean no-generation-not-applicable, not missing evidence of an admitted provider outcome.",
+    "missing_source_flags": [
+      "unknown_outcome",
+      "cleanup_pending",
+      "user_interrupted"
+    ],
+    "no_user_interruption_inferred": true,
+    "all_other_rows_unchanged": true,
+    "all_other_fields_of_target_row_unchanged": true,
+    "basis": "The generic summary treats missing lifecycle flags conservatively; explicit source evidence establishes this exact preparation block before dispatch. Raw export pair and source artifacts are preserved."
+  },
+  "separate_recovery_receipts_addendum": [
+    {
+      "source_sha256": "9d003a8d999b510e5d515b73be7479bab32975bf6153d3dc60b61a749391a565",
+      "source_schema": "qode.private-normal-unload",
+      "unload_operation_sha256": "2375bbac23e3b93f83d6e9651d953c118d6ee826b9c2bd85700cce531d1a1572",
+      "captured_before_exact_instance_idle_queue_zero": true,
+      "captured_before_instance_sha256s": [
+        "2945effe04f20a92f995e87131bb5e360de30b5f5b106a9d093ba3103827a1b2"
+      ],
+      "captured_after_snapshot_absent": true,
+      "captured_after_processing_empty": true,
+      "captured_after_reservations_empty": true,
+      "unload_phase": "succeeded",
+      "cleared_reservation_count": 0,
+      "safe_absence_confirmed_in_source": true,
+      "source_status": "not-declared",
+      "saved_configuration_unchanged": true,
+      "explicit_failed_report_sha256": null,
+      "scope": "Separate captured boundary. No automatic per-row association, historical outcome rewriting, or current-state claim."
+    },
+    {
+      "source_sha256": "a70b8b50b35b5b4b34b78ec37674c38274c0abf8c0e4017db1b3db97192e4340",
+      "source_schema": "qode.private-normal-unload",
+      "unload_operation_sha256": "72386428ba9827035082cd324e4e583b3c79db57e31fca1b1e4a2d4577ad94b7",
+      "captured_before_exact_instance_idle_queue_zero": true,
+      "captured_before_instance_sha256s": [
+        "1c66f69123a0c7f0e4ab8344f3455d618939009c92fbf58013a66c973d2a44a7"
+      ],
+      "captured_after_snapshot_absent": true,
+      "captured_after_processing_empty": true,
+      "captured_after_reservations_empty": true,
+      "unload_phase": "succeeded",
+      "cleared_reservation_count": 0,
+      "safe_absence_confirmed_in_source": true,
+      "source_status": "not-declared",
+      "saved_configuration_unchanged": true,
+      "explicit_failed_report_sha256": null,
+      "scope": "Separate captured boundary. No automatic per-row association, historical outcome rewriting, or current-state claim."
+    },
+    {
+      "source_sha256": "d9f9d1cbb393ba129938e2a18896bfeb7fc42e90e9a8f2a906cf3d2f5fb167b7",
+      "source_schema": "qode.operator-recovery-unload",
+      "unload_operation_sha256": "8cd6e550ebaf2c8deb41c2fb40ab6a480760b08803e59bf883eef8f8e5b78de2",
+      "captured_before_exact_instance_idle_queue_zero": true,
+      "captured_before_instance_sha256s": [
+        "ee34b2bb7567e48702185f82287b0540d864ad7798c211969088ecbb3f56690d"
+      ],
+      "captured_after_snapshot_absent": true,
+      "captured_after_processing_empty": true,
+      "captured_after_reservations_empty": true,
+      "unload_phase": "succeeded",
+      "cleared_reservation_count": 4,
+      "safe_absence_confirmed_in_source": null,
+      "source_status": "passed",
+      "saved_configuration_unchanged": true,
+      "explicit_failed_report_sha256": null,
+      "scope": "Separate captured boundary. No automatic per-row association, historical outcome rewriting, or current-state claim."
+    },
+    {
+      "source_sha256": "9ad565ace01515ff98a73937ad876afb9dee763f7c271066bc13c038a0538af7",
+      "source_schema": "qode.operator-recovery-unload",
+      "unload_operation_sha256": "00626bec107ed2d4d7e0f6dcd9f6e48443fdf69f7b98cab44e30b86bb4fe7d41",
+      "captured_before_exact_instance_idle_queue_zero": true,
+      "captured_before_instance_sha256s": [
+        "7358320a50a29b29c91c25a35bfd46c5ed6876711f0bebd0bcffa37e9984fc36"
+      ],
+      "captured_after_snapshot_absent": true,
+      "captured_after_processing_empty": true,
+      "captured_after_reservations_empty": true,
+      "unload_phase": "succeeded",
+      "cleared_reservation_count": 1,
+      "safe_absence_confirmed_in_source": null,
+      "source_status": "passed",
+      "saved_configuration_unchanged": true,
+      "explicit_failed_report_sha256": null,
+      "scope": "Separate captured boundary. No automatic per-row association, historical outcome rewriting, or current-state claim."
+    },
+    {
+      "source_sha256": "af4148b6e924ce459ffcbd8bd2e713002d28b35ef9f7f79a85d1ee9212cda9c6",
+      "source_schema": "qode.operator-recovery-unload",
+      "unload_operation_sha256": "4c43b5d7f6641d99968d0c5310300307704497f0e8a1bad59b94dd6e602dd11a",
+      "captured_before_exact_instance_idle_queue_zero": true,
+      "captured_before_instance_sha256s": [
+        "6ebc5a9539ca39e22a59080311d18244da717a149f4109767b943a020ee0249a"
+      ],
+      "captured_after_snapshot_absent": true,
+      "captured_after_processing_empty": true,
+      "captured_after_reservations_empty": true,
+      "unload_phase": "succeeded",
+      "cleared_reservation_count": 0,
+      "source_status": "passed",
+      "saved_configuration_unchanged": true,
+      "explicit_failed_report_sha256": null,
+      "scope": "Separate captured boundary only; no automatic per-row association or historical outcome rewriting."
+    },
+    {
+      "source_sha256": "9b8c35448ab87938f88dd1de6fc7b1e54da97931d04e3ed9730604eaad07c8f8",
+      "source_schema": "qode.operator-recovery-unload",
+      "unload_operation_sha256": "7e39579897373d3520c37580990b9a54aa4a844722a19f20521cffc5e7ea9feb",
+      "captured_before_exact_instance_idle_queue_zero": true,
+      "captured_before_instance_sha256s": [
+        "8a29133d3e47427fd8e122b68436c532f37b3eba71cc63461a14f5b8aa5bf1e6"
+      ],
+      "captured_after_snapshot_absent": true,
+      "captured_after_processing_empty": true,
+      "captured_after_reservations_empty": true,
+      "unload_phase": "succeeded",
+      "cleared_reservation_count": 0,
+      "source_status": "passed",
+      "saved_configuration_unchanged": true,
+      "explicit_failed_report_sha256": null,
+      "scope": "Separate captured boundary only; no automatic per-row association or historical outcome rewriting."
+    },
+    {
+      "source_sha256": "c7bca6b263b981a33c2e7f5443a39936dfc1bedf54db0f9cf9e15a90e862c974",
+      "source_schema": "qode.operator-cancel-reconciliation",
+      "explicit_original_load_receipt_sha256": "3a4ff1a31d14f7cd5d3757b6e3c9b4273955de3f770ca73cb3e4b7f5f5807229",
+      "explicit_operation_sha256": "0d738a66aa988a8daab4e5977df6ffce3f73ef913957565de5dec268efbc5789",
+      "captured_sdk_absent_before": true,
+      "captured_rest_absent_before": true,
+      "captured_after_snapshot_absent": true,
+      "captured_after_processing_empty": true,
+      "captured_after_reservations_empty": true,
+      "reconciled_phase": "cancelled",
+      "source_status": "passed",
+      "saved_configuration_unchanged": true,
+      "settlement_basis": "Root recorded completed native cleanup protocol, matching journal and absence before explicit cancellation reconciliation.",
+      "historical_csv_phase_preserved": "unknown",
+      "scope": "Separate later reconciliation; original load receipt and CSV historical unknown outcome remain unchanged."
+    }
+  ],
+  "recovery_addendum_basis": "Seven sanitized later receipts supplement the unchanged exporter recovery whitelist. Per-row associations require explicit report/operation hashes; historical outcomes are preserved.",
+  "restoration_preservation": {
+    "source_sha256": "36f5a3a2029216b0ca23929032506cd8fb3773e057106f4e28d155b8fb8ba7de",
+    "review_receipt_sha256": "67c0ee37658e019f318132b90af505eabcf671cd796daffb867b5c0efa49ba10",
+    "original_baseline_receipt_sha256": "3cb9e60a5db12ed17ce174516d8194f31efa3ddda68f834a270772abc7135545",
+    "source_schema": "qode.operator-load",
+    "phase": "succeeded",
+    "model_key": "qwen3.5-9b@q8_k_xl",
+    "physical_context_tokens": 32768,
+    "physical_slots": 1,
+    "expected_full_sdk_config_sha256": "dd7e6d0f12ddd6ffcb8fa26d831c7c1564d22479e29317200323be765a7b781e",
+    "observed_full_sdk_config_sha256": "dd7e6d0f12ddd6ffcb8fa26d831c7c1564d22479e29317200323be765a7b781e",
+    "full_sdk_config_field_count": 30,
+    "all_sdk_settings_match_baseline": true,
+    "captured_instance_sha256": "410ec1ef21af15582e3a1d9b8fcad515bfa4d51d8f3b48410d3d48d5e93f21f9",
+    "captured_idle": true,
+    "captured_queue": 0,
+    "captured_reservations_empty": true,
+    "captured_rest_loaded_instance_count": 1,
+    "outcome_unknown": false,
+    "cleanup_pending": false,
+    "saved_configuration_unchanged": true,
+    "source_unchanged": true,
+    "operator_elapsed_seconds": 16.13,
+    "minimum_available_ram_bytes": 6944989184,
+    "minimum_available_gpu_bytes": 1486880768,
+    "included_in_csv": false,
+    "scope": "Restoration of the original physical32K/one state for preservation. This is not a capacity result, adopted benchmark default, or additional generation trial."
+  },
+  "final_counts": {
+    "csv_rows": 128,
+    "load_rows": 65,
+    "capacity_cells": 63,
+    "load_phases": {
+      "cancelled": 27,
+      "succeeded": 32,
+      "unknown": 5,
+      "failed": 1
+    },
+    "capacity_strict_statuses": {
+      "failed": 46,
+      "blocked": 2,
+      "infrastructure-failure": 13,
+      "verified": 2
+    },
+    "capacity_physical_measurement_completed": {
+      "true": 45,
+      "false": 18
+    },
+    "derived_row_corrections": 1,
+    "exporter_recovery_receipts": 14,
+    "supplemental_recovery_receipts": 7,
+    "preservation_restoration_receipts": 1
+  },
+  "privacy_review": {
+    "status": "passed",
+    "scope": "All CSV and metadata values reviewed for raw paths, endpoints, commandlines, session/model-instance IDs, credentials, prompts, answers and fixture canaries.",
+    "safe_value_classes": [
+      "Fixed enums and scope descriptions",
+      "Selected numeric settings and counters",
+      "Booleans",
+      "Cryptographic artifact and operation fingerprints",
+      "One exact synthetic capacity-case ID for the reviewed row guard"
+    ],
+    "publication_status": "Reviewed for repository publication; raw evidence and intermediates remain private."
+  },
+  "publication_review": {
+    "source_candidate_metadata_sha256": "5f89458879f4d75fa43dff4f7b787a39b4723789a23e31e7bb4685944dc98247",
+    "csv_unchanged_from_reviewed_candidate": false,
+    "reviewed_at_utc": "2026-11-14T23:35:35.037801+00:00",
+    "measured_code_checkpoint": "3db985a33026906becbfeb2ea6903c806b70a5ae",
+    "native_evidence_scope": "Native policy, pressure, warm sessions and derived grading remain separately described in the final report.",
+    "csv_newline_normalization": {
+      "source_candidate_sha256": "7122c0d22b2ab737ef08f2162cdb27b9d1bce6aab7b273f7a2cb26d55780e891",
+      "published_sha256": "63ea9b2ce4fabcb043b1cc12b774364298596e2a7ac8cd14eff1f0aba1c1a8e9",
+      "change": "CRLF to LF for repository Git normalization",
+      "csv_values_and_order_unchanged": true
+    }
+  },
+  "additional_native_evidence": [
+    {
+      "kind": "policy-comparison",
+      "source_sha256": "64c34feb269ddf0bcde513429c3fdefb72e66e49ad90e9143bd91cbc46907620"
+    },
+    {
+      "kind": "policy-independent-audit",
+      "source_sha256": "b0ffe110851a896b1503042766f587dd6396699d23c4831cda4cfb9830900d93"
+    },
+    {
+      "kind": "derived-coding-grade",
+      "source_sha256": "8f572d349fc42eb29d8c8447c48a5918d965ea0f2a97542bc47df0ab4378c436"
+    },
+    {
+      "kind": "native-pressure32",
+      "source_sha256": "e64ad9464603c2e5625762c16cfd3960323fb913b67970eb502b479fd7fc8707"
+    },
+    {
+      "kind": "native-pressure128",
+      "source_sha256": "4fe5f7301e5631a19535a68221c335ddcef6ad3e390bd0179b0d67b0d69e826b"
+    },
+    {
+      "kind": "native-pressure256",
+      "source_sha256": "e5e2c07423429ffd1e722471815f8ac5f3aee228adc5fa4b6294dc926866c65b"
+    }
+  ]
+}

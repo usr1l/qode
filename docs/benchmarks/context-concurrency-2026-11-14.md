@@ -1,5 +1,10 @@
 # Context, concurrency and agent controls
 
+Historical working measurement record. The [final measured report](context-concurrency-final-2026-11-14.md)
+and [terminal attempt ledger](context-concurrency-2026-11-14-attempts.csv) supersede
+pending-trial and restoration statements below. Original failed records and
+checkpoint-specific conclusions remain preserved.
+
 Status: in progress. This file records completed evidence, not a final capacity
 recommendation. Starting release: `8c78df2`. The full accepted scope and resume
 checklist are in [CONTEXT_CONCURRENCY_REVIEW.md](../CONTEXT_CONCURRENCY_REVIEW.md).
