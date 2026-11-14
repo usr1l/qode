@@ -1,0 +1,95 @@
+# Context, concurrency and agent controls: accepted work checklist
+
+Accepted in chat on 2026-11-14. Starting release: 8c78df2.
+
+## Resume contract
+
+Before and after every context compaction, return to the user messages that set
+this goal and review this complete checklist. Preserve its scope. Record actual
+evidence, completed commits and outstanding work here; do not equate a passing
+subset with completion. The final deliverable is a detailed report covering every
+recommendation, every eligible model, rejected configurations and remaining limits.
+
+User objective: "return to and review these points in the chat every time you
+need to compact context, so you don't forget. we will go with your reasoned
+recommendations, test each one, commit when acceptabe, and return to me with the
+finals results, give me deatiled report".
+
+## Requirements and evidence gates
+
+1. Ordinary tool policy: one normal agent experience with read/search/edit/command
+   tools available immediately, optional groups discovered on demand, explicit
+   advanced overrides and unchanged native permissions. Preserve existing chats
+   and explicit selections. Compare against the previous General/Coding behavior
+   on mixed tasks, including tool error recovery and real scoped coding tests.
+   Automatic tool selection must not switch models or grant permissions.
+2. Reasoning controls: expose actual model capabilities, distinguish provider
+   default from adaptive task selection, keep reasoning independent from tools,
+   delegation and concurrency. Explain model-specific caps and total output room.
+   Preserve per-chat and per-model settings, validation and both interfaces.
+   Verify supported, unsupported, resumed and changed-model behavior.
+3. Context/concurrency presentation: distinguish shared physical allocation,
+   per-chat logical budget, active predictions and queued requests. Display only
+   observed/verified capacity as such; do not infer full per-chat context from a
+   single configured number. Preserve native compaction, writer leases, pending
+   calls, cancellation and history ownership. Investigate exact citation loss.
+4. Diagnostics: keep numerical collection bounded and ordinarily collapsed.
+   Distinguish client timing, waiting and processing only where direct evidence
+   supports it; never infer backend prefill/decode or processing from arrival order.
+   Show unknown accounting honestly. Retain explicit private exports and parity.
+5. Evaluation: retain independent dimensions for correctness, formatting,
+   permissions, completion and infrastructure. Add a dedicated capacity-testing
+   layer with allocation screening, actual overlap verification, long-input
+   quality/isolation checks and versioned private records. Keep ordinary quick
+   verification and explicit capability evaluation intact. No automatic model
+   load/profile change in ordinary agent or evaluator use.
+6. Skill preflight: retain read-only prerequisite checks, native registry rules,
+   explicit coverage and limits. Verify discovery communicates prerequisite
+   results without turning a check into execution or a permission grant.
+7. Test all six eligible language-model variants, excluding Qwen3.8 Q5 and the
+   embedding model. Refresh inventory before execution:
+   - qwen3.5-9b@bf16
+   - qwen3.5-9b@q6_k
+   - qwen3.5-9b@q8_k_xl
+   - qwen3.8-9b-distill
+   - qwen3.8-27b@q4_k_m
+   - harnessbench20261023/qwen38-27b-ud-q4-medium
+8. Target usable 131072 to 262144 context tokens per active chat, including output
+   reservations, with at least two active predictions and four preferred. Find
+   the useful context frontier separately for two and four requests; one request
+   is a reference. Test intermediate windows where necessary. 32768 is below the
+   user's production target; report lower limits rather than silently substituting.
+9. A load or short prompt does not establish full-window capacity. For viable
+   allocations test near-full distinct concurrent inputs, sustained generation,
+   mixed short/long work, corrected facts/citations and cross-chat isolation.
+   Require backend active-slot/per-request evidence for genuine overlap; submitted
+   requests and queue counts alone do not prove it. Keep fixed-configuration
+   scaling separate from independently tuned best configurations.
+10. Record actual model/runtime/settings, token accounting basis, memory minima,
+    per-request latency and total throughput, correctness and cancellation or
+    failure causes. Use deterministic fixtures and independent graders. Preserve
+    failed reports. Default tests stay offline and use temporary state/providers.
+11. Operator model switches for this explicitly authorized benchmark are allowed;
+    ordinary product behavior remains explicit. Only root runs real inference or
+    changes loaded models. Separate model trials, allowing concurrency solely
+    within the intentionally measured cell. Maintain 2 GiB free host RAM and
+    512 MiB free VRAM floors; confirm uncertain outcomes before another trial.
+    Preserve saved configuration and restore the initial loaded settings safely.
+12. Use isolated feature worktrees, one owner for shared integration, focused
+    commits after verification, required repository checks and applicable native
+    terminal/web/browser checks. Preserve unrelated edits, dependency symlinks,
+    paused scripts, user runtime, interfaces, drafts, histories and weights.
+    Previous authorization permits dev/main release by normal merge and PR;
+    verify actual remote reachability and report commits/PRs separately from tests.
+
+## Ownership and current state
+
+- Root owns this checklist, shared CLI/launch/context/diagnostics integration,
+  live model coordination, final report and release.
+- Tool-policy agent owns its catalog/settings projection and tests in a separate
+  worktree. Reasoning agent owns capability-aware presentation and tests in its
+  worktree. Capacity agent owns the dedicated capacity runner, records and tests.
+- Primary checkout stays on main with its existing clock-test edit and paused
+  scripts/dev_runtime excluded. Existing linked worktrees remain untouched.
+- Baseline model observed idle: Qwen3.5 9B Q8_K_XL, physical 32768, one slot.
+  No new live test has run. All implementation and acceptance gates are pending.
