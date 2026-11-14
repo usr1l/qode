@@ -158,6 +158,17 @@ admission delay subtracts two offsets from the same relay observer; the precise
 Q8 values in the report are corrected accordingly. Native turn timing and all
 worker/case durations remain unchanged. Missing timing stays unknown.
 
+Real distill four-session native continuation completed eight turns at f651173,
+using roughly 12.4K to 13.2K inputs. Four follow-ups retained all six fields,
+including corrections and exact citations; three used strict JSON and one a
+fence. Every cold reply failed the explicit archived response contract, confirmed
+against actual wire prompts/model output. Overall qualification remains false.
+All eight Task1 snapshots matched explicit scopes/usage, all four generated
+assistant histories replayed, and both phases certified four occupied slots.
+Outer minima were 2946543616 RAM/1792016384 GPU bytes. Normal cleanup confirmed
+idle/queue-zero/no reservations and unchanged source/configuration. This is
+modest-history coverage; real target-window compaction remains pending.
+
 See [the evolving benchmark report](benchmarks/context-concurrency-2026-11-14.md)
 for completed evidence and limitations. Original reports/logs/settings backups
 remain private under .git/qode-maintenance/20261114T035005Z-context-concurrency.

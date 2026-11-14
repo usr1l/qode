@@ -255,6 +255,13 @@ finals results, give me deatiled report".
   opt-in skips), 60.938 seconds, plus compilation, Node model-service behavior,
   Bash syntax and whitespace. Post-fix controlled native/browser acceptance and
   the remaining real-model work remain required.
+- Real distill native four-session continuation completed eight turns at f651173
+  with about 12.4K to 13.2K inputs. All four follow-ups retained six fields;
+  strict JSON passed three. Cold response-contract failures keep overall
+  qualification false. Eight Task1 snapshots matched explicit scopes/usage,
+  generated assistant replay passed for all four sessions, both phases certified
+  four backend slots, and cleanup/source/configuration checks passed. This
+  leaves full-window native pressure and the other model frontiers outstanding.
 - Remaining all-model coverage, higher/other-model four-request frontiers,
   live native policy and
   compaction quality, final report/checks, exact original-Q8 restoration and normal

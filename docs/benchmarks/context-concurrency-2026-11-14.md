@@ -508,6 +508,44 @@ outside-reservation flag to that race. Fresh required integration checks at
 syntax and whitespace. Applicable post-fix native/browser checks and remaining
 live evaluations are pending.
 
+## Native four-session continuation
+
+The retained distill 128K/four allocation completed eight real native turns at
+source f651173: four cold archives and four follow-ups, with two admissions per
+session and no additional model admissions. Four distinct native sessions persisted
+across separate launches and replayed their actual cold assistant messages.
+All eight final Task1 v1 snapshots matched their explicit native request scopes
+and reported usage. Both phases verified four occupied slots, with 47.260/32.659
+backend seconds of overlap on the backend clock.
+
+In worker-index order 0/1/2/3, cold inputs were 12414/12420/12416/12420 tokens,
+outputs 552/16/19/16, and worker durations 222.336/49.833/120.860/77.591 seconds.
+Follow-up inputs were 13151/12625/12624/12625, outputs 75/44/45/44, and worker
+durations 41.670/35.618/36.504/35.144 seconds. Native turn first-visible delays
+were 88.065/30.631/113.736/58.363 seconds cold and
+13.230/10.287/13.197/7.372 seconds on follow-up. These already use the native
+turn clock; worker durations include separate setup/cleanup. Different replies
+and single samples prevent a causal speed ranking.
+
+All four follow-ups retained the six required fields, including corrected facts,
+exact citations, test state, approval constraint and units. Three used strict
+JSON; one used a whole JSON fence. All cold replies failed the explicit archived
+response contract: two returned ready with the correct marker, one returned
+ready with a message, and one returned prose. Independent inspection confirmed
+the archived instruction in each actual wire prompt and that the responses
+were model text. Original failures remain unchanged, so overall qualification
+is false despite the successful follow-up retention.
+
+The outer half-second sampler recorded minima of 2946543616 RAM bytes
+(2.744 GiB) and 1792016384 GPU bytes (1.669 GiB), with no probe error. Inner
+phase resource snapshots are cumulative. All eight calls reported zero reasoning
+tokens; cache counts stayed unreported. Cleanup confirmed the unchanged instance
+idle with queue zero, no reservations, and unchanged saved configuration/runtime
+sources. The independent audit is fingerprinted as
+`ebf5f9aafc198f7ebd75fa4cd891cb934797d92292ec7afafd5323c3f742b00c`.
+Actual inputs were about 12.4K to 13.2K; this measures modest native histories
+and does not establish full-window native occupancy or compaction retention.
+
 ## Evidence inventory checkpoint
 
 The offline v5 snapshot contains 115 rows: 57 started load jobs, one verified reuse
