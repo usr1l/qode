@@ -319,7 +319,7 @@ class NativeDeepSeekTests(unittest.TestCase):
                 # Native web can append user-role context after the submitted
                 # message. Match the latest explicit fixture marker in history.
                 markers = ('DISCOVERY_MODE_lazy', 'DISCOVERY_MODE_eager',
-                           'CATALOG_MODE_coding', 'CATALOG_MODE_general',
+                           'CATALOG_MODE_auto', 'CATALOG_MODE_coding', 'CATALOG_MODE_general',
                            'REASONING_MODE_budget', 'REASONING_MODE_off', 'REASONING_MODE_auto')
                 return next((marker for message in reversed(payload['messages'])
                              for marker in markers if marker in json.dumps(message)), None)
@@ -530,7 +530,8 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertIn('web_search', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('web_fetch', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertEqual({tool['function']['name'] for tool in browser_model_requests[0]['tools']},
-                                         {'read', 'skill', 'web_search', 'web_fetch', 'load_tools', 'search_tools'})
+                                         {'read', 'skill', 'web_search', 'web_fetch', 'load_tools', 'search_tools',
+                                          'bash', 'edit', 'write', 'glob', 'grep', 'working_directory'})
                         self.assertNotIn('Use present when', browser_model_requests[0]['messages'][0]['content'])
                         self.assertIn('SEARCH_SOURCE_FIXTURE', json.dumps(browser_model_requests[1]['messages']))
                         self.assertIn('PAGE SOURCE FIXTURE', json.dumps(browser_model_requests[2]['messages']))
@@ -551,6 +552,10 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertIn('load_tools', request_for('DISCOVERY_MODE_lazy'))
                         coding = request_for('CATALOG_MODE_coding')
                         general = request_for('CATALOG_MODE_general')
+                        auto = request_for('CATALOG_MODE_auto')
+                        self.assertTrue({'bash', 'edit', 'write', 'glob', 'grep', 'working_directory'} <= auto)
+                        self.assertNotIn('job_list', auto)
+                        self.assertNotIn('workflow', auto)
                         self.assertTrue({'bash', 'edit', 'write', 'glob', 'grep', 'job_output'} <= coding)
                         self.assertTrue({'bash', 'edit', 'write', 'glob', 'grep', 'job_output'}.isdisjoint(general))
                         self.assertTrue({'load_tools', 'search_tools', 'read'} <= coding & general)

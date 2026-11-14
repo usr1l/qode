@@ -123,6 +123,11 @@ export async function apply(ctx, config) {
   };
   ctx.provide('qodeThreadSettings', {
     preferences,
+    async inspectPreferences(agent, signal) {
+      signal?.throwIfAborted();
+      await initialize(agent.session, signal);
+      return (await bridge.call({action: 'read', session_id: agent.session.id}, signal)).settings;
+    },
     async context(agent, signal) {
       signal?.throwIfAborted();
       await initialize(agent.session, signal);

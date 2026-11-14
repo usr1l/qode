@@ -46,7 +46,7 @@ export async function exerciseThreadSettings(page) {
     await page.type('[contenteditable="true"]', 'UNSENT_SETTINGS_DRAFT');
     await open();
     const first = sessionId;
-    const loading = dialog + ' select[aria-label="Tool loading"]';
+    const loading = dialog + ' select[aria-label="Advanced tool loading"]';
     assert.equal(await page.$eval(loading, element => element.value), 'lazy');
     await page.select(loading, 'eager');
     await save();
@@ -57,7 +57,7 @@ export async function exerciseThreadSettings(page) {
     await select('Temperature', .3);
     await save();
     assert.deepEqual((await post({action: 'read', session_id: first})).settings,
-      {context_tokens: 65536, max_output_tokens: 1024, temperature: .3, tool_loading: 'lazy'});
+      {context_tokens: 65536, max_output_tokens: 1024, temperature: .3, tool_loading: 'lazy', tool_catalog: 'auto'});
 
     await select('Context tokens', 'custom');
     const custom = dialog + ' input[aria-label="Custom Context tokens"]';
@@ -121,7 +121,7 @@ export async function exerciseThreadSettings(page) {
     await save();
     assert.equal((await post({action: 'read', session_id: second})).settings.context_tokens, 8192);
     assert.deepEqual((await post({action: 'read', session_id: first})).settings,
-      {context_tokens: 49152, max_output_tokens: 1024, temperature: .5, tool_loading: 'lazy'});
+      {context_tokens: 49152, max_output_tokens: 1024, temperature: .5, tool_loading: 'lazy', tool_catalog: 'auto'});
     assert.equal((await post({action: 'read', session_id: second})).settings.tool_loading, undefined);
 
     const reasoning = dialog + ' select[aria-label="Reasoning effort"]';
