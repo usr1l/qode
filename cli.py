@@ -36,8 +36,8 @@ def _parser(command):
     )
     parser.add_argument("--config", help="Path to Qode's JSON configuration")
     if command == 'skills':
-        parser.add_argument('action', choices=['check'])
-        parser.add_argument('name', metavar='NAME')
+        parser.add_argument('action', choices=['check', 'list'])
+        parser.add_argument('name', nargs='?', metavar='NAME')
         parser.add_argument('--report', help='Explicit capability evaluation report to inspect')
         parser.add_argument('--session', help='Inspect the live native scope of an idle terminal session')
         parser.add_argument('--json', action='store_true', help='Print the versioned preflight result')
@@ -61,6 +61,9 @@ def _parser(command):
             parser.add_argument('--output-tokens', type=int, help='Capacity output reservation per request')
             parser.add_argument('--fill-fraction', type=float, help='Capacity near-full input fraction, 0.5 through 0.98')
             parser.add_argument('--backend-evidence', help='Explicit versioned backend slot evidence path')
+            from local_harness.model_profiles import REASONING_EFFORTS
+            parser.add_argument('--reasoning-effort', choices=REASONING_EFFORTS,
+                                help='Capacity reasoning override; default retains the provider default')
             parser.set_defaults(suite=None, surface=None)
         elif command == "server":
             parser.add_argument("--bind", metavar="ADDRESS", help="Server interface IP for this start only")
@@ -121,15 +124,21 @@ def main(argv=None):
         if command == 'skills':
             import json
             from pathlib import Path
-            from local_harness.skill_preflight import check_skill, format_skill_check
+            from local_harness.skill_preflight import check_skill, format_skill_check, list_skills, format_skill_list
+            if args.action == 'check' and not args.name:
+                raise ValueError('Usage: qode skills check NAME')
+            if args.action == 'list' and (args.name is not None or args.report is not None):
+                raise ValueError('Skill listing accepts no skill name or evaluator report; select a name with skills check.')
             if args.session:
                 from local_harness.terminal_control import native_control_request
                 result = native_control_request(config, workspace=str(Path.cwd()), session_id=args.session,
-                                                operation='skill-check', skill_name=args.name,
+                                                operation='skill-list' if args.action == 'list' else 'skill-check', skill_name=args.name,
                                                 report_path=args.report)['result']
             else:
-                result = check_skill(config, args.name, workspace=str(Path.cwd()), report_path=args.report)
-            print(json.dumps(result, ensure_ascii=False) if args.json else format_skill_check(result))
+                result = (list_skills(config, workspace=str(Path.cwd())) if args.action == 'list'
+                          else check_skill(config, args.name, workspace=str(Path.cwd()), report_path=args.report))
+            formatter = format_skill_list if args.action == 'list' else format_skill_check
+            print(json.dumps(result, ensure_ascii=False) if args.json else formatter(result))
             return 1 if result['status'] in ('blocked', 'not-found', 'invalid-metadata') else 0
         if command == 'browser':
             from local_harness.browser import command as browser_command
@@ -155,7 +164,7 @@ def main(argv=None):
             if args.action not in ('evaluate', 'capacity') and (args.execute_live or args.output is not None):
                 raise ValueError('--execute-live and --output apply only to explicit evaluations')
             capacity_options = (args.context_tokens, args.concurrency, args.workload, args.output_tokens,
-                                args.fill_fraction, args.backend_evidence)
+                                args.fill_fraction, args.backend_evidence, args.reasoning_effort)
             if args.action != 'capacity' and any(value is not None for value in capacity_options):
                 raise ValueError('Capacity options apply only to qode harness capacity')
             if args.action == 'capacity':
@@ -166,7 +175,8 @@ def main(argv=None):
                     workload=args.workload or 'all',
                     output_tokens=1024 if args.output_tokens is None else args.output_tokens,
                     fill_fraction=.90 if args.fill_fraction is None else args.fill_fraction,
-                    execute_live=args.execute_live, output=args.output, backend_evidence=args.backend_evidence)
+                    execute_live=args.execute_live, output=args.output, backend_evidence=args.backend_evidence,
+                    reasoning_effort=args.reasoning_effort or 'auto')
             if args.action == 'evaluate':
                 from local_harness.harness_evaluation import evaluate_harness
                 return evaluate_harness(config, suite=args.suite or 'core', surface=args.surface or 'terminal',

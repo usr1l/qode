@@ -67,9 +67,10 @@ class ThreadSettingsTests(unittest.TestCase):
         first = ensure_thread(self.config, 'session-a')
         second = ensure_thread(self.config, 'session-b')
         view = PlainTerminal(ask=lambda _: self.fail('Enum must not require typed input'))
-        with patch.object(view, 'choose', side_effect=[3, 'eager', 'save']) as choose, patch.object(view, 'say'):
+        with patch.object(view, 'choose', side_effect=['advanced', 3, 'eager', 'save']) as choose, patch.object(view, 'say'):
             edited = edit_thread(self.config, 'session-a', first['settings'], view)
-        self.assertIn((3, 'Advanced tool loading: On demand'), choose.call_args_list[0].args[1])
+        self.assertNotIn((3, 'Advanced tool loading: On demand'), choose.call_args_list[0].args[1])
+        self.assertIn((3, 'Advanced tool loading: On demand'), choose.call_args_list[1].args[1])
         self.assertEqual(edited['tool_loading'], 'eager')
         self.assertEqual(view_thread(self.config, 'session-b'), second)
         for mode in ('invalid', None, True, ['lazy']):
@@ -263,9 +264,10 @@ class ThreadSettingsTests(unittest.TestCase):
         first = ensure_thread(self.config, 'session-a')
         second = ensure_thread(self.config, 'session-b')
         view = PlainTerminal(ask=lambda _: self.fail('Enum must not require typed input'))
-        with patch.object(view, 'choose', side_effect=[4, 'coding', 'save']) as choose, patch.object(view, 'say'):
+        with patch.object(view, 'choose', side_effect=['advanced', 4, 'coding', 'save']) as choose, patch.object(view, 'say'):
             edited = edit_thread(self.config, 'session-a', first['settings'], view)
-        self.assertIn((4, 'Tool policy: Auto'), choose.call_args_list[0].args[1])
+        self.assertNotIn((4, 'Tool policy: Auto'), choose.call_args_list[0].args[1])
+        self.assertIn((4, 'Tool policy: Auto'), choose.call_args_list[1].args[1])
         self.assertEqual(edited['tool_catalog'], 'coding')
         self.assertEqual(view_thread(self.config, 'session-b'), second)
         self.assertEqual(validate_thread_settings({**first['settings'], 'tool_catalog': 'general'}),

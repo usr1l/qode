@@ -114,9 +114,25 @@ finals results, give me deatiled report".
   131072-token slots. This proves allocation only; concurrent long inputs have not
   run. Native pipeline tests use an isolated freshly reproduced pinned runtime.
 - Native scoped tests exposed a grader defect: clean bash exit zero omits the
-  exit-zero marker the evaluator expected. A focused correction and regression
-  are underway; independent frozen-test grading remains authoritative.
-- Capacity runner implementation/offline acceptance are underway. All live model
-  quality/concurrency gates, all-model coverage, final repository checks, final
-  report, restoration and release remain pending. The model currently loaded for
-  testing is Q6 128K/two, not the original baseline; restoration is required.
+  exit-zero marker the evaluator expected. Correction 88b1de3 is integrated;
+  focused regressions and a real controlled native scoped edit with independent
+  frozen tests passed. Grader suite is now 4; old reports remain unchanged.
+- Capacity layer 04d6e13 and explicit reasoning selection 7e01075 are integrated.
+  Twenty-nine offline capacity checks passed on the latter. The CLI exposes
+  explicit planning/live execution and reasoning selection without model loading.
+- Skill discovery 76b5e2f is integrated with terminal CLI/native command wiring.
+  Controlled native and browser checks passed before two review fixes: declare
+  command service readiness and clear stale web check results on discovery.
+  Affected checks are being repeated after those fixes.
+- First Q6 128K/two short trial completed with HTTP 200 on both requests, empty
+  reservations and unchanged saved configuration. Both used all 2048 output
+  tokens for reasoning, with no final answer: completion/correctness/formatting
+  failed. Inputs were only 647/632 tokens. Backend evidence certified two active
+  slots, 391.848 backend seconds of overlap and no external activity. Memory
+  minima were 4.805 GiB RAM and 1.453 GiB VRAM. Client and backend clocks disagree;
+  their durations remain separate. This is no full-context quality result.
+- Initial full default discovery exposed four stale Auto/Advanced expectations;
+  those tests are updated and fresh full verification is running. All-model
+  coverage, long-input and native live quality gates, final report, restoration
+  and release remain pending. The current Q6 128K/two allocation is temporary;
+  restore the exact original Q8 allocation before completion.

@@ -137,6 +137,11 @@ class NativeContextControlsTests(unittest.TestCase):
         session = f.run_turn()
         count = len(f.requests)
         with patch('local_harness.model_relay.ModelManager', return_value=f.manager):
+            listing = native_control_request(f.config, workspace=str(f.root), session_id=session,
+                operation='skill-list')['result']
+            listed = next(item for item in listing['skills'] if item['name'] == 'context-preflight-fixture')
+            self.assertEqual(listed['prerequisites'], 'unchecked')
+            self.assertEqual(len(f.requests), count)
             result = native_control_request(f.config, workspace=str(f.root), session_id=session,
                                             operation='skill-check', skill_name='context-preflight-fixture')['result']
         self.assertEqual(result['schema'], 'qode.skill-preflight')

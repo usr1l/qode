@@ -404,7 +404,8 @@ class TerminalScreenTests(unittest.TestCase):
         self.assertEqual(defaults, thread_defaults(config))
         choose('Chat settings', 'save')
         pending = result.get(timeout=5)
-        self.assertEqual(pending, {'context_tokens': 65536, 'max_output_tokens': 512, 'temperature': .35})
+        self.assertEqual(pending, {'context_tokens': 65536, 'max_output_tokens': 512, 'temperature': .35,
+                                   'tool_catalog': 'auto'})
         self.assertFalse(records.exists(), 'A pending chat must not create a synthetic session record')
 
         ensure_thread(config, 'session-a', pending)

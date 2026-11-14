@@ -190,7 +190,8 @@ class TerminalChatTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(calls[0], ('session-a', chosen))
         self.assertEqual(calls[2], ('session-a', chosen))
-        self.assertEqual(calls[1][1], {'context_tokens': 32768, 'max_output_tokens': 4096, 'temperature': .1})
+        self.assertEqual(calls[1][1], {'context_tokens': 32768, 'max_output_tokens': 4096, 'temperature': .1,
+                                     'tool_catalog': 'auto'})
 
     def test_sigterm_exits_loop_and_incomplete_success_is_not_claimed(self):
         result, _, launch = self.run_chat(['task'], lambda *args, **kwargs: 143)

@@ -35,15 +35,17 @@ class CapacityCommandTests(unittest.TestCase):
             self.assertEqual(cli.main(['harness', 'capacity', '--config', str(self.config(temporary)),
                 '--context-tokens', '131072', '--concurrency', '2', '--workload', 'near-full',
                 '--output-tokens', '512', '--fill-fraction', '.97', '--execute-live', '--output', 'new.json',
-                '--backend-evidence', 'observations.json']), 7)
+                '--backend-evidence', 'observations.json', '--reasoning-effort', 'off']), 7)
             self.assertEqual(run.call_args.kwargs, {'context_tokens': 131072, 'concurrency': 2,
                 'workload': 'near-full', 'output_tokens': 512, 'fill_fraction': .97,
-                'execute_live': True, 'output': 'new.json', 'backend_evidence': 'observations.json'})
+                'execute_live': True, 'output': 'new.json', 'backend_evidence': 'observations.json',
+                'reasoning_effort': 'off'})
 
     def test_capacity_options_cannot_change_other_commands(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = self.config(temporary)
             for args in (['evaluate', '--concurrency', '2'], ['verify', '--context-tokens', '131072'],
-                         ['capacity', '--suite', 'core'], ['capacity', '--max-case-requests', '8']):
+                         ['capacity', '--suite', 'core'], ['capacity', '--max-case-requests', '8'],
+                         ['verify', '--reasoning-effort', 'off']):
                 with self.subTest(args=args), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                     self.assertNotEqual(cli.main(['harness', *args, '--config', str(path)]), 0)

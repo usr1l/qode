@@ -289,8 +289,8 @@ def format_skill_list(result):
              'Coverage: ' + result['coverage']['mode'] + '; prerequisites unchecked; no skill scripts or model requests.']
     for entry in result['skills']:
         invocation = entry.get('invocation')
-        flags = ('; user ' + ('allowed' if invocation['userInvocable'] else 'disabled')
-                 + ', model ' + ('allowed' if invocation['modelInvocable'] else 'disabled')) if invocation else ''
+        flags = ('; user invocation ' + ('enabled' if invocation['userInvocable'] else 'disabled')
+                 + ', model invocation ' + ('enabled' if invocation['modelInvocable'] else 'disabled')) if invocation else ''
         lines.append(entry['name'] + ': ' + entry.get('description', '') + '; prerequisites unchecked' + flags)
     if result['truncated']:
         lines.append('List truncated at the bounded discovery limit. Select an explicit skill name to inspect it.')

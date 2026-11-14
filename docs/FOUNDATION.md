@@ -61,7 +61,7 @@ has no attachment path, including when a model declares vision support.
 Reports use `qode.capability-report`, version 1, and record the model key/instance,
 runtime/patch/lock identity, effective profile and actual SDK load settings.
 Correctness, formatting, permissions, completion and infrastructure are separate.
-Grader suite 3 accepts strict JSON or one entire JSON fence for semantic checking,
+Grader suite 4 accepts strict JSON or one entire JSON fence for semantic checking,
 and bounded unambiguous integer forms for arithmetic. Duplicate/nonfinite JSON
 values, wrong types, and ambiguous or conflicting integer claims fail semantic
 checking. Exact formatting remains a separate requirement; every dimension must
@@ -72,6 +72,11 @@ Earlier reports retain their original grader version and results. A derived
 regrade identifies its source report and preserves the original trial timestamp.
 The post-compaction question names the required fields without restating their
 answers, including test status and pending authorization.
+The scoped-edit grader recognizes the pinned native bash renderer's omitted
+exit-zero marker only for an exact observed foreground test call, matching unique
+call identity and completed result without failure/background markers. It records
+the parsed-render basis; headless events do not expose a structured exit code.
+Independent frozen tests remain required. Original reports retain their versions.
 Independent edit grading checks scope and frozen tests inside Linux bwrap with
 network isolation and resource limits. Missing grading infrastructure produces
 an infrastructure failure. Manual compaction's requests and diagnostics count too.
@@ -90,6 +95,11 @@ the same service. `/compact` exposes the existing native manual command to the
 terminal at an idle boundary. It may generate a summary. Cancellation and failure
 preserve native durable progress and writer ownership; no automatic retry or
 generation timeout was added.
+Configured prediction limits do not establish active or queued request counts.
+Context and Chat settings display those limits separately and leave full context
+per simultaneous chat unverified until a suitable capacity trial establishes it.
+Ordinary diagnostic model intervals may include server waiting and processing;
+their separate durations are unavailable without explicit backend observations.
 
 The current policy is unchanged: an approximately 80% trigger, reserved response
 and headroom, roughly 16% recent-history allowance, and summary output capped at

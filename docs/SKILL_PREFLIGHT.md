@@ -19,6 +19,13 @@ native-registry check. Session inspection resolves the winning skill in that
 agent's scope. Disabled user/model invocation flags remain visible without
 changing them. Inspection never invokes `skill`, `load_tools` or `search_tools`.
 
+`qode skills list`, with optional `--session ID`, lists bounded native winning
+definitions using the same registry and precedence. `qode.skill-list` version 1
+retains descriptions, source, provider and invocation flags. Listing does not
+read prerequisite metadata or run checks. The authenticated web panel lists
+skills before explicit selected checks, and refreshing clears old check results.
+Filesystem-only listings state their provider coverage.
+
 Skills may declare bounded prerequisites in their ordinary native `metadata`:
 
 ```yaml

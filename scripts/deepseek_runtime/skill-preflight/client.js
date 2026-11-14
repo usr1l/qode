@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({id: '@qode/skill-preflight', factory: require => {
     }, [sessionId]);
     async function discover(event) {
       event.preventDefault(); event.stopPropagation(); abort.current?.abort();
-      setBusy(true); setMessage('');
+      setBusy(true); setMessage(''); setResult(null);
       const controller = new AbortController(); abort.current = controller;
       try {
         const response = await fetch('/api/qode/skills/list', {method: 'POST', credentials: 'same-origin',
