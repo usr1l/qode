@@ -62,6 +62,21 @@ def read_json(path):
     return value
 
 
+def _verified_dimensions(value):
+    """Optional v1 dimensions cannot contradict a verified capacity result.
+
+    Missing legacy dimensions and unrelated unknown observations remain valid;
+    native permissions/agent quality are outside the direct-backend claim.
+    """
+    if 'dimensions' not in value:
+        return
+    dimensions = value['dimensions']
+    if not isinstance(dimensions, dict) or any(
+            key in dimensions and dimensions[key] != 'passed'
+            for key in ('correctness', 'formatting', 'completion', 'infrastructure')):
+        raise ValueError('Verified capacity contradicts its dimensions')
+
+
 def validate_capacity_report(value):
     _bounded(value)
     if not isinstance(value, dict) or value.get('schema') != SCHEMA or type(value.get('version')) is not int or value['version'] != VERSION:
@@ -75,6 +90,8 @@ def validate_capacity_report(value):
         raise ValueError('Invalid capacity status')
     if value['status'] == 'verified' and any(name in value and value[name] is not False for name in UNSAFE_FLAGS):
         raise ValueError('Verified capacity cannot have an uncertain, pending or interrupted outcome')
+    if value['status'] == 'verified':
+        _verified_dimensions(value)
     plan = value['plan']
     if (type(plan.get('context_tokens')) is not int or not 1024 <= plan['context_tokens'] <= 262144
             or type(plan.get('concurrency')) is not int or plan['concurrency'] not in (1, 2, 4)
@@ -101,6 +118,7 @@ def validate_capacity_report(value):
                 or len(set(identifiers)) != len(identifiers)):
             raise ValueError('Capacity request identities must be explicit and unique')
         if case['status'] == 'verified':
+            _verified_dimensions(case)
             if any(name in case and case[name] is not False for name in UNSAFE_FLAGS):
                 raise ValueError('Verified capacity cannot have an uncertain, pending or interrupted workload')
             checks = case.get('checks', {})
@@ -116,7 +134,7 @@ def validate_capacity_report(value):
                 raise ValueError('Verified capacity needs verified backend overlap and memory coverage')
             overlap, resources = case['overlap'], case['resources']
             if (type(overlap.get('peak_active_predictions')) is not int
-                    or overlap['peak_active_predictions'] < plan['concurrency']
+                    or overlap['peak_active_predictions'] != plan['concurrency']
                     or type(overlap.get('overlap_ms')) not in (int, float) or overlap['overlap_ms'] <= 0):
                 raise ValueError('Verified capacity contradicts its backend overlap measurements')
             for minimum, floor, expected in (
@@ -128,6 +146,7 @@ def validate_capacity_report(value):
             if type(resources.get('probe_errors')) is not int or resources['probe_errors'] != 0:
                 raise ValueError('Verified capacity needs complete resource monitoring')
             for request in case['requests']:
+                _verified_dimensions(request)
                 grade, accounting = request.get('grade', {}), request.get('accounting', {})
                 if (not isinstance(grade, dict) or not isinstance(accounting, dict)
                         or request.get('exchange_confirmed') is not True or request.get('completion') != 'passed'
