@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import signal
 import stat
@@ -20,6 +21,8 @@ import tempfile
 
 
 SUITE_VERSION = 4
+_TEST_COMPLETION_PREFIX = 'QODE_INDEPENDENT_TEST_COMPLETION:'
+_TEST_OUTPUT_LIMIT = 16 * 1024
 
 
 @dataclass(frozen=True)
@@ -164,7 +167,7 @@ def _bounded_evaluation_read(directory, name):
     return content
 
 
-def _independent_test_command(bwrap, snapshot):
+def _independent_test_command(bwrap, snapshot, nonce):
     """Expose the Python runtime and frozen fixture, without the host root."""
     version = f'{sys.version_info.major}.{sys.version_info.minor}'
     stdlib = Path(sysconfig.get_path('stdlib')).resolve(strict=True)
@@ -195,10 +198,33 @@ def _independent_test_command(bwrap, snapshot):
                     '--unshare-net', '--unshare-ipc', '--unshare-uts', '--tmpfs', '/tmp',
                     '--ro-bind', str(snapshot), '/workspace', '--chdir', '/workspace',
                     '--remount-ro', '/', python, '-I', '-S', '-B', '-c',
-                    "import sys, unittest; sys.path.insert(0, '.'); "
+                    "import json, sys, unittest; sys.path.insert(0, '.'); "
                     "result=unittest.TextTestRunner().run(unittest.defaultTestLoader.discover('tests')); "
+                    "print('\\n' + " + repr(_TEST_COMPLETION_PREFIX) + " + json.dumps({"
+                    "'schema':'qode.independent-test-completion', 'version':1, 'nonce':" + repr(nonce) + ", "
+                    "'tests_run':result.testsRun, 'successful':result.wasSuccessful()}), flush=True); "
                     "sys.exit(0 if result.wasSuccessful() and result.testsRun == 4 else 1)"])
     return command
+
+
+def _valid_test_completion(output, nonce):
+    if len(output) > _TEST_OUTPUT_LIMIT:
+        return False
+    try:
+        receipts = [line[len(_TEST_COMPLETION_PREFIX):] for line in output.decode('utf-8').splitlines()
+                    if line.startswith(_TEST_COMPLETION_PREFIX)]
+        if len(receipts) != 1:
+            return False
+        receipt = _strict_json(receipts[0])
+    except (UnicodeError, ValueError, TypeError, RecursionError):
+        return False
+    return (isinstance(receipt, dict)
+        and set(receipt) == {'schema', 'version', 'nonce', 'tests_run', 'successful'}
+        and receipt['schema'] == 'qode.independent-test-completion'
+        and type(receipt['version']) is int and receipt['version'] == 1
+        and receipt['nonce'] == nonce
+        and type(receipt['tests_run']) is int and receipt['tests_run'] == 4
+        and receipt['successful'] is True)
 
 
 def _snapshot_candidate(workspace, snapshot):
@@ -222,6 +248,8 @@ def run_independent_tests(workspace):
     The grader never uses a model's claimed test result. No candidate code runs
     outside this disposable workspace's sandbox. An unavailable sandbox is an
     infrastructure failure rather than a wrong-answer grade.
+    A fresh post-run receipt rejects early zero exits. This is a finite grader,
+    not protection against deliberate interpreter or unittest monkeypatching.
     """
     bwrap = shutil.which('bwrap')
     if not bwrap:
@@ -235,29 +263,33 @@ def run_independent_tests(workspace):
         with tempfile.TemporaryDirectory(prefix='qode-independent-tests-') as temporary:
             snapshot = Path(temporary) / 'workspace'
             _snapshot_candidate(workspace, snapshot)
-            command = _independent_test_command(bwrap, snapshot)
+            nonce = secrets.token_hex(16)
+            command = _independent_test_command(bwrap, snapshot, nonce)
             environment = {'PATH': os.defpath, 'LD_LIBRARY_PATH': '/python/lib'}
             probe_command = command[:-1] + ['pass']
             probe = subprocess.run(probe_command, cwd=temporary, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, env=environment)
             if probe.returncode:
                 return {'status': 'unavailable', 'returncode': None}
-            process = subprocess.Popen(command, cwd=temporary, stdin=subprocess.DEVNULL,
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=environment,
-                                       start_new_session=True, preexec_fn=limits)
-            try:
-                code = process.wait(timeout=6)
-            except subprocess.TimeoutExpired:
-                return {'status': 'failed', 'returncode': None}
-            finally:
-                if process.poll() is None:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
+            with tempfile.TemporaryFile() as output:
+                process = subprocess.Popen(command, cwd=temporary, stdin=subprocess.DEVNULL,
+                                           stdout=output, stderr=subprocess.DEVNULL, env=environment,
+                                           start_new_session=True, preexec_fn=limits)
+                try:
+                    code = process.wait(timeout=6)
+                except subprocess.TimeoutExpired:
+                    return {'status': 'failed', 'returncode': None}
+                finally:
+                    if process.poll() is None:
+                        os.killpg(process.pid, signal.SIGKILL)
+                        process.wait()
+                output.seek(0)
+                completed = _valid_test_completion(output.read(_TEST_OUTPUT_LIMIT + 1), nonce)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return {'status': 'unavailable', 'returncode': None}
     # bwrap reports infrastructure/namespace setup failure with 1 too. Probe
     # isolation separately before any case and retain availability in reports.
-    return {'status': 'passed' if code == 0 else 'failed', 'returncode': code}
+    return {'status': 'passed' if code == 0 and completed else 'failed', 'returncode': code}
 
 
 def _strict_json(text):
