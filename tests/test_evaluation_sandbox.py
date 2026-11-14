@@ -1,5 +1,6 @@
 """Independent grading confines untrusted candidate code to frozen fixtures."""
 import os
+import json
 from pathlib import Path
 import socket
 import subprocess
@@ -8,6 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from local_harness.evaluation_cases import (CORE_CASES, _independent_test_command,
+                                            _TEST_COMPLETION_PREFIX, _TEST_OUTPUT_LIMIT, _valid_test_completion,
                                             file_fingerprints, grade_case, run_independent_tests)
 
 
@@ -39,7 +41,7 @@ class IndependentSandboxTests(unittest.TestCase):
         self.assertEqual(result['status'], 'passed', result)
 
     def test_bindings_expose_no_host_root_home_or_original_workspace(self):
-        command = _independent_test_command('bwrap', self.workspace)
+        command = _independent_test_command('bwrap', self.workspace, 'binding-test-nonce')
         bindings = [command[index + 1:index + 3] for index, word in enumerate(command) if word == '--ro-bind']
         self.assertNotIn(['/', '/'], bindings)
         self.assertIn([str(self.workspace), '/workspace'], bindings)
@@ -56,6 +58,49 @@ class IndependentSandboxTests(unittest.TestCase):
         self.assertEqual(run_independent_tests(self.workspace)['status'], 'passed')
         (self.workspace / 'parser.py').write_text('def read_flags(text): return {}\n')
         self.assertEqual(run_independent_tests(self.workspace)['status'], 'failed')
+
+    def test_actual_early_zero_exit_has_no_completion_receipt_and_fails(self):
+        self.available()
+        (self.workspace / 'parser.py').write_text('import os\nos._exit(0)\n')
+        self.assertEqual(run_independent_tests(self.workspace), {'status': 'failed', 'returncode': 0})
+
+    def test_actual_excess_stdout_fails_with_actual_zero_exit(self):
+        self.available()
+        (self.workspace / 'parser.py').write_text(f'print("x" * {_TEST_OUTPUT_LIMIT + 1})\n' + CORRECT)
+        self.assertEqual(run_independent_tests(self.workspace), {'status': 'failed', 'returncode': 0})
+
+    def test_actual_fake_receipt_before_zero_exit_fails(self):
+        self.available()
+        receipt = {'schema': 'qode.independent-test-completion', 'version': 1, 'nonce': 'not-the-parent-nonce',
+                   'tests_run': 4, 'successful': True}
+        text = _TEST_COMPLETION_PREFIX + json.dumps(receipt)
+        (self.workspace / 'parser.py').write_text(f'import os\nprint({text!r}, flush=True)\nos._exit(0)\n')
+        self.assertEqual(run_independent_tests(self.workspace), {'status': 'failed', 'returncode': 0})
+
+    def test_completion_requires_unique_exact_well_typed_matching_receipt(self):
+        nonce = 'parent-receipt-nonce'
+        good = {'schema': 'qode.independent-test-completion', 'version': 1, 'nonce': nonce,
+                'tests_run': 4, 'successful': True}
+        def encode(receipt):
+            return (_TEST_COMPLETION_PREFIX + json.dumps(receipt) + '\n').encode()
+        self.assertTrue(_valid_test_completion(encode(good), nonce))
+        for output in (b'', b'ordinary stdout only\n', b'\xff', encode(good) * 2,
+                       (_TEST_COMPLETION_PREFIX + '{}\n').encode(),
+                       (_TEST_COMPLETION_PREFIX + '{not-json}\n').encode(),
+                       (_TEST_COMPLETION_PREFIX + json.dumps(good)[:-1] + ',"tests_run":4}\n').encode(),
+                       b'x' * (_TEST_OUTPUT_LIMIT + 1) + encode(good)):
+            with self.subTest(output=output[:80]):
+                self.assertFalse(_valid_test_completion(output, nonce))
+        for key, values in {'tests_run': [True, 4.0, '4', 0, 3, 5, None],
+                            'successful': [False, 1, 'true', None],
+                            'version': [True, 1.0, '1', 2],
+                            'nonce': ['', 'another-nonce', None],
+                            'schema': ['other', None]}.items():
+            for value in values:
+                with self.subTest(field=key, value=value):
+                    self.assertFalse(_valid_test_completion(encode({**good, key: value}), nonce))
+        self.assertFalse(_valid_test_completion(encode({**good, 'extra': 'unknown'}), nonce))
+        self.assertFalse(_valid_test_completion(encode({**good, 'tests_run': float('nan')}), nonce))
 
     def test_actual_candidate_cannot_read_outside_or_write_frozen_fixture(self):
         self.available()
