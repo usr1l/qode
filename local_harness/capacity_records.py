@@ -13,6 +13,7 @@ MAX_BYTES = 4 * 1024 * 1024
 STATUSES = {'verified', 'failed', 'unverified', 'blocked', 'interrupted', 'infrastructure-failure', 'not-tested'}
 CHECKS = {'correctness', 'formatting', 'completion', 'isolation', 'accounting', 'overlap', 'resources'}
 WORKLOADS = {'short', 'sustained', 'asymmetric', 'near-full'}
+UNSAFE_FLAGS = ('unknown_outcome', 'cleanup_pending', 'user_interrupted')
 
 
 def _bounded(value, depth=0):
@@ -72,6 +73,8 @@ def validate_capacity_report(value):
             raise ValueError('Capacity report needs ' + name)
     if not isinstance(value.get('status'), str) or value['status'] not in STATUSES:
         raise ValueError('Invalid capacity status')
+    if value['status'] == 'verified' and any(name in value and value[name] is not False for name in UNSAFE_FLAGS):
+        raise ValueError('Verified capacity cannot have an uncertain, pending or interrupted outcome')
     plan = value['plan']
     if (type(plan.get('context_tokens')) is not int or not 1024 <= plan['context_tokens'] <= 262144
             or type(plan.get('concurrency')) is not int or plan['concurrency'] not in (1, 2, 4)
@@ -98,10 +101,16 @@ def validate_capacity_report(value):
                 or len(set(identifiers)) != len(identifiers)):
             raise ValueError('Capacity request identities must be explicit and unique')
         if case['status'] == 'verified':
+            if any(name in case and case[name] is not False for name in UNSAFE_FLAGS):
+                raise ValueError('Verified capacity cannot have an uncertain, pending or interrupted workload')
             checks = case.get('checks', {})
             if (not isinstance(checks, dict) or set(checks) != CHECKS or any(item != 'passed' for item in checks.values())
                     or len(case['requests']) != plan['concurrency']):
                 raise ValueError('Verified capacity contradicts its checks')
+            indices = [request.get('fixture_index') for request in case['requests']]
+            if (any(type(index) is not int for index in indices)
+                    or set(indices) != set(range(plan['concurrency']))):
+                raise ValueError('Verified capacity requires every fixture index exactly once')
             if (not isinstance(case.get('overlap'), dict) or not isinstance(case.get('resources'), dict)
                     or case['overlap'].get('status') != 'verified' or case['resources'].get('status') != 'passed'):
                 raise ValueError('Verified capacity needs verified backend overlap and memory coverage')
