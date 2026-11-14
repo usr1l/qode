@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -204,6 +205,72 @@ class EvaluationEventTests(unittest.TestCase):
         self.event(capture, type='tool_result', callId='199', status='completed', result='OK')
         self.assertFalse(capture.test_command_succeeded)
 
+    def test_literal_owned_workspace_prefix_keeps_native_call_result_binding(self):
+        command = 'python3 -B -m unittest discover -s tests -v'
+        with tempfile.TemporaryDirectory(prefix='qode-owned workspace-') as directory:
+            for path in (shlex.quote(directory), '"' + directory + '"'):
+                for option in ('', '-- '):
+                    with self.subTest(path=path, option=option):
+                        capture = TurnCapture(workspace=Path(directory))
+                        self.event(capture, type='tool_call', tool='bash', callId='owned-tests',
+                                   input={'command': f'cd {option}{path} && {command}'})
+                        self.event(capture, type='tool_result', callId='different-call',
+                                   status='completed', result='[stderr]\nRan 4 tests\n\nOK\n')
+                        self.assertFalse(capture.test_command_succeeded)
+                        self.event(capture, type='tool_result', callId='owned-tests',
+                                   status='completed', result='[stderr]\nRan 4 tests\n\nOK\n')
+                        self.assertTrue(capture.test_command_succeeded)
+                        self.assertEqual(capture.test_command_bases, ['completed-render-default-zero'])
+
+    def test_workspace_prefix_rejects_outside_dynamic_and_compound_shell_commands(self):
+        command = 'python3 -B -m unittest discover -s tests -v'
+        workspace = '/tmp/owned-evaluator-workspace'
+        commands = [
+            f'cd /tmp/another-workspace && {command}',
+            f'cd . && {command}', f'cd {workspace}/../owned-evaluator-workspace && {command}',
+            f'cd "$OWNED_WORKSPACE" && {command}', f'cd $(pwd) && {command}',
+            f'cd `pwd` && {command}', f'cd ~ && {command}',
+            f'cd {workspace}; {command}', f'cd {workspace} || {command}',
+            f'cd {workspace} && {command} && true', f'cd {workspace} && {command}; true',
+            f'cd {workspace} && {command} | cat', f'cd {workspace} && {command} > result.txt',
+            f'cd {workspace} && {command} &', f'cd {workspace}\n{command}',
+            f'cd {workspace} &&\n{command}', f'cd {workspace} && env {command}',
+            f'cd {workspace} && {command} # claimed tests',
+        ]
+        for value in commands:
+            with self.subTest(command=value):
+                capture = TurnCapture(workspace=workspace)
+                self.event(capture, type='tool_call', tool='bash', callId='unsafe-tests', input={'command': value})
+                self.event(capture, type='tool_result', callId='unsafe-tests', status='completed', result='OK')
+                self.assertFalse(capture.test_command_succeeded)
+        for binding, arguments in [(None, {'command': f'cd {workspace} && {command}'}),
+                                   (workspace, {'command': f'cd {workspace} && {command}', 'run_in_background': True})]:
+            with self.subTest(binding=binding, arguments=arguments):
+                capture = TurnCapture(workspace=binding)
+                self.event(capture, type='tool_call', tool='bash', callId='unbound-tests', input=arguments)
+                self.event(capture, type='tool_result', callId='unbound-tests', status='completed', result='OK')
+                self.assertFalse(capture.test_command_succeeded)
+
+    def test_unrelated_calls_or_orphan_results_cannot_later_reuse_a_test_identity(self):
+        command = 'python3 -B -m unittest discover -s tests -v'
+        for first in ({'type': 'tool_call', 'tool': 'read', 'input': {'file_path': 'parser.py'}},
+                      {'type': 'tool_call', 'tool': 'bash', 'input': {'command': 'echo unrelated'}},
+                      {'type': 'tool_result', 'status': 'completed', 'result': 'OK'}):
+            with self.subTest(first=first):
+                capture = TurnCapture(workspace='/tmp/owned-evaluator-workspace')
+                self.event(capture, callId='reused', **first)
+                self.event(capture, type='tool_call', tool='bash', callId='reused',
+                           input={'command': f'cd /tmp/owned-evaluator-workspace && {command}'})
+                self.event(capture, type='tool_result', callId='reused', status='completed', result='OK')
+                self.assertFalse(capture.test_command_succeeded)
+        capture = TurnCapture()
+        for index in range(200):
+            self.event(capture, type='tool_call', tool='read', callId=str(index), input={'file_path': 'parser.py'})
+        self.assertEqual(len(capture._test_calls), 128)
+        self.event(capture, type='tool_call', tool='bash', callId='test-over-bound', input={'command': command})
+        self.event(capture, type='tool_result', callId='test-over-bound', status='completed', result='OK')
+        self.assertFalse(capture.test_command_succeeded)
+
     def test_evaluator_lock_serializes_only_evaluator_not_model_operations(self):
         with tempfile.TemporaryDirectory() as directory:
             with _serial_evaluator(Path(directory)):
@@ -254,6 +321,42 @@ class EvaluationRunnerTests(unittest.TestCase):
             self.assertEqual(result['relay_metrics']['requests'][0]['input_tokens'], 5)
             self.assertEqual(len(result['diagnostics']), 1)
             self.assertNotIn('amber/moss', json.dumps(result))
+
+    def test_owned_cwd_test_call_reaches_independent_scoped_edit_grader(self):
+        def launch(config, **kwargs):
+            workspace = Path(kwargs['workspace'])
+            (workspace / 'parser.py').write_text('''def read_flags(text):
+    if not text.strip(): return {}
+    result = {}
+    for pair in text.split(','):
+        key, separator, value = pair.partition('=')
+        if not separator or not key.strip(): raise ValueError('invalid flag')
+        result[key.strip()] = value.strip()
+    return result
+''')
+            def emit(**event):
+                kwargs['output']('stdout', json.dumps({'sessionId': 'session-evaluator', **event}))
+            request = current_observer().start({'model': 'fixture', 'messages': [{'role': 'user', 'content': 'fixture'}]})
+            request.event({'choices': [{'index': 0, 'delta': {'content': 'DONE'}, 'finish_reason': 'stop'}]})
+            request.finish(200, True)
+            emit(type='tool_call', tool='bash', callId='owned-tests',
+                 input={'command': f'cd {shlex.quote(str(workspace))} && python3 -B -m unittest discover -s tests -v'})
+            emit(type='tool_result', callId='owned-tests', status='completed', result='[stderr]\nRan 4 tests\n\nOK\n')
+            emit(type='qode_diagnostics', snapshot={'schema': 'qode.diagnostics', 'version': 1})
+            emit(type='final', text='DONE')
+            return 0
+        with tempfile.TemporaryDirectory() as directory:
+            runner = EvaluationRun(RuntimeConfig(state_dir=str(Path(directory) / 'production')),
+                report_fixture()['identity'], Path(directory) / 'evaluation', launcher=launch)
+            with patch.dict('sys.modules', {'local_harness.diagnostics': self.diagnostics_module}):
+                result = runner.case(CORE_CASES[4])
+            self.assertTrue(result['details']['native_tests_observed'], result)
+            self.assertEqual(result['details']['changed_files'], ['parser.py'])
+            self.assertNotEqual(result['details']['independent_tests']['status'], 'not-tested')
+            if result['details']['independent_tests']['status'] == 'unavailable':
+                self.skipTest('bwrap namespace/network isolation unavailable')
+            self.assertEqual(result['details']['independent_tests']['status'], 'passed', result)
+            self.assertEqual(result['status'], 'passed', result)
 
     def test_runner_separates_missing_diagnostics_wrong_answer_and_infrastructure(self):
         with tempfile.TemporaryDirectory() as directory:
