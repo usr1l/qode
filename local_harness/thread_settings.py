@@ -29,6 +29,7 @@ THREAD_FIELDS.append({'path': ['tool_loading'], 'label': 'Advanced tool loading'
                                     'Other modes retain their full catalogs. Applies to the next turn.'})
 THREAD_FIELDS.append({'path': ['tool_catalog'], 'label': 'Tool policy', 'type': 'enum',
                      'choices': ['auto', 'general', 'coding'], 'default': 'general',
+                     'advanced': True,
                      'advanced_choices': ['general', 'coding'],
                      'choice_labels': {'auto': 'Auto', 'general': 'General (legacy)', 'coding': 'Coding (legacy)'},
                      'description': 'Auto makes everyday file reading, search, editing and commands available '

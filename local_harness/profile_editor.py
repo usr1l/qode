@@ -48,6 +48,7 @@ def edit_fields(view, title, settings, fields, save_label):
     """Shared preset/custom editor for model defaults and conversation preferences."""
     draft = deepcopy(settings)
     selected = 0
+    advanced = False
 
     def displayed(field, value):
         if value is None:
@@ -70,18 +71,26 @@ def edit_fields(view, title, settings, fields, save_label):
         current_fields = [reasoning_field_for_draft(field, draft) for field in fields]
         choices = [(index, field['label'] + ': ' + displayed(field, field_value(draft, field['path'])))
                    for index, field in enumerate(current_fields)
-                   if field['path'] != ['reasoning_budget_tokens']
+                   if (advanced or not field.get('advanced'))
+                   and (field['path'] != ['reasoning_budget_tokens']
                    or draft.get('reasoning_effort') in REASONING_BUDGET_EFFORTS
-                   or 'reasoning_budget_tokens' in draft]
+                   or 'reasoning_budget_tokens' in draft)]
+        if any(field.get('advanced') for field in fields):
+            choices.append(('advanced', 'Hide advanced tools' if advanced else 'Advanced tools...'))
         choices.extend([('save', save_label), ('cancel', 'Cancel')])
         chosen = view.choose(title, choices, selected)
         if chosen in (None, 'cancel'):
             return False
         if chosen == 'save':
             return draft
+        if chosen == 'advanced':
+            advanced = not advanced
+            continue
         if type(chosen) is not int or not 0 <= chosen < len(fields):
             raise ValueError('Choose a displayed setting.')
         field = current_fields[chosen]
+        if field.get('advanced') and not advanced:
+            raise ValueError('Open Advanced tools to change this setting.')
         selected = chosen
         if field.get('description'):
             view.say(field['description'])

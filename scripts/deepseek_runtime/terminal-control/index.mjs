@@ -12,12 +12,12 @@ const rootSession = session => session.header.origin !== 'subagent' && session.h
 
 function configuration(config) {
   const operation = config.operation ?? 'turn';
-  if (!['turn', 'inspect', 'set', 'context', 'compact', 'tools-reset', 'skill-check'].includes(operation))
+  if (!['turn', 'inspect', 'set', 'context', 'compact', 'tools', 'tools-reset', 'skill-check'].includes(operation))
     throw new Error('Unknown terminal control operation.');
   if (config.sessionId !== undefined && !validId(config.sessionId)) throw new Error('Invalid terminal session identity.');
   if (operation === 'set' && (!config.sessionId || typeof config.preset !== 'string'))
     throw new Error('Changing saved permissions requires a session and native preset.');
-  if (['context', 'compact', 'tools-reset', 'skill-check'].includes(operation) && !config.sessionId)
+  if (['context', 'compact', 'tools', 'tools-reset', 'skill-check'].includes(operation) && !config.sessionId)
     throw new Error('This native command requires an existing conversation.');
   if (operation === 'skill-check' && (typeof config.skillName !== 'string' || !config.skillName
       || config.skillName.length > 256)) throw new Error('Choose a skill name.');
@@ -101,7 +101,7 @@ async function controlOperation(ctx, config, channel) {
   const {agent} = handle;
   await agent.whenIdle();
   assertEditable(agent.session.header, eventsOf(agent.session), cwd);
-  if (['context', 'compact', 'tools-reset', 'skill-check'].includes(config.operation)) {
+  if (['context', 'compact', 'tools', 'tools-reset', 'skill-check'].includes(config.operation)) {
     assertIdleBoundary(agent);
     if (config.operation === 'skill-check') {
       const result = await ctx.get('qodeSkillPreflight').check(config.skillName,

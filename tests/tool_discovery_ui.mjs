@@ -30,6 +30,7 @@ export async function exerciseToolDiscovery(page) {
     await page.evaluate(() => [...document.querySelectorAll('button')]
       .find(button => button.textContent === 'Chat settings').click());
     await page.waitForSelector(dialog + ' select[aria-label="Tool policy"]');
+    await page.click(dialog + ' .qode-settings-advanced > summary');
     await page.select(dialog + ' select[aria-label="Tool policy"]', value);
     await page.evaluate(selector => [...document.querySelector(selector).querySelectorAll('button')]
       .find(button => button.textContent === 'Save chat settings').click(), dialog);

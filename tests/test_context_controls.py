@@ -69,6 +69,22 @@ class NativeContextControlsTests(unittest.TestCase):
         self.assertIn('<compacted-summary>', json.dumps(f.requests[-1]['messages']))
         self.assertIn('MARKER_NATIVE', json.dumps(f.requests[-1]['messages']))
 
+    def test_tools_inspection_preserves_history_and_does_not_generate(self):
+        from local_harness.tool_status import format_tools
+        f = self.fixture
+        self.assertEqual(f.run_turn('Remember TOOL_INSPECTION_MARKER.'), 0)
+        session = next(iter(f.session_ids()))
+        count = len(f.requests)
+        before = self.command(session, 'context')['result']['total_tokens']
+        snapshot = self.command(session, 'tools')['result']
+        self.assertEqual(snapshot['schema'], 'qode.tool-policy')
+        self.assertEqual(snapshot['admitted_basis'], 'last-native-request-header')
+        self.assertIn('read', snapshot['last_admitted_tools'])
+        self.assertTrue(snapshot['reset_allowed'])
+        self.assertIn('Native approvals still apply', format_tools(snapshot))
+        self.assertEqual(self.command(session, 'context')['result']['total_tokens'], before)
+        self.assertEqual(len(f.requests), count)
+
     def test_isolated_native_history_keeps_shared_coordination(self):
         from local_harness.deepseek_launch import launch
         from local_harness.inference_state import _records

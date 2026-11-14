@@ -91,5 +91,32 @@ finals results, give me deatiled report".
   worktree. Capacity agent owns the dedicated capacity runner, records and tests.
 - Primary checkout stays on main with its existing clock-test edit and paused
   scripts/dev_runtime excluded. Existing linked worktrees remain untouched.
-- Baseline model observed idle: Qwen3.5 9B Q8_K_XL, physical 32768, one slot.
-  No new live test has run. All implementation and acceptance gates are pending.
+- Baseline captured privately: Qwen3.5 9B Q8_K_XL, physical 32768, one slot,
+  idle and no reservations. Exact SDK load configuration and saved configuration
+  bytes are backed up for final restoration.
+- Reasoning changes committed as 39791ec and integrated: 36 focused unit checks,
+  two controlled native wire/resume/model-change checks, one authenticated browser
+  flow passed. Dynamic budget limits preserve answer/tool output allowance.
+- Auto changes committed as 9a51659 and integrated: 18 focused units, 18 controlled
+  native discovery cases, a scoped edit with frozen tests under all three policies,
+  and the authenticated browser fixture passed. Legacy chat migration is covered.
+- Root terminal/web integration adds Advanced overrides, authenticated read-only
+  tool status and safe reset, explicit configured capacity versus unmeasured
+  activity, and honest waiting/processing coverage. Terminal inspection and the
+  combined native browser flow passed (browser 25.365 seconds), plus focused unit
+  checks. One initial test invocation used a nonexistent class name; the correct
+  browser test was then run and passed. This was an invocation error, not a product
+  failure, and the original log remains preserved.
+- Operator allocation screen completed 576 read-only estimates. Q6 128K/two with
+  separate caches crossed the VRAM floor at GPU ratios .35 and .25; normal cleanup
+  confirmed both instances absent. GPU ratio .16 loaded and verified, with minima
+  3.42 GiB host RAM and 1.52 GiB VRAM. Disk backend logs explicitly confirm two
+  131072-token slots. This proves allocation only; concurrent long inputs have not
+  run. Native pipeline tests use an isolated freshly reproduced pinned runtime.
+- Native scoped tests exposed a grader defect: clean bash exit zero omits the
+  exit-zero marker the evaluator expected. A focused correction and regression
+  are underway; independent frozen-test grading remains authoritative.
+- Capacity runner implementation/offline acceptance are underway. All live model
+  quality/concurrency gates, all-model coverage, final repository checks, final
+  report, restoration and release remain pending. The model currently loaded for
+  testing is Q6 128K/two, not the original baseline; restoration is required.

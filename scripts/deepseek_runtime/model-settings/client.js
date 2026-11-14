@@ -131,6 +131,47 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
         state.models.map(model => h('p', {key: model.key}, model.name + (model.loaded ? ' (loaded)' : ' (not loaded)'))),
         h('p', null, 'To switch the shared model, use /models in the Qode terminal.'))));
   }
+  function ToolPolicy({sessionId}) {
+    const [snapshot, setSnapshot] = React.useState(null);
+    const [message, setMessage] = React.useState('');
+    const [busy, setBusy] = React.useState(false);
+    const lifetime = React.useRef(0), abort = React.useRef();
+    React.useEffect(() => {
+      lifetime.current++; setSnapshot(null); setMessage(''); setBusy(false);
+      return () => { lifetime.current++; abort.current?.abort(); };
+    }, [sessionId]);
+    async function inspect(action) {
+      const generation = ++lifetime.current;
+      abort.current?.abort(); const controller = new AbortController(); abort.current = controller;
+      setBusy(true); setMessage('');
+      try {
+        const response = await fetch('/api/qode/tools', {method: 'POST', credentials: 'same-origin',
+          headers: {'Content-Type': 'application/json'}, signal: controller.signal,
+          body: JSON.stringify({action, session_id: sessionId})});
+        const value = await response.json();
+        if (!response.ok || value.error) throw new Error(value.error || 'Tool inspection unavailable.');
+        if (value.schema !== 'qode.tool-policy' || value.version !== 1) throw new Error('Unsupported tool snapshot.');
+        if (generation === lifetime.current) {
+          setSnapshot(value);
+          if (action === 'reset') setMessage('Discovered groups reset. Saved overrides still apply.');
+        }
+      } catch (error) { if (generation === lifetime.current && !controller.signal.aborted) setMessage(error.message); }
+      finally { if (generation === lifetime.current) setBusy(false); }
+    }
+    return h('div', {className: 'qode-tool-inspection'},
+      h('p', null, 'Tool visibility and native execution permissions are separate. Inspect saved policy without running a model.'),
+      h('button', {type: 'button', disabled: busy || !sessionId, onClick: () => void inspect('read')},
+        busy ? 'Inspecting...' : 'Inspect tool access'),
+      snapshot && h(React.Fragment, null,
+        h('p', null, 'Saved tool policy: ' + snapshot.configured_label + '. Discovered groups: '
+          + (snapshot.discovered_groups.join(', ') || 'none') + '.'),
+        h('p', null, snapshot.admitted_basis === 'no-request-yet' ? 'No model request has admitted tools yet.'
+          : 'Last model request admitted ' + snapshot.last_admitted_tools.length + ' tools. This does not approve execution.'),
+        h('button', {type: 'button', disabled: busy || !snapshot.reset_allowed,
+          onClick: () => void inspect('reset')}, 'Reset discovered tools'),
+        !snapshot.reset_allowed && h('p', null, snapshot.reset_reason)),
+      h('p', {role: 'status'}, message));
+  }
   function TaskProgress({sessionId}) {
     const [progress, setProgress] = React.useState(null);
     const [now, setNow] = React.useState(Date.now());
@@ -277,6 +318,16 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
     const thinking = effort === 'auto' ? 'Model default' + (option ? ' (' + option.label + ')' : '')
       : option?.label ?? 'Saved choice unavailable on the loaded model';
     const modelChanged = record && record.loaded_model_id !== (model?.id ?? null);
+    const fields = record ? fieldsForDraft(record, draft) : [];
+    const renderField = field => h('label', {key: field.path[0], style: {display: 'grid', gap: '6px'}}, field.label,
+      field.type === 'enum' ? h('select', {'aria-label': field.label,
+        value: valueAt(draft, field.path) ?? field.default, disabled: busy, style: controlStyle,
+        onChange: event => edit(field, event.target.value)},
+        field.choices.map(value => h('option', {key: value, value, disabled: field.disabled_choices?.includes(value)},
+          field.choice_labels?.[value] ?? value))) :
+        h(NumberField, {key: sessionId + ':' + record.revision + ':' + field.path[0], field,
+          value: valueAt(draft, field.path), busy, style: controlStyle, edit}),
+      field.description && h('small', null, field.description));
     return h('div', {style: {position: 'relative'}},
       h('button', {ref: button, type: 'button', className: 'qode-composer-control', disabled: !sessionId,
         'aria-expanded': open, 'aria-haspopup': 'dialog', 'data-session-id': sessionId,
@@ -290,18 +341,19 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
         className: 'qode-settings-dialog', style: placement},
         h('h3', {style: {marginTop: 0}}, 'Chat settings'),
         h('p', null, 'These values stay with this chat when the shared model changes.'),
-        record && h('div', {style: {display: 'grid', gap: '14px'}}, fieldsForDraft(record, draft).map(field =>
-          h('label', {key: field.path[0], style: {display: 'grid', gap: '6px'}}, field.label,
-            field.type === 'enum' ? h('select', {'aria-label': field.label,
-              value: valueAt(draft, field.path) ?? field.default, disabled: busy, style: controlStyle,
-              onChange: event => edit(field, event.target.value)},
-              field.choices.map(value => h('option', {key: value, value, disabled: field.disabled_choices?.includes(value)},
-                field.choice_labels?.[value] ?? value))) :
-            h(NumberField, {key: sessionId + ':' + record.revision + ':' + field.path[0], field,
-              value: valueAt(draft, field.path), busy, style: controlStyle, edit}),
-            field.description && h('small', null, field.description)))),
+        record && h('p', null, 'Saved tool policy: ' + ({auto: 'Auto', general: 'General (legacy)',
+          coding: 'Coding (legacy)'}[record.settings.tool_catalog ?? 'general'])
+          + '. Advanced tools contains explicit overrides.'),
+        record && h('div', {style: {display: 'grid', gap: '14px'}}, fields.filter(field => !field.advanced).map(renderField)),
+        record && h('details', {className: 'qode-settings-advanced'},
+          h('summary', null, 'Advanced tools'),
+          h('div', {style: {display: 'grid', gap: '14px', marginTop: '10px'}},
+            fields.filter(field => field.advanced).map(renderField), h(ToolPolicy, {sessionId}))),
         record && h('p', null, effective === null ? 'Load a model to see this chat’s effective context limit.' :
-          'Loaded context limit: ' + capacity.toLocaleString() + ' tokens. Effective chat limit: ' + effective.toLocaleString() + ' tokens.'),
+          'Configured loaded context: ' + capacity.toLocaleString() + ' tokens. Effective chat budget: ' + effective.toLocaleString() + ' tokens.'),
+        record && model && h('p', null, 'Configured prediction limit: '
+          + (model.capacity?.configured_parallel_predictions?.toLocaleString() ?? 'unknown')
+          + '. Active and queued requests are not measured here. Full context per simultaneous chat is unverified.'),
         record && model && h('p', null, 'Thinking on the next turn: ' + thinking +
           (budget === undefined ? '.' : !reasoning?.budget
             ? '. Clear the saved budget to use this model.'
