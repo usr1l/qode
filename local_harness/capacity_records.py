@@ -171,6 +171,19 @@ def backend_overlap(evidence, *, case_id, identity, requests, concurrency):
         if (evidence.get('case_id') != case_id or evidence.get('model_instance_id') != identity['model_instance_id']
                 or evidence.get('instance_reference') != identity.get('instance_reference')):
             raise ValueError('Backend evidence belongs to a different cell or loaded instance')
+        allocation = evidence.get('allocation', {})
+        if allocation:
+            if (not isinstance(allocation, dict) or type(allocation.get('n_slots')) is not int
+                    or allocation['n_slots'] < concurrency or type(allocation.get('n_ctx_slot')) is not int
+                    or allocation['n_ctx_slot'] < 1 or type(allocation.get('kv_unified')) is not bool):
+                raise ValueError('Backend allocation contradicts the requested prediction slots')
+            settings = identity.get('load_settings', {})
+            unified = settings.get('useUnifiedKvCache')
+            if type(unified) is bool and allocation['kv_unified'] != unified:
+                raise ValueError('Backend KV allocation differs from the loaded settings')
+            if (allocation['kv_unified'] is False and type(settings.get('contextLength')) is int
+                    and allocation['n_ctx_slot'] != settings['contextLength']):
+                raise ValueError('Backend separate-cache context differs from the loaded settings')
         aggregate = evidence.get('identity_basis') == 'instance-scoped-occupied-slots'
         scope = evidence.get('scope', {})
         if aggregate:
@@ -222,7 +235,7 @@ def backend_overlap(evidence, *, case_id, identity, requests, concurrency):
                 overlap += stamp - previous
             previous = stamp
             if phase == 'processing':
-                if request_id in ended or slot in active and active[slot] != request_id:
+                if request_id in ended or slot in active:
                     raise ValueError('Backend slot ownership is incomplete or conflicting')
                 if request_id in active.values() and active.get(slot) != request_id:
                     raise ValueError('One request cannot occupy two prediction slots')

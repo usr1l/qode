@@ -87,6 +87,51 @@ copied into the report. Finite cases cannot establish general model capability.
 identity comparison and evidence freshness. A report never grants permissions.
 See [skill preflight](SKILL_PREFLIGHT.md) for its consumer and coverage limits.
 
+## Explicit capacity evaluation
+
+```bash
+qode harness capacity --context-tokens 131072 --concurrency 2
+qode harness capacity --context-tokens 131072 --concurrency 2 --workload near-full --reasoning-effort off --execute-live --backend-evidence backend.json --output capacity.json
+```
+
+Planning accesses no model or state. Live execution requires an already loaded
+matching allocation, exact SDK instance/settings checks and available memory
+above 2 GiB RAM and 512 MiB GPU floors. Requests within a cell run concurrently
+through separate coordinated relays; evaluator suites remain mutually exclusive.
+There is no model loading, profile saving, generation deadline or prediction retry.
+Unknown outcomes retain normal reservations and stop further workloads.
+
+Workloads are `short`, `sustained`, `asymmetric`, `near-full` and `all`. Distinct
+seeded archives test corrected facts, independent beginning/middle/end markers,
+source citations, test state, authorization constraints and cross-request leakage.
+Sustained output additionally requires a complete ordered integer sequence.
+Fixture version 2 explicitly specifies the citation string format. Strict
+correctness, JSON formatting, completion, accounting, isolation, resources and
+backend overlap remain separate checks. Permissions and native-agent task
+quality are untested by this raw backend evaluator.
+
+Reports use `qode.capacity-report`, version 1, with the reader/validator in
+`local_harness.capacity_records`. Private request artifacts and case checkpoints
+retain hashes and bounded numerical observations. Output paths must be new.
+The default 0.90 fill fraction can be explicitly increased through 0.98; actual
+final provider prompt usage must meet the chosen fraction of context minus output
+reservation. Tokenizer/template preparation remains estimated until that usage
+validates the tested length. Missing usage cannot establish full occupancy.
+
+`--reasoning-effort` accepts existing reasoning choices only when advertised by
+the actual loaded descriptor. The runner reuses the shared wire translation and
+revalidates before forwarding. Omission sends no override and labels the
+effective provider default unknown. Reasoning and final answers share the output
+reservation; exhausting it fails completion even when transport finishes cleanly.
+
+Backend evidence uses `qode.capacity-backend-evidence`, version 1. Verification
+requires either explicit per-request processing identity or a complete
+instance-scoped occupied-slot trace, exact instance reference, idle boundaries,
+no external activity/reservations and positive requested overlap. Client timing,
+queue counts and configured slots cannot substitute for it. Instance-scoped
+evidence establishes aggregate occupancy; it leaves per-request backend phases
+uncorrelated. Keep backend clocks separate from client monotonic timing.
+
 ## Context and tool groups
 
 `/context` shows the native estimate, logical and loaded limits, reserved output,

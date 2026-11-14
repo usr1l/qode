@@ -258,6 +258,24 @@ module.exports.LMStudioClient = class {
         arguments['requests'][0]['exchange_confirmed'] = False
         self.assertEqual(backend_overlap(evidence(aggregate=True), **arguments)['status'], 'unverified')
 
+    def test_backend_allocation_contradictions_and_duplicate_launches_are_unverified(self):
+        loaded = identity()
+        loaded['load_settings']['useUnifiedKvCache'] = False
+        arguments = {'case_id': 'case', 'identity': loaded, 'requests': request_rows(), 'concurrency': 2}
+        allocation = {'n_slots': 4, 'n_ctx_slot': 131072, 'kv_unified': False}
+        value = evidence(aggregate=True)
+        value['allocation'] = allocation
+        self.assertEqual(backend_overlap(value, **arguments)['status'], 'verified')
+        for bad in ({**allocation, 'n_slots': 1}, {**allocation, 'n_ctx_slot': 65536},
+                    {**allocation, 'kv_unified': True}, {**allocation, 'n_slots': True}):
+            changed = evidence(aggregate=True)
+            changed['allocation'] = bad
+            with self.subTest(allocation=bad):
+                self.assertEqual(backend_overlap(changed, **arguments)['status'], 'unverified')
+        duplicate = evidence(aggregate=True)
+        duplicate['events'].insert(1, dict(duplicate['events'][0]))
+        self.assertEqual(backend_overlap(duplicate, **arguments)['status'], 'unverified')
+
     def test_records_are_versioned_private_exclusive_and_reject_false_verification(self):
         value = report()
         with tempfile.TemporaryDirectory() as directory:

@@ -132,7 +132,31 @@ finals results, give me deatiled report".
   minima were 4.805 GiB RAM and 1.453 GiB VRAM. Client and backend clocks disagree;
   their durations remain separate. This is no full-context quality result.
 - Initial full default discovery exposed four stale Auto/Advanced expectations;
-  those tests are updated and fresh full verification is running. All-model
-  coverage, long-input and native live quality gates, final report, restoration
-  and release remain pending. The current Q6 128K/two allocation is temporary;
-  restore the exact original Q8 allocation before completion.
+  updated expectations passed fresh discovery: 554 tests, 462 passes, 92 opt-in
+  skips, zero failures/errors, 56.951 seconds. Required compile/Node/Bash/whitespace
+  checks passed. Root integration checkpoint ce9834b records skill wiring/docs;
+  subsequent fixture-v2 fix c72001b passed 32 capacity units and is integrated.
+- First Q6 near-full/two trial completed: 127440/127404 reported prompt tokens,
+  two backend occupied slots with actual generation/prefill interleaving,
+  605.013 backend seconds overlap and 771.123 client seconds case duration.
+  All markers, corrections, test/authorization constraints and source locator
+  content survived; citations added the same incorrect `Source ` prefix observed
+  in the short v2 case. Strict correctness failed; all other dimensions passed.
+  Minima: 4.068 GiB RAM, 1.412 GiB VRAM. Idle/queue zero/reservations empty and
+  saved configuration/source preservation were verified. This confirms physical
+  near-full 128K/two execution, not a strict task pass or native-agent quality.
+- Same-allocation one-request follow-up crossed the RAM floor at 723804160 bytes
+  after a completed pair. The guard canceled; backend idle/queue zero then allowed
+  normal ModelOperations reconciliation of its dead owner's unknown reservation
+  and unload. Free RAM recovered to 15934267392 bytes, no loaded instances or
+  reservations, saved configuration unchanged. The original temporary options
+  omitted baseline keepModelInMemory=false/cache-ram0, so SDK defaults had
+  retention true and cache override disabled. The old allocation is not a stable
+  accepted profile. A corrected explicit cache0/retention-off/checkpoint0 candidate
+  is loading; repeated long-input stability and references must be rerun.
+- All-model coverage,
+  higher-context/four-request frontiers, sustained/asymmetric work, native live
+  quality gates, final report/checks, restoration and release remain pending.
+  The current Q6 128K/two allocation is temporary; restore the exact original
+  Q8 allocation before completion. See the evolving benchmark report under
+  docs/benchmarks/context-concurrency-2026-11-14.md for completed evidence.
