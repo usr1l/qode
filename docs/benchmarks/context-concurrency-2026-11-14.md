@@ -79,9 +79,11 @@ varies with other host activity, so this baseline is no reservation.
 The user subsequently freed RAM and VRAM. A new unloaded baseline measured
 19.219 GiB RAM and 7.295 GiB VRAM. The earlier screen was explicitly superseded;
 its records remain intact and are not pooled with the new resource epoch. A
-fresh six-model short screen completed under the new conditions. Q6 and distill
-completed two active short requests. Initial Q8, BF16 and both 27B placements
-crossed a memory floor during loading. Reactive cancellation overshot the floors
+fresh screen attempted all six requested labels under the new conditions. Q6 and
+distill completed two active short requests. Initial Q8, BF16 and resolved Medium
+27B placements crossed a memory floor during loading. The standard-27B label
+resolved to Medium through a saved preset, as corrected below. Reactive
+cancellation overshot the floors
 in rejected trials, so the monitor does not establish a reservation or guarantee.
 These placement failures do not establish each model's context frontier.
 
@@ -199,9 +201,10 @@ result. Three initial Q8_K_XL candidates crossed the VRAM floor; their normal
 cancellations left no loaded instance. One delayed cleanup required explicit
 reconciliation after settled load/unload plus SDK and REST absence were verified.
 That original screen was superseded after the user freed memory. The fresh
-six-model screen completed, including both 27B variants and BF16. Q6 and distill
-again completed short pairs. Initial placements for the other four variants
-crossed RAM or VRAM floors while loading. Additional balanced placement tests
+screen attempted all six labels, including BF16. Q6 and distill again completed
+short pairs. Initial Q8/BF16/Medium-27B placements crossed RAM or VRAM floors
+while loading. The two 27B labels selected the same Medium descriptor; standard
+27B still needs exact-target coverage. Additional balanced placement tests
 remain necessary before drawing model limits.
 
 The first batch invocation stopped before model mutation on an operator-script
@@ -233,15 +236,109 @@ output tokens each. Minimum free memory was 2281889792 bytes RAM (2.125 GiB) and
 1027604480 bytes VRAM (0.957 GiB). Native cleanup, backend idle, queue zero and
 empty reservations were verified. This establishes modest-history native behavior
 inside a 128K allocation, not full-window retention or capacity. A matched
-checkpoint0 comparison is running. No benchmark settings have been saved.
+checkpoint0 comparison has now completed, as detailed below. No benchmark settings
+have been saved.
+
+## Matched BF16 native continuation
+
+The checkpoint0 arm completed both cold turns and follow-ups under the same
+128K/two allocation, profile, fixtures, source and runtime. SDK load settings
+differed only in checkpoint count. All eight turns across both arms passed the
+independent tested facts, corrections, exact citations, constraints and isolation.
+All eight final v1 diagnostics snapshots had explicit relay request identities
+and usage matching retained observations. Actual histories were about 12.6K
+input tokens; no compaction occurred.
+
+| Recurrent checkpoints | Follow-up client seconds | Backend prompt tokens evaluated | Minimum free RAM / VRAM |
+| --- | --- | --- | --- |
+| 1 | 24.059 / 23.804 | 200 / 196 | 2.125 / 0.957 GiB |
+| 0 | 159.068 / 224.571 | 12632 / 12634 | 2.286 / 0.957 GiB |
+
+This matched sample supports retaining one checkpoint for normal continuations.
+Provider cache-hit counts and explicit checkpoint-restoration events were absent;
+backend prompt work supplies the direct evidence. Instance IDs, workspace labels
+and native clocks account for small input differences. These observations do not
+establish full-window native capacity or retention through compaction.
+
+## Completed 256K/two physical measurements
+
+Q6 and distill CPU25 each completed short, near-full, sustained and asymmetric
+pairs, plus three one-request references under the same allocation. Across these
+14 cells, all 22 exchanges completed with final provider usage, verified occupied
+backend slots, safe memory minima, idle boundaries and empty reservations.
+Every cell failed strict citation correctness. Q6 formatting passed all seven;
+distill sustained failed formatting because both answers used a JSON fence.
+No foreign fixture marker appeared in the completed answers. Direct requests
+exercise neither native tools nor native permissions.
+
+| Model and placement | Near-full reported input tokens | Pair client seconds | One-request input / client seconds | Seven-cell minimum free RAM / VRAM |
+| --- | --- | --- | --- | --- |
+| Qwen3.5 9B Q6_K, GPU .16 / GPU q4 KV | 254872 / 254860 | 1576.903 | 254885 / 796.552 | 6.627 / 2.193 GiB |
+| Qwen3.8 9B distill, GPU .25 / CPU q4 KV | 254868 / 254872 | 1671.937 | 254872 / 826.314 | 6.617 / 1.691 GiB |
+
+Both use separate caches, one checkpoint, 512/512 batches, mmap off,
+retention off/cache0, output allowance 2048, temperature .1 and reasoning Off.
+Q6 also pins the projector to CPU. Pair durations were 1.980 and 2.023 times
+the respective one-request durations while processing roughly twice the input.
+These are end-to-end client measurements, not decode throughput or a causal
+ranking between placements. Backend and client clocks remain separate.
+
+Q6 sustained outputs were 1365/1358 tokens in 229.348 seconds; distill produced
+1359/1366 in 359.182 seconds. All requested sequence values survived; citations
+remained incorrect. Q6 asymmetric work completed in 855.838 seconds; distill in
+858.135. The short request began visible output at about five seconds for Q6,
+whereas both distill streams began after about 11.5 minutes. Admission order was
+uncontrolled, so this illustrates contention without isolating its cause.
+
+Distill's earlier GPU .16 placement had an unconfirmed streaming failure during
+near-full work. CPU .25 completed the full set but establishes no timeout fix.
+Q8 CPU .16 completed its short pair and then encountered a provider streaming
+error during near-full work. Three further Q8 placements crossed RAM or VRAM
+floors during load or short work. There is no accepted Q8 256K/two result.
+Unknown outcomes were retained until exact-instance idle/queue-zero or settled
+load/unload plus absence evidence permitted normal reconciliation and unloading.
+
+## Model identity correction and safer continuation
+
+Seven historical load jobs requested standard Qwen3.8 27B Q4_K_M but resolved to
+UD-Q4-Medium through the user's saved native preset. All seven lacked a loaded
+SDK snapshot and performed no associated benchmark inference. Their failures
+count for the resolved Medium target. Six additional jobs explicitly requested
+Medium. Standard 27B has no actual target coverage from those attempts.
+The corrected private ledger separates requested, resolved and SDK-observed keys;
+all original artifacts remain unchanged.
+
+The final Medium-targeted 256K/two load crossed the RAM floor severely, reaching
+375484416 bytes free. It was canceled, then safely reconciled only after settled
+operation evidence, dead owner, SDK/REST absence and empty reservations. Fresh
+state showed 18.506 GiB RAM and 7.318 GiB VRAM, with saved settings unchanged.
+The interrupted finite batch is explicitly superseded. RAM-equivalent repeats
+are omitted as an operator decision, not recorded as measured failures.
+
+The private allocation helper now clears aliases/presets only in its temporary
+benchmark configuration, rejects mismatched resolution/preflight/job identities,
+and verifies the actual downloaded key. The matrix independently checks keys
+before inference and refuses superseded runs. Product preset behavior and saved
+configuration remain unchanged. Fifty-seven controlled private safety checks
+passed, including exact-target, no-generation-on-mismatch, supersession,
+known-failure recovery and source-drift guards.
+
+Fresh required checks at ea61efb passed 573 default tests: 481 active passes and
+92 expected skips, zero failures/errors, 60.994 seconds. The original full run
+had one setup-cancellation timeout; isolated and fresh full reruns passed, with
+the original failure preserved. Compilation, Node behavior, Bash syntax and
+whitespace passed. Fresh acceptance passed 43 native checks in 209.269 seconds
+and three actual-browser checks in 34.847 seconds, using simulated providers
+and the isolated pinned runtime. No model-quality claim follows these checks.
 
 ## Outstanding evidence
 
-Sustained/asymmetric work, remaining references, higher-context/four-request
-frontiers, the remaining models' long-input coverage, live native policy
-comparison and citation retention,
-final checks, exact baseline restoration and normal dev/main release remain
-pending. No all-model capacity recommendation is established yet.
+Safer 128K/two baselines for Q8, BF16 and both exact 27B variants precede further
+heavy-model expansion. Four-request frontiers, larger one-slot references,
+matched 128K/256K comparisons, remaining native policy/compaction quality,
+final checks, exact initial-Q8 restoration and normal dev/main release remain
+pending. No all-model capacity recommendation is established. Saved profiles,
+compaction policy and automatic tool expiry remain unchanged.
 
 Private originals are under `.git/qode-maintenance/20261114T035005Z-context-concurrency`;
 request artifacts remain in private diagnostic state. Raw prompts, native

@@ -183,19 +183,35 @@ finals results, give me deatiled report".
   cache-reuse performance claim follows. Historical matched checkpoint0/1 trials
   support using checkpoint1 for balanced candidates and labeling checkpoint0 as
   a memory rescue.
-- BF16 .75 hybrid/CPU q4 KV/CPU projector/32 CPU FFNs at 128K/two fitted after
-  mmap was disabled. The 512/512-batch native cold pair crossed the RAM floor;
-  uncertain requests were retained until exact-instance idle allowed normal
-  reconciliation. The 128/128-batch candidate completed both native cold turns
-  and follow-ups: 12431/12437 cold input tokens, 12623/12633 follow-up inputs;
-  cold requests took 206.817/117.468 seconds and follow-ups 24.059/23.804 seconds.
-  All tested corrections, exact citations, constraints and isolation passed.
-  Minimum free memory was 2281889792 bytes RAM and 1027604480 bytes VRAM.
-  This is modest-history native evidence, not full 128K occupancy. The matched
-  checkpoint0 comparison is running; broader context/concurrency remains pending.
-- All-model coverage,
-  higher-context/four-request frontiers, sustained/asymmetric work, native live
-  quality gates, final report/checks, restoration and release remain pending.
-  All benchmark allocations are temporary; restore the exact original
-  Q8 allocation before completion. See the evolving benchmark report under
-  docs/benchmarks/context-concurrency-2026-11-14.md for completed evidence.
+- BF16 .75 hybrid/CPU q4 KV/CPU projector/32 CPU FFNs at 128K/two fitted with
+  mmap disabled. Native cold/follow-up comparison at 128/128 batches passed all
+  eight turns across checkpoint0/1. Checkpoint1 follow-ups took 24.059/23.804 client
+  seconds versus checkpoint0's 159.068/224.571; direct backend prompt work was
+  200/196 versus 12632/12634 tokens. Samples are about 12.6K, not full-window proof.
+- Q6 and distill CPU25 completed all seven 256K/two physical stages: short,
+  near-full, sustained, asymmetric and three same-allocation one-request
+  references. Near-full inputs were 254872/254860 and 254868/254872 respectively.
+  Strict citation failures remain; distill sustained also failed formatting.
+  No observed foreign markers appeared. These are not native-agent quality passes.
+- Q8 256K/two remains unverified after a streaming error and resource-floor
+  rejections. Exact-instance idle/queue-zero reconciliation and normal unload
+  preserved uncertain outcomes and restored resources before another trial.
+- The 27B 256K/two load crossed RAM severely. Its requested standard descriptor
+  actually resolved UD-Q4-Medium through a saved preset. The audit found seven
+  redirected load attempts, none with inference; standard-27B coverage remains
+  pending. Private benchmark-only exact-key guards correct this without changing
+  ordinary presets or saved configuration. Original artifacts remain immutable.
+- The interrupted balanced-frontier-1 is explicitly superseded after verified
+  SDK/REST absence, no reservations and recovered floors. Remaining heavy models
+  start at 128K/two with smaller batches; expansion requires actual headroom.
+  Four requests and higher one-slot frontiers remain pending.
+- Integration ea61efb merged GPU alias verification, provider error detection and
+  truthful unverified-isolation aggregation. Fresh default discovery passed 573
+  tests (481 active, 92 opt-in skips), 60.994 seconds. The first run's setup-cancel
+  timeout and successful isolated/full reruns remain recorded. Required compile,
+  Node, Bash syntax and whitespace passed. Fresh controlled acceptance passed 43
+  native checks in 209.269 seconds and three browser checks in 34.847 seconds.
+- Remaining all-model coverage, four-request frontiers, live native policy and
+  compaction quality, final report/checks, exact original-Q8 restoration and normal
+  dev/main release remain required. No benchmark allocation was saved as a default.
+  See docs/benchmarks/context-concurrency-2026-11-14.md for completed evidence.

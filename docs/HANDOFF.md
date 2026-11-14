@@ -28,67 +28,56 @@ Fixture v2 states citation format explicitly; original failed v1 records remain
 unchanged. Native scoped-edit grader suite 4 recognizes the pinned bash renderer's
 omitted exit-zero marker while still requiring independent frozen tests.
 
-Fresh default discovery passed 554 tests: 462 active passes, 92 expected opt-in
-skips, zero failures/errors, 56.951 seconds. Python compilation, Node model-service
-behavior, Bash syntax and whitespace passed. Three affected skill native/browser
-checks passed in 10.687 seconds. Later capacity changes passed 33 focused tests;
-final numerical-reader checks passed another 14 contract tests. Coverage and
-callback-failure follow-ups passed 37 focused tests, preserving settled exchanges
-and checkpointing instrumentation failures before stopping. Final full
-integration verification remains required. Native acceptance uses an isolated
-fresh pinned DeepSeek 0.2.1-rc.5 runtime, not the user's installed runtime.
+Fresh checks at ea61efb passed 573 default tests: 481 active passes and 92
+expected opt-in skips, zero failures/errors, 60.994 seconds. The first full run
+had a five-second setup-cancellation timeout; its isolated rerun and then the
+fresh full run passed. The original failure remains recorded. Compilation,
+Node model-service behavior, Bash syntax and whitespace passed. Fresh controlled
+acceptance passed 43 native checks in 209.269 seconds and three actual-browser
+checks in 34.847 seconds, using the isolated pinned DeepSeek 0.2.1-rc.5 runtime
+and simulated providers. The user's installed runtime remains unchanged.
 
-The first Q6 128K/two near-full pair processed 127440/127404 input tokens and
-retained all requested markers, correction and constraints. Its extra `Source `
-citation prefix failed strict grading, as in the short case. The next request
-crossed the RAM floor; its uncertain reservation was retained until SDK idle
-allowed normal reconciliation/unload. The temporary options had omitted explicit
-cache0/retention-off settings. That original allocation is not accepted as stable.
+Following the user's resource release, Q6 and the 9B distill completed all seven
+256K/two stages, including near-full distinct inputs, sustained output,
+asymmetric work and three one-request references. Q6 near-full inputs were
+254872/254860 tokens in 1576.903 client seconds; distill CPU25 inputs were
+254868/254872 in 1671.937 seconds. Both certified backend overlap, final accounting,
+resource floors and normal cleanup. Strict correctness failed on citations;
+distill also failed formatting in the sustained stage. These are completed
+physical measurements, not strict task passes or native-agent quality proof.
 
-A corrected Q6 allocation uses separate Q8 GPU KV, ratio .16, 512/512 batches,
-retention off, zero checkpoints and `--cache-ram 0`. SDK settings and actual backend
-arguments agree. One near-full reference completed at 127406 input tokens in
-354.245 client seconds, minimum 4.316 GiB free RAM and 1.471 GiB VRAM. Its sole
-incorrect field was the same citation prefix. The corrected pair then completed
-127432/127441 input tokens in 736.419 client seconds, minimum 4.604 GiB RAM and
-1.412 GiB VRAM, with two backend slots and 582.455 backend seconds of overlap.
-Both retained the tested markers/facts/constraints; strict citations retained the
-same prefix error. Idle, empty reservations and unchanged settings/source were
-confirmed. Sustained/asymmetric workloads and higher-context/four-request frontiers remain
-pending, as do the five other models' full-window/native-quality coverage.
-The initial 32768/Q8 loaded
-settings still require restoration; no benchmark setting was saved as a default.
+Q8 256K/two has no completed near-full pass. One placement produced an unresolved
+provider streaming error; later placements crossed reactive memory floors.
+Unknown inference was reconciled only after exact-instance idle/queue-zero proof,
+then normal unload recovered memory. The capacity runner now detects explicit
+provider error events immediately, preserves unknown outcomes without retries,
+and leaves isolation unverified when output is incomplete.
 
-Read-only runtime audit found llmster 0.0.25 build 1, pinned SDK 2.0.0 and an
-active CUDA AVX2 llama.cpp backend 2.41.0. Backend and client clocks disagree;
-their durations remain separate. The private compaction comparison uses native
-transactions and a launch-only retention clarification; it does not change policy
-defaults. Controlled baseline/candidate round trips passed; an altered native
-instruction was rejected before summary dispatch, with the exact failure retained
-in native events. These simulated summaries establish no model retention result.
-Real native comparison and policy comparison have not run.
+The interrupted 256K/two 27B load reached 375484416 bytes free RAM before
+cancellation. Recovery confirmed absence in SDK and REST, no reservations,
+unchanged saved settings and 18.506 GiB RAM/7.318 GiB VRAM. The original finite
+batch is explicitly superseded, preserving every journal and raw result. Safer
+128K/two baselines with 128/128 batches precede further heavy-model expansion.
+Four-request frontiers and all-model one-request maxima remain pending.
 
-The user freed resources during screening. The new unloaded baseline was
-19.219 GiB available RAM and 7.295 GiB VRAM; earlier results retain their original
-14.529/6.996 GiB epoch. A fresh six-model short screen completed: Q6 and distill
-completed short pairs, while the initial placements for Q8, BF16 and both 27B
-variants crossed a reactive memory floor. Rejected placements are not absolute
-model limits, and reactive cancellation can overshoot the floors. A balanced
-BF16 256K/two allocation was separately refused by the unchanged backend resource
-guardrail before inference (36.76 GB estimate). Further placement/frontier work
-is pending. No benchmark profile was saved. A controlled two-session native
-warm/follow-up composition passed with simulated providers; real cache reuse is
-still unverified. Balanced candidates use one recurrent checkpoint; zero is a
-labeled memory rescue because historical matched trials showed costly replay.
+An exact-target audit found that the benchmark helper inherited a saved native
+preset: seven requests labeled standard 27B resolved to UD-Q4-Medium. None ran
+inference. Those failures count only for their resolved target; they establish no
+standard-27B capacity limit. Benchmark-only configuration now clears aliases and
+load presets without saving them, checks resolution before loading and independently
+checks the actual downloaded model key before any generation. Ordinary product
+preset behavior and user configuration remain unchanged.
 
-BF16 .75 hybrid at 128K/two fitted with mmap disabled. Two native cold turns
-under 512/512 batches crossed the RAM floor; exact-instance idle then allowed
-normal reconciliation of their retained uncertain requests. With 128/128 batches
-and one checkpoint, both cold turns and follow-ups passed the tested corrections,
-exact citations, facts, constraints and isolation. Inputs were about 12.5K tokens,
-not full 128K; cold client durations were 117.468/206.817 seconds and follow-ups
-23.804/24.059. Minimum free RAM was 2.125 GiB and VRAM 0.957 GiB. A matched
-checkpoint0 comparison is running. Broader frontiers and release remain pending.
+BF16 at 128K/two, .75 hybrid, CPU q4 KV/projector, 32 CPU FFNs and mmap disabled
+completed two native cold turns and follow-ups with 128/128 batches. A matched
+checkpoint0/1 comparison passed all eight tested turns, including exact citations,
+corrections, constraints and isolation. Checkpoint1 follow-ups took 24.059/23.804
+client seconds versus checkpoint0's 159.068/224.571. Backend prompt work was
+200/196 tokens versus 12632/12634. Provider cache-hit counts were unavailable.
+These roughly 12.6K-input samples do not establish full 128K capacity; one
+checkpoint remains the balanced default. Policy-comparison and actual native
+128K/256K compaction trials remain outstanding. Compaction policy and automatic
+tool expiry are unchanged; no benchmark settings became saved defaults.
 
 See [the evolving benchmark report](benchmarks/context-concurrency-2026-11-14.md)
 for completed evidence and limitations. Original reports/logs/settings backups

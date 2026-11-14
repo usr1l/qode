@@ -646,6 +646,12 @@ active backend concurrency. Verification requires scoped backend evidence suppli
 with `--backend-evidence`, final token usage, correctness and memory-floor checks.
 Short requests establish no full-window capacity. Prompt-template counts remain
 estimated until actual prediction accounting validates them.
+Provider error events stop the measured case through normal owned cleanup;
+uncertain backend outcomes remain reserved until explicit reconciliation, with
+no automatic retry. Incomplete answers leave isolation unverified unless a
+foreign fixture marker was actually observed. The evolving
+[context/concurrency report](docs/benchmarks/context-concurrency-2026-11-14.md)
+separates physical measurements, strict task quality and native-agent coverage.
 
 See [the foundation controls and coverage](docs/FOUNDATION.md) and
 [skill prerequisite metadata](docs/SKILL_PREFLIGHT.md). Explicit
