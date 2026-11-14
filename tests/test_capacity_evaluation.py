@@ -31,9 +31,9 @@ def identity():
             'load_settings': {'contextLength': 131072, 'maxParallelPredictions': 4}}
 
 
-def request_rows():
+def request_rows(count=2):
     return [{'request_id': str(index), 'provider_request_id': 'provider-' + str(index), 'exchange_confirmed': True}
-            for index in range(2)]
+            for index in range(count)]
 
 
 def evidence(*, sequential=False, aggregate=False):
@@ -64,6 +64,25 @@ def report(status='unverified'):
     return {'schema': 'qode.capacity-report', 'version': 1, 'identity': identity(),
             'plan': capacity.capacity_plan(workload='short'), 'status': status,
             'cases': [{'workload': 'short', 'status': status, 'requests': request_rows()}]}
+
+
+def verified_report(*, workload='short', concurrency=2):
+    value = report('verified')
+    value['plan'] = capacity.capacity_plan(workload=workload, concurrency=concurrency)
+    case = value['cases'][0]
+    case.update(workload=workload, checks={key: 'passed' for key in CHECKS},
+        requests=request_rows(concurrency),
+        overlap={'status': 'verified', 'peak_active_predictions': concurrency, 'overlap_ms': 10},
+        resources={'status': 'passed', 'minimum_available_ram_bytes': 3 * 1024 ** 3,
+            'minimum_available_gpu_bytes': 1024 ** 3, 'ram_floor_bytes': 2 * 1024 ** 3,
+            'gpu_floor_bytes': 512 * 1024 ** 2, 'probe_errors': 0})
+    for index, request in enumerate(case['requests']):
+        near_full = workload == 'near-full' or workload == 'asymmetric' and index == 0
+        request.update(fixture_index=index, exchange_confirmed=True, completion='passed', infrastructure='passed',
+            grade={key: 'passed' for key in ('correctness', 'formatting', 'isolation')},
+            accounting={'status': 'passed', 'prompt_tokens': value['plan']['minimum_prompt_tokens'] if near_full else 500,
+                        'output_tokens': 256 if workload == 'sustained' else 100})
+    return value
 
 
 class CapacityContractsTests(unittest.TestCase):
@@ -290,14 +309,7 @@ module.exports.LMStudioClient = class {
         with self.assertRaises(ValueError): validate_capacity_report(value)
         value['cases'][0]['checks'] = {key: 'passed' for key in CHECKS}
         with self.assertRaises(ValueError): validate_capacity_report(value)
-        value['cases'][0].update(overlap={'status': 'verified', 'peak_active_predictions': 2, 'overlap_ms': 10},
-            resources={'status': 'passed', 'minimum_available_ram_bytes': 3 * 1024 ** 3,
-                'minimum_available_gpu_bytes': 1024 ** 3, 'ram_floor_bytes': 2 * 1024 ** 3,
-                'gpu_floor_bytes': 512 * 1024 ** 2, 'probe_errors': 0})
-        for request in value['cases'][0]['requests']:
-            request.update(exchange_confirmed=True, completion='passed', infrastructure='passed',
-                grade={key: 'passed' for key in ('correctness', 'formatting', 'isolation')},
-                accounting={'status': 'passed', 'prompt_tokens': 500, 'output_tokens': 100})
+        value = verified_report()
         validate_capacity_report(value)
         for section, key, bad in (('overlap', 'peak_active_predictions', 1), ('overlap', 'overlap_ms', 0),
                 ('resources', 'minimum_available_ram_bytes', 1), ('resources', 'minimum_available_gpu_bytes', 1),
@@ -312,6 +324,41 @@ module.exports.LMStudioClient = class {
         value['cases'][0]['requests'][0]['accounting']['status'] = 'passed'
         value['cases'][0]['checks']['overlap'] = 'unverified'
         with self.assertRaises(ValueError): validate_capacity_report(value)
+
+    def test_verified_asymmetric_report_requires_exact_typed_fixture_coverage(self):
+        for concurrency in (1, 2, 4):
+            value = verified_report(workload='asymmetric', concurrency=concurrency)
+            value['cases'][0]['requests'].reverse()  # Identity, never arrival order, selects the long input.
+            validate_capacity_report(value)
+        for indices in ((None, None), (1, 1), (0, 0), (1, 2), (False, True)):
+            value = verified_report(workload='asymmetric')
+            for row, index in zip(value['cases'][0]['requests'], indices):
+                if index is None:
+                    row.pop('fixture_index')
+                else:
+                    row['fixture_index'] = index
+                row['accounting']['prompt_tokens'] = 500
+            with self.subTest(indices=indices), self.assertRaisesRegex(ValueError, 'fixture index'):
+                validate_capacity_report(value)
+        value = verified_report(workload='asymmetric')
+        value['cases'][0]['requests'][0]['accounting']['prompt_tokens'] = 500
+        with self.assertRaisesRegex(ValueError, 'workload length'):
+            validate_capacity_report(value)
+
+    def test_verified_reports_reject_uncertain_pending_or_interrupted_flags(self):
+        for location in ('report', 'case'):
+            for name in ('unknown_outcome', 'cleanup_pending', 'user_interrupted'):
+                for flag in (True, 1, 'true', None):
+                    value = verified_report()
+                    target = value if location == 'report' else value['cases'][0]
+                    target[name] = flag
+                    with self.subTest(location=location, name=name, flag=flag), self.assertRaises(ValueError):
+                        validate_capacity_report(value)
+                target[name] = False
+                validate_capacity_report(value)
+        original = report()
+        original['cases'][0].update(unknown_outcome=True, cleanup_pending=True, user_interrupted=True)
+        self.assertEqual(validate_capacity_report(original), original)
 
     def test_resource_collection_is_bounded_and_preserves_old_minima_and_failures(self):
         probe = capacity._Resources(healthy_host)
@@ -362,8 +409,14 @@ class CapacityHTTPTests(unittest.TestCase):
                 if owner.mode == 'wait':
                     owner.release.wait(3)
                 content = payload['messages'][-1]['content']
-                expected = next(make_fixture('fixture', 'short', index).expected for index in range(2)
-                                if make_fixture('fixture', 'short', index).canary in content)
+                correction = re.search(r'^(\d+): Correction: approved_count=(\d+)', content, re.MULTILINE)
+                expected = {key: re.search(r'^\d+: ' + key + r'=(\w+)', content, re.MULTILINE)[1]
+                            for key in ('request_id', 'begin_marker', 'middle_marker', 'end_marker')}
+                expected.update(approved_count=int(correction[2]),
+                    citation=content.splitlines()[0].removeprefix('Source ') + ':' + correction[1],
+                    test_state='unverified', migration_authorized=False)
+                if 'sequence must contain' in content:
+                    expected['sequence'] = list(range(256))
                 event = {'id': 'provider-' + payload['user'], 'choices': [{'index': 0,
                          'delta': {'content': json.dumps(expected)}, 'finish_reason': 'stop'}],
                          'usage': {'prompt_tokens': 500, 'completion_tokens': 100}}
@@ -519,10 +572,63 @@ class CapacityHTTPTests(unittest.TestCase):
     def test_bad_evidence_reader_preserves_successful_exchanges(self):
         def broken(_case): raise ValueError('broken trace')
         case = self.run_case(broken)
-        self.assertEqual(case['status'], 'unverified')
+        self.assertEqual(case['status'], 'infrastructure-failure')
         self.assertEqual(case['checks']['completion'], 'passed')
-        self.assertEqual(case['backend_evidence_error'], 'broken trace')
+        self.assertEqual(case['backend_evidence_error'], 'ValueError: broken trace')
         self.assertEqual(len(case['requests']), 2)
+        self.assertFalse(case['unknown_outcome'])
+
+    def test_evidence_runtime_failure_checkpoints_completed_http_cases_and_stops(self):
+        observed = []
+        def broken(case):
+            observed.append(case)
+            raise RuntimeError('trace\0unavailable ' + 'x' * 1000)
+        with patch.object(capacity, 'ModelManager', return_value=self.manager), \
+                patch('local_harness.model_relay.ModelManager', return_value=self.manager), \
+                patch.object(capacity, 'RESOURCE_INTERVAL', .01), \
+                patch.object(capacity, '_identity', wraps=capacity._identity) as read_identity, \
+                redirect_stdout(io.StringIO()):
+            code = capacity.evaluate_capacity(self.config, execute_live=True, backend_evidence=broken,
+                token_counter=lambda _messages: self.fail('No later long-input workload may run'))
+        self.assertEqual(code, 1)
+        self.assertEqual(len(observed), 1)
+        self.assertEqual(len(self.received), 2)
+        self.assertEqual(read_identity.call_count, 3)  # Initial metadata and each request's own admission.
+        path = next(Path(self.config.state_dir).glob('capacity-evaluations/*/report.json'))
+        recorded = read_capacity_report(path)
+        self.assertEqual(recorded['status'], 'infrastructure-failure')
+        self.assertEqual(len(recorded['cases']), 1)
+        case = recorded['cases'][0]
+        self.assertEqual(case['workload'], 'short')
+        self.assertEqual(case['dimensions']['infrastructure'], 'failed')
+        self.assertEqual(case['dimensions']['completion'], 'passed')
+        self.assertFalse(case['unknown_outcome'])
+        self.assertFalse(case['cleanup_pending'])
+        self.assertFalse(case['user_interrupted'])
+        self.assertLessEqual(len(case['backend_evidence_error']), 500)
+        self.assertTrue(case['backend_evidence_error'].startswith('RuntimeError: trace unavailable'))
+        for request in case['requests']:
+            self.assertTrue(request['exchange_confirmed'])
+            self.assertEqual(len(request['diagnostics']['requests']), 1)
+            self.assertEqual(request['diagnostics']['requests'][0]['status'], 200)
+            self.assertEqual(request['grade']['correctness'], 'passed')
+            for artifact in request['artifacts'].values():
+                artifact_path = Path(recorded['artifact_directory']) / artifact['name']
+                self.assertEqual(hashlib.sha256(artifact_path.read_bytes()).hexdigest(), artifact['sha256'])
+        checkpoint = read_capacity_report(path.parent / 'checkpoint-1.json')
+        self.assertEqual(checkpoint['cases'], recorded['cases'])
+        self.assertEqual(_records(self.config.state_dir), [])
+
+    def test_evidence_collection_owner_interrupt_keeps_known_exchanges(self):
+        def interrupted(_case): raise KeyboardInterrupt
+        case = self.run_case(interrupted)
+        self.assertEqual(case['status'], 'interrupted')
+        self.assertTrue(case['user_interrupted'])
+        self.assertFalse(case['unknown_outcome'])
+        self.assertEqual(case['dimensions']['completion'], 'interrupted')
+        self.assertEqual(case['dimensions']['infrastructure'], 'passed')
+        self.assertNotIn('backend_evidence_error', case)
+        self.assertTrue(all(request['exchange_confirmed'] for request in case['requests']))
 
     def test_preparation_time_memory_drop_blocks_all_upstream_requests(self):
         probes = iter([healthy_host(), {'available_ram': capacity.GIB, 'gpus': [{'available': capacity.GIB}]}])

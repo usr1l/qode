@@ -505,11 +505,20 @@ def _run_case(config, identity, plan, workload, seed, manager, counter, evidence
         case['requests'].append(result)
     try:
         observed = _evidence_for(evidence, case, identity)
-    except (OSError, ValueError, AdapterError, TypeError, KeyError) as exc:
-        observed = None
-        case['backend_evidence_error'] = str(exc)[:500]
     except KeyboardInterrupt:
         observed, interrupted = None, True
+    except Exception as exc:
+        # The provider exchanges already settled. Instrumentation failure must
+        # retain their observations and cannot turn a known result into an
+        # unknown provider outcome or discard the completed case.
+        observed = None
+        try:
+            detail = str(exc)[:500]
+        except Exception:
+            detail = 'Exception detail unavailable'
+        reason = (type(exc).__name__[:80] + ': ' + detail)[:500]
+        case['backend_evidence_error'] = ''.join(character if character.isprintable() else ' ' for character in reason)
+        case['reason'] = 'Backend evidence collection failed; collected request observations remain available.'
     overlap = backend_overlap(observed, case_id=case_id,
         identity=identity, requests=case['requests'], concurrency=plan['concurrency'])
     resource_result = resources.snapshot()
@@ -526,7 +535,7 @@ def _run_case(config, identity, plan, workload, seed, manager, counter, evidence
         user_interrupted=interrupted, unknown_outcome=unknown, cleanup_pending=any(thread.is_alive() for thread in threads),
         dimensions={**{key: checks[key] for key in ('correctness', 'formatting')}, 'permissions': 'not-tested',
             'completion': 'interrupted' if interrupted or resources.breach else checks['completion'],
-            'infrastructure': 'unverified' if unknown else
+            'infrastructure': 'failed' if case.get('backend_evidence_error') else 'unverified' if unknown else
                 'failed' if any(row.get('infrastructure') == 'failed' for row in case['requests']) else 'passed'},
         status=_case_status(checks, interrupted=interrupted or resources.breach, unknown=unknown))
     if case.get('artifact_error') or case['dimensions']['infrastructure'] == 'failed':
@@ -593,7 +602,7 @@ def evaluate_capacity(config, *, context_tokens=131072, concurrency=2, workload=
                                      artifact_dir=directory)
                 report['cases'].append(case)
                 # Retain completed observations before any fallible metadata probe.
-                if not case.get('unknown_outcome') and not case.get('user_interrupted'):
+                if not case.get('unknown_outcome') and not case.get('user_interrupted') and not case.get('backend_evidence_error'):
                     try:
                         if not _same_instance(identity, _identity(manager, config)):
                             raise ValueError('Loaded model identity/settings changed during the capacity cell')
