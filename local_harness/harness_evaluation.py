@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import signal
 import subprocess
@@ -137,11 +138,43 @@ def _serial_evaluator(state):
 
 
 _PENDING_TEST_CALL = object()
+_TEST_COMMAND = ['python3', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-v']
 
 
 def _call_identity(value):
     return value if (isinstance(value, str) and 0 < len(value) <= 256
                      and not any(ord(char) < 32 for char in value)) else None
+
+
+def _test_command_matches(command, workspace):
+    """Recognize the exact tests, optionally after a literal owned-cwd change.
+
+    This observes a native call; it neither executes shell text nor authorizes it.
+    Only literal shell spellings of the exact workspace are supported.
+    """
+    if any(char in command for char in '\0\r\n'):
+        return False
+    try:
+        if shlex.split(command) == _TEST_COMMAND:
+            return True
+    except ValueError:
+        return False
+    if workspace is None or not Path(workspace).is_absolute():
+        return False
+    literals = {shlex.quote(workspace)}
+    if "'" not in workspace:
+        literals.add("'" + workspace + "'")
+    if not any(char in workspace for char in '\\"$`'):
+        literals.add('"' + workspace + '"')
+    for literal in literals:
+        prefix = r'[ \t]*cd[ \t]+(?:--[ \t]+)?' + re.escape(literal) + r'[ \t]*&&[ \t]*(.*)\Z'
+        match = re.fullmatch(prefix, command)
+        if match:
+            try:
+                return shlex.split(match[1]) == _TEST_COMMAND
+            except ValueError:
+                return False
+    return False
 
 
 def _test_result_basis(status, result):
@@ -174,8 +207,9 @@ def _test_result_basis(status, result):
 class TurnCapture:
     """Bounded native-event observer. Text is used for grading, never exported."""
 
-    def __init__(self, session=None, *, interrupt=False, interrupter=None):
+    def __init__(self, session=None, *, workspace=None, interrupt=False, interrupter=None):
         self.session = session
+        self.workspace = str(workspace) if workspace is not None else None
         self.final_text = ''
         self.final_seen = False
         self.phase = None
@@ -237,6 +271,7 @@ class TurnCapture:
                 return
             if identity is None or len(self._test_calls) >= 128:
                 return
+            self._test_calls[identity] = None
             arguments = event.get('input')
             if isinstance(arguments, str):
                 try:
@@ -246,11 +281,7 @@ class TurnCapture:
             command = arguments.get('command') if isinstance(arguments, dict) else None
             if (event.get('tool') == 'bash' and isinstance(command, str)
                     and arguments.get('run_in_background', False) is False):
-                try:
-                    words = shlex.split(command)
-                except ValueError:
-                    words = []
-                if words == ['python3', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-v']:
+                if _test_command_matches(command, self.workspace):
                     self._test_calls[identity] = _PENDING_TEST_CALL
         elif kind == 'tool_result':
             if event.get('status') == 'error':
@@ -258,6 +289,8 @@ class TurnCapture:
             elif event.get('status') in ('completed', 'success'):
                 self.tools_completed += 1
             identity = _call_identity(event.get('callId'))
+            if identity is not None and identity not in self._test_calls and len(self._test_calls) < 128:
+                self._test_calls[identity] = None
             if identity in self._test_calls:
                 self._test_calls[identity] = (_test_result_basis(event.get('status'), event.get('result'))
                     if self._test_calls[identity] is _PENDING_TEST_CALL else None)
@@ -331,7 +364,7 @@ class EvaluationRun:
 
     def turn(self, prompt, workspace, native_state, *, session=None, interrupt=False):
         from .deepseek_launch import launch
-        capture = TurnCapture(session, interrupt=interrupt)
+        capture = TurnCapture(session, workspace=workspace, interrupt=interrupt)
         metrics = _EvaluationMetrics(self._budget, capture)
         try:
             with observe_requests(metrics):
@@ -352,7 +385,7 @@ class EvaluationRun:
 
     def compact(self, session, workspace, native_state):
         from .terminal_control import native_control_request
-        capture = TurnCapture(session)
+        capture = TurnCapture(session, workspace=workspace)
         metrics = _EvaluationMetrics(self._budget, capture)
         result = None
         try:
