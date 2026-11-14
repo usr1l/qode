@@ -25,10 +25,12 @@ from .capacity_records import SCHEMA, VERSION, backend_overlap, read_json, write
 from .coordination import model_access
 from .harness_evaluation import _serial_evaluator
 from .model_observation import observe_requests
+from .model_profiles import REASONING_EFFORTS
 from .model_relay import ModelRelay
 from .model_transport import AdapterError, SERVICE_DIR, validate_sdk
 from .models import ModelManager
 from .request_metrics import RequestMetrics
+from .shared_model import provider_reasoning
 from .state import prepare_state_directory
 
 GIB = 1024 ** 3
@@ -40,7 +42,7 @@ RELAY_CLEANUP_SECONDS = 20
 
 
 def capacity_plan(*, context_tokens=131072, concurrency=2, workload='all',
-                  output_tokens=1024, fill_fraction=.90):
+                  output_tokens=1024, fill_fraction=.90, reasoning_effort='auto'):
     """Pure planning: no endpoint, filesystem, tokenizer or model access."""
     if type(context_tokens) is not int or not 1024 <= context_tokens <= 262144:
         raise ValueError('Capacity context must be an integer from 1024 through 262144')
@@ -52,8 +54,14 @@ def capacity_plan(*, context_tokens=131072, concurrency=2, workload='all',
         raise ValueError('Capacity fill fraction must be finite and from 0.5 through 0.98')
     if workload not in (*WORKLOADS, 'all'):
         raise ValueError('Unknown capacity workload')
+    if not isinstance(reasoning_effort, str) or reasoning_effort not in REASONING_EFFORTS:
+        raise ValueError('Capacity reasoning must be one of: ' + ', '.join(REASONING_EFFORTS))
     return {'schema': 'qode.capacity-plan', 'version': 1, 'context_tokens': context_tokens,
             'concurrency': concurrency, 'output_tokens': output_tokens, 'fill_fraction': float(fill_fraction),
+            'reasoning': {'requested': reasoning_effort,
+                          'effective': 'provider-default-unknown' if reasoning_effort == 'auto' else None,
+                          'wire_value': None,
+                          'validation': 'provider-default' if reasoning_effort == 'auto' else 'pending-loaded-capabilities'},
             'minimum_prompt_tokens': math.floor(fill_fraction * (context_tokens - output_tokens)),
             'target_range_met': 131072 <= context_tokens <= 262144,
             'workloads': list(WORKLOADS) if workload == 'all' else [workload],
@@ -62,6 +70,7 @@ def capacity_plan(*, context_tokens=131072, concurrency=2, workload='all',
                 'Physical configuration supports the requested context and parallel predictions',
                 'At least 2 GiB available host RAM and 512 MiB available GPU memory',
                 'Final provider token usage for actual tested length',
+                'Explicit reasoning choices must be supported by the actual loaded model descriptor',
                 'Scoped backend occupied-slot or explicit per-request evidence for genuine active overlap'],
             'limits': ['Configured context and queue counts do not verify active per-chat capacity',
                 'SDK prompt-template counts remain estimated until prediction accounting is validated',
@@ -94,6 +103,33 @@ def _identity(manager, config):
 def _same_instance(before, after):
     return all(before.get(key) == after.get(key) for key in
                ('model_key', 'model_instance_id', 'instance_reference', 'load_settings'))
+
+
+def _resolve_reasoning(manager, identity, requested):
+    """Resolve the actual loaded REST descriptor, never a model-name heuristic."""
+    if requested == 'auto':
+        return {'requested': 'auto', 'effective': 'provider-default-unknown',
+                'wire_value': None, 'validation': 'provider-default'}
+    if not isinstance(requested, str) or requested not in REASONING_EFFORTS:
+        raise ValueError('Invalid capacity reasoning choice')
+    inventory = manager.inventory(identity['model_instance_id'])
+    matches = [instance for row in inventory['models'] for instance in row['instances']
+               if instance['identifier'] == identity['model_instance_id']]
+    if len(matches) != 1 or matches[0]['model_key'] != identity['model_key']:
+        raise ValueError('Cannot match the actual loaded model to its advertised reasoning capabilities')
+    # ModelManager.inventory applies the authoritative reasoning_options helper
+    # to this loaded REST descriptor, including its actual instance settings.
+    capabilities = matches[0]['reasoning']
+    options = [option['value'] for option in capabilities['options']]
+    if requested not in options:
+        raise ValueError('The loaded model does not advertise capacity reasoning ' + requested
+                         + '. Supported choices: ' + (', '.join(options) or 'provider default only'))
+    # Reuse Qode's provider translation directly. Native UI level projection is
+    # unnecessary for this raw completion; this key only indexes the wire map.
+    wire = provider_reasoning({'options': [{'value': requested, 'native_effort': requested}]})['reasoningEfforts'][requested]
+    return {'requested': requested, 'effective': requested, 'wire_value': wire,
+            'validation': 'actual-loaded-rest-capabilities', 'advertised_choices': options,
+            'descriptor_key': matches[0]['model_key'], 'advertised_default': capabilities.get('default')}
 
 
 def _idle(manager, identity):
@@ -218,7 +254,11 @@ class _Request:
         self.connection = self.client_socket = None
         self.lock = threading.Lock()
         self.result = {'request_id': self.request_id, 'provider_request_id': None,
-                       'fixture_index': fixture.index, 'prompt_sha256': fixture.prompt_sha256, 'preparation': preparation}
+                       'fixture_index': fixture.index, 'prompt_sha256': fixture.prompt_sha256, 'preparation': preparation,
+                       'reasoning': dict(plan['reasoning']),
+                       'request_settings': {'max_tokens': plan['output_tokens'], 'temperature': config.temperature}}
+        if plan['reasoning']['wire_value'] is not None:
+            self.result['request_settings']['reasoning_effort'] = plan['reasoning']['wire_value']
 
     def interrupt(self):
         # Disconnect is not proof of backend cancellation. The coordinated relay
@@ -264,6 +304,10 @@ class _Request:
                 # full load settings captured before the cell.
                 if not _same_instance(self.identity, _identity(relay.models, self.config)):
                     raise ValueError('The measured backend instance or load settings changed before forwarding')
+                if self.plan['reasoning']['requested'] != 'auto':
+                    actual = _resolve_reasoning(relay.models, self.identity, self.plan['reasoning']['requested'])
+                    if actual != self.plan['reasoning']:
+                        raise ValueError('Loaded reasoning capabilities changed before forwarding')
                 return original_prepare(payload) if original_prepare else payload
             relay.prepare_request = prepare
             target = urlsplit(relay.endpoint)
@@ -280,6 +324,8 @@ class _Request:
                        'stream': True, 'stream_options': {'include_usage': True},
                        'max_tokens': self.plan['output_tokens'], 'temperature': self.config.temperature,
                        'user': self.request_id}
+            if self.plan['reasoning']['wire_value'] is not None:
+                payload['reasoning_effort'] = self.plan['reasoning']['wire_value']
             connection.request('POST', '/v1/chat/completions', json.dumps(payload).encode(),
                                {'Content-Type': 'application/json', 'Accept': 'text/event-stream'})
             connection.sock.settimeout(None)  # No generation deadline.
@@ -497,16 +543,18 @@ def _overall(cases):
 
 def evaluate_capacity(config, *, context_tokens=131072, concurrency=2, workload='all', output_tokens=1024,
                       fill_fraction=.90, execute_live=False, output=None, backend_evidence=None,
-                      token_counter=None):
+                      token_counter=None, reasoning_effort='auto'):
     """Return 0 only for verified cells; dry-run never accesses the model/state.
 
     ``backend_evidence`` is normalized data, a private JSON path, or an operator
     callback accepting case_id/identity/request records after the exchanges.
     ``token_counter(messages)`` can supply a reviewed read-only counter. Its
     counts shape fixtures but never substitute for final provider usage.
+    ``reasoning_effort='auto'`` omits an override and retains the unknown provider
+    default. Explicit choices require the actual loaded REST capability.
     """
     plan = capacity_plan(context_tokens=context_tokens, concurrency=concurrency, workload=workload,
-                         output_tokens=output_tokens, fill_fraction=fill_fraction)
+                         output_tokens=output_tokens, fill_fraction=fill_fraction, reasoning_effort=reasoning_effort)
     if not execute_live:
         print(json.dumps(plan, indent=2))
         return 0
@@ -519,6 +567,10 @@ def evaluate_capacity(config, *, context_tokens=131072, concurrency=2, workload=
         with _serial_evaluator(state), model_access(state):
             manager = ModelManager(config)
             identity = _identity(manager, config)
+            plan['reasoning'] = _resolve_reasoning(manager, identity, reasoning_effort)
+            identity['reasoning_selection'] = dict(plan['reasoning'])
+            if reasoning_effort != 'auto':
+                identity['reasoning'] = 'explicit ' + reasoning_effort + '; wire ' + plan['reasoning']['wire_value']
             trial = uuid.uuid4().hex
             directory = state / 'capacity-evaluations' / trial
             directory.mkdir(parents=True, mode=0o700)
