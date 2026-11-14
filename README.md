@@ -538,6 +538,8 @@ use `qode web --stop`; closing a terminal does not stop them.
 Qode waits for child/relay cleanup.
 Normal completed generations clear their request records automatically, including
 responses stopped by the output-token limit and turns that return tool calls.
+Status refresh tolerates records removed by completed requests and keeps existing
+unreadable records unresolved.
 If a connection ends without that final signal, Qode checks the exact instance on
 the configured LM Studio server before another request or model operation. Idle
 with no queued predictions, or a confirmed unloaded instance, clears the stale

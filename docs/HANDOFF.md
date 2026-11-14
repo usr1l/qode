@@ -118,11 +118,45 @@ and after mapping its backend GGUF reference; 18 targeted and 57 private guard
 checks passed. Fresh actual capture of that preset remains pending. No user runtime
 or preset file was changed.
 
-The latest offline evidence inventory contains 104 rows: 55 started load jobs,
-one verified reuse and 48 validated capacity cells. Export validation found no
+Q6 128K/four completed short work but its overlap certificate was unverified
+after a split backend clock record. Near-full work ended on engine-protocol
+fetch errors after 303.718 seconds, with resource floors intact. Four unknown
+reservations were cleared only after exact-instance idle/queue-zero proof and
+dead owners, followed by normal unload. The batch was superseded. Installed
+server code supports a possible 300-second response-header timeout, but its error
+wrapper discarded the cause; the historical cause remains unproven.
+
+Distill CPU25/CPU q4 KV at 128K/four completed seven scheduled workloads and
+19 exchanges. Four near-full inputs of 126441/126401/126445/126419 tokens completed
+in 1564.275 client seconds with certified four-slot overlap. Asymmetric work took
+483.119 seconds; the single-long reference took 365.396. All-cell memory minima
+were 3090374656 RAM/1792016384 GPU bytes. Citations failed throughout and formatting
+failed in five workloads. Six physical cells qualified; the sustained cell kept
+an outside-reservation flag, so overall seven-stage qualification remains
+incomplete. The triggering record details were not retained. This is backend
+measurement, with native-session quality still pending.
+
+A separately reproduced reservation-read race is fixed in 621b85c, merged locally
+as 2caef78. A completed file that disappears during enumeration is skipped only
+after lstat confirms absence; existing unreadable, malformed, oversized or
+dangling entries remain unknown. Eight new and six existing focused checks passed.
+This does not establish the historical outside-reservation flag's cause. Fresh
+required checks at 2caef78 passed 581 tests (489 passes, 92 expected opt-in skips)
+in 60.938 seconds, plus Python compilation, Node model-service behavior, Bash
+syntax and whitespace checks. Applicable post-fix native/browser checks and
+remaining live evaluations are still pending. Distill is retained idle at its measured
+128K/four allocation for separately reviewed native tests; initial-Q8 restoration
+is still pending.
+
+The latest offline evidence inventory contains 115 rows: 57 started load jobs,
+one verified reuse and 57 validated capacity cells. Export validation found no
 rejected or pending inputs. These counts preserve failed and historical unknown
 outcomes; they do not establish current host state or count the Medium capture
 refusal as a measured cell.
+The private export now includes fixture-scoped worker and relay timing. First-text
+admission delay subtracts two offsets from the same relay observer; the precise
+Q8 values in the report are corrected accordingly. Native turn timing and all
+worker/case durations remain unchanged. Missing timing stays unknown.
 
 See [the evolving benchmark report](benchmarks/context-concurrency-2026-11-14.md)
 for completed evidence and limitations. Original reports/logs/settings backups

@@ -236,7 +236,27 @@ finals results, give me deatiled report".
   its descriptor path before generation. The superseded batch left no loaded model
   or reservations. A hash-pinned registered-base capture fix passed 18 targeted and
   57 private checks; fresh actual preset capture remains pending.
-- Remaining all-model coverage, four-request frontiers, live native policy and
+- Q6 128K/four completed short work, but its near-full case hit an engine-protocol
+  fetch error after 303.718 seconds with floors intact. Exact-idle reconciliation
+  cleared four dead-owner unknowns before normal unload. The batch is superseded;
+  split clock data in its short capture remains unverified.
+- Distill 128K/four completed seven scheduled workloads and 19 exchanges.
+  Near-full inputs 126441/126401/126445/126419 completed in 1564.275 seconds with
+  verified four-slot overlap. Six physical cells qualified; the sustained cell
+  retained an outside-reservation flag. Strict citations failed throughout.
+  Overall seven-stage qualification remains incomplete, and native quality is
+  pending. The loaded allocation is retained idle for the next reviewed test.
+- Reservation race fix 621b85c is merged locally as 2caef78. Fourteen focused
+  checks passed; lstat-confirmed disappearance no longer invents an unknown row.
+  Existing uncertainty stays protected. This does not prove the historical
+  outside-reservation flag's cause. Private latency export now subtracts offsets
+  only within the same relay observer; documentation timing is corrected.
+- Fresh required checks at 2caef78 passed 581 tests (489 active, 92 expected
+  opt-in skips), 60.938 seconds, plus compilation, Node model-service behavior,
+  Bash syntax and whitespace. Post-fix controlled native/browser acceptance and
+  the remaining real-model work remain required.
+- Remaining all-model coverage, higher/other-model four-request frontiers,
+  live native policy and
   compaction quality, final report/checks, exact original-Q8 restoration and normal
   dev/main release remain required. No benchmark allocation was saved as a default.
   See docs/benchmarks/context-concurrency-2026-11-14.md for completed evidence.

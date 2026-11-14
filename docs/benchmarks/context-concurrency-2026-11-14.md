@@ -183,8 +183,9 @@ SDK metadata and backend allocation agree on two 131072-token contexts.
 
 Both reserve 1024 output tokens, report zero reasoning tokens and complete their
 exchanges with idle, queue zero and no reservations. Two-request overlap was
-582.455 backend seconds. Client first-text delays were approximately 254 seconds
-for one request and 258/641 seconds for the pair. Provider cache counts remain
+582.455 backend seconds. First-text delays after each request's relay admission
+were 254.331 seconds for the single and 641.445/257.992 for pair fixtures 0/1.
+Provider cache counts remain
 unreported. These are distinct-input samples, not a warm-history or repeated-run
 speed claim. The pair's end-to-end duration includes both large prefills and
 output; it must not be labeled decode throughput. A subsequent short pair also
@@ -397,12 +398,14 @@ citation field; no full native-agent quality pass is inferred.
 
 Minimum free RAM across these cells was 4650016768 bytes (4.331 GiB), and GPU
 memory 2034237440 bytes (1.895 GiB). Near-full backend occupied-slot overlap was
-640.814 seconds on its own clock. Client first-text delays were 723.520/302.467
-seconds for the near-full pair and 306.477 for the single long reference. These
+640.814 seconds on its own clock. First-text delays after relay admission were
+723.323/302.276 seconds for near-full fixtures 0/1 and 306.296 for the single
+long reference. These
 observations do not identify per-client backend phases.
 
-The asymmetric short request first showed text at 311.939 seconds and finished
-in 414.480. The single short reference showed text 3.354 seconds after relay
+The asymmetric short request first showed text 311.731 seconds after relay
+admission and finished in 414.480 worker seconds. The single short reference
+showed text 3.157 seconds after relay
 admission and completed in 34.846 worker seconds, including setup and cleanup.
 Seeds and admission order differed, so this is descriptive contention evidence.
 The pair processed roughly twice the input in 2.039 times the long-reference
@@ -435,22 +438,98 @@ descriptors fail closed. Eighteen targeted checks and 57 private safety checks
 passed; actual preset capture with this fix remains pending. Installed runtimes,
 weights and user preset files were preserved.
 
+## Four-request 128K follow-up
+
+Q6 GPU16/GPU q4 KV, 512/512 batches and checkpoint1 completed four short
+exchanges in 54.144 client seconds, with 654/667/649/663 input tokens and
+183/188/178/184 output tokens. Strict citations failed. One backend release
+record had a separated clock fragment with unproven ownership, so the original
+overlap certificate remains unverified. No clock was reconstructed.
+
+Its near-full case ended after 303.718 seconds with two explicit provider
+streaming errors and four unconfirmed exchanges. Resource floors passed at
+3497037824 RAM/2366636032 GPU bytes. Exact-instance idle/queue-zero proof and
+dead reservation owners allowed normal reconciliation of the four unknowns,
+then normal unload. The batch was superseded; distill was subsequently tested
+in its own finite run. This transport failure establishes no hardware maximum.
+
+Installed llmster 0.0.25+1 code embeds Node 25.5.0 with a 300-second response
+header timeout default. Its internal fetch wrapper discards the underlying
+cause and code before reporting the observed generic failure. A header timeout
+is a source-supported candidate; the historical cause remains unproven. Other
+completed requests exceeded 300 seconds. Qode's measured Python generation path
+already disables its socket deadline; no supported per-request override for the
+server's internal fetch was identified. The private installed-source audit is
+fingerprinted as `f234b46592dc4b06fdf5b068887d26a1923c1a23a9590c17c9412338d32cc8a5`.
+[Undici's client documentation](https://undici.nodejs.org/api/Client) describes
+the header-timeout setting. Original evidence remains private.
+
+Distill CPU25/CPU q4 KV completed all seven scheduled workloads and 19 exchanges
+at 131072 tokens per slot, four separate slots, 512/512 batches and checkpoint1,
+with cache0, retention off, SDK mmap off, temperature .1 and Off/output2048.
+The sole backend process flags showed 524288 total context and four slots.
+That process association is conditional on the unchanged instance guard and
+sole-backend observation, without a direct SDK-instance-to-PID mapping.
+
+| Workload | Reported inputs | Reported outputs | Client seconds |
+| --- | --- | --- | --- |
+| Short four | 656 / 639 / 671 / 655 | 190 / 184 / 189 / 184 | 90.356 |
+| Near-full four | 126441 / 126401 / 126445 / 126419 | 181 / 189 / 188 / 180 | 1564.275 |
+| Sustained four | 652 / 635 / 682 / 673 | 1360 / 1359 / 1366 / 1365 | 558.944 |
+| Asymmetric four | 126444 / 678 / 666 / 657 | 187 / 188 / 192 / 191 | 483.119 |
+| Single short | 651 | 185 | 31.351 |
+| Single near-full | 126412 | 185 | 365.396 |
+| Single sustained | 705 | 1373 | 220.034 |
+
+Token lists follow fixture-index order. Backend tasks are not assigned to
+clients by arrival order. The near-full case verified four occupied slots and
+587.333 backend seconds of overlap. Its worker durations were
+1564.216/1398.680/995.346/583.229 seconds. Minimum free memory across all seven
+cells was 3090374656 RAM bytes (2.878 GiB) and 1792016384 GPU bytes (1.669 GiB).
+
+All 19 exchanges completed with final accounting and no observed foreign
+markers. Strict citations failed throughout; formatting also failed in five
+workloads. Six cells met physical measurement gates. The sustained cell retained
+a latched outside-reservation flag despite four recorded HTTP/model requests
+and eight parsed lifecycle events, so its overlap certificate remains
+unverified and overall seven-stage qualification remains incomplete. The record
+that triggered the outside-reservation flag was not retained; its cause remains
+unproven.
+
+A deterministic filesystem race was separately reproduced: completion can remove
+a reservation between enumeration and reading, causing a phantom unknown row.
+Fix 621b85c, merged locally as 2caef78, skips a vanished entry only after lstat
+confirms absence. Existing unreadable, malformed, oversized or dangling entries
+remain unknown. Eight new regressions and six existing coordination checks
+passed. This establishes the bug and fix, without attributing the historical
+outside-reservation flag to that race. Fresh required integration checks at
+2caef78 passed 581 tests (489 active passes, 92 expected opt-in skips) in
+60.938 seconds, plus Python compilation, Node model-service behavior, Bash
+syntax and whitespace. Applicable post-fix native/browser checks and remaining
+live evaluations are pending.
+
 ## Evidence inventory checkpoint
 
-The offline v4 export contains 104 rows: 55 started load jobs, one verified reuse
-and 48 validated direct-backend capacity cells. Seven requested/resolved model
+The offline v5 snapshot contains 115 rows: 57 started load jobs, one verified reuse
+and 57 validated direct-backend capacity cells. Seven requested/resolved model
 mismatches remain explicit. No input was rejected or pending during export.
 Historical unknown and cleanup flags retain their original capture-time meaning;
-13 separate recovery receipts do not overwrite those outcomes. The Medium
+14 selected recovery receipts do not overwrite those outcomes. The Medium
 pre-request instrumentation refusal has no capacity report and is not counted
 as a measured cell.
 
-The private snapshot is `attempt-ledger-current-draft-v4.csv`, SHA-256
-`ec50ffe84a00410754850570fb0959c35878614946f10de9a1bcef3d7047fa33`.
+The private snapshot is `attempt-ledger-current-draft-v5.csv`, SHA-256
+`647c91899ec380b3b0f52f9b7217da599247c29ebb1e0b7df21dfad5533140b5`.
 Its metadata retains source fingerprints and the six-descriptor/five-weight
 distinction. Export and validation made no SDK, host-resource or model calls.
 The snapshot is unfinished evidence inventory, not a current-state inspection or
-a final capacity recommendation.
+a final capacity recommendation. The export metadata is version 4, adding
+fixture indices, hashed request identities, worker durations and owned relay
+timings. Admission-to-first-visible delay subtracts started_ms from first_text_ms
+within the same final relay observer. Both raw offsets remain available;
+missing or ambiguous values stay unknown. Native first_visible_output_ms already
+uses its own native-turn clock and receives no Python relay subtraction.
+Existing worker/case durations and all earlier snapshots remain unchanged.
 
 ## Outstanding evidence
 
