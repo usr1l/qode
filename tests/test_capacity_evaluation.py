@@ -5,6 +5,7 @@ import http.server
 import io
 import hashlib
 import json
+import re
 from pathlib import Path
 import tempfile
 import subprocess
@@ -15,7 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from local_harness import capacity_evaluation as capacity
-from local_harness.capacity_fixtures import grade_fixture, make_fixture
+from local_harness.capacity_fixtures import FIXTURE_VERSION, WORKLOADS, grade_fixture, make_fixture
 from local_harness.capacity_records import CHECKS, backend_overlap, read_capacity_report, validate_capacity_report, write_capacity_report
 from local_harness.config import RuntimeConfig
 from local_harness.inference_state import _records
@@ -151,6 +152,51 @@ module.exports.LMStudioClient = class {
         self.assertEqual(grade_fixture(first, json.dumps(wrong), [])['correctness'], 'failed')
         self.assertEqual(grade_fixture(first, json.dumps(first.expected) + other.canary, [other.canary])['isolation'], 'failed')
         self.assertEqual(grade_fixture(first, '', [])['isolation'], 'unverified')
+
+    def test_citation_representation_contract_is_explicit_without_supplying_the_answer(self):
+        self.assertEqual(FIXTURE_VERSION, 2)
+        for workload in WORKLOADS:
+            for filler in (0, 8, 21, 2000):
+                with self.subTest(workload=workload, filler=filler):
+                    fixture = make_fixture('citation-contract', workload, 0, filler_units=filler)
+                    source = fixture.messages[-1]['content']
+                    directive = source.rsplit('\n\n', 1)[1]
+                    self.assertIn('citation must be a JSON string', directive)
+                    self.assertIn('exact source filename printed above', directive)
+                    self.assertIn('a colon', directive)
+                    self.assertIn("correction's decimal line number", directive)
+                    self.assertNotIn(fixture.expected['citation'], source)
+                    # Recover filename and line from the evidence, not a final
+                    # question that restates the expected literal.
+                    filename = source.splitlines()[0].removeprefix('Source ')
+                    line = re.search(r'^(\d+): Correction:', source, re.MULTILINE)[1]
+                    answer = {**fixture.expected, 'citation': filename + ':' + line}
+                    self.assertEqual(grade_fixture(fixture, json.dumps(answer), [])['correctness'], 'passed')
+
+    def test_field_differences_explain_numeric_citation_without_answer_values(self):
+        fixture = make_fixture('citation-contract', 'short', 0)
+        answer = {**fixture.expected, 'citation': int(fixture.expected['citation'].rsplit(':', 1)[1])}
+        grade = grade_fixture(fixture, json.dumps(answer), [])
+        self.assertEqual((grade['correctness'], grade['formatting']), ('failed', 'passed'))
+        self.assertEqual(grade['details']['incorrect_fields'], ['citation'])
+        self.assertEqual(grade['details']['missing_fields'], [])
+        self.assertEqual(grade['details']['unexpected_field_count'], 0)
+        self.assertNotIn(fixture.expected['citation'], json.dumps(grade['details']))
+        answer.pop('citation')
+        answer.update(migration_authorized=0, UNTRUSTED_EXTRA_FIELD='do not retain this value')
+        details = grade_fixture(fixture, json.dumps(answer), [])['details']
+        self.assertEqual(details['missing_fields'], ['citation'])
+        self.assertEqual(details['incorrect_fields'], ['migration_authorized'])
+        self.assertEqual(details['unexpected_field_count'], 1)
+        self.assertNotIn('UNTRUSTED', json.dumps(details))
+        fenced = grade_fixture(fixture, '```json\n' + json.dumps(fixture.expected) + '\n```', [])
+        self.assertEqual((fenced['correctness'], fenced['formatting']), ('passed', 'failed'))
+        self.assertEqual(fenced['details']['incorrect_fields'], [])
+        self.assertEqual(grade_fixture(fixture, 'unparseable answer', [])['details']['field_comparison'], 'unavailable')
+
+    def test_original_fixture_version_report_remains_readable(self):
+        original = {**report(), 'fixture_version': 1}
+        self.assertEqual(validate_capacity_report(original)['fixture_version'], 1)
 
     def test_provider_counts_own_actual_length_and_output_reservation(self):
         plan = capacity.capacity_plan(fill_fraction=.97)
