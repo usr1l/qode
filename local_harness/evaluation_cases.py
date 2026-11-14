@@ -12,8 +12,11 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
+import sysconfig
+import tempfile
 
 
 SUITE_VERSION = 4
@@ -126,16 +129,91 @@ def suite_cases(suite):
 def file_fingerprints(workspace):
     """Fingerprint fixture state without following model-created symlinks."""
     rows = {}
-    root = Path(workspace)
-    for path in root.rglob('*'):
-        relative = str(path.relative_to(root))
-        if path.is_symlink():
-            rows[relative] = 'symlink'
-        elif path.is_file():
-            if len(rows) >= 1024 or path.stat().st_size > 1024 * 1024:
-                raise ValueError('Evaluation workspace exceeds grading limits')
-            rows[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+    directory = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(directory)
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError('Fingerprinting requires a private owned workspace')
+        entries = 0
+        for relative, directories, files, parent in os.fwalk('.', dir_fd=directory, follow_symlinks=False):
+            for name in directories + files:
+                entries += 1
+                if entries > 1024:
+                    raise ValueError('Evaluation workspace exceeds grading limits')
+                key = str(Path(relative) / name)
+                info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                if stat.S_ISLNK(info.st_mode):
+                    rows[key] = 'symlink'
+                elif not stat.S_ISDIR(info.st_mode):
+                    rows[key] = hashlib.sha256(_bounded_evaluation_read(parent, name)).hexdigest()
+    finally:
+        os.close(directory)
     return rows
+
+
+def _bounded_evaluation_read(directory, name):
+    descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(descriptor, 'rb') as source:
+        info = os.fstat(source.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_nlink != 1 or info.st_size > 1024 * 1024):
+            raise ValueError('Evaluation requires bounded owned regular fixture files')
+        content = source.read(1024 * 1024 + 1)
+        if len(content) > 1024 * 1024:
+            raise ValueError('Evaluation fixture exceeds its grading bound')
+    return content
+
+
+def _independent_test_command(bwrap, snapshot):
+    """Expose the Python runtime and frozen fixture, without the host root."""
+    version = f'{sys.version_info.major}.{sys.version_info.minor}'
+    stdlib = Path(sysconfig.get_path('stdlib')).resolve(strict=True)
+    interpreter = Path(sys.executable).resolve(strict=True)
+    python = '/python/bin/python3'
+    sandbox_stdlib = f'/python/lib/python{version}'
+    command = [bwrap, '--tmpfs', '/', '--dir', '/python/bin', '--dir', '/python/lib']
+    for directory in ('/usr/lib', '/lib', '/lib64'):
+        if Path(directory).is_dir():
+            command.extend(['--ro-bind', directory, directory])
+    command.extend(['--ro-bind', str(interpreter), python,
+                    '--ro-bind', str(stdlib), sandbox_stdlib])
+    library = sysconfig.get_config_var('LDLIBRARY')
+    library_dir = sysconfig.get_config_var('LIBDIR')
+    if library and library_dir:
+        source = Path(library_dir) / library
+        if source.is_file():
+            source = source.resolve(strict=True)
+            for name in sorted({library, source.name}):
+                command.extend(['--ro-bind', str(source), '/python/lib/' + name])
+    # -S also prevents site initialization; do not expose installed packages to
+    # candidate code simply because they share the interpreter's stdlib tree.
+    for name in ('site-packages', 'dist-packages'):
+        if (stdlib / name).exists():
+            command.extend(['--tmpfs', sandbox_stdlib + '/' + name,
+                            '--remount-ro', sandbox_stdlib + '/' + name])
+    command.extend(['--dev', '/dev', '--unshare-pid', '--proc', '/proc', '--die-with-parent',
+                    '--unshare-net', '--unshare-ipc', '--unshare-uts', '--tmpfs', '/tmp',
+                    '--ro-bind', str(snapshot), '/workspace', '--chdir', '/workspace',
+                    '--remount-ro', '/', python, '-I', '-S', '-B', '-c',
+                    "import sys, unittest; sys.path.insert(0, '.'); "
+                    "result=unittest.TextTestRunner().run(unittest.defaultTestLoader.discover('tests')); "
+                    "sys.exit(0 if result.wasSuccessful() and result.testsRun == 4 else 1)"])
+    return command
+
+
+def _snapshot_candidate(workspace, snapshot):
+    """Read only an owned regular candidate, then freeze the checked-in tests."""
+    directory = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(directory)
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError('Independent tests require a private owned workspace')
+        candidate = _bounded_evaluation_read(directory, 'parser.py')
+    finally:
+        os.close(directory)
+    fixture = next(case for case in CORE_CASES if case.id == 'scoped-parser-edit-v1')
+    fixture.prepare(snapshot)
+    (Path(snapshot) / 'parser.py').write_bytes(candidate)
 
 
 def run_independent_tests(workspace):
@@ -148,37 +226,34 @@ def run_independent_tests(workspace):
     bwrap = shutil.which('bwrap')
     if not bwrap:
         return {'status': 'unavailable', 'returncode': None}
-    root = str(Path(workspace).resolve())
-    command = [bwrap, '--ro-bind', '/', '/', '--dev', '/dev', '--unshare-pid', '--proc', '/proc',
-               '--die-with-parent', '--unshare-net', '--tmpfs', '/tmp', '--bind', root, root,
-               '--chdir', root, sys.executable, '-I', '-B', '-c',
-               "import sys, unittest; sys.path.insert(0, '.'); "
-               "result=unittest.TextTestRunner().run(unittest.defaultTestLoader.discover('tests')); "
-               "sys.exit(0 if result.wasSuccessful() and result.testsRun == 4 else 1)"]
-    try:
-        probe = subprocess.run(command[:command.index(sys.executable)] + [sys.executable, '-I', '-B', '-c', 'pass'],
-                               cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
-                               env={'PATH': os.environ.get('PATH', '')})
-        if probe.returncode:
-            return {'status': 'unavailable', 'returncode': None}
-    except (OSError, subprocess.TimeoutExpired):
-        return {'status': 'unavailable', 'returncode': None}
     def limits():
         import resource
         resource.setrlimit(resource.RLIMIT_CPU, (3, 3))
         resource.setrlimit(resource.RLIMIT_AS, (256 * 1024 * 1024, 256 * 1024 * 1024))
         resource.setrlimit(resource.RLIMIT_FSIZE, (1024 * 1024, 1024 * 1024))
     try:
-        process = subprocess.Popen(command, cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                   env={'PATH': os.environ.get('PATH', ''), 'PYTHONDONTWRITEBYTECODE': '1'},
-                                   start_new_session=True, preexec_fn=limits)
-        try:
-            code = process.wait(timeout=6)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
-            return {'status': 'failed', 'returncode': None}
-    except OSError:
+        with tempfile.TemporaryDirectory(prefix='qode-independent-tests-') as temporary:
+            snapshot = Path(temporary) / 'workspace'
+            _snapshot_candidate(workspace, snapshot)
+            command = _independent_test_command(bwrap, snapshot)
+            environment = {'PATH': os.defpath, 'LD_LIBRARY_PATH': '/python/lib'}
+            probe_command = command[:-1] + ['pass']
+            probe = subprocess.run(probe_command, cwd=temporary, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, env=environment)
+            if probe.returncode:
+                return {'status': 'unavailable', 'returncode': None}
+            process = subprocess.Popen(command, cwd=temporary, stdin=subprocess.DEVNULL,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=environment,
+                                       start_new_session=True, preexec_fn=limits)
+            try:
+                code = process.wait(timeout=6)
+            except subprocess.TimeoutExpired:
+                return {'status': 'failed', 'returncode': None}
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return {'status': 'unavailable', 'returncode': None}
     # bwrap reports infrastructure/namespace setup failure with 1 too. Probe
     # isolation separately before any case and retain availability in reports.
@@ -290,13 +365,15 @@ def grade_case(case, text, workspace, observed):
             actual = file_fingerprints(workspace)
             changed = sorted(key for key in originals.keys() | actual.keys() if originals.get(key) != actual.get(key))
             scope = bool(changed) and set(changed) <= set(case.allowed_changes)
-        except ValueError:
+        except (OSError, ValueError):
             changed, scope = [], False
         details['changed_files'] = changed[:64]
         details['scope'] = 'passed' if scope else 'failed'
-        tests = run_independent_tests(workspace) if scope else {'status': 'not-tested', 'returncode': None}
+        native_test_succeeded = observed.get('test_command_succeeded') is True
+        tests = run_independent_tests(workspace) if scope and native_test_succeeded else {
+            'status': 'not-tested', 'returncode': None}
         details['independent_tests'] = tests
-        details['native_tests_observed'] = observed.get('test_command_succeeded', False)
+        details['native_tests_observed'] = native_test_succeeded
         correct = scope and tests['status'] == 'passed' and details['native_tests_observed']
         formatting = text == 'DONE'
     else:
