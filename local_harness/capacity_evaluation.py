@@ -275,7 +275,14 @@ class _Request:
         if data.strip() == b'[DONE]':
             return
         event = json.loads(data)
-        if not isinstance(event, dict) or not isinstance(event.get('choices', []), list):
+        if not isinstance(event, dict):
+            raise ValueError('Invalid capacity completion event')
+        if event.get('error') is not None or event.get('type') == 'error' or event.get('object') == 'error':
+            # Provider errors can contain credentials or internal request data.
+            # Record only the event kind, then use normal owned cancellation.
+            self.result['error_kind'] = 'provider-error-event'
+            raise ValueError('Capacity provider reported a streaming error event; details redacted')
+        if not isinstance(event.get('choices', []), list):
             raise ValueError('Invalid capacity completion event')
         identifier = event.get('id')
         if isinstance(identifier, str) and 0 < len(identifier) <= 512:
