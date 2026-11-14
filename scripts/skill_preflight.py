@@ -5,10 +5,14 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from local_harness.skill_preflight import evaluate_skill
+from local_harness.skill_preflight import evaluate_skill, evaluate_skill_list
 
 
 def request(data):
+    if isinstance(data, dict) and data.get('action') == 'list':
+        if set(data) - {'action', 'skills', 'complete', 'discovered_count', 'truncated', 'warnings'}:
+            raise ValueError('Send a native skill discovery snapshot.')
+        return evaluate_skill_list({key: value for key, value in data.items() if key != 'action'}, mode='native-session')
     if not isinstance(data, dict) or set(data) - {
             'name', 'definition', 'tools', 'identity', 'complete', 'warnings', 'report_path'}:
         raise ValueError('Send a native skill observation.')

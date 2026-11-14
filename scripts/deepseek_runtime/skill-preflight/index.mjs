@@ -1,5 +1,6 @@
 // DeepSeek owns registry selection, scope, invocation policy and tool dispatch.
 import {spawn} from 'node:child_process';
+import {listObservation} from './catalog.mjs';
 
 export const inject = ['skills', 'tools'];
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,250}$/.test(value);
@@ -61,14 +62,23 @@ export function createBridge(config) {
 
 export function apply(ctx, config) {
   const bridge = createBridge(config);
-  const check = async (name, {agent, signal, reportPath, identity} = {}) => {
-    if (!validName(name)) throw new Error('Choose a native kebab-case skill name.');
+  const optionsFor = (agent, signal) => {
     if (!agent) throw new Error('Choose an open native conversation to inspect its skill scope.');
     if (agent.session.header.origin === 'subagent' || agent.session.header.parentSession !== undefined)
       throw new Error('Inspect skills on an ordinary native conversation.');
-    if (!validReport(reportPath)) throw new Error('Choose a bounded evaluator report path.');
     signal?.throwIfAborted();
-    const options = {cwd: agent.session.header.cwd, scope: agent, signal};
+    return {cwd: agent.session.header.cwd, scope: agent, signal};
+  };
+  const list = async ({agent, signal, limit} = {}) => {
+    const bounded = signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000);
+    const catalog = await ctx.skills.snapshot(optionsFor(agent, bounded));
+    bounded.throwIfAborted();
+    return bridge.call({action: 'list', ...listObservation(catalog, {limit})}, bounded);
+  };
+  const check = async (name, {agent, signal, reportPath, identity} = {}) => {
+    if (!validName(name)) throw new Error('Choose a native kebab-case skill name.');
+    if (!validReport(reportPath)) throw new Error('Choose a bounded evaluator report path.');
+    const options = optionsFor(agent, signal);
     const catalog = await ctx.skills.snapshot(options);
     const definition = await ctx.skills.get(name, options);
     signal?.throwIfAborted();
@@ -87,10 +97,10 @@ export function apply(ctx, config) {
       ...selectedReport !== undefined ? {report_path: selectedReport} : {},
     }, signal);
   };
-  ctx.provide('qodeSkillPreflight', {check});
+  ctx.provide('qodeSkillPreflight', {check, list});
   ctx.on('dispose', () => bridge.close());
   if (config.web) ctx.inject(['connection', 'agents'], web => {
-    web.effect(() => web.connection.fetch.register({path: '/api/qode/skills/check', methods: ['POST'], requestBody: 'buffered',
+    for (const action of ['check', 'list']) web.effect(() => web.connection.fetch.register({path: '/api/qode/skills/' + action, methods: ['POST'], requestBody: 'buffered',
       async fetch(request) {
         const response = (body, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store'}});
         try {
@@ -99,12 +109,14 @@ export function apply(ctx, config) {
           const body = await request.text();
           if (Buffer.byteLength(body) > 8192) return response({error: 'Request too large.'}, 413);
           const input = JSON.parse(body);
-          if (!input || typeof input !== 'object' || Object.keys(input).some(key => !['name', 'session_id', 'report_path'].includes(key))
-              || !validId(input.session_id) || !validName(input.name) || !validReport(input.report_path))
+          const fields = action === 'list' ? ['session_id'] : ['name', 'session_id', 'report_path'];
+          if (!input || typeof input !== 'object' || Object.keys(input).some(key => !fields.includes(key))
+              || !validId(input.session_id) || action === 'check' && (!validName(input.name) || !validReport(input.report_path)))
             return response({error: 'Choose a native conversation, skill name and optional evaluator report.'}, 400);
           const agent = web.agents.get(input.session_id);
           if (!agent) return response({error: 'Open this conversation before inspecting its skill scope.'}, 409);
-          return response(await check(input.name, {agent, signal: request.signal, reportPath: input.report_path}));
+          return response(action === 'list' ? await list({agent, signal: request.signal})
+            : await check(input.name, {agent, signal: request.signal, reportPath: input.report_path}));
         } catch (error) { return response({error: String(error?.message || error).slice(0, 2000)}, 400); }
       }}));
   });
