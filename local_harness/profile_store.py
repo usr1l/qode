@@ -104,8 +104,15 @@ def reasoning_fields(settings, reasoning, description):
     if selected not in labels:
         labels[selected] = selected.capitalize() + ' (unavailable on this model)'
         disabled.append(selected)
+    description += (' Model default uses the provider setting; Qode does not choose effort from the task. '
+                    'Tool access, permissions and concurrent requests are configured separately.')
     if not supported:
         description += ' This model has no available reasoning controls.'
+    elif set(supported) <= {'on', 'off'}:
+        description += ' This model exposes On/Off thinking, without graded effort levels.'
+    else:
+        description += (' Effort levels are supplied by this model; the same level name need not mean '
+                        'the same amount of reasoning on another model.')
     fields = [{'path': ['reasoning_effort'], 'label': 'Reasoning effort', 'type': 'enum',
                'default': 'auto', 'choices': list(labels), 'choice_labels': labels,
                'disabled_choices': disabled, 'description': description}]
@@ -119,9 +126,33 @@ def reasoning_fields(settings, reasoning, description):
                        'unavailable': not budget_supported, 'placeholder': 'Model default',
                        'presets': presets,
                        'description': ('Set a token cap for thinking with ' + ' or '.join(budget_modes) + ' reasoning. '
-                                       'Leave room for an answer and tool calls.' if budget_supported else
+                                       'Thinking, the answer and tool calls share the maximum output tokens. '
+                                       'Clear the cap to use the runtime thinking budget.' if budget_supported else
                                        'This model cannot use the saved reasoning budget. Clear it to resume.')})
     return fields
+
+
+def reasoning_field_for_draft(field, settings):
+    """Project an editor's current output allowance without changing saved values."""
+    if field['path'] != ['reasoning_budget_tokens']:
+        return field
+    field = deepcopy(field)
+    output = settings['max_output_tokens']
+    field['max'] = min(field['max'], output - 1)
+    field['presets'] = [item for item in field.get('presets', []) if item['value'] <= field['max']]
+    if field.get('unavailable'):
+        return field
+    budget = settings.get('reasoning_budget_tokens')
+    field['description'] += f' Total output limit: {output:,} tokens.'
+    if field['max'] < field['min']:
+        field['unavailable'] = True
+        field['description'] += ' Increase maximum output before adding a thinking cap.'
+    elif budget is not None:
+        if budget < output:
+            field['description'] += f' Budget left after the full thinking cap: {output - budget:,} tokens for the answer and tool calls.'
+        else:
+            field['description'] += ' Lower the thinking cap or increase maximum output before saving.'
+    return field
 
 
 def validate_reasoning_change(settings, previous, reasoning):

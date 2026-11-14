@@ -127,6 +127,8 @@ export async function exerciseThreadSettings(page) {
     const reasoning = dialog + ' select[aria-label="Reasoning effort"]';
     assert.deepEqual(await page.$eval(reasoning, element => Array.from(element.options, option => option.value)),
       ['auto', 'off', 'on']);
+    assert.match(await page.$eval(dialog, element => element.textContent), /Model default uses the provider setting; Qode does not choose effort from the task/);
+    assert.match(await page.$eval(dialog, element => element.textContent), /On\/Off thinking, without graded effort levels/);
     const submit = async marker => {
       await click('Close', dialog);
       await page.type('[contenteditable="true"]', marker);
@@ -140,6 +142,21 @@ export async function exerciseThreadSettings(page) {
     assert.deepEqual(await page.$eval(budget, element => Array.from(element.options, option => option.value)),
       ['64', '128', '256', 'custom']);
     await page.select(budget, '64');
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes(
+      'Budget left after the full thinking cap: 448 tokens'), {}, dialog);
+    await select('Maximum output tokens', 'custom');
+    const output = dialog + ' input[aria-label="Custom Maximum output tokens"]';
+    await page.$eval(output, input => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(input, '32'); input.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    const customBudget = dialog + ' input[aria-label="Custom Reasoning token budget"]';
+    await page.waitForFunction(selector => document.querySelector(selector)?.max === '31', {}, customBudget);
+    assert.equal(await page.$eval(customBudget, input => input.checkValidity()), false);
+    assert.match(await page.$eval(dialog, element => element.textContent), /Lower the thinking cap or increase maximum output before saving/);
+    await select('Maximum output tokens', 512);
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes(
+      'Budget left after the full thinking cap: 448 tokens'), {}, dialog);
     await save();
     const active = await post({action: 'read', session_id: second});
     assert.equal(active.settings.reasoning_budget_tokens, 64);

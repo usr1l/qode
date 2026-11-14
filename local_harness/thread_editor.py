@@ -12,6 +12,7 @@ def edit_thread(config, session_id, pending, view, *, reasoning=None, effort_onl
             view.say('No reasoning controls are available for the loaded model.')
             return None
         draft = saved['settings'].copy()
+        view.say(field['description'])
         value = choose_enum(view, field, draft.get('reasoning_effort', field['default']))
         if value is None:
             return None
