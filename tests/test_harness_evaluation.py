@@ -514,6 +514,13 @@ class NativeEvaluationTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('bwrap'), 'bwrap unavailable for independent isolated grading')
     def test_scoped_native_edit_and_real_tests_pass_with_unmarked_zero_exit(self):
+        self.scoped_native_edit_and_real_tests()
+
+    @unittest.skipUnless(shutil.which('bwrap'), 'bwrap unavailable for independent isolated grading')
+    def test_scoped_native_edit_and_real_tests_pass_with_owned_cwd_prefix(self):
+        self.scoped_native_edit_and_real_tests(owned_cwd_prefix=True)
+
+    def scoped_native_edit_and_real_tests(self, *, owned_cwd_prefix=False):
         self.require_integration()
         from local_harness.executables import default_deepseek_executable
         from local_harness.inference_state import _records
@@ -563,10 +570,19 @@ class NativeEvaluationTests(unittest.TestCase):
                 'profile': {'context_tokens': 32768, 'max_output_tokens': 512, 'temperature': .1,
                             'tool_loading': 'lazy', 'tool_catalog': 'coding'}}
             runner = EvaluationRun(config, identity, Path(directory) / 'evaluation')
+            command = responses[2][1]['command']
+            if owned_cwd_prefix:
+                workspace = runner.directory / CORE_CASES[4].id / 'workspace'
+                command = f'cd {shlex.quote(str(workspace))} && {command}'
+                responses[2][1]['command'] = command
             with patch('local_harness.model_relay.ModelManager', side_effect=lambda supplied: fixture_manager(supplied)):
                 result = runner.case(CORE_CASES[4])
             native_results = [message['content'] for message in requests[-1]['messages']
                               if message['role'] == 'tool' and message.get('tool_call_id') == 'scoped-2']
+            native_calls = [call for message in requests[-1]['messages'] if message['role'] == 'assistant'
+                            for call in message.get('tool_calls', []) if call.get('id') == 'scoped-2']
+            self.assertEqual(len(native_calls), 1)
+            self.assertEqual(json.loads(native_calls[0]['function']['arguments'])['command'], command)
             self.assertEqual(result['status'], 'passed', {'dimensions': result['dimensions'],
                 'details': result['details'], 'native_shell_results': native_results})
             self.assertEqual(result['details']['changed_files'], ['parser.py'])
