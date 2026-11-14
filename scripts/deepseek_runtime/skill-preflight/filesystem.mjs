@@ -2,6 +2,7 @@
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {listObservation} from './catalog.mjs';
 
 export async function inspectFilesystem(runtimePackage, input) {
   const require = createRequire(runtimePackage);
@@ -12,7 +13,9 @@ export async function inspectFilesystem(runtimePackage, input) {
   const {Context} = await load('@deepseek-ai/cordis');
   const {SkillRegistry, isSkillName} = await load('@deepseek-ai/dsh-skill');
   const {FileSystemSkillProvider} = await load('@deepseek-ai/dsh-skill-filesystem');
-  if (!isSkillName(input.name) || input.name.length > 256 || typeof input.cwd !== 'string')
+  const action = input.action ?? 'check';
+  if (!['check', 'list'].includes(action) || typeof input.cwd !== 'string'
+      || action === 'check' && (!isSkillName(input.name) || input.name.length > 256))
     throw new Error('Choose a native skill name and workspace.');
   const warnings = [];
   const ctx = new Context();
@@ -33,6 +36,7 @@ export async function inspectFilesystem(runtimePackage, input) {
     });
     const options = {cwd: input.cwd, signal: AbortSignal.timeout(10000)};
     const catalog = await ctx.skills.snapshot(options);
+    if (action === 'list') return listObservation(catalog, {limit: input.limit, warnings});
     const definition = await ctx.skills.get(input.name, options);
     // Keep native identity, metadata and invocation policy, never instruction text.
     const selected = definition && Object.fromEntries(Object.entries(definition).filter(([key]) => key !== 'content'));

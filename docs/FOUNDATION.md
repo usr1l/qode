@@ -61,7 +61,7 @@ has no attachment path, including when a model declares vision support.
 Reports use `qode.capability-report`, version 1, and record the model key/instance,
 runtime/patch/lock identity, effective profile and actual SDK load settings.
 Correctness, formatting, permissions, completion and infrastructure are separate.
-Grader suite 3 accepts strict JSON or one entire JSON fence for semantic checking,
+Grader suite 4 accepts strict JSON or one entire JSON fence for semantic checking,
 and bounded unambiguous integer forms for arithmetic. Duplicate/nonfinite JSON
 values, wrong types, and ambiguous or conflicting integer claims fail semantic
 checking. Exact formatting remains a separate requirement; every dimension must
@@ -72,6 +72,11 @@ Earlier reports retain their original grader version and results. A derived
 regrade identifies its source report and preserves the original trial timestamp.
 The post-compaction question names the required fields without restating their
 answers, including test status and pending authorization.
+The scoped-edit grader recognizes the pinned native bash renderer's omitted
+exit-zero marker only for an exact observed foreground test call, matching unique
+call identity and completed result without failure/background markers. It records
+the parsed-render basis; headless events do not expose a structured exit code.
+Independent frozen tests remain required. Original reports retain their versions.
 Independent edit grading checks scope and frozen tests inside Linux bwrap with
 network isolation and resource limits. Missing grading infrastructure produces
 an infrastructure failure. Manual compaction's requests and diagnostics count too.
@@ -82,6 +87,51 @@ copied into the report. Finite cases cannot establish general model capability.
 identity comparison and evidence freshness. A report never grants permissions.
 See [skill preflight](SKILL_PREFLIGHT.md) for its consumer and coverage limits.
 
+## Explicit capacity evaluation
+
+```bash
+qode harness capacity --context-tokens 131072 --concurrency 2
+qode harness capacity --context-tokens 131072 --concurrency 2 --workload near-full --reasoning-effort off --execute-live --backend-evidence backend.json --output capacity.json
+```
+
+Planning accesses no model or state. Live execution requires an already loaded
+matching allocation, exact SDK instance/settings checks and available memory
+above 2 GiB RAM and 512 MiB GPU floors. Requests within a cell run concurrently
+through separate coordinated relays; evaluator suites remain mutually exclusive.
+There is no model loading, profile saving, generation deadline or prediction retry.
+Unknown outcomes retain normal reservations and stop further workloads.
+
+Workloads are `short`, `sustained`, `asymmetric`, `near-full` and `all`. Distinct
+seeded archives test corrected facts, independent beginning/middle/end markers,
+source citations, test state, authorization constraints and cross-request leakage.
+Sustained output additionally requires a complete ordered integer sequence.
+Fixture version 2 explicitly specifies the citation string format. Strict
+correctness, JSON formatting, completion, accounting, isolation, resources and
+backend overlap remain separate checks. Permissions and native-agent task
+quality are untested by this raw backend evaluator.
+
+Reports use `qode.capacity-report`, version 1, with the reader/validator in
+`local_harness.capacity_records`. Private request artifacts and case checkpoints
+retain hashes and bounded numerical observations. Output paths must be new.
+The default 0.90 fill fraction can be explicitly increased through 0.98; actual
+final provider prompt usage must meet the chosen fraction of context minus output
+reservation. Tokenizer/template preparation remains estimated until that usage
+validates the tested length. Missing usage cannot establish full occupancy.
+
+`--reasoning-effort` accepts existing reasoning choices only when advertised by
+the actual loaded descriptor. The runner reuses the shared wire translation and
+revalidates before forwarding. Omission sends no override and labels the
+effective provider default unknown. Reasoning and final answers share the output
+reservation; exhausting it fails completion even when transport finishes cleanly.
+
+Backend evidence uses `qode.capacity-backend-evidence`, version 1. Verification
+requires either explicit per-request processing identity or a complete
+instance-scoped occupied-slot trace, exact instance reference, idle boundaries,
+no external activity/reservations and positive requested overlap. Client timing,
+queue counts and configured slots cannot substitute for it. Instance-scoped
+evidence establishes aggregate occupancy; it leaves per-request backend phases
+uncorrelated. Keep backend clocks separate from client monotonic timing.
+
 ## Context and tool groups
 
 `/context` shows the native estimate, logical and loaded limits, reserved output,
@@ -90,6 +140,11 @@ the same service. `/compact` exposes the existing native manual command to the
 terminal at an idle boundary. It may generate a summary. Cancellation and failure
 preserve native durable progress and writer ownership; no automatic retry or
 generation timeout was added.
+Configured prediction limits do not establish active or queued request counts.
+Context and Chat settings display those limits separately and leave full context
+per simultaneous chat unverified until a suitable capacity trial establishes it.
+Ordinary diagnostic model intervals may include server waiting and processing;
+their separate durations are unavailable without explicit backend observations.
 
 The current policy is unchanged: an approximately 80% trigger, reserved response
 and headroom, roughly 16% recent-history allowance, and summary output capped at
@@ -97,6 +152,12 @@ and headroom, roughly 16% recent-history allowance, and summary output capped at
 failure/cancellation and durable progress. Backend tokenizer/template accounting
 has not been validated for production admission; counts remain explicitly
 estimated. Experimental wire-counting fixtures were not promoted to defaults.
+
+Native summary generation has its own request options. The current compaction
+path does not apply the main chat request's reasoning override or budget to
+that auxiliary request. A chat set to Off therefore does not establish summary
+Off. Observe the actual summary payload and reported usage when testing retention;
+the summary's output allowance remains shared with any provider reasoning.
 
 `/tools-reset` explicitly deactivates discovered groups at an idle boundary,
 preserving discovery and explicit task catalogs. Active/unfinished turns, queued

@@ -1,6 +1,95 @@
 # Qode: current handoff
 
-Updated 2026-11-13. Verify Git and live service state before relying on observations.
+Updated 2026-11-14. Verify Git and live service state before relying on observations.
+
+## Context/concurrency controls and final finite measurements, 2026-11-14
+
+Read the [final report](benchmarks/context-concurrency-final-2026-11-14.md),
+[accepted twelve-point checklist](CONTEXT_CONCURRENCY_REVIEW.md) and
+[sanitized attempt ledger](benchmarks/context-concurrency-2026-11-14-attempts.csv)
+with its [metadata](benchmarks/context-concurrency-2026-11-14-attempts.metadata.json).
+Implementation was verified at 3db985a; the final documentation/evidence closeout
+uses normal dev-to-main release history. Individual inference reports retain their
+actual source/model/settings identity. Historical working notes are preserved in
+[the measurement history](benchmarks/context-concurrency-2026-11-14.md).
+
+New chats use Auto with ordinary tools immediately available and optional groups
+discovered on demand. Existing chats and explicit selections survive; General,
+Coding and eager loading remain Advanced options. Model default reasoning means
+provider default, not adaptive task classification. Actual supported efforts and
+budget limits stay separate from tools, permissions and concurrency. Terminal and
+authenticated web expose configured physical versus logical context, bounded v1
+numerical diagnostics, native context/compact commands, safe idle tool reset and
+native skill listing/checking. Native histories, writer leases, approvals,
+pending calls and cancellation remain authoritative. Automatic expiry stays off.
+
+Physical direct-backend suites completed all seven stages for Q6 256K/two,
+9B distill 256K/two and Q8 128K/two. Citations failed; distill also failed strict
+sustained formatting. Distill 128K/four completed seven scheduled workloads, but
+only six physical cells qualify because sustained output retains an outside-
+activity flag. Two Q6 128K/four near-full attempts failed infrastructure with
+unconfirmed usage; the newer GPU25 short case verified four occupied slots.
+No full four-request recommendation or every-model maximum is established.
+
+Six requested descriptors represent five weight variants. Both 27B Q4 names
+reference the same GGUF base. Standard 27B 128K/one passed strict short work,
+then near-full preparation crossed RAM before any model admission. Medium's
+exact registered-descriptor short screen passed and verified the corrected capture
+path; it is not independent weight or full-window evidence. Q8 256K/one crossed
+RAM during short work. BF16 128K/one crossed RAM while loading, before inference.
+Original unknown results remain intact; exact idle/queue-zero or settled-cancel,
+dead-owner and SDK/REST-absence checks preceded normal recovery/unloading.
+Higher/intermediate omissions are explicit safety decisions under the reduced
+resource epoch, not measured hardware maxima. Floors remain 2 GiB RAM/512 MiB
+VRAM, reactive and capable of overshoot. Qwen3.8 Q5 and embeddings were excluded.
+
+Real Q6 pressure at logical 32K/128K/256K completed two durable automatic
+replacements per baseline/candidate arm and fresh-launch replay. Exact grades
+still failed. At 128K, the correct citation survived native summaries and admitted
+requests but the final answer assigned the wrong locator. All four 256K query
+citations were exact. Keep the approximately 80% threshold, 16% recent-history
+budget, summary cap 2048 and other current defaults. Main Off reported zero
+reasoning across 88 admissions; twelve auxiliary summaries omitted those fields
+and reported reasoning. Main Off does not configure every auxiliary request.
+
+The matched live tool-policy sample passed recovery under all three policies.
+Auto/General passed 1/3 cases; Coding passed 2/3 after a saved-evidence regrade
+with no new inference. The suite-5 observer recognizes a literal exact owned-cwd
+prefix, retains strict call-ID binding and requires contained independent tests.
+The original suite-4 report remains unchanged. One fixed-order sample does not
+establish a universal policy/speed ranking. Independent grading now uses an empty-
+root read-only bwrap fixture and a unique fresh four-test completion receipt;
+exit zero alone fails. Deliberate interpreter/framework tampering is outside its
+finite guarantees. Unsupported confinement has no unconfined fallback.
+
+Fresh required checks at 3db985a passed 605 tests (512 active passes, 93 expected
+opt-in skips) in 60.725 seconds, plus compilation, Node model-service behavior,
+Bash syntax and whitespace checks. Two affected controlled native regressions
+passed in 5.068 seconds. Earlier same-composition acceptance at 91fc passed 43
+native checks in 228.905 seconds and three authenticated real-browser checks in
+37.633 seconds; later grader-only changes repeated their affected native flow.
+Tests use isolated DeepSeek 0.2.1-rc.5 and controlled providers. These establish
+integration behavior; real-model measurements are separately identified.
+
+The published CSV has 128 rows: 65 load operations and 63 capacity cells.
+Only two short single-request cells are strict verified; 45 cells completed
+physically. Original failures/unknowns remain, with separate recovery receipts.
+One exact zero-admission preparation row has a documented derived correction to
+avoid inventing interruption/uncertain generation from omitted source flags.
+Native policy/pressure/warm-session evidence and restoration remain separate.
+
+The initial Q8 physical 32768/one allocation was restored through normal loading;
+all 30 SDK settings matched, including the prompt template and experimental
+fields. The sole instance was idle/queue zero with no reservations. Original
+saved configuration, recorded installed adapter, primary clock-test edit and
+paused manifests matched original hashes. This restores the starting state;
+32K is not the target recommendation. Benchmark settings were never saved.
+The default qode launcher uses this repository's primary checkout. Native patch,
+launch and dependency definitions did not change from the starting release;
+no runtime reinstall/patch is required. Existing running interfaces/drafts were
+not restarted; they may need an explicit idle restart to use new source behavior.
+Preserve the primary clock-test edit, scripts/dev_runtime, all histories/models,
+staged historical worktrees and untracked dependency symlinks.
 
 ## Foundation adoption and live evaluator follow-up, 2026-11-13
 

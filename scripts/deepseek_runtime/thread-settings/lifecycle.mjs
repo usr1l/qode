@@ -20,6 +20,8 @@ export function contextSnapshot(measurement, settings, lastCompaction = null) {
     context_tokens: settings.context_tokens,
     effective_context_tokens: settings.effective_context_tokens,
     loaded_context_tokens: settings.loaded_context_tokens,
+    loaded_parallel_predictions: count(settings.loaded_parallel_predictions),
+    concurrent_context_basis: 'Full context per active chat is unverified; configured slots do not prove active requests.',
     max_output_tokens: settings.max_output_tokens,
     trigger_tokens: Math.floor(policy.threshold), headroom_tokens: policy.headroom,
     retained_tokens: policy.retain, summary_max_tokens: policy.summaryMaximum,

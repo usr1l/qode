@@ -21,17 +21,21 @@ from .state import atomic_write, prepare_state_directory
 THREAD_KEYS = ('context_tokens', 'max_output_tokens', 'temperature')
 THREAD_FIELDS = [deepcopy(field) for field in PROFILE_FIELDS if field['path'] in
                  [[key] for key in THREAD_KEYS]]
-THREAD_FIELDS.append({'path': ['tool_loading'], 'label': 'Tool loading', 'type': 'enum',
+THREAD_FIELDS.append({'path': ['tool_loading'], 'label': 'Advanced tool loading', 'type': 'enum',
                      'choices': ['lazy', 'eager'], 'default': 'lazy',
+                     'advanced': True,
                      'choice_labels': {'lazy': 'On demand', 'eager': 'All tools'},
                      'description': 'On demand loads optional tools when needed in the terminal and Standard mode. '
                                     'Other modes retain their full catalogs. Applies to the next turn.'})
-THREAD_FIELDS.append({'path': ['tool_catalog'], 'label': 'Task tools', 'type': 'enum',
-                     'choices': ['general', 'coding'], 'default': 'general',
-                     'choice_labels': {'general': 'General', 'coding': 'Coding'},
-                     'description': 'Coding includes file editing, commands and jobs from the first request. '
-                                    'Other tools remain discoverable. General already includes text web research. '
-                                    'Applies to on-demand loading in the terminal and Standard mode.'})
+THREAD_FIELDS.append({'path': ['tool_catalog'], 'label': 'Tool policy', 'type': 'enum',
+                     'choices': ['auto', 'general', 'coding'], 'default': 'general',
+                     'advanced': True,
+                     'advanced_choices': ['general', 'coding'],
+                     'choice_labels': {'auto': 'Auto', 'general': 'General (legacy)', 'coding': 'Coding (legacy)'},
+                     'description': 'Auto makes everyday file reading, search, editing and commands available '
+                                    'immediately; optional groups stay discoverable. Legacy General defers coding '
+                                    'tools, while legacy Coding includes commands and jobs. Loading tools grants '
+                                    'no permissions. Applies to the terminal and Standard web mode.'})
 _MAX_RECORD_BYTES = 4096
 
 
@@ -42,7 +46,7 @@ def validate_thread_settings(settings):
                          'with optional tool and reasoning preferences')
     if 'tool_loading' in settings and settings['tool_loading'] not in ('lazy', 'eager'):
         raise ValueError('Invalid tool loading mode')
-    if 'tool_catalog' in settings and settings['tool_catalog'] not in ('general', 'coding'):
+    if 'tool_catalog' in settings and settings['tool_catalog'] not in ('auto', 'general', 'coding'):
         raise ValueError('Invalid task tool catalog')
     validate_editable_fields(settings)
     if not math.isfinite(settings['temperature']):
@@ -62,8 +66,8 @@ def thread_defaults(config, model_key=None):
     defaults = saved_settings(source) if source is not None else config
     key = model_key or defaults.default_model_key or defaults.model
     settings = settings_for_model(defaults, key, session=False, include_reasoning=True)
-    return validate_thread_settings({name: settings[name] for name in (*THREAD_KEYS, *REASONING_FIELDS)
-                                     if name in settings})
+    return validate_thread_settings({**{name: settings[name] for name in (*THREAD_KEYS, *REASONING_FIELDS)
+                                        if name in settings}, 'tool_catalog': 'auto'})
 
 
 def _identifier(session_id):
@@ -147,6 +151,10 @@ def view_thread(config, session_id=None, defaults=None, *, reasoning=None):
         if record is not None:
             return _view(session_id, record['settings'], record['revision'], reasoning=reasoning)
     settings = thread_defaults(config) if defaults is None else validate_thread_settings(defaults)
+    if session_id is not None and settings.get('tool_catalog') == 'auto':
+        # A resumed native chat without a sidecar predates the new-chat policy.
+        # Native initialization also preserves this until an explicit edit.
+        settings.pop('tool_catalog')
     return _view(session_id, settings, reasoning=reasoning)
 
 

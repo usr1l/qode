@@ -9,13 +9,16 @@ def format_context(value):
         raise ValueError('Unsupported context measurement basis')
     for key in ('total_tokens', 'surface_tokens', 'envelope_tokens', 'context_tokens',
                 'effective_context_tokens', 'loaded_context_tokens', 'max_output_tokens',
-                'trigger_tokens', 'headroom_tokens', 'retained_tokens', 'summary_max_tokens'):
+                'trigger_tokens', 'headroom_tokens', 'retained_tokens', 'summary_max_tokens',
+                'loaded_parallel_predictions'):
         number = value.get(key)
         if number is not None and (type(number) is not int or not 0 <= number <= 2**53 - 1):
             raise ValueError('Invalid native context counter')
     display = lambda key: 'unknown' if value.get(key) is None else f'{value[key]:,}'
     text = (f"Context estimate: {display('total_tokens')} / {display('effective_context_tokens')} tokens\n"
-            f"Chat budget: {display('context_tokens')}; loaded capacity: {display('loaded_context_tokens')}\n"
+            f"Chat budget: {display('context_tokens')}; configured loaded context: {display('loaded_context_tokens')}\n"
+            f"Configured prediction limit: {display('loaded_parallel_predictions')}; active and queued requests: unmeasured\n"
+            'Full context per simultaneous chat is unverified.\n'
             f"Reserved output: {display('max_output_tokens')}; compaction trigger: {display('trigger_tokens')}\n"
             f"Headroom: {display('headroom_tokens')}; recent-history budget: {display('retained_tokens')}; "
             f"summary output maximum: {display('summary_max_tokens')}\n"

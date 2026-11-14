@@ -76,10 +76,14 @@ choice. Qode blocks that turn before sending an incompatible request.
 
 `reasoning_budget_tokens` is optional and applies with **On** or **Medium** on a
 loaded Qwen GGUF runtime that exposes the budget capability. It caps reasoning
-within each model request. Set it below the total output limit and allow space
+within each native agent request. Set it below the total output limit and allow space
 for the visible answer and tool calls. Clear the budget to let the model decide
 when to finish thinking. Save either preference in Local model defaults to seed
 new chats.
+
+Native auxiliary requests, including compaction summaries, use their own normal
+provider settings. A chat set to Off or a thinking budget does not set summary
+reasoning. Actual summary payloads and reported usage establish its tested mode.
 
 `LOCAL_LLM_REASONING_EFFORT` can override a chat's effort for the lifetime of
 the client process. It accepts `auto`, a supported mode or level, or the legacy

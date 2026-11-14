@@ -45,6 +45,10 @@ def request(path, data, state_dir=None):
         if not isinstance(defaults, dict):
             raise ValueError('Invalid default thread settings')
         defaults = {key: value for key, value in defaults.items() if key not in REASONING_FIELDS}
+        # New-chat Auto must not silently change established native sessions
+        # whose missing sidecar previously selected legacy General.
+        if defaults.get('tool_catalog') == 'auto':
+            defaults.pop('tool_catalog')
     if action == 'read':
         return view_thread(config, session_id, defaults, reasoning=reasoning)
     if action == 'initialize':

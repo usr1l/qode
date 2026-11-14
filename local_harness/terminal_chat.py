@@ -488,7 +488,7 @@ def _chat_loop(config, ask, view, initial_command=None):
                         say('Diagnostics exported to ' + argument)
                 except (OSError, ValueError) as exc:
                     say('Error: ' + str(exc))
-            elif command in ('/context', '/compact', '/tools-reset'):
+            elif command in ('/context', '/compact', '/tools', '/tools-reset'):
                 if session_id is None:
                     say(f"No native session yet. Chat budget: {preferences['context_tokens']:,}; "
                         f"reserved output: {preferences['max_output_tokens']:,} tokens. Send a message first.")
@@ -511,6 +511,9 @@ def _chat_loop(config, ask, view, initial_command=None):
                                                     operation=command[1:], output=command_output)
                     if command == '/tools-reset':
                         say(result['result']['message'])
+                    elif command == '/tools':
+                        from .tool_status import format_tools
+                        say(format_tools(result['result']))
                     else:
                         if result.get('message'):
                             say(result['message'])
@@ -527,6 +530,7 @@ def _chat_loop(config, ask, view, initial_command=None):
                     f"Maximum output: {current_details['max_output_tokens']:,} tokens | Temperature: {current_details['temperature']}\n"
                     f"{thinking_line}"
                     "Context is a native estimate, capped by the shared loaded capacity.\n"
+                    "Full context per concurrent chat and active/queued prediction counts are unverified here.\n"
                     "Runtime: DeepSeek Harness. Attachments: qode web.\n"
                     "Permissions: " + (permission_snapshot['current'] if permission_snapshot else
                                        'native saved session/default; /permissions shows the effective mode'))

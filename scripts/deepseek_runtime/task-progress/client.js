@@ -47,7 +47,8 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
           + ', approvals ' + seconds(snapshot.approvals.busy_ms) + ', compaction ' + seconds(snapshot.compaction.busy_ms)),
         snapshot.compaction.count ? h('p', null, 'Context ' + token(snapshot.compaction.before_tokens) + ' to '
           + token(snapshot.compaction.after_tokens) + ' tokens (' + snapshot.compaction.measurement_basis + ')') : null,
-        h('p', null, 'Times overlap. Backend prefill and decode times are unavailable. Relay coverage: ' + snapshot.coverage.relay + '.'),
+        h('p', null, 'Times overlap. Model intervals can include server waiting and processing; their separate times are unavailable. '
+          + 'Backend prefill, decode and screen painting are not measured. Relay coverage: ' + snapshot.coverage.relay + '.'),
         h('button', {type: 'button', onClick: exportSnapshot}, 'Export numerical snapshot')));
   }
   return {inject: ['slots'], apply(ctx) {

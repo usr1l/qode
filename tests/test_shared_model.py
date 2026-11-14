@@ -95,6 +95,27 @@ class SharedModelTests(unittest.TestCase):
         row = manager.inventory('other')['models'][0]
         self.assertEqual([option['value'] for option in row['reasoning']['options']], ['off', 'on'])
 
+    def test_loaded_parallel_limit_does_not_claim_active_or_full_context_capacity(self):
+        config = RuntimeConfig(context_tokens=131072)
+        loaded = instance('current', 262144)
+        loaded['config']['parallel'] = 4
+        backend = Backend([model('one', loaded_instances=[loaded])])
+        manager = ModelManager(config, backend, FakeAdapter(backend))
+        state = shared_model_state(config, manager.inventory(config.model))
+        capacity = state['model']['capacity']
+        self.assertEqual(capacity['configured_context_tokens'], 262144)
+        self.assertEqual(capacity['configured_parallel_predictions'], 4)
+        self.assertIsNone(capacity['active_predictions'])
+        self.assertIsNone(capacity['queued_requests'])
+        self.assertIsNone(capacity['verified_context_per_active_chat_tokens'])
+        self.assertEqual(capacity['cache_sharing'], 'not-reported')
+        self.assertNotIn('capacity', provider_models(state)[0])
+        for invalid in (True, 0, -1, 129, '4', None):
+            loaded['config']['parallel'] = invalid
+            with self.subTest(invalid=invalid):
+                current = shared_model_state(config, manager.inventory(config.model))
+                self.assertIsNone(current['model']['capacity']['configured_parallel_predictions'])
+
     def test_monitor_initializes_owned_state_before_publishing_and_releases_adapter(self):
         with tempfile.TemporaryDirectory() as directory:
             config = RuntimeConfig(state_dir=directory, model='stale')

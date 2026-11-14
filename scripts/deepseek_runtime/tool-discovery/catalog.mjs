@@ -25,6 +25,22 @@ export const GROUPS = {
 export const GROUP_NAMES = Object.keys(GROUPS);
 export const LOADER = 'load_tools';
 export const SEARCHER = 'search_tools';
+// Auto is a stable everyday policy, not a task classifier or another model.
+// Job management remains discoverable; legacy Coding still loads its full group.
+export const AUTO_TOOLS = ['read', 'skill', 'web_search', 'web_fetch', 'bash', 'edit', 'write', 'glob', 'grep', 'working_directory'];
+export const AUTO_SECTIONS = ['tool:bash', 'tool:edit', 'tool:write', 'tool:glob', 'tool:grep'];
+
+export function resolveToolPolicy(preferences = {}) {
+  const catalog = preferences.tool_catalog ?? 'general';
+  const loading = preferences.tool_loading ?? 'lazy';
+  if (!['auto', 'general', 'coding'].includes(catalog) || !['lazy', 'eager'].includes(loading))
+    throw new Error('Unknown saved tool policy. Reopen Chat settings.');
+  return {policy: loading === 'eager' ? 'all' : catalog, catalog, loading,
+    label: loading === 'eager' ? 'All tools' : {auto: 'Auto', general: 'General (legacy)', coding: 'Coding (legacy)'}[catalog],
+    default_groups: catalog === 'coding' ? ['coding'] : [],
+    core_tools: catalog === 'auto' ? [...AUTO_TOOLS] : [],
+    core_sections: catalog === 'auto' ? [...AUTO_SECTIONS] : []};
+}
 // Exact tool-specific paragraph from pinned dsh-client-ui-deliverables
 // 0.2.1-rc.5. Keep general file-link guidance; unfamiliar versions stay intact.
 export const PRESENT_GUIDANCE = 'Do not call present just to list edited source files, or run commands to check whether a diff view will appear. '
@@ -38,11 +54,11 @@ export function availableGroups(tools) {
   return GROUP_NAMES.filter(name => GROUPS[name].tools.some(tool => names.has(tool)));
 }
 
-export function selectCatalog(assembly, groups) {
+export function selectCatalog(assembly, groups, {core_tools = [], core_sections = []} = {}) {
   const enabled = new Set(groups);
-  const activeTools = new Set([...enabled].flatMap(name => GROUPS[name]?.tools ?? []));
+  const activeTools = new Set([...core_tools, ...[...enabled].flatMap(name => GROUPS[name]?.tools ?? [])]);
   const hiddenSections = new Set(GROUP_NAMES.filter(name => !enabled.has(name))
-    .flatMap(name => GROUPS[name].sections));
+    .flatMap(name => GROUPS[name].sections).filter(name => !core_sections.includes(name)));
   return {...assembly,
     tools: assembly.tools.filter(tool => !optional.has(tool.name) || activeTools.has(tool.name)),
     sections: assembly.sections.filter(section => !hiddenSections.has(section.name)).map(section =>
@@ -51,9 +67,11 @@ export function selectCatalog(assembly, groups) {
   };
 }
 
-export function discoveryText(tools, groups) {
+export function discoveryText(tools, groups, policy = resolveToolPolicy()) {
   const active = new Set(groups);
-  return 'Use search_tools with a task description or exact tool name to find and load capabilities. '
+  return 'Tool policy: ' + policy.label + '. '
+    + (policy.policy === 'auto' ? 'Everyday file, text research, editing and command tools are already available. ' : '')
+    + 'Use search_tools with a task description or exact tool name to find and load optional capabilities. '
     + 'Matching tools and their instructions become available in the next request; wait before calling them. '
     + 'Loading grants no permissions. load_tools also accepts group names: '
     + availableGroups(tools).map(name => name + (active.has(name) ? ' (loaded)' : '')).join(', ') + '.';
