@@ -32,7 +32,7 @@ def _parser(command):
     parser = argparse.ArgumentParser(
         prog="qode" + (" " + command if command else ""),
         description="Qode setup, shared model management, and DeepSeek Harness." if command != "web" else "Start DeepSeek Harness locally.",
-        epilog="Commands: setup, doctor, harness configure/verify/evaluate, skills check, server start/status, models, load, unload, model recover, chat, resume, web, browser install/open/status/stop. qode opens terminal chat. qode web opens the web app. qode chat PROMPT runs one task.",
+        epilog="Commands: setup, doctor, harness configure/verify/evaluate/capacity, skills check, server start/status, models, load, unload, model recover, chat, resume, web, browser install/open/status/stop. qode opens terminal chat. qode web opens the web app. qode chat PROMPT runs one task.",
     )
     parser.add_argument("--config", help="Path to Qode's JSON configuration")
     if command == 'skills':
@@ -49,12 +49,18 @@ def _parser(command):
         mode.add_argument('--headed', dest='headless', action='store_const', const=False,
                           help='Open a visible Linux browser window; requires a desktop display')
     elif command in {"harness", "server", "model"}:
-        parser.add_argument("action", choices={"harness": ["configure", "verify", "evaluate"], "server": ["start", "status"], "model": ["recover"]}[command])
+        parser.add_argument("action", choices={"harness": ["configure", "verify", "evaluate", "capacity"], "server": ["start", "status"], "model": ["recover"]}[command])
         if command == "harness":
             parser.add_argument("name", nargs="?", choices=["deepseek"], default="deepseek")
             parser.add_argument("--tools", action="store_true", help="Include a file-read tool probe in harness verify")
             from local_harness.harness_evaluation import add_evaluation_arguments
             add_evaluation_arguments(parser)
+            parser.add_argument('--context-tokens', type=int, help='Capacity target per active chat, including output')
+            parser.add_argument('--concurrency', type=int, choices=[1, 2, 4], help='Capacity requests within one measured cell')
+            parser.add_argument('--workload', choices=['short', 'sustained', 'asymmetric', 'near-full', 'all'])
+            parser.add_argument('--output-tokens', type=int, help='Capacity output reservation per request')
+            parser.add_argument('--fill-fraction', type=float, help='Capacity near-full input fraction, 0.5 through 0.98')
+            parser.add_argument('--backend-evidence', help='Explicit versioned backend slot evidence path')
             parser.set_defaults(suite=None, surface=None)
         elif command == "server":
             parser.add_argument("--bind", metavar="ADDRESS", help="Server interface IP for this start only")
@@ -144,9 +150,23 @@ def main(argv=None):
             if args.tools and args.action != "verify":
                 raise ValueError("--tools applies only to qode harness verify")
             if args.action != 'evaluate' and (args.suite is not None or args.surface is not None
-                                              or args.execute_live or args.output is not None
                                               or args.max_case_requests is not None):
                 raise ValueError('Evaluation options apply only to qode harness evaluate')
+            if args.action not in ('evaluate', 'capacity') and (args.execute_live or args.output is not None):
+                raise ValueError('--execute-live and --output apply only to explicit evaluations')
+            capacity_options = (args.context_tokens, args.concurrency, args.workload, args.output_tokens,
+                                args.fill_fraction, args.backend_evidence)
+            if args.action != 'capacity' and any(value is not None for value in capacity_options):
+                raise ValueError('Capacity options apply only to qode harness capacity')
+            if args.action == 'capacity':
+                from local_harness.capacity_evaluation import evaluate_capacity
+                return evaluate_capacity(config,
+                    context_tokens=131072 if args.context_tokens is None else args.context_tokens,
+                    concurrency=2 if args.concurrency is None else args.concurrency,
+                    workload=args.workload or 'all',
+                    output_tokens=1024 if args.output_tokens is None else args.output_tokens,
+                    fill_fraction=.90 if args.fill_fraction is None else args.fill_fraction,
+                    execute_live=args.execute_live, output=args.output, backend_evidence=args.backend_evidence)
             if args.action == 'evaluate':
                 from local_harness.harness_evaluation import evaluate_harness
                 return evaluate_harness(config, suite=args.suite or 'core', surface=args.surface or 'terminal',
