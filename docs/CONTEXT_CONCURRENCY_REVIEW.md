@@ -46,8 +46,9 @@ finals results, give me deatiled report".
 6. Skill preflight: retain read-only prerequisite checks, native registry rules,
    explicit coverage and limits. Verify discovery communicates prerequisite
    results without turning a check into execution or a permission grant.
-7. Test all six eligible language-model variants, excluding Qwen3.8 Q5 and the
-   embedding model. Refresh inventory before execution:
+7. Test all six requested language-model descriptors/presets, excluding Qwen3.8
+   Q5 and the embedding model. Fresh metadata confirms five base-weight variants:
+   both 27B Q4 names reference the same GGUF. Refresh inventory before execution:
    - qwen3.5-9b@bf16
    - qwen3.5-9b@q6_k
    - qwen3.5-9b@q8_k_xl
@@ -168,8 +169,9 @@ finals results, give me deatiled report".
 - The user freed host resources during screening. The new unloaded baseline was
   19.219 GiB RAM and 7.295 GiB VRAM, versus the original 14.529/6.996 GiB.
   The earlier batch was explicitly superseded; its results remain separate.
-  The new six-model short screen finished. Q6 and distill completed short pairs;
-  the initial Q8, BF16 and both 27B placements crossed a reactive memory floor.
+  The new requested-label short screen finished. Q6 and distill completed short
+  pairs; initial Q8, BF16 and Medium-27B placements crossed a reactive memory
+  floor. Both requested 27B labels resolved to the same Medium descriptor.
   These rejected placements do not establish model capacity limits. Normal
   cancellation/recovery state was checked before each explicit advancement.
   Screening is not full occupancy; reactive cancellation can overshoot a floor.
@@ -185,8 +187,9 @@ finals results, give me deatiled report".
   a memory rescue.
 - BF16 .75 hybrid/CPU q4 KV/CPU projector/32 CPU FFNs at 128K/two fitted with
   mmap disabled. Native cold/follow-up comparison at 128/128 batches passed all
-  eight turns across checkpoint0/1. Checkpoint1 follow-ups took 24.059/23.804 client
-  seconds versus checkpoint0's 159.068/224.571; direct backend prompt work was
+  eight turns across checkpoint0/1; only the four follow-ups graded the retention
+  fields, while cold turns checked ACK status. Checkpoint1 follow-ups took
+  24.059/23.804 client seconds versus checkpoint0's 159.068/224.571; direct backend prompt work was
   200/196 versus 12632/12634 tokens. Samples are about 12.6K, not full-window proof.
 - Q6 and distill CPU25 completed all seven 256K/two physical stages: short,
   near-full, sustained, asymmetric and three same-allocation one-request
@@ -198,8 +201,10 @@ finals results, give me deatiled report".
   preserved uncertain outcomes and restored resources before another trial.
 - The 27B 256K/two load crossed RAM severely. Its requested standard descriptor
   actually resolved UD-Q4-Medium through a saved preset. The audit found seven
-  redirected load attempts, none with inference; standard-27B coverage remains
-  pending. Private benchmark-only exact-key guards correct this without changing
+  redirected load attempts, none with inference. Both Q4 descriptors share one
+  base-weight file, confirmed by fresh SDK metadata and the native preset base.
+  Earlier exact-standard-descriptor coverage remained absent. Private benchmark-only
+  exact-key guards correct this without changing
   ordinary presets or saved configuration. Original artifacts remain immutable.
 - The interrupted balanced-frontier-1 is explicitly superseded after verified
   SDK/REST absence, no reservations and recovered floors. Remaining heavy models
@@ -211,6 +216,14 @@ finals results, give me deatiled report".
   timeout and successful isolated/full reruns remain recorded. Required compile,
   Node, Bash syntax and whitespace passed. Fresh controlled acceptance passed 43
   native checks in 209.269 seconds and three browser checks in 34.847 seconds.
+- The conservative heavy128-1 follow-up is explicitly superseded after recovery:
+  BF16 .75 short work hit RAM; .8125 short passed but near-full admission blocked
+  at its resource preflight. Q8 CPU16/CPU25 short pairs passed physical checks;
+  both near-full pairs hit provider errors with resources safe. Exact standard
+  27B CPU25 loaded, then short work crossed RAM at 2042187776 bytes. All uncertain
+  pairs were reconciled only after exact-instance idle/queue-zero, then normally
+  unloaded. Source/settings preservation and final absence were verified. Unrun
+  CPU-heavier/duplicate-base candidates are omissions, not measured failures.
 - Remaining all-model coverage, four-request frontiers, live native policy and
   compaction quality, final report/checks, exact original-Q8 restoration and normal
   dev/main release remain required. No benchmark allocation was saved as a default.

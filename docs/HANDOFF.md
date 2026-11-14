@@ -61,23 +61,40 @@ batch is explicitly superseded, preserving every journal and raw result. Safer
 Four-request frontiers and all-model one-request maxima remain pending.
 
 An exact-target audit found that the benchmark helper inherited a saved native
-preset: seven requests labeled standard 27B resolved to UD-Q4-Medium. None ran
-inference. Those failures count only for their resolved target; they establish no
-standard-27B capacity limit. Benchmark-only configuration now clears aliases and
-load presets without saving them, checks resolution before loading and independently
+preset: seven earlier requests labeled standard 27B resolved to UD-Q4-Medium.
+None ran inference. Fresh SDK metadata and the current native descriptor confirm both
+names reference the same Q4 GGUF base. Six requested descriptors represent five
+weight variants. Earlier failures count by resolved descriptor, not as independent
+models or exact-standard-descriptor trials. Benchmark-only configuration now
+clears aliases and load presets without saving them, checks resolution before loading and independently
 checks the actual downloaded model key before any generation. Ordinary product
 preset behavior and user configuration remain unchanged.
 
 BF16 at 128K/two, .75 hybrid, CPU q4 KV/projector, 32 CPU FFNs and mmap disabled
 completed two native cold turns and follow-ups with 128/128 batches. A matched
-checkpoint0/1 comparison passed all eight tested turns, including exact citations,
-corrections, constraints and isolation. Checkpoint1 follow-ups took 24.059/23.804
+checkpoint0/1 comparison passed each turn's checks: four cold turns checked ACK
+status and four follow-ups checked exact citations, corrections, constraints and
+isolation. Checkpoint1 follow-ups took 24.059/23.804
 client seconds versus checkpoint0's 159.068/224.571. Backend prompt work was
 200/196 tokens versus 12632/12634. Provider cache-hit counts were unavailable.
 These roughly 12.6K-input samples do not establish full 128K capacity; one
 checkpoint remains the balanced default. Policy-comparison and actual native
 128K/256K compaction trials remain outstanding. Compaction policy and automatic
 tool expiry are unchanged; no benchmark settings became saved defaults.
+
+The conservative 128K/two follow-up is also explicitly superseded after normal
+recovery. BF16 .75 crossed RAM during short work; .8125 completed its short pair
+but near-full resource preflight blocked before any admission. Q8 CPU16/CPU25,
+CPU q4 KV and 128/128 batches completed short pairs but both near-full pairs hit
+provider streaming errors at 283.357/285.362 client seconds, with resource floors
+intact. The new provider-error handler stopped both pairs through normal cleanup.
+The exact standard-27B descriptor loaded at CPU25 placement, then short work
+crossed RAM at 2042187776 bytes; no final output/usage was confirmed. Exact-instance
+idle/queue-zero reconciliation and normal unload cleared each uncertain pair.
+The final unloaded boundary was 19.115 GiB RAM/7.318 GiB VRAM, settings unchanged.
+Unrun CPU-heavier/duplicate-base placements are explicit operator omissions, not
+measured failures. Reviewed Q8 batch/KV alternatives and a small 27B GPU rebalance
+precede further heavy-model limits; four-request frontiers remain required.
 
 See [the evolving benchmark report](benchmarks/context-concurrency-2026-11-14.md)
 for completed evidence and limitations. Original reports/logs/settings backups

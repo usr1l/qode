@@ -10,8 +10,10 @@ Target 131072 through 262144 context tokens per active request, including output
 reservation. Two genuinely active requests are the minimum target; four are
 preferred. One-request runs under the same allocation are scaling references.
 Open chats, submitted requests and server queue counts are separate quantities.
-Exclude Qwen3.8 Q5 and embedding models. All six other local language-model
-variants remain in scope. No benchmark configuration becomes a saved default.
+Exclude Qwen3.8 Q5 and embedding models. All six requested descriptors/presets
+remain in scope; fresh metadata confirms five distinct base-weight variants.
+The two 27B Q4 descriptors share their GGUF base. No benchmark configuration
+becomes a saved default.
 
 Default verification uses temporary state and controlled providers. Only the
 explicit operator benchmark performs real inference or model operations. Every
@@ -93,7 +95,7 @@ refused by LM Studio's unchanged resource guardrail at an estimate of 36.76 GB,
 before actual full-window inference. Record that result as guardrail rejection,
 separate from observed allocation failure or long-context quality.
 
-Completed 576 read-only SDK estimates across six models, 128K/192K/256K,
+Completed 576 read-only SDK estimates across six requested labels, 128K/192K/256K,
 two/four predictions, unified/separate KV, GPU/CPU KV and placement ratios.
 These estimates are screening evidence. The Q6 estimate materially understated
 actual GPU KV use; guardrail estimates establish neither fit nor failure.
@@ -119,7 +121,8 @@ recurrent checkpoint. Temperature is 0.1. Logical request concurrency is two.
 
 Each cell independently certified two occupied backend slots, empty final
 reservations and unchanged saved configuration. The initial cell's minimum free
-memory was 4.805 GiB RAM and 1.453 GiB VRAM. All three passed resource floors.
+memory was 4.805 GiB RAM and 1.453 GiB VRAM. All four table cells passed
+resource floors.
 No foreign canaries appeared in completed answers. Empty answers in the first
 cell leave isolation unverified rather than establish isolation.
 
@@ -191,7 +194,7 @@ Runtime audit identified llmster 0.0.25 build 1, SDK 2.0.0 and the sole active
 CUDA AVX2 llama.cpp backend executable 2.41.0. Native acceptance remains pinned
 DeepSeek 0.2.1-rc.5. Client/backend clock limitations continue to apply.
 
-## Completed six-model short screens
+## Completed requested-label short screens
 
 Screening performs only short requests and explicitly leaves full-window
 coverage false. Q6 and the 9B distill completed two-request screens with backend
@@ -243,8 +246,9 @@ have been saved.
 
 The checkpoint0 arm completed both cold turns and follow-ups under the same
 128K/two allocation, profile, fixtures, source and runtime. SDK load settings
-differed only in checkpoint count. All eight turns across both arms passed the
-independent tested facts, corrections, exact citations, constraints and isolation.
+differed only in checkpoint count. All eight turns passed their respective checks:
+four cold turns checked ACK status; four follow-ups checked facts, corrections,
+exact citations, constraints and isolation.
 All eight final v1 diagnostics snapshots had explicit relay request identities
 and usage matching retained observations. Actual histories were about 12.6K
 input tokens; no compaction occurred.
@@ -303,8 +307,13 @@ load/unload plus absence evidence permitted normal reconciliation and unloading.
 Seven historical load jobs requested standard Qwen3.8 27B Q4_K_M but resolved to
 UD-Q4-Medium through the user's saved native preset. All seven lacked a loaded
 SDK snapshot and performed no associated benchmark inference. Their failures
-count for the resolved Medium target. Six additional jobs explicitly requested
-Medium. Standard 27B has no actual target coverage from those attempts.
+count for the resolved Medium descriptor. Six additional jobs explicitly requested
+Medium. Standard 27B has no exact-descriptor coverage from those attempts.
+Fresh SDK metadata reports the standard descriptor's path as
+`unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_M.gguf`, exactly equal to the current
+Medium descriptor's base. Both names therefore reference one weight file; their
+reasoning metadata differ. The campaign has six descriptors and five weight
+variants, and these redirected attempts never represented independent Q4 weights.
 The corrected private ledger separates requested, resolved and SDK-observed keys;
 all original artifacts remain unchanged.
 
@@ -331,10 +340,46 @@ whitespace passed. Fresh acceptance passed 43 native checks in 209.269 seconds
 and three actual-browser checks in 34.847 seconds, using simulated providers
 and the isolated pinned runtime. No model-quality claim follows these checks.
 
+## Conservative 128K/two follow-up
+
+The next finite batch used 128/128 batches, one checkpoint, CPU q4 KV, CPU
+projectors where applicable, mmap off and retention off/cache0. It established
+additional failures, not a qualified heavy-model frontier.
+
+| Descriptor and placement | Completed short pair | Near-full result | Relevant observed minima |
+| --- | --- | --- | --- |
+| BF16 hybrid .75 | No, RAM guard canceled | Not run | Short RAM 1951744000 bytes |
+| BF16 hybrid .8125 | Yes, 663/648 input, 184/185 output, 88.278 client seconds | Preflight blocked; zero admitted requests | Short RAM/GPU 2255900672/742391808; near-full preflight RAM 1837264896 bytes |
+| Q8 CPU .16 | Yes, 687/647 input, 192/184 output, 60.757 seconds | Provider streaming error, 283.357 seconds | Near-full RAM/GPU 4601651200/2606759936 bytes; floors passed |
+| Q8 CPU .25 | Yes, 631/675 input, 176/188 output, 55.343 seconds | Provider streaming error, 285.362 seconds | Near-full RAM/GPU 5508386816/1855979520 bytes; floors passed |
+| Exact standard Q4 CPU .25 | No, RAM guard canceled | Not run | Load RAM/GPU 2199965696/1471152128; short RAM 2042187776 bytes |
+
+The successful short pairs still failed strict citations. The Q8 long-input
+errors supplied no final usage or confirmed completion, so they establish no
+occupancy or context limit. The capacity runner detected explicit error events
+and used normal owned cancellation; it did not retry. Isolation stayed unverified
+for incomplete answers. The standard descriptor's requested/resolved/SDK keys
+matched before its short trial, independently validating exact-target guards.
+
+After each uncertain pair, exact-instance SDK idle/queue-zero permitted normal
+reconciliation and normal unload. The final batch boundary had no loaded models
+or reservations, 19.115 GiB RAM and 7.318 GiB VRAM, with saved settings unchanged.
+The batch is explicitly superseded before CPU-heavier and duplicate-base
+placements. These unrun candidates are operator omissions, not observed failures.
+Next candidates redistribute some 27B weight toward GPU and review Q8 KV/batch
+placement; no automatic timeout, route or policy change is implied.
+
+A new private native-pressure protocol passed 13 pure checks and two controlled
+installed-native tests in 63.536 seconds. Baseline and candidate each completed
+and replayed two automatic replacements, retained both correction queries, and
+preserved main Off/output 2048; altered native instructions failed before summary
+dispatch. The initial instrumentation/fixture failures remain preserved. Providers
+were simulated. No actual-model target-window pressure result is claimed.
+
 ## Outstanding evidence
 
-Safer 128K/two baselines for Q8, BF16 and both exact 27B variants precede further
-heavy-model expansion. Four-request frontiers, larger one-slot references,
+Reviewed 128K/two Q8/27B tuning and BF16 one-slot fallbacks precede further
+heavy-model conclusions. Four-request frontiers, larger one-slot references,
 matched 128K/256K comparisons, remaining native policy/compaction quality,
 final checks, exact initial-Q8 restoration and normal dev/main release remain
 pending. No all-model capacity recommendation is established. Saved profiles,
