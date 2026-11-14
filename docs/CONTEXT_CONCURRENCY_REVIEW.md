@@ -244,8 +244,8 @@ finals results, give me deatiled report".
   Near-full inputs 126441/126401/126445/126419 completed in 1564.275 seconds with
   verified four-slot overlap. Six physical cells qualified; the sustained cell
   retained an outside-reservation flag. Strict citations failed throughout.
-  Overall seven-stage qualification remains incomplete, and native quality is
-  pending. The loaded allocation is retained idle for the next reviewed test.
+  Overall seven-stage qualification remains incomplete. The retained allocation
+  subsequently supplied the native continuation below, then was normally unloaded.
 - Reservation race fix 621b85c is merged locally as 2caef78. Fourteen focused
   checks passed; lstat-confirmed disappearance no longer invents an unknown row.
   Existing uncertainty stays protected. This does not prove the historical
@@ -261,9 +261,36 @@ finals results, give me deatiled report".
   qualification false. Eight Task1 snapshots matched explicit scopes/usage,
   generated assistant replay passed for all four sessions, both phases certified
   four backend slots, and cleanup/source/configuration checks passed. This
-  leaves full-window native pressure and the other model frontiers outstanding.
+  establishes modest native-history coverage, not full-window occupancy.
+- Real Q6 baseline/candidate pressure comparisons at source 344b8ee completed
+  two durable automatic replacements per arm at each logical window 32K/128K/256K.
+  Explicit native identities, matching summary/wire hashes and fresh-launch
+  replay prove durable replacement; context accounting remains estimated.
+  Baseline/candidate exact query scores were 10/13 versus 11/13 at 32K;
+  11/13 then 10/13 versus 11/13 then 9/13 at 128K; and 11/13 versus 10/13 at
+  256K. Original wording/formatting failures remain. Both 128K second-query
+  citation errors occurred despite correct locators in summaries/admitted
+  requests; all four 256K citations were correct. The candidate remains unadopted.
+- All 88 main requests across those comparisons explicitly used Off and reported
+  zero reasoning; auxiliary summaries retained native defaults and positive
+  reported reasoning. The 256K guard evicted 3651 individual samples while
+  retaining all-time minima and sticky errors; no probe errors occurred.
+- Grader confinement 481f972 is integrated as 91fc; bounded fresh completion
+  receipts 558b39b are integrated as 12f33a8. Nineteen focused sandbox checks passed.
+  Host-private paths/network remain unavailable to independent test execution;
+  OS exit zero alone is insufficient. No deliberate interpreter/unittest
+  monkeypatching resistance is claimed. Native permission controls remain intact.
+- At 91fc, 596 default tests passed (504 active/92 skips), 61.766 seconds,
+  following a preserved setup failure and successful isolated 0.078-second rerun.
+  Controlled native 43 checks passed in 228.905 seconds; browser three passed
+  in 37.633 seconds. At 12f33a8, fresh 600 discovery passed (508 active/92 skips),
+  61.677 seconds, and the affected native edit/receipt flow passed in 3.168 seconds.
+  Root temporarily unloaded models for controlled checks, then normally reloaded
+  the matched Q6 256K/two configuration for the queued policy comparison, with
+  saved settings unchanged. Latest private ledger v6 has 116 rows: 59 load
+  operations (58 started/one reuse) and 57 cells.
 - Remaining all-model coverage, higher/other-model four-request frontiers,
-  live native policy and
-  compaction quality, final report/checks, exact original-Q8 restoration and normal
+  real native tool-policy comparison and remaining model quality, final report,
+  exact original-Q8 restoration and normal
   dev/main release remain required. No benchmark allocation was saved as a default.
   See docs/benchmarks/context-concurrency-2026-11-14.md for completed evidence.

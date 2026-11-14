@@ -375,7 +375,8 @@ installed-native tests in 63.536 seconds. Baseline and candidate each completed
 and replayed two automatic replacements, retained both correction queries, and
 preserved main Off/output 2048; altered native instructions failed before summary
 dispatch. The initial instrumentation/fixture failures remain preserved. Providers
-were simulated. No actual-model target-window pressure result is claimed.
+were simulated; those checks establish lifecycle plumbing. The real Q6 pressure
+comparisons below provide separate actual-model evidence.
 
 ## Completed Q8 128K/two tuning
 
@@ -546,9 +547,102 @@ sources. The independent audit is fingerprinted as
 Actual inputs were about 12.4K to 13.2K; this measures modest native histories
 and does not establish full-window native occupancy or compaction retention.
 
+## Real repeated native pressure at 32K, 128K and 256K
+
+All three Q6 comparisons used source 344b8ee and the same physical 262144/two
+allocation. Baseline and candidate each completed two distinct durable automatic
+replacements at each logical window. Native compaction IDs, matching native
+summary/wire-output hashes, guarded estimate declines, replacement-generation
+growth and replay from a different launch UUID establish the proof. No manual
+compact fallback occurred. Counts remain native estimates; these are not proofs
+that every provider request filled its entire declared window.
+
+| Logical budget | Baseline native estimated before/after | Candidate native estimated before/after | Provider admissions per arm |
+| --- | --- | --- | --- |
+| 32768 | 26560 to 13725; 26560 to 8506 | 26560 to 13773; 26560 to 8545 | 13 (11 main, two summaries) |
+| 131072 | 105203 to 33225; 105203 to 26196 | 105203 to 33340; 105203 to 26183 | 15 (13 main, two summaries) |
+| 262144 | 210061 to 60139; 210061 to 52199 | 210061 to 60219; 210061 to 52164 | 22 (20 main, two summaries) |
+
+| Logical budget | Baseline exact query scores / formatting | Candidate exact query scores / formatting |
+| --- | --- | --- |
+| 32768 | 10/13, 10/13; both whole JSON fences | 11/13, 11/13; both whole JSON fences |
+| 131072 | 11/13, 10/13; both strict JSON | 11/13 strict JSON, 9/13 whole JSON fence |
+| 262144 | 11/13, 11/13; both strict JSON | 10/13 whole JSON fence, 10/13 strict JSON |
+
+At 32K, mismatches concerned canonical patch/test/work strings. At 128K,
+query-two citation outputs became parser.py:7 in baseline and parser.py:0 in
+candidate. Both native summaries still retained the exact source locator and
+distinct tool evidence ID, and their exact text reached the admitted query.
+These errors are answer-time citation misassignments despite available evidence,
+not demonstrated literal summary erasure. At 256K all four citations and evidence
+IDs were correct. Baseline mismatched test_state/pending_work wording; candidate
+also mismatched patch_state. Relevant applied/test-pending/work language often
+survived, but no posthoc grade promotion is made. Original strict failures remain;
+the additional retention directive is unadopted. A single model and two cycles
+per window do not establish a reliable candidate benefit or other-model quality.
+
+All 88 main requests explicitly sent Off/none and reported zero reasoning tokens.
+The 12 auxiliary native summaries omitted reasoning/budget fields and reported
+positive reasoning tokens: baseline/candidate 275/416 versus 271/265 at 32K,
+180/167 versus 331/252 at 128K, and 283/373 versus 275/351 at 256K. Main Off
+therefore does not imply auxiliary summary Off; omitted settings do not identify
+a particular provider-default mode. Each arm stayed within its 24-admission cap.
+
+| Logical budget | Guard minimum free RAM bytes | Guard minimum free GPU bytes |
+| --- | --- | --- |
+| 32768 | 3773030400 | 2192572416 |
+| 131072 | 3509645312 | 2184183808 |
+| 262144 | 2863505408 | 2184183808 |
+
+Each final guard confirmed normal cleanup, exact instance/settings preservation,
+idle/queue zero, empty reservations and unchanged saved configuration/source.
+The 256K half-second sampler recorded zero probe errors and retained 4096 rows,
+evicting 3651 earlier rows. All-time minima and sticky breach/error state update
+before deque eviction. Those minima remain evidence across all 7747 samples;
+evicted individual rows and between-probe dips cannot be reconstructed.
+
+Independent private audit SHA-256 fingerprints are
+`97706239c398e81760f3b2abcf61e67e604ff1d2fc509bae4001b296dd8ae5b7`
+(32K), `f783dcf16b07927af74b0f02e81abce52d844ba33f2e1bcc89e352c5cf237ea9`
+(128K), and `d70cba60bb6756e8a572dad5bcea69a4e3ee6e0d1971ffc3a42daa3f3f4b4e33`
+(256K). Full prompts, native histories and reasoning remain private.
+
+## Independent grader confinement and final code checks
+
+Confinement 481f972, integrated as 91fc, replaces host-root exposure with an
+empty-root sandbox, required Python/system libraries and a read-only snapshot
+containing the bounded owned regular candidate plus canonical checked-in tests.
+Symlink/hardlink/FIFO/oversized inputs and unsafe scope fail closed; host private
+paths and networking are unavailable. Native command completion must succeed
+before independent execution. Native permissions are unchanged.
+
+Completion-receipt follow-up 558b39b, integrated as 12f33a8, requires both actual
+exit zero and exactly one fresh, well-typed four-test-success receipt within
+16 KiB of captured stdout. Premature zero exits, malformed/duplicate/wrong receipts
+and output overflow fail. This finite grader does not claim protection against
+deliberate interpreter or unittest monkeypatching. Fifteen initial and four
+follow-up focused sandbox checks passed; original evaluation reports are unchanged.
+
+At 91fc, fresh default discovery passed 596 tests (504 active passes and
+92 expected opt-in skips) in 61.766 seconds. The initial setup-cancellation
+failure remains recorded; its isolated rerun passed in 0.078 seconds before the
+fresh full pass. Controlled acceptance passed 43 native checks in 228.905 seconds
+and three browser checks in 37.633 seconds. At 12f33a8, fresh default discovery
+passed 600 tests (508 active passes, 92 expected skips) in 61.677 seconds. The
+affected controlled native scoped-edit/frozen-four-test receipt flow passed in
+3.168 seconds after the Python-only follow-up. Its log SHA-256 is
+`a158bd8ac384df417b8d8c910c71cc192a0373b21c80532735195f6f9303c353`;
+the 600-test log is
+`33e2a458ee040b150f4641ebbbbfcbefaebc011a2ef8275d118b5c546b15e88a`.
+Root temporarily unloaded benchmark models for these controlled checks on
+2026-11-14, then normally reloaded the same complete Q6 256K/two SDK configuration
+for the queued policy comparison, with saved configuration unchanged. Remaining
+model/policy trials, exact original-Q8 restoration and release remain outstanding.
+No benchmark allocation became a saved default.
+
 ## Evidence inventory checkpoint
 
-The offline v5 snapshot contains 115 rows: 57 started load jobs, one verified reuse
+The offline v6 snapshot contains 116 rows: 58 started load jobs, one verified reuse
 and 57 validated direct-backend capacity cells. Seven requested/resolved model
 mismatches remain explicit. No input was rejected or pending during export.
 Historical unknown and cleanup flags retain their original capture-time meaning;
@@ -556,8 +650,10 @@ Historical unknown and cleanup flags retain their original capture-time meaning;
 pre-request instrumentation refusal has no capacity report and is not counted
 as a measured cell.
 
-The private snapshot is `attempt-ledger-current-draft-v5.csv`, SHA-256
-`647c91899ec380b3b0f52f9b7217da599247c29ebb1e0b7df21dfad5533140b5`.
+The private snapshot is `attempt-ledger-current-draft-v6.csv`, SHA-256
+`a6ff587080e2d506f1898c0d0273cc986204b420ee0b13fd5dd48fd1183ecf9f`.
+Its 59 load operations and 57 capacity cells exclude the separate native
+continuation/pressure reports; these are inventory counts, not passing-test counts.
 Its metadata retains source fingerprints and the six-descriptor/five-weight
 distinction. Export and validation made no SDK, host-resource or model calls.
 The snapshot is unfinished evidence inventory, not a current-state inspection or
@@ -573,10 +669,11 @@ Existing worker/case durations and all earlier snapshots remain unchanged.
 
 Q8 192K/256K expansion, remaining 27B/BF16 target-window work and one-slot
 fallbacks precede further heavy-model conclusions. Four-request frontiers,
-larger one-slot references, matched 128K/256K comparisons, remaining native
-policy/compaction quality,
-final checks, exact initial-Q8 restoration and normal dev/main release remain
-pending. No all-model capacity recommendation is established. Saved profiles,
+larger one-slot references, matched capacity comparisons, real native tool-policy
+comparison and remaining model quality still require work. The Q6 pressure
+comparisons above are complete with original strict failures; they do not finish
+all-model coverage. Final report/checkpoint updates, exact initial-Q8 restoration
+and normal dev/main release remain pending. No all-model capacity recommendation is established. Saved profiles,
 compaction policy and automatic tool expiry remain unchanged.
 
 Private originals are under `.git/qode-maintenance/20261114T035005Z-context-concurrency`;

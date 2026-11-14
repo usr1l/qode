@@ -78,9 +78,10 @@ constraints and isolation. Checkpoint1 follow-ups took 24.059/23.804
 client seconds versus checkpoint0's 159.068/224.571. Backend prompt work was
 200/196 tokens versus 12632/12634. Provider cache-hit counts were unavailable.
 These roughly 12.6K-input samples do not establish full 128K capacity; one
-checkpoint remains the balanced default. Policy-comparison and actual native
-128K/256K compaction trials remain outstanding. Compaction policy and automatic
-tool expiry are unchanged; no benchmark settings became saved defaults.
+checkpoint remains the balanced default. Completed Q6 pressure comparisons at
+32K/128K/256K are recorded below; policy comparison and remaining model quality
+are still outstanding. Compaction policy and automatic tool expiry are unchanged;
+no benchmark settings became saved defaults.
 
 The conservative 128K/two follow-up is also explicitly superseded after normal
 recovery. BF16 .75 crossed RAM during short work; .8125 completed its short pair
@@ -143,13 +144,14 @@ dangling entries remain unknown. Eight new and six existing focused checks passe
 This does not establish the historical outside-reservation flag's cause. Fresh
 required checks at 2caef78 passed 581 tests (489 passes, 92 expected opt-in skips)
 in 60.938 seconds, plus Python compilation, Node model-service behavior, Bash
-syntax and whitespace checks. Applicable post-fix native/browser checks and
-remaining live evaluations are still pending. Distill is retained idle at its measured
-128K/four allocation for separately reviewed native tests; initial-Q8 restoration
-is still pending.
+syntax and whitespace checks. Later native/browser and grader verification are
+recorded below. Distill's retained allocation supplied the native continuation
+recorded below, then was normally unloaded. Initial-Q8 restoration and remaining
+live evaluations are still pending.
 
-The latest offline evidence inventory contains 115 rows: 57 started load jobs,
-one verified reuse and 57 validated capacity cells. Export validation found no
+The latest offline v6 evidence inventory contains 116 rows: 58 started load jobs,
+one verified reuse and 57 validated capacity cells. Fourteen selected separate
+recovery receipts preserve captured boundaries. Export validation found no
 rejected or pending inputs. These counts preserve failed and historical unknown
 outcomes; they do not establish current host state or count the Medium capture
 refusal as a measured cell.
@@ -167,7 +169,51 @@ All eight Task1 snapshots matched explicit scopes/usage, all four generated
 assistant histories replayed, and both phases certified four occupied slots.
 Outer minima were 2946543616 RAM/1792016384 GPU bytes. Normal cleanup confirmed
 idle/queue-zero/no reservations and unchanged source/configuration. This is
-modest-history coverage; real target-window compaction remains pending.
+modest-history coverage; it does not establish full-window native occupancy.
+
+Real Q6 pressure comparisons at source 344b8ee completed two durable automatic
+replacements per arm at each of 32K, 128K and 256K logical budgets, using the
+same 256K/two physical allocation. Fresh-launch replay, explicit native identities
+and native summary/wire hashes support the proof. Accounting remains estimated.
+At 32K, baseline queries matched 10/13 fields and candidate 11/13, all fenced.
+At 128K, baseline matched 11/13 then 10/13 (strict JSON); candidate matched 11/13
+then 9/13 (second fenced). The wrong final citations, parser.py:7 and parser.py:0,
+appeared in query responses despite exact locators surviving both summaries and
+admitted requests. This is answer-time citation misassignment, not demonstrated
+summary erasure. At 256K, baseline matched 11/13 twice (strict JSON), candidate
+10/13 twice (first fenced), and all four citations/evidence IDs were correct.
+Original grades remain failed; the additional retention directive is unadopted.
+
+Across these comparisons, 88 main requests explicitly used Off and reported zero
+reasoning tokens. Twelve auxiliary native summaries omitted reasoning/budget
+fields and reported positive reasoning tokens. Main Off does not imply summary
+Off. Normal cleanup confirmed unchanged identity/settings, idle/queue zero and
+no reservations. The 256K guard retained all-time minima of 2863505408 RAM and
+2184183808 GPU bytes, with zero probe errors. It evicted 3651 individual rows
+from its bounded 4096-row deque; minima and sticky errors update before eviction.
+This preserves the minima, not the evicted rows or evidence between samples.
+
+Independent grader confinement 481f972 was integrated as 91fc: an empty-root
+sandbox exposes required Python/system libraries and a read-only snapshot with
+canonical tests, without host private paths or network access. Completion-receipt
+follow-up 558b39b was integrated as 12f33a8. Actual exit zero and a unique fresh,
+well-typed four-test-success receipt within 16 KiB are required. Premature exit
+zero no longer passes. Deliberate interpreter/unittest monkeypatching remains
+outside this finite grader's guarantees. Nineteen focused sandbox checks passed
+(15 initial and four follow-up); native permissions remain unchanged.
+
+At 91fc, fresh default discovery passed 596 tests (504 active, 92 expected
+opt-in skips) in 61.766 seconds after a preserved setup-cancellation failure,
+a successful isolated rerun in 0.078 seconds and the fresh pass. Controlled
+acceptance passed 43 native checks in 228.905 seconds and three browser checks
+in 37.633 seconds. At 12f33a8, fresh discovery passed 600 tests (508 active,
+92 expected skips) in 61.677 seconds; the affected native scoped-edit/frozen-four-
+test completion-receipt flow passed in 3.168 seconds. Those grader changes were
+Python-only; the affected native flow was repeated after the follow-up. Root
+temporarily unloaded benchmark models for the controlled checks on 2026-11-14,
+then normally reloaded the same full Q6 256K/two SDK configuration for the queued
+policy comparison, without saving configuration changes. Remaining model/policy
+trials, final report, exact initial-Q8 restoration and dev/main release are pending.
 
 See [the evolving benchmark report](benchmarks/context-concurrency-2026-11-14.md)
 for completed evidence and limitations. Original reports/logs/settings backups

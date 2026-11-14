@@ -624,7 +624,12 @@ value inside a code fence or an explanation still fails the overall case when
 the requested format is violated. Interrupted cases keep collected observations.
 Native bash exit zero normally omits an exit marker; the scoped-edit grader
 recognizes the pinned renderer's completion contract and separately requires the
-independent frozen tests. Reports identify this parsed-render observation basis.
+independent frozen tests. Independent checks copy the bounded candidate into a
+read-only fixture with canonical tests; the sandbox hides host private paths and
+isolates networking. Exit zero alone does not establish test completion: a fresh,
+bounded completion receipt must confirm all four tests succeeded. This finite
+grader does not claim protection against deliberate interpreter or unittest
+monkeypatching. Reports identify the parsed native-render observation basis.
 The [live Q8 trial record](docs/benchmarks/foundation-adoption-2026-11-13.md)
 documents strict-format failures, request-cap exhaustion, compaction retention
 limits and the difference between observed speed and completed task performance.
@@ -654,6 +659,14 @@ no automatic retry. Incomplete answers leave isolation unverified unless a
 foreign fixture marker was actually observed. The evolving
 [context/concurrency report](docs/benchmarks/context-concurrency-2026-11-14.md)
 separates physical measurements, strict task quality and native-agent coverage.
+Real Q6 baseline/candidate pressure trials completed two durable automatic
+compactions per arm at 32K, 128K and 256K logical budgets. Original strict
+wording/formatting failures remain. At 128K, wrong final citations appeared despite
+the correct locator surviving summaries and admitted requests; all four 256K
+query citations were correct. The candidate remains unadopted. These estimated
+pressure measurements do not establish full-window occupancy or every model's
+quality. Remaining model/policy trials, original-setting restoration and release
+are still pending; benchmark allocations did not become saved defaults.
 
 See [the foundation controls and coverage](docs/FOUNDATION.md) and
 [skill prerequisite metadata](docs/SKILL_PREFLIGHT.md). Explicit
