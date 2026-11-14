@@ -1,6 +1,75 @@
 # Qode: current handoff
 
-Updated 2026-11-13. Verify Git and live service state before relying on observations.
+Updated 2026-11-14. Verify Git and live service state before relying on observations.
+
+## Context/concurrency redesign and testing in progress, 2026-11-14
+
+The accepted work checklist is [CONTEXT_CONCURRENCY_REVIEW.md](CONTEXT_CONCURRENCY_REVIEW.md).
+Integration is on feat/context-concurrency-2026-11-14 in an isolated worktree;
+this work is not yet released to dev/main. Primary checkout edits, paused
+scripts/dev_runtime, dependency symlinks, user settings, native histories and
+running interfaces remain preserved. Only root performs real model operations.
+
+New chats use Auto with ordinary read/search/edit/command tools immediately
+available and optional groups discovered on demand. Existing chats retain their
+prior policies; manual choices stay under Advanced. Model-aware reasoning labels
+distinguish provider default from adaptive selection, and budget presets track
+total output. Configured context/parallel limits stay separate from unmeasured
+activity and unverified full per-chat capacity. Tool inspection/reset and native
+skill listing/checking have terminal and authenticated web paths. Permissions,
+native compaction policy and history ownership remain unchanged.
+
+`qode harness capacity` is a separate explicit backend evaluator. Planning is
+offline. Live execution uses the loaded model and coordinated parallel relays,
+distinct seeded inputs, final provider token accounting, backend overlap evidence
+and memory floors. It never loads a model or saves profiles. The versioned reader
+rejects contradictory verification labels, overlap numbers and memory measurements.
+Fixture v2 states citation format explicitly; original failed v1 records remain
+unchanged. Native scoped-edit grader suite 4 recognizes the pinned bash renderer's
+omitted exit-zero marker while still requiring independent frozen tests.
+
+Fresh default discovery passed 554 tests: 462 active passes, 92 expected opt-in
+skips, zero failures/errors, 56.951 seconds. Python compilation, Node model-service
+behavior, Bash syntax and whitespace passed. Three affected skill native/browser
+checks passed in 10.687 seconds. Later capacity changes passed 33 focused tests;
+final numerical-reader checks passed another 14 contract tests. Coverage and
+callback-failure follow-ups passed 37 focused tests, preserving settled exchanges
+and checkpointing instrumentation failures before stopping. Final full
+integration verification remains required. Native acceptance uses an isolated
+fresh pinned DeepSeek 0.2.1-rc.5 runtime, not the user's installed runtime.
+
+The first Q6 128K/two near-full pair processed 127440/127404 input tokens and
+retained all requested markers, correction and constraints. Its extra `Source `
+citation prefix failed strict grading, as in the short case. The next request
+crossed the RAM floor; its uncertain reservation was retained until SDK idle
+allowed normal reconciliation/unload. The temporary options had omitted explicit
+cache0/retention-off settings. That original allocation is not accepted as stable.
+
+A corrected Q6 allocation uses separate Q8 GPU KV, ratio .16, 512/512 batches,
+retention off, zero checkpoints and `--cache-ram 0`. SDK settings and actual backend
+arguments agree. One near-full reference completed at 127406 input tokens in
+354.245 client seconds, minimum 4.316 GiB free RAM and 1.471 GiB VRAM. Its sole
+incorrect field was the same citation prefix. The corrected pair then completed
+127432/127441 input tokens in 736.419 client seconds, minimum 4.604 GiB RAM and
+1.412 GiB VRAM, with two backend slots and 582.455 backend seconds of overlap.
+Both retained the tested markers/facts/constraints; strict citations retained the
+same prefix error. Idle, empty reservations and unchanged settings/source were
+confirmed. Sustained/asymmetric workloads and higher-context/four-request frontiers remain
+pending, as do the five other models' live coverage. The initial 32768/Q8 loaded
+settings still require restoration; no benchmark setting was saved as a default.
+
+Read-only runtime audit found llmster 0.0.25 build 1, pinned SDK 2.0.0 and an
+active CUDA AVX2 llama.cpp backend 2.41.0. Backend and client clocks disagree;
+their durations remain separate. The private compaction comparison uses native
+transactions and a launch-only retention clarification; it does not change policy
+defaults. Controlled baseline/candidate round trips passed; an altered native
+instruction was rejected before summary dispatch, with the exact failure retained
+in native events. These simulated summaries establish no model retention result.
+Real native comparison and policy comparison have not run.
+
+See [the evolving benchmark report](benchmarks/context-concurrency-2026-11-14.md)
+for completed evidence and limitations. Original reports/logs/settings backups
+remain private under .git/qode-maintenance/20261114T035005Z-context-concurrency.
 
 ## Foundation adoption and live evaluator follow-up, 2026-11-13
 

@@ -154,9 +154,25 @@ finals results, give me deatiled report".
   retention true and cache override disabled. The old allocation is not a stable
   accepted profile. A corrected explicit cache0/retention-off/checkpoint0 candidate
   is loading; repeated long-input stability and references must be rerun.
+- Corrected cache0/retention-off/checkpoint0 Q6 completed a one-request reference
+  (127406 input, 354.245 client seconds) and a two-request near-full pair
+  (127432/127441 inputs, 736.419 client seconds), with safe resource minima and
+  normal idle/empty-reservation cleanup. The citation prefix remains the sole
+  strict incorrect field; physical coverage is separate from that task failure.
+- Review fixes committed 27d0222 and 32a4bae are integrated: verified reports need
+  numerical overlap/memory consistency, exact fixture-index coverage and no
+  unsafe outcome flags. Callback errors preserve completed evidence, checkpoint
+  instrumentation failure and stop later workloads. Latest focused suite: 37
+  tests passed. Controlled native compaction baseline/candidate round trips and
+  an altered-instruction fail-closed check passed; no real native comparison yet.
+- Six-model short screen is active in the private matrix-runs/six-model-screen-2
+  journal. Q6 and distill short pairs completed; three initial Q8 placements
+  crossed the VRAM floor. The first batch's preflight None-estimate error occurred
+  before mutation and is preserved separately. Normal cancellation/recovery state
+  was checked before each explicit advancement. Screening is not full occupancy.
 - All-model coverage,
   higher-context/four-request frontiers, sustained/asymmetric work, native live
   quality gates, final report/checks, restoration and release remain pending.
-  The current Q6 128K/two allocation is temporary; restore the exact original
+  All benchmark allocations are temporary; restore the exact original
   Q8 allocation before completion. See the evolving benchmark report under
   docs/benchmarks/context-concurrency-2026-11-14.md for completed evidence.

@@ -132,7 +132,7 @@ is not decode throughput. In the operator wrapper the wall-clock duration was
 810.075 seconds versus 781.647 monotonic seconds, including preparation/cleanup;
 these observed clock differences limit precise cross-clock speed comparisons.
 
-## Outstanding evidence
+## Repeated-use failure of the initial profile
 
 The next one-request follow-up hit the RAM floor at 723804160 bytes before any
 answer. It is an infrastructure/cancellation failure, not a completed reference.
@@ -148,9 +148,54 @@ records do not isolate its cause. A corrected retention-off/cache0/checkpoint0
 candidate is a distinct tuned configuration and requires fresh long-input checks.
 The original failed reports remain unchanged.
 
-Corrected Q6 loading is active. Sustained and
-asymmetric work, remaining references, higher-context/four-request frontier searches, the five
-other eligible models, live native policy comparison and citation retention,
+## Corrected Q6 reference
+
+The corrected profile retains separate Q8 GPU KV, ratio .16, 512/512 batches and
+temperature .1, with retention off, zero checkpoints and an explicit cache-ram0
+override. Read-only process arguments confirm cache0, checkpoint0, parallel2,
+262144 total backend context, 512/512 batches, 12 threads and five GPU layers.
+SDK metadata and backend allocation agree on two 131072-token contexts.
+
+| Active requests | Reported inputs | Client cell seconds | Minimum free RAM / VRAM | Strict outcome |
+| --- | --- | --- | --- | --- |
+| 1 | 127406 | 354.245 | 4.316 / 1.471 GiB | Citation prefix incorrect; other seven fields correct |
+| 2 | 127432 / 127441 | 736.419 | 4.604 / 1.412 GiB | Same citation-prefix failure in both; other seven fields correct |
+
+Both reserve 1024 output tokens, report zero reasoning tokens and complete their
+exchanges with idle, queue zero and no reservations. Two-request overlap was
+582.455 backend seconds. Client first-text delays were approximately 254 seconds
+for one request and 258/641 seconds for the pair. Provider cache counts remain
+unreported. These are distinct-input samples, not a warm-history or repeated-run
+speed claim. The pair's end-to-end duration includes both large prefills and
+output; it must not be labeled decode throughput. A subsequent short pair also
+completed within the memory floors under the corrected profile.
+
+Runtime audit identified llmster 0.0.25 build 1, SDK 2.0.0 and the sole active
+CUDA AVX2 llama.cpp backend executable 2.41.0. Native acceptance remains pinned
+DeepSeek 0.2.1-rc.5. Client/backend clock limitations continue to apply.
+
+## Initial six-model screen in progress
+
+Screening performs only short requests and explicitly leaves full-window
+coverage false. Q6 and the 9B distill completed two-request screens with backend
+overlap and resource/accounting checks. Strict correctness failed for Q6; the
+distill also failed exact formatting. This establishes no distill full-window
+result. Three initial Q8_K_XL candidates crossed the VRAM floor; their normal
+cancellations left no loaded instance. One delayed cleanup required explicit
+reconciliation after settled load/unload plus SDK and REST absence were verified.
+The two 27B variants and BF16 are next; additional balanced Q8 placement remains
+necessary before drawing a model limit.
+
+The first batch invocation stopped before model mutation on an operator-script
+preflight bug: a reused matching instance has no estimate. The None handling was
+corrected; its original journal/log remains unchanged and a new run was started.
+These orchestration failures are distinct from hardware or model-quality results.
+
+## Outstanding evidence
+
+Sustained/asymmetric work, remaining references, higher-context/four-request
+frontiers, the remaining models' long-input coverage, live native policy
+comparison and citation retention,
 final checks, exact baseline restoration and normal dev/main release remain
 pending. No all-model capacity recommendation is established yet.
 

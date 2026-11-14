@@ -153,6 +153,12 @@ failure/cancellation and durable progress. Backend tokenizer/template accounting
 has not been validated for production admission; counts remain explicitly
 estimated. Experimental wire-counting fixtures were not promoted to defaults.
 
+Native summary generation has its own request options. The current compaction
+path does not apply the main chat request's reasoning override or budget to
+that auxiliary request. A chat set to Off therefore does not establish summary
+Off. Observe the actual summary payload and reported usage when testing retention;
+the summary's output allowance remains shared with any provider reasoning.
+
 `/tools-reset` explicitly deactivates discovered groups at an idle boundary,
 preserving discovery and explicit task catalogs. Active/unfinished turns, queued
 work and pending tool calls block changes. Automatic expiry remains disabled.
