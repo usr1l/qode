@@ -119,9 +119,21 @@ module.exports.LMStudioClient = class {
         self.assertEqual(plan['minimum_prompt_tokens'], int(.97 * (131072 - 1024)))
         for arguments in ({'context_tokens': True}, {'context_tokens': 131072.0}, {'concurrency': True},
                           {'concurrency': 3}, {'output_tokens': False}, {'output_tokens': 16385},
-                          {'fill_fraction': True}, {'fill_fraction': float('nan')}, {'fill_fraction': .99}, {'workload': 'other'}):
+                          {'fill_fraction': True}, {'fill_fraction': float('nan')}, {'fill_fraction': .99}, {'workload': 'other'},
+                          {'reasoning_effort': None}, {'reasoning_effort': True}, {'reasoning_effort': 'none'},
+                          {'reasoning_effort': []}):
             with self.subTest(arguments=arguments), self.assertRaises(ValueError):
                 capacity.capacity_plan(**arguments)
+
+    def test_reasoning_plan_keeps_provider_default_unknown_and_defers_explicit_capability_check(self):
+        default = capacity.capacity_plan()['reasoning']
+        self.assertEqual(default['requested'], 'auto')
+        self.assertEqual(default['effective'], 'provider-default-unknown')
+        self.assertIsNone(default['wire_value'])
+        explicit = capacity.capacity_plan(reasoning_effort='off')['reasoning']
+        self.assertEqual(explicit['requested'], 'off')
+        self.assertIsNone(explicit['effective'])
+        self.assertEqual(explicit['validation'], 'pending-loaded-capabilities')
 
     def test_fixtures_are_distinct_and_grade_corrections_citations_and_isolation(self):
         first = make_fixture('seed', 'near-full', 0, filler_units=20)
@@ -322,10 +334,12 @@ class CapacityHTTPTests(unittest.TestCase):
                 'identity_basis': 'explicit-request-id'} for row in case['requests']],
             'events': sorted(self.events, key=lambda row: row['time_ms'])}
 
-    def run_case(self, backend_evidence=None):
-        plan = capacity.capacity_plan(workload='short')
+    def run_case(self, backend_evidence=None, *, reasoning_effort='auto'):
+        plan = capacity.capacity_plan(workload='short', reasoning_effort=reasoning_effort)
+        current = capacity._identity(self.manager, self.config)
+        plan['reasoning'] = capacity._resolve_reasoning(self.manager, current, reasoning_effort)
         with patch.object(capacity, 'RESOURCE_INTERVAL', .01):
-            return capacity._run_case(self.config, capacity._identity(self.manager, self.config), plan, 'short', 'fixture', self.manager, None,
+            return capacity._run_case(self.config, current, plan, 'short', 'fixture', self.manager, None,
                 backend_evidence, relay_factory=lambda config: ModelRelay(config, models=self.manager),
                 artifact_dir=Path(self.config.state_dir))
 
@@ -344,6 +358,71 @@ class CapacityHTTPTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(answer.read_bytes()).hexdigest(), request['artifacts']['answer']['sha256'])
         self.assertEqual({row['user'] for row in self.received}, {row['request_id'] for row in case['requests']})
         self.assertTrue(all('tools' not in row and 'reasoning_effort' not in row for row in self.received))
+        self.assertTrue(all(action in ('snapshot', 'processing') for action, _ in self.adapter.calls))
+
+    def test_explicit_off_uses_actual_loaded_binary_capability_and_wire_none(self):
+        case = self.run_case(self.backend_evidence, reasoning_effort='off')
+        self.assertEqual(case['status'], 'verified')
+        self.assertTrue(all(payload['reasoning_effort'] == 'none' for payload in self.received))
+        for request in case['requests']:
+            self.assertEqual(request['reasoning']['requested'], 'off')
+            self.assertEqual(request['reasoning']['effective'], 'off')
+            self.assertEqual(request['reasoning']['validation'], 'actual-loaded-rest-capabilities')
+            self.assertEqual(request['request_settings']['reasoning_effort'], 'none')
+
+    def test_explicit_on_maps_to_existing_medium_wire_value(self):
+        case = self.run_case(self.backend_evidence, reasoning_effort='on')
+        self.assertEqual(case['status'], 'verified')
+        self.assertTrue(all(payload['reasoning_effort'] == 'medium' for payload in self.received))
+        self.assertTrue(all(request['reasoning']['effective'] == 'on' for request in case['requests']))
+
+    def test_explicit_graded_reasoning_is_not_inferred_from_model_label(self):
+        descriptor = self.manager.backend.models[0]
+        descriptor['capabilities']['reasoning'] = {'allowed_options': ['off', 'low', 'high'], 'default': 'high'}
+        current = capacity._identity(self.manager, self.config)
+        self.assertEqual(capacity._resolve_reasoning(self.manager, current, 'low')['wire_value'], 'low')
+        self.assertEqual(capacity._resolve_reasoning(self.manager, current, 'high')['wire_value'], 'high')
+        for requested in ('on', 'medium', 'max'):
+            with self.subTest(requested=requested), self.assertRaisesRegex(ValueError, 'does not advertise'):
+                capacity._resolve_reasoning(self.manager, current, requested)
+        descriptor['capabilities'] = {}
+        with self.assertRaisesRegex(ValueError, 'provider default only'):
+            capacity._resolve_reasoning(self.manager, current, 'off')
+        self.assertEqual(self.received, [])
+
+    def test_auto_never_requires_a_reasoning_inventory_probe(self):
+        with patch.object(self.manager, 'inventory', side_effect=AssertionError('Auto must remain unchanged')):
+            selection = capacity._resolve_reasoning(self.manager, identity(), 'auto')
+        self.assertIsNone(selection['wire_value'])
+        self.assertEqual(selection['effective'], 'provider-default-unknown')
+
+    def test_unsupported_explicit_loaded_choice_never_dispatches_or_shapes_input(self):
+        with patch.object(capacity, 'ModelManager', return_value=self.manager), \
+                patch.object(capacity, '_run_case') as run, redirect_stdout(io.StringIO()), \
+                self.assertRaisesRegex(ValueError, 'does not advertise'):
+            capacity.evaluate_capacity(self.config, reasoning_effort='high', execute_live=True,
+                token_counter=lambda _messages: self.fail('Unsupported reasoning must not prepare input'))
+        run.assert_not_called()
+        self.assertEqual(self.received, [])
+
+    def test_reasoning_resolution_requires_the_actual_instance_descriptor(self):
+        current = capacity._identity(self.manager, self.config)
+        current['model_key'] = 'different-descriptor'
+        with self.assertRaisesRegex(ValueError, 'Cannot match'):
+            capacity._resolve_reasoning(self.manager, current, 'off')
+
+    def test_live_report_records_requested_and_resolved_reasoning_without_saving_settings(self):
+        completed = {'case_id': 'case', 'workload': 'short', 'status': 'unverified', 'requests': request_rows()}
+        with patch.object(capacity, 'ModelManager', return_value=self.manager), \
+                patch.object(capacity, '_run_case', return_value=completed) as run, redirect_stdout(io.StringIO()):
+            self.assertEqual(capacity.evaluate_capacity(self.config, workload='short', reasoning_effort='off', execute_live=True), 1)
+        call = run.call_args
+        self.assertEqual(call.args[1]['reasoning_selection']['effective'], 'off')
+        self.assertEqual(call.args[2]['reasoning']['wire_value'], 'none')
+        path = next(Path(self.config.state_dir).glob('capacity-evaluations/*/report.json'))
+        record = read_capacity_report(path)
+        self.assertEqual(record['plan']['reasoning'], record['identity']['reasoning_selection'])
+        self.assertEqual(self.config.reasoning_effort, 'medium')
         self.assertTrue(all(action in ('snapshot', 'processing') for action, _ in self.adapter.calls))
 
     def test_completed_client_overlap_without_backend_evidence_stays_unverified(self):
