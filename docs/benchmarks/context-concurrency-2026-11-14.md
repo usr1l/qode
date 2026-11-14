@@ -247,8 +247,8 @@ have been saved.
 The checkpoint0 arm completed both cold turns and follow-ups under the same
 128K/two allocation, profile, fixtures, source and runtime. SDK load settings
 differed only in checkpoint count. All eight turns passed their respective checks:
-four cold turns checked ACK status; four follow-ups checked facts, corrections,
-exact citations, constraints and isolation.
+four cold turns checked the archive-status response; four follow-ups checked
+facts, corrections, exact citations, constraints and isolation.
 All eight final v1 diagnostics snapshots had explicit relay request identities
 and usage matching retained observations. Actual histories were about 12.6K
 input tokens; no compaction occurred.
@@ -376,11 +376,88 @@ preserved main Off/output 2048; altered native instructions failed before summar
 dispatch. The initial instrumentation/fixture failures remain preserved. Providers
 were simulated. No actual-model target-window pressure result is claimed.
 
+## Completed Q8 128K/two tuning
+
+The GPU16/GPU q4 KV candidate completed all seven physical stages and 11 confirmed
+exchanges at 131072 per slot, with two separate slots, CPU projector, 512/512
+batches, checkpoint1, retention off/cache0, SDK mmap off, temperature .1 and
+reasoning Off/output2048. All cases passed formatting, isolation, completion,
+accounting, backend overlap, resource and cleanup gates. All failed the strict
+citation field; no full native-agent quality pass is inferred.
+
+| Workload | Reported inputs | Reported outputs | Client seconds |
+| --- | --- | --- | --- |
+| Short pair | 655 / 656 | 184 / 185 | 49.112 |
+| Near-full pair | 126432 / 126420 | 190 / 188 | 819.369 |
+| Sustained pair | 669 / 674 | 1364 / 1361 | 324.195 |
+| Asymmetric pair | 126404 / 673 | 186 / 186 | 414.688 |
+| Single short | 666 | 187 | 35.013 |
+| Single near-full | 126403 | 191 | 401.877 |
+| Single sustained | 658 | 1353 | 236.385 |
+
+Minimum free RAM across these cells was 4650016768 bytes (4.331 GiB), and GPU
+memory 2034237440 bytes (1.895 GiB). Near-full backend occupied-slot overlap was
+640.814 seconds on its own clock. Client first-text delays were 723.520/302.467
+seconds for the near-full pair and 306.477 for the single long reference. These
+observations do not identify per-client backend phases.
+
+The asymmetric short request first showed text at 311.939 seconds and finished
+in 414.480. The single short reference showed text 3.354 seconds after relay
+admission and completed in 34.846 worker seconds, including setup and cleanup.
+Seeds and admission order differed, so this is descriptive contention evidence.
+The pair processed roughly twice the input in 2.039 times the long-reference
+case duration. Both KV placement and batch sizes differ from the earlier failing
+CPU-KV candidates; these trials do not isolate a cause of the provider errors.
+No benchmark profile became a saved default.
+
+## 27B rebalance and preset capture follow-up
+
+Standard GPU28/CPU q4 KV loaded with minimum 2370379776 RAM/1247805440 GPU bytes,
+then its short pair crossed RAM at 2101608448 bytes. GPU30 completed the short
+pair with 623/656 inputs and 173/184 outputs in 100.329 seconds, at minima
+2558627840 RAM/731906048 GPU bytes. One short answer failed its strict citation
+check. Its near-full pair ended on a provider error
+at 305.513 client seconds; minima 2308898816 RAM/731906048 GPU remained above
+the floors. Neither long exchange supplied confirmed final usage.
+
+Medium GPU28 loaded with the same complete SDK settings as standard GPU28.
+The private capture helper then rejected its SDK descriptor path because the
+backend names the registered base GGUF. No model request was sent. This is an
+instrumentation refusal, not a model failure. The batch was explicitly superseded
+after normal unload, SDK/REST absence and empty reservations. Existing originals
+remain unchanged.
+
+The capture helper now accepts only the single root-reviewed Medium registration,
+requiring its exact key/path, two hash-pinned metadata receipts and unchanged
+native descriptor bytes before and after capture. SDK identity stays unchanged;
+the expected backend base path is separate provenance. Unknown or altered
+descriptors fail closed. Eighteen targeted checks and 57 private safety checks
+passed; actual preset capture with this fix remains pending. Installed runtimes,
+weights and user preset files were preserved.
+
+## Evidence inventory checkpoint
+
+The offline v4 export contains 104 rows: 55 started load jobs, one verified reuse
+and 48 validated direct-backend capacity cells. Seven requested/resolved model
+mismatches remain explicit. No input was rejected or pending during export.
+Historical unknown and cleanup flags retain their original capture-time meaning;
+13 separate recovery receipts do not overwrite those outcomes. The Medium
+pre-request instrumentation refusal has no capacity report and is not counted
+as a measured cell.
+
+The private snapshot is `attempt-ledger-current-draft-v4.csv`, SHA-256
+`ec50ffe84a00410754850570fb0959c35878614946f10de9a1bcef3d7047fa33`.
+Its metadata retains source fingerprints and the six-descriptor/five-weight
+distinction. Export and validation made no SDK, host-resource or model calls.
+The snapshot is unfinished evidence inventory, not a current-state inspection or
+a final capacity recommendation.
+
 ## Outstanding evidence
 
-Reviewed 128K/two Q8/27B tuning and BF16 one-slot fallbacks precede further
-heavy-model conclusions. Four-request frontiers, larger one-slot references,
-matched 128K/256K comparisons, remaining native policy/compaction quality,
+Q8 192K/256K expansion, remaining 27B/BF16 target-window work and one-slot
+fallbacks precede further heavy-model conclusions. Four-request frontiers,
+larger one-slot references, matched 128K/256K comparisons, remaining native
+policy/compaction quality,
 final checks, exact initial-Q8 restoration and normal dev/main release remain
 pending. No all-model capacity recommendation is established. Saved profiles,
 compaction policy and automatic tool expiry remain unchanged.

@@ -188,9 +188,10 @@ finals results, give me deatiled report".
 - BF16 .75 hybrid/CPU q4 KV/CPU projector/32 CPU FFNs at 128K/two fitted with
   mmap disabled. Native cold/follow-up comparison at 128/128 batches passed all
   eight turns across checkpoint0/1; only the four follow-ups graded the retention
-  fields, while cold turns checked ACK status. Checkpoint1 follow-ups took
-  24.059/23.804 client seconds versus checkpoint0's 159.068/224.571; direct backend prompt work was
-  200/196 versus 12632/12634 tokens. Samples are about 12.6K, not full-window proof.
+  fields, while cold turns checked the archive-status response. Checkpoint1
+  follow-ups took 24.059/23.804 client seconds versus checkpoint0's
+  159.068/224.571; direct backend prompt work was 200/196 versus 12632/12634
+  tokens. Samples are about 12.6K, not full-window proof.
 - Q6 and distill CPU25 completed all seven 256K/two physical stages: short,
   near-full, sustained, asymmetric and three same-allocation one-request
   references. Near-full inputs were 254872/254860 and 254868/254872 respectively.
@@ -224,6 +225,17 @@ finals results, give me deatiled report".
   pairs were reconciled only after exact-instance idle/queue-zero, then normally
   unloaded. Source/settings preservation and final absence were verified. Unrun
   CPU-heavier/duplicate-base candidates are omissions, not measured failures.
+- Q8 GPU16/GPU q4 KV, 512/512 batches and checkpoint1 completed all seven 128K/two
+  physical stages and 11 exchanges. Near-full inputs were 126432/126420; pair time
+  819.369 client seconds versus 401.877 for the single long reference. Strict
+  citations failed. All-cell minima were 4650016768 RAM/2034237440 GPU bytes.
+- Standard 27B GPU28 hit RAM during short work; GPU30 completed short work
+  physically, with one strict citation failure, but its near-full pair hit a
+  provider streaming error with resources safe. Medium's
+  identical GPU28 load configuration was verified, then a measurement guard refused
+  its descriptor path before generation. The superseded batch left no loaded model
+  or reservations. A hash-pinned registered-base capture fix passed 18 targeted and
+  57 private checks; fresh actual preset capture remains pending.
 - Remaining all-model coverage, four-request frontiers, live native policy and
   compaction quality, final report/checks, exact original-Q8 restoration and normal
   dev/main release remain required. No benchmark allocation was saved as a default.

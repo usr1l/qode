@@ -72,9 +72,9 @@ preset behavior and user configuration remain unchanged.
 
 BF16 at 128K/two, .75 hybrid, CPU q4 KV/projector, 32 CPU FFNs and mmap disabled
 completed two native cold turns and follow-ups with 128/128 batches. A matched
-checkpoint0/1 comparison passed each turn's checks: four cold turns checked ACK
-status and four follow-ups checked exact citations, corrections, constraints and
-isolation. Checkpoint1 follow-ups took 24.059/23.804
+checkpoint0/1 comparison passed each turn's checks: four cold turns checked the
+archive-status response and four follow-ups checked exact citations, corrections,
+constraints and isolation. Checkpoint1 follow-ups took 24.059/23.804
 client seconds versus checkpoint0's 159.068/224.571. Backend prompt work was
 200/196 tokens versus 12632/12634. Provider cache-hit counts were unavailable.
 These roughly 12.6K-input samples do not establish full 128K capacity; one
@@ -93,8 +93,36 @@ crossed RAM at 2042187776 bytes; no final output/usage was confirmed. Exact-inst
 idle/queue-zero reconciliation and normal unload cleared each uncertain pair.
 The final unloaded boundary was 19.115 GiB RAM/7.318 GiB VRAM, settings unchanged.
 Unrun CPU-heavier/duplicate-base placements are explicit operator omissions, not
-measured failures. Reviewed Q8 batch/KV alternatives and a small 27B GPU rebalance
-precede further heavy-model limits; four-request frontiers remain required.
+measured failures. The Q8 batch/KV and 27B GPU follow-ups are recorded below;
+four-request frontiers remain required.
+
+Q8 GPU16/GPU q4 KV with 512/512 batches completed all seven physical 128K/two
+stages: near-full inputs 126432/126420 in 819.369 client seconds, sustained outputs
+1364/1361 in 324.195 seconds, asymmetric work and three single-request references.
+All 11 exchanges completed with accounting, overlap, resources and cleanup verified;
+strict citations failed throughout. Minimum free memory across the seven cells was
+4650016768 bytes RAM and 2034237440 bytes VRAM. The long single-request reference
+took 401.877 seconds; the short reference took 35.013 seconds versus 414.480 seconds
+for the short request mixed with a long one. Admission order was uncontrolled.
+
+Standard 27B GPU28 loaded but short work crossed RAM at 2101608448 bytes. GPU30
+completed its short pair physically (100.329 seconds, minima 2558627840
+RAM/731906048 GPU); one answer failed its strict citation check. Its subsequent
+near-full work hit a provider error at 305.513 seconds with resource floors intact.
+No full-window usage was confirmed. The Medium descriptor loaded with an identical
+SDK configuration to standard GPU28, but a private measurement guard refused its
+descriptor path before any model request. The finite batch is superseded after
+normal unloading and empty-reservation verification. The private capture helper now
+checks the exact registered descriptor and both metadata receipts by hash before
+and after mapping its backend GGUF reference; 18 targeted and 57 private guard
+checks passed. Fresh actual capture of that preset remains pending. No user runtime
+or preset file was changed.
+
+The latest offline evidence inventory contains 104 rows: 55 started load jobs,
+one verified reuse and 48 validated capacity cells. Export validation found no
+rejected or pending inputs. These counts preserve failed and historical unknown
+outcomes; they do not establish current host state or count the Medium capture
+refusal as a measured cell.
 
 See [the evolving benchmark report](benchmarks/context-concurrency-2026-11-14.md)
 for completed evidence and limitations. Original reports/logs/settings backups
