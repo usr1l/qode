@@ -53,7 +53,16 @@ def _records(state_dir):
             if (not isinstance(record, dict) or record.get("id") != path.stem or not isinstance(record.get("phase"), str)
                     or record.get("phase") not in {"active", "unknown"}):
                 raise ValueError("Invalid reservation")
-        except (OSError, ValueError):
+        except (OSError, ValueError) as exc:
+            if isinstance(exc, FileNotFoundError):
+                # Completion can remove a record after enumeration or stat.
+                # Existing entries, including dangling links, remain uncertain.
+                try:
+                    path.lstat()
+                except FileNotFoundError:
+                    continue
+                except OSError:
+                    pass
             record = {"id": path.stem, "phase": "unknown", "corrupt": True,
                       "reason": "Inference recovery record cannot be read."}
         record["owner_alive"] = _owner_alive(record)
