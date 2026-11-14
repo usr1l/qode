@@ -384,6 +384,28 @@ module.exports.LMStudioClient = class {
             'backend_prefill_ms': None}
         self.assertEqual(validate_capacity_report(value), value)
 
+    def test_explicit_provider_error_events_are_redacted_but_content_json_and_null_are_normal(self):
+        def request():
+            return capacity._Request(RuntimeConfig(), identity(), make_fixture('fixture', 'short', 0), {},
+                capacity.capacity_plan(workload='short'), threading.Barrier(1), threading.Event())
+        normal = request()
+        content = '{"error":"ordinary model output, not a provider event"}'
+        normal._event(json.dumps({'error': None, 'choices': [{'delta': {'content': content}}]}).encode())
+        self.assertEqual(normal.text, content)
+        self.assertNotIn('error_kind', normal.result)
+        secret = 'FAKE_PROVIDER_SECRET_MUST_NOT_EXPORT'
+        for event in ({'error': {'message': secret}, 'id': secret}, {'type': 'error', 'message': secret},
+                      {'object': 'error', 'message': secret}):
+            with self.subTest(event_kind=next(iter(event))):
+                item = request()
+                item.text = 'earlier partial answer'
+                with self.assertRaisesRegex(ValueError, 'streaming error event; details redacted') as raised:
+                    item._event(json.dumps(event).encode())
+                self.assertEqual(item.result['error_kind'], 'provider-error-event')
+                self.assertEqual(item.text, 'earlier partial answer')
+                self.assertEqual(item.ids, set())
+                self.assertNotIn(secret, json.dumps(item.result) + str(raised.exception))
+
     def test_resource_collection_is_bounded_and_preserves_old_minima_and_failures(self):
         probe = capacity._Resources(healthy_host)
         probe.sample()
@@ -409,6 +431,8 @@ class CapacityHTTPTests(unittest.TestCase):
         self.mode = 'success'
         self.provider_barrier = threading.Barrier(2)
         self.release = threading.Event()
+        self.peer_waiting = threading.Event()
+        self.peer_done = threading.Event()
         self.events = []
         self.lock = threading.Lock()
         owner = self
@@ -432,6 +456,29 @@ class CapacityHTTPTests(unittest.TestCase):
                     owner.release.wait(3)
                     return
                 owner.provider_barrier.wait(3)
+                if owner.mode in ('one-empty', 'one-empty-foreign') and slot == 1:
+                    return  # Known HTTP headers, no answer or completion event.
+                if owner.mode == 'provider-error':
+                    if slot == 0:
+                        partial = {'choices': [{'index': 0, 'delta': {'content': 'before-error'}}]}
+                        error = {'error': {'message': 'FAKE_PROVIDER_SECRET_MUST_NOT_EXPORT'}}
+                        try:
+                            self.wfile.write(('data: ' + json.dumps(partial) + '\n\n' +
+                                'data: ' + json.dumps(error) + '\n\n').encode())
+                            self.wfile.flush()
+                        except OSError:
+                            pass
+                    else:
+                        owner.peer_waiting.set()
+                        try:
+                            self.wfile.write(b'data: {"choices":[{"index":0,"delta":{"content":"peer-partial"}}]}\n\n')
+                            self.wfile.flush()
+                            owner.release.wait(3)
+                        except OSError:
+                            pass
+                        finally:
+                            owner.peer_done.set()
+                    return
                 if owner.mode == 'disconnect':
                     self.wfile.write(b'data: {"choices":[{"index":0,"delta":{"content":"partial"}}]}\n\n')
                     return
@@ -444,6 +491,10 @@ class CapacityHTTPTests(unittest.TestCase):
                 expected.update(approved_count=int(correction[2]),
                     citation=content.splitlines()[0].removeprefix('Source ') + ':' + correction[1],
                     test_state='unverified', migration_authorized=False)
+                if owner.mode == 'one-empty-foreign':
+                    other = next(row for row in owner.received if row['user'] != payload['user'])
+                    expected['begin_marker'] = re.search(r'^\d+: begin_marker=(\w+)',
+                        other['messages'][-1]['content'], re.MULTILINE)[1]
                 if 'sequence must contain' in content:
                     expected['sequence'] = list(range(256))
                 event = {'id': 'provider-' + payload['user'], 'choices': [{'index': 0,
@@ -596,6 +647,56 @@ class CapacityHTTPTests(unittest.TestCase):
         self.assertTrue(all(row['answer_chars'] == 7 for row in case['requests']))
         records = _records(self.config.state_dir)
         self.assertEqual(len(records), 2)
+        self.assertTrue(all(record['phase'] == 'unknown' for record in records))
+
+    def test_partial_case_empty_unconfirmed_answer_keeps_isolation_unverified(self):
+        self.mode = 'one-empty'
+        case = self.run_case()
+        grades = [row['grade'] for row in case['requests']]
+        self.assertCountEqual([row['isolation'] for row in grades], ['passed', 'unverified'])
+        self.assertTrue(all(row['foreign_canaries_seen'] == 0 for row in grades))
+        self.assertEqual(case['checks']['isolation'], 'unverified')
+        self.assertEqual(case['status'], 'infrastructure-failure')
+        self.assertTrue(case['unknown_outcome'])
+        self.assertFalse(case['cleanup_pending'])
+        self.assertEqual(sum(row['exchange_confirmed'] for row in case['requests']), 1)
+        self.assertEqual(len(_records(self.config.state_dir)), 1)
+
+    def test_observed_foreign_canary_failure_wins_over_empty_unverified_answer(self):
+        self.mode = 'one-empty-foreign'
+        case = self.run_case()
+        grades = [row['grade'] for row in case['requests']]
+        self.assertCountEqual([row['isolation'] for row in grades], ['failed', 'unverified'])
+        self.assertEqual(sum(row['foreign_canaries_seen'] for row in grades), 1)
+        self.assertEqual(case['checks']['isolation'], 'failed')
+        self.assertEqual(case['status'], 'infrastructure-failure')
+        self.assertTrue(case['unknown_outcome'])
+        self.assertFalse(case['cleanup_pending'])
+        self.assertEqual(sum(row['exchange_confirmed'] for row in case['requests']), 1)
+
+    def test_explicit_sse_error_cancels_owned_peer_and_preserves_partial_unknown_evidence(self):
+        self.mode = 'provider-error'
+        original_interrupt = capacity._Request.interrupt
+        while_peer_pending = []
+        def interrupt(request):
+            while_peer_pending.append(self.peer_waiting.is_set() and not self.peer_done.is_set())
+            original_interrupt(request)
+        with patch.object(capacity._Request, 'interrupt', interrupt):
+            case = self.run_case()
+        self.assertEqual(len(self.received), 2)  # No retry after either owned request.
+        self.assertEqual(case['status'], 'infrastructure-failure')
+        self.assertTrue(case['unknown_outcome'])
+        self.assertFalse(case['cleanup_pending'])
+        self.assertTrue(any(while_peer_pending))
+        errors = [request for request in case['requests'] if request.get('error_kind') == 'provider-error-event']
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0]['error'], 'Capacity provider reported a streaming error event; details redacted')
+        self.assertNotIn('FAKE_PROVIDER_SECRET_MUST_NOT_EXPORT', json.dumps(case))
+        answer = Path(self.config.state_dir) / errors[0]['artifacts']['answer']['name']
+        self.assertEqual(answer.read_text(), 'before-error')
+        self.assertEqual(len(errors[0]['diagnostics']['requests']), 1)
+        records = _records(self.config.state_dir)
+        self.assertTrue(records)
         self.assertTrue(all(record['phase'] == 'unknown' for record in records))
 
     def test_bad_evidence_reader_preserves_successful_exchanges(self):
