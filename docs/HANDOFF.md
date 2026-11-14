@@ -67,6 +67,19 @@ instruction was rejected before summary dispatch, with the exact failure retaine
 in native events. These simulated summaries establish no model retention result.
 Real native comparison and policy comparison have not run.
 
+The user freed resources during screening. The new unloaded baseline was
+19.219 GiB available RAM and 7.295 GiB VRAM; earlier results retain their original
+14.529/6.996 GiB epoch. A fresh six-model short screen completed: Q6 and distill
+completed short pairs, while the initial placements for Q8, BF16 and both 27B
+variants crossed a reactive memory floor. Rejected placements are not absolute
+model limits, and reactive cancellation can overshoot the floors. A balanced
+BF16 256K/two allocation was separately refused by the unchanged backend resource
+guardrail before inference (36.76 GB estimate). Further placement/frontier work
+is pending. No benchmark profile was saved. A controlled two-session native
+warm/follow-up composition passed with simulated providers; real cache reuse is
+still unverified. Balanced candidates use one recurrent checkpoint; zero is a
+labeled memory rescue because historical matched trials showed costly replay.
+
 See [the evolving benchmark report](benchmarks/context-concurrency-2026-11-14.md)
 for completed evidence and limitations. Original reports/logs/settings backups
 remain private under .git/qode-maintenance/20261114T035005Z-context-concurrency.

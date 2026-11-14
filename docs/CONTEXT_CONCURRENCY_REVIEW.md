@@ -165,11 +165,24 @@ finals results, give me deatiled report".
   instrumentation failure and stop later workloads. Latest focused suite: 37
   tests passed. Controlled native compaction baseline/candidate round trips and
   an altered-instruction fail-closed check passed; no real native comparison yet.
-- Six-model short screen is active in the private matrix-runs/six-model-screen-2
-  journal. Q6 and distill short pairs completed; three initial Q8 placements
-  crossed the VRAM floor. The first batch's preflight None-estimate error occurred
-  before mutation and is preserved separately. Normal cancellation/recovery state
-  was checked before each explicit advancement. Screening is not full occupancy.
+- The user freed host resources during screening. The new unloaded baseline was
+  19.219 GiB RAM and 7.295 GiB VRAM, versus the original 14.529/6.996 GiB.
+  The earlier batch was explicitly superseded; its results remain separate.
+  The new six-model short screen finished. Q6 and distill completed short pairs;
+  the initial Q8, BF16 and both 27B placements crossed a reactive memory floor.
+  These rejected placements do not establish model capacity limits. Normal
+  cancellation/recovery state was checked before each explicit advancement.
+  Screening is not full occupancy; reactive cancellation can overshoot a floor.
+- A balanced BF16 256K/two allocation was rejected by the unchanged backend
+  resource guardrail before inference (estimated 36.76 GB). This is distinct from
+  an observed allocation or full-window failure. Additional balanced placement
+  tests remain pending. Saved configuration bytes still match the baseline.
+- Controlled native warm-session composition passed with two isolated sessions,
+  generated assistant replay and follow-ups, using simulated provider responses.
+  An initial test-waiter race was corrected only in the private test. No real
+  cache-reuse performance claim follows. Historical matched checkpoint0/1 trials
+  support using checkpoint1 for balanced candidates and labeling checkpoint0 as
+  a memory rescue; a fresh 128K/two warm comparison remains required.
 - All-model coverage,
   higher-context/four-request frontiers, sustained/asymmetric work, native live
   quality gates, final report/checks, restoration and release remain pending.

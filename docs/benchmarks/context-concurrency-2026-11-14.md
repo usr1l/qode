@@ -76,6 +76,21 @@ Saved unloaded baseline: 14.529 GiB available host RAM and 6.996 GiB GPU memory.
 Host physical RAM is 31.715 GiB and GPU total memory is about 8 GiB. Free memory
 varies with other host activity, so this baseline is no reservation.
 
+The user subsequently freed RAM and VRAM. A new unloaded baseline measured
+19.219 GiB RAM and 7.295 GiB VRAM. The earlier screen was explicitly superseded;
+its records remain intact and are not pooled with the new resource epoch. A
+fresh six-model short screen completed under the new conditions. Q6 and distill
+completed two active short requests. Initial Q8, BF16 and both 27B placements
+crossed a memory floor during loading. Reactive cancellation overshot the floors
+in rejected trials, so the monitor does not establish a reservation or guarantee.
+These placement failures do not establish each model's context frontier.
+
+A further BF16 candidate used 75% configured GPU offload, 32 CPU FFNs, CPU
+projector and q4 CPU KV, mmap and one recurrent checkpoint. Its 256K/two load was
+refused by LM Studio's unchanged resource guardrail at an estimate of 36.76 GB,
+before actual full-window inference. Record that result as guardrail rejection,
+separate from observed allocation failure or long-context quality.
+
 Completed 576 read-only SDK estimates across six models, 128K/192K/256K,
 two/four predictions, unified/separate KV, GPU/CPU KV and placement ratios.
 These estimates are screening evidence. The Q6 estimate materially understated
