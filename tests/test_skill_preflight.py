@@ -22,7 +22,8 @@ from unittest.mock import Mock, patch
 
 from local_harness.config import RuntimeConfig
 from local_harness.executables import default_deepseek_executable
-from local_harness.skill_preflight import check_skill, evaluate_skill, format_skill_check
+from local_harness.skill_preflight import (check_skill, evaluate_skill, evaluate_skill_list,
+                                          format_skill_check, format_skill_list, list_skills)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,6 +56,29 @@ class SkillPreflightTests(unittest.TestCase):
         self.assertNotIn('NEVER_RETAIN_THIS_BODY', json.dumps(result))
         self.assertIn('filesystem-only', format_skill_check(result))
         self.assertIn('Runtime, plugin, remote and preset-scoped', format_skill_check(result))
+
+    def test_list_keeps_native_winners_invocation_and_unchecked_coverage_without_bodies(self):
+        definition = skill(self.root, {'version': 1, 'executables': ['missing'], 'files': ['missing']})
+        observed = {'skills': [definition], 'complete': True, 'discovered_count': 1, 'truncated': False}
+        with patch('local_harness.skill_preflight.shutil.which', side_effect=AssertionError('No dependency checks')):
+            result = evaluate_skill_list(observed)
+        self.assertEqual(result['schema'], 'qode.skill-list')
+        self.assertEqual(result['status'], 'listed')
+        self.assertEqual(result['skills'][0]['prerequisites'], 'unchecked')
+        self.assertFalse(result['skills'][0]['invocation']['userInvocable'])
+        self.assertFalse(result['coverage']['definitions_loaded'])
+        self.assertNotIn('NEVER_RETAIN_THIS_BODY', json.dumps(result))
+        self.assertNotIn('metadata', result['skills'][0])
+        self.assertIn('prerequisites unchecked', format_skill_list(result))
+        self.assertIn('Runtime, plugin, remote and preset-scoped', format_skill_list(result))
+        limited = evaluate_skill_list({**observed, 'complete': False, 'discovered_count': 2, 'truncated': True}, mode='native-session')
+        self.assertEqual(limited['status'], 'limited')
+        self.assertIn('List truncated', format_skill_list(limited))
+        for mutation in ({'skills': [definition, definition], 'discovered_count': 2},
+                         {'discovered_count': True}, {'truncated': True},
+                         {'skills': [{**definition, 'description': 'x' * 1001}]}):
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                evaluate_skill_list({**observed, **mutation})
 
     def test_dependency_observations_never_execute_helpers_or_executables(self):
         helper = self.root / 'helper.sh'
@@ -214,7 +238,13 @@ class NativeSkillPreflightTests(unittest.TestCase):
             (root / '.dsh/skills/invalid.md').write_text('---\nname: INVALID\ndescription: Invalid native name\n---\n')
             config = RuntimeConfig(executable=default_deepseek_executable(), state_dir=str(root / 'state'))
             with patch.dict(os.environ, {'DSH_AGENTS_HOME': str(root / 'empty-agents')}):
+                listed = list_skills(config, workspace=nested)
                 result = check_skill(config, 'sample', workspace=nested)
+            winner = next(entry for entry in listed['skills'] if entry['name'] == 'sample')
+            self.assertEqual(winner['source'], 'project-dsh')
+            self.assertEqual(winner['invocation'], {'modelInvocable': False, 'userInvocable': False})
+            self.assertEqual(winner['prerequisites'], 'unchecked')
+            self.assertEqual(len([entry for entry in listed['skills'] if entry['name'] == 'sample']), 1)
             self.assertEqual(result['skill']['source'], 'project-dsh')
             self.assertEqual(result['skill']['description'], 'project-dsh')
             self.assertEqual(result['skill']['invocation'], {'modelInvocable': False, 'userInvocable': False})
@@ -271,12 +301,13 @@ class NativeSkillPreflightTests(unittest.TestCase):
                             break
                         time.sleep(.1)
                     self.assertIsNotNone(url, (root / 'native-web.log').read_text()[-2000:])
-                    address = url.split('/?')[0] + '/api/qode/skills/check'
-                    unauthorized = urllib.request.Request(address, method='POST', data=b'{}',
-                                                         headers={'Content-Type': 'application/json'})
-                    with self.assertRaises(urllib.error.HTTPError) as denied:
-                        urllib.request.urlopen(unauthorized, timeout=5)
-                    self.assertIn(denied.exception.code, (401, 403))
+                    for action in ('check', 'list'):
+                        address = url.split('/?')[0] + '/api/qode/skills/' + action
+                        unauthorized = urllib.request.Request(address, method='POST', data=b'{}',
+                                                             headers={'Content-Type': 'application/json'})
+                        with self.assertRaises(urllib.error.HTTPError) as denied:
+                            urllib.request.urlopen(unauthorized, timeout=5)
+                        self.assertIn(denied.exception.code, (401, 403))
                     completed = browser_driver([linux_node(), str(ROOT / 'tests/skill_preflight_ui.mjs')], {
                         'url': url, 'package': str(runtime_directory() / 'package.json'),
                         'executable': executable(), 'profile': str(root / 'viewer'), 'workspace': str(root),
