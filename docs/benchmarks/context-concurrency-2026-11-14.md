@@ -189,7 +189,7 @@ Runtime audit identified llmster 0.0.25 build 1, SDK 2.0.0 and the sole active
 CUDA AVX2 llama.cpp backend executable 2.41.0. Native acceptance remains pinned
 DeepSeek 0.2.1-rc.5. Client/backend clock limitations continue to apply.
 
-## Initial six-model screen in progress
+## Completed six-model short screens
 
 Screening performs only short requests and explicitly leaves full-window
 coverage false. Q6 and the 9B distill completed two-request screens with backend
@@ -198,13 +198,42 @@ distill also failed exact formatting. This establishes no distill full-window
 result. Three initial Q8_K_XL candidates crossed the VRAM floor; their normal
 cancellations left no loaded instance. One delayed cleanup required explicit
 reconciliation after settled load/unload plus SDK and REST absence were verified.
-The two 27B variants and BF16 are next; additional balanced Q8 placement remains
-necessary before drawing a model limit.
+That original screen was superseded after the user freed memory. The fresh
+six-model screen completed, including both 27B variants and BF16. Q6 and distill
+again completed short pairs. Initial placements for the other four variants
+crossed RAM or VRAM floors while loading. Additional balanced placement tests
+remain necessary before drawing model limits.
 
 The first batch invocation stopped before model mutation on an operator-script
 preflight bug: a reused matching instance has no estimate. The None handling was
 corrected; its original journal/log remains unchanged and a new run was started.
 These orchestration failures are distinct from hardware or model-quality results.
+
+## BF16 placement and native headroom follow-up
+
+At 128K/two, the 75% hybrid candidate with mmap crossed the RAM floor. Reducing
+batches from 512 to 128, or disabling recurrent checkpoints, did not make those
+mmap candidates fit. Disabling mmap with one checkpoint and 512/512 batches did
+load: 18.968 seconds, minimum 3272126464 bytes RAM (3.047 GiB) and 917504000
+bytes VRAM (0.854 GiB). This is allocation evidence only.
+
+The first two native cold turns under that loaded allocation crossed the RAM
+floor before a final answer. The guarded run recorded minimum 2087862272 bytes
+RAM and retained both uncertain reservations. SDK idle/queue zero then permitted
+normal same-server reconciliation; the immutable recovery record preserves the
+before/after state. This demonstrates the extra headroom required by actual
+native conversations. It is no completed warm-cache or full-window result.
+
+The same no-mmap/one-checkpoint candidate with 128/128 batches loaded and completed
+two isolated normal native cold turns and follow-ups. All tested correction,
+exact citation, task/test facts, permission constraint, units and isolation fields
+passed. Cold inputs were 12431/12437 reported tokens, taking 206.817/117.468 client
+seconds. Follow-up inputs were 12623/12633, taking 24.059/23.804 seconds with 44
+output tokens each. Minimum free memory was 2281889792 bytes RAM (2.125 GiB) and
+1027604480 bytes VRAM (0.957 GiB). Native cleanup, backend idle, queue zero and
+empty reservations were verified. This establishes modest-history native behavior
+inside a 128K allocation, not full-window retention or capacity. A matched
+checkpoint0 comparison is running. No benchmark settings have been saved.
 
 ## Outstanding evidence
 

@@ -182,7 +182,17 @@ finals results, give me deatiled report".
   An initial test-waiter race was corrected only in the private test. No real
   cache-reuse performance claim follows. Historical matched checkpoint0/1 trials
   support using checkpoint1 for balanced candidates and labeling checkpoint0 as
-  a memory rescue; a fresh 128K/two warm comparison remains required.
+  a memory rescue.
+- BF16 .75 hybrid/CPU q4 KV/CPU projector/32 CPU FFNs at 128K/two fitted after
+  mmap was disabled. The 512/512-batch native cold pair crossed the RAM floor;
+  uncertain requests were retained until exact-instance idle allowed normal
+  reconciliation. The 128/128-batch candidate completed both native cold turns
+  and follow-ups: 12431/12437 cold input tokens, 12623/12633 follow-up inputs;
+  cold requests took 206.817/117.468 seconds and follow-ups 24.059/23.804 seconds.
+  All tested corrections, exact citations, constraints and isolation passed.
+  Minimum free memory was 2281889792 bytes RAM and 1027604480 bytes VRAM.
+  This is modest-history native evidence, not full 128K occupancy. The matched
+  checkpoint0 comparison is running; broader context/concurrency remains pending.
 - All-model coverage,
   higher-context/four-request frontiers, sustained/asymmetric work, native live
   quality gates, final report/checks, restoration and release remain pending.

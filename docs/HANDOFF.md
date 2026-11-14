@@ -55,7 +55,8 @@ incorrect field was the same citation prefix. The corrected pair then completed
 Both retained the tested markers/facts/constraints; strict citations retained the
 same prefix error. Idle, empty reservations and unchanged settings/source were
 confirmed. Sustained/asymmetric workloads and higher-context/four-request frontiers remain
-pending, as do the five other models' live coverage. The initial 32768/Q8 loaded
+pending, as do the five other models' full-window/native-quality coverage.
+The initial 32768/Q8 loaded
 settings still require restoration; no benchmark setting was saved as a default.
 
 Read-only runtime audit found llmster 0.0.25 build 1, pinned SDK 2.0.0 and an
@@ -79,6 +80,15 @@ is pending. No benchmark profile was saved. A controlled two-session native
 warm/follow-up composition passed with simulated providers; real cache reuse is
 still unverified. Balanced candidates use one recurrent checkpoint; zero is a
 labeled memory rescue because historical matched trials showed costly replay.
+
+BF16 .75 hybrid at 128K/two fitted with mmap disabled. Two native cold turns
+under 512/512 batches crossed the RAM floor; exact-instance idle then allowed
+normal reconciliation of their retained uncertain requests. With 128/128 batches
+and one checkpoint, both cold turns and follow-ups passed the tested corrections,
+exact citations, facts, constraints and isolation. Inputs were about 12.5K tokens,
+not full 128K; cold client durations were 117.468/206.817 seconds and follow-ups
+23.804/24.059. Minimum free RAM was 2.125 GiB and VRAM 0.957 GiB. A matched
+checkpoint0 comparison is running. Broader frontiers and release remain pending.
 
 See [the evolving benchmark report](benchmarks/context-concurrency-2026-11-14.md)
 for completed evidence and limitations. Original reports/logs/settings backups
