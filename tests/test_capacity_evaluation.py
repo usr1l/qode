@@ -290,12 +290,23 @@ module.exports.LMStudioClient = class {
         with self.assertRaises(ValueError): validate_capacity_report(value)
         value['cases'][0]['checks'] = {key: 'passed' for key in CHECKS}
         with self.assertRaises(ValueError): validate_capacity_report(value)
-        value['cases'][0].update(overlap={'status': 'verified'}, resources={'status': 'passed'})
+        value['cases'][0].update(overlap={'status': 'verified', 'peak_active_predictions': 2, 'overlap_ms': 10},
+            resources={'status': 'passed', 'minimum_available_ram_bytes': 3 * 1024 ** 3,
+                'minimum_available_gpu_bytes': 1024 ** 3, 'ram_floor_bytes': 2 * 1024 ** 3,
+                'gpu_floor_bytes': 512 * 1024 ** 2, 'probe_errors': 0})
         for request in value['cases'][0]['requests']:
             request.update(exchange_confirmed=True, completion='passed', infrastructure='passed',
                 grade={key: 'passed' for key in ('correctness', 'formatting', 'isolation')},
                 accounting={'status': 'passed', 'prompt_tokens': 500, 'output_tokens': 100})
         validate_capacity_report(value)
+        for section, key, bad in (('overlap', 'peak_active_predictions', 1), ('overlap', 'overlap_ms', 0),
+                ('resources', 'minimum_available_ram_bytes', 1), ('resources', 'minimum_available_gpu_bytes', 1),
+                ('resources', 'ram_floor_bytes', 0), ('resources', 'probe_errors', 1),
+                ('resources', 'probe_errors', False)):
+            changed = json.loads(json.dumps(value))
+            changed['cases'][0][section][key] = bad
+            with self.subTest(section=section, key=key), self.assertRaises(ValueError):
+                validate_capacity_report(changed)
         value['cases'][0]['requests'][0]['accounting']['status'] = 'failed'
         with self.assertRaises(ValueError): validate_capacity_report(value)
         value['cases'][0]['requests'][0]['accounting']['status'] = 'passed'

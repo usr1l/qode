@@ -105,6 +105,19 @@ def validate_capacity_report(value):
             if (not isinstance(case.get('overlap'), dict) or not isinstance(case.get('resources'), dict)
                     or case['overlap'].get('status') != 'verified' or case['resources'].get('status') != 'passed'):
                 raise ValueError('Verified capacity needs verified backend overlap and memory coverage')
+            overlap, resources = case['overlap'], case['resources']
+            if (type(overlap.get('peak_active_predictions')) is not int
+                    or overlap['peak_active_predictions'] < plan['concurrency']
+                    or type(overlap.get('overlap_ms')) not in (int, float) or overlap['overlap_ms'] <= 0):
+                raise ValueError('Verified capacity contradicts its backend overlap measurements')
+            for minimum, floor, expected in (
+                    ('minimum_available_ram_bytes', 'ram_floor_bytes', 2 * 1024 ** 3),
+                    ('minimum_available_gpu_bytes', 'gpu_floor_bytes', 512 * 1024 ** 2)):
+                if (type(resources.get(floor)) is not int or resources[floor] != expected
+                        or type(resources.get(minimum)) is not int or resources[minimum] < expected):
+                    raise ValueError('Verified capacity contradicts its memory floor measurements')
+            if type(resources.get('probe_errors')) is not int or resources['probe_errors'] != 0:
+                raise ValueError('Verified capacity needs complete resource monitoring')
             for request in case['requests']:
                 grade, accounting = request.get('grade', {}), request.get('accounting', {})
                 if (not isinstance(grade, dict) or not isinstance(accounting, dict)
