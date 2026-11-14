@@ -371,8 +371,8 @@ class _Request:
                 elapsed_basis='client worker setup through owned relay cleanup',
                 first_visible_output_basis='client relay observation after request admission')
             self.result['exchange_confirmed'] = len(rows) == 1 and rows[0]['confirmed'] is True
-            self.result['infrastructure'] = ('unverified' if not self.result['exchange_confirmed'] else
-                'failed' if self.result.get('error') or self.result.get('cleanup_error') else 'passed')
+            self.result['infrastructure'] = ('failed' if self.result.get('error') or self.result.get('cleanup_error') else
+                'passed' if self.result['exchange_confirmed'] else 'unverified')
             self.result['completion'] = ('passed' if self.result['exchange_confirmed'] and not self.result.get('error')
                 and rows[0]['finish_reason'] in ('stop', 'end_turn') else 'failed')
 
@@ -433,6 +433,15 @@ def _evidence_for(source, case, identity):
     return value
 
 
+def _error_reason(exc):
+    try:
+        detail = str(exc)[:500]
+    except Exception:
+        detail = 'Exception detail unavailable'
+    reason = (type(exc).__name__[:80] + ': ' + detail)[:500]
+    return ''.join(character if character.isprintable() else ' ' for character in reason)
+
+
 def _run_case(config, identity, plan, workload, seed, manager, counter, evidence, *, relay_factory=ModelRelay, artifact_dir=None):
     case_id = uuid.uuid4().hex
     case = {'case_id': case_id, 'workload': workload, 'status': 'not-tested', 'requests': []}
@@ -452,11 +461,26 @@ def _run_case(config, identity, plan, workload, seed, manager, counter, evidence
                 for fixture, preparation in fixtures]
     threads = [threading.Thread(target=request.run, daemon=True) for request in requests]
     started, interrupted, cancellation_at = time.monotonic(), False, None
-    active_threads = []
+    def stop_and_join():
+        nonlocal interrupted
+        cancel.set()
+        barrier.abort()
+        for request in requests:
+            request.interrupt()
+        deadline = time.monotonic() + RELAY_CLEANUP_SECONDS
+        for thread in threads:
+            # start() may fail, or be interrupted just after the worker began.
+            # Its native thread identity is authoritative in either case.
+            if thread.ident is None:
+                continue
+            try:
+                thread.join(max(0, deadline - time.monotonic()))
+            except KeyboardInterrupt:
+                interrupted = True
+                break
     try:
         for thread in threads:
             thread.start()
-            active_threads.append(thread)
         while any(thread.is_alive() for thread in threads):
             if cancel.is_set() or resources.breach or resources.consecutive_errors >= 3:
                 cancel.set()
@@ -471,22 +495,21 @@ def _run_case(config, identity, plan, workload, seed, manager, counter, evidence
             resources.sample()
     except KeyboardInterrupt:
         interrupted = True
-        cancel.set()
-        barrier.abort()
-        for request in requests:
-            request.interrupt()
-        deadline = time.monotonic() + RELAY_CLEANUP_SECONDS
-        for thread in active_threads:
-            try:
-                thread.join(max(0, deadline - time.monotonic()))
-            except KeyboardInterrupt:
-                break  # Repeated cancellation still checkpoints collected evidence.
+        stop_and_join()
+    except Exception as exc:
+        case['worker_error'] = _error_reason(exc)
+        case['reason'] = 'Capacity worker setup or observation failed; collected request observations remain available.'
+        stop_and_join()
     elapsed = time.monotonic() - started
-    unknown = any(thread.is_alive() or not request.result.get('exchange_confirmed') for thread, request in zip(threads, requests))
-    for request, (fixture, _preparation) in zip(requests, fixtures):
+    # An admitted observer precedes any upstream connection/reservation. A
+    # stopped worker with no admitted exchange has no unknown provider outcome.
+    unknown = any(thread.is_alive() or any(row.get('confirmed') is not True
+                  for row in request.metrics.snapshot()['requests']) for thread, request in zip(threads, requests))
+    for thread, request, (fixture, _preparation) in zip(threads, requests, fixtures):
         foreign = [marker for other, _ in fixtures if other.index != fixture.index
                    for key, marker in other.expected.items() if key in ('request_id', 'begin_marker', 'middle_marker', 'end_marker')]
         result = dict(request.result)
+        result['worker_started'] = thread.ident is not None
         # Cleanup can remain uncertain. Retain numerical observations already
         # collected instead of depending on the worker's finalizer running first.
         result.setdefault('diagnostics', request.metrics.snapshot())
@@ -504,7 +527,7 @@ def _run_case(config, identity, plan, workload, seed, manager, counter, evidence
                 case['artifact_error'] = str(exc)[:500]
         case['requests'].append(result)
     try:
-        observed = _evidence_for(evidence, case, identity)
+        observed = None if case.get('worker_error') else _evidence_for(evidence, case, identity)
     except KeyboardInterrupt:
         observed, interrupted = None, True
     except Exception as exc:
@@ -512,12 +535,7 @@ def _run_case(config, identity, plan, workload, seed, manager, counter, evidence
         # retain their observations and cannot turn a known result into an
         # unknown provider outcome or discard the completed case.
         observed = None
-        try:
-            detail = str(exc)[:500]
-        except Exception:
-            detail = 'Exception detail unavailable'
-        reason = (type(exc).__name__[:80] + ': ' + detail)[:500]
-        case['backend_evidence_error'] = ''.join(character if character.isprintable() else ' ' for character in reason)
+        case['backend_evidence_error'] = _error_reason(exc)
         case['reason'] = 'Backend evidence collection failed; collected request observations remain available.'
     overlap = backend_overlap(observed, case_id=case_id,
         identity=identity, requests=case['requests'], concurrency=plan['concurrency'])
@@ -535,7 +553,7 @@ def _run_case(config, identity, plan, workload, seed, manager, counter, evidence
         user_interrupted=interrupted, unknown_outcome=unknown, cleanup_pending=any(thread.is_alive() for thread in threads),
         dimensions={**{key: checks[key] for key in ('correctness', 'formatting')}, 'permissions': 'not-tested',
             'completion': 'interrupted' if interrupted or resources.breach else checks['completion'],
-            'infrastructure': 'failed' if case.get('backend_evidence_error') else 'unverified' if unknown else
+            'infrastructure': 'failed' if case.get('backend_evidence_error') or case.get('worker_error') else 'unverified' if unknown else
                 'failed' if any(row.get('infrastructure') == 'failed' for row in case['requests']) else 'passed'},
         status=_case_status(checks, interrupted=interrupted or resources.breach, unknown=unknown))
     if case.get('artifact_error') or case['dimensions']['infrastructure'] == 'failed':
@@ -602,7 +620,8 @@ def evaluate_capacity(config, *, context_tokens=131072, concurrency=2, workload=
                                      artifact_dir=directory)
                 report['cases'].append(case)
                 # Retain completed observations before any fallible metadata probe.
-                if not case.get('unknown_outcome') and not case.get('user_interrupted') and not case.get('backend_evidence_error'):
+                if (not case.get('unknown_outcome') and not case.get('user_interrupted')
+                        and not case.get('backend_evidence_error') and not case.get('worker_error')):
                     try:
                         if not _same_instance(identity, _identity(manager, config)):
                             raise ValueError('Loaded model identity/settings changed during the capacity cell')

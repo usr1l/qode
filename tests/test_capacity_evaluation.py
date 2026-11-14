@@ -360,6 +360,30 @@ module.exports.LMStudioClient = class {
         original['cases'][0].update(unknown_outcome=True, cleanup_pending=True, user_interrupted=True)
         self.assertEqual(validate_capacity_report(original), original)
 
+    def test_verified_overlap_peak_cannot_exceed_measured_request_count(self):
+        for concurrency in (1, 2, 4):
+            value = verified_report(concurrency=concurrency)
+            self.assertEqual(validate_capacity_report(value), value)
+            value['cases'][0]['overlap']['peak_active_predictions'] = concurrency + 1
+            with self.assertRaisesRegex(ValueError, 'overlap measurements'):
+                validate_capacity_report(value)
+
+    def test_optional_verified_dimensions_reject_contradictions_and_preserve_unknown_observations(self):
+        for location in ('report', 'case', 'request'):
+            for dimension, status in (('infrastructure', 'failed'), ('completion', 'interrupted'),
+                                      ('correctness', 'failed'), ('formatting', 'unverified')):
+                value = verified_report()
+                target = value if location == 'report' else value['cases'][0] if location == 'case' else value['cases'][0]['requests'][0]
+                target['dimensions'] = {dimension: status}
+                with self.subTest(location=location, dimension=dimension, status=status):
+                    with self.assertRaisesRegex(ValueError, 'dimensions'):
+                        validate_capacity_report(value)
+        value = verified_report()
+        value['cases'][0]['dimensions'] = {'correctness': 'passed', 'formatting': 'passed', 'completion': 'passed',
+            'infrastructure': 'passed', 'permissions': 'not-tested', 'native_agent_quality': 'not-tested',
+            'backend_prefill_ms': None}
+        self.assertEqual(validate_capacity_report(value), value)
+
     def test_resource_collection_is_bounded_and_preserves_old_minima_and_failures(self):
         probe = capacity._Resources(healthy_host)
         probe.sample()
@@ -402,6 +426,11 @@ class CapacityHTTPTests(unittest.TestCase):
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream')
                 self.end_headers()
+                if owner.mode == 'partial-start':
+                    self.wfile.write(b'data: {"choices":[{"index":0,"delta":{"content":"partial"}}]}\n\n')
+                    self.wfile.flush()
+                    owner.release.wait(3)
+                    return
                 owner.provider_barrier.wait(3)
                 if owner.mode == 'disconnect':
                     self.wfile.write(b'data: {"choices":[{"index":0,"delta":{"content":"partial"}}]}\n\n')
@@ -578,6 +607,81 @@ class CapacityHTTPTests(unittest.TestCase):
         self.assertEqual(len(case['requests']), 2)
         self.assertFalse(case['unknown_outcome'])
 
+    def test_second_worker_start_failure_joins_started_worker_and_checkpoints_known_no_dispatch(self):
+        original_start = threading.Thread.start
+        workers = []
+        def start(thread):
+            if isinstance(getattr(thread._target, '__self__', None), capacity._Request):
+                workers.append(thread)
+                if len(workers) == 2:
+                    raise RuntimeError('controlled start\0failure')
+            return original_start(thread)
+        with patch.object(capacity, 'ModelManager', return_value=self.manager), \
+                patch('local_harness.model_relay.ModelManager', return_value=self.manager), \
+                patch.object(capacity.threading.Thread, 'start', start), \
+                patch.object(capacity, '_identity', wraps=capacity._identity) as read_identity, \
+                redirect_stdout(io.StringIO()):
+            code = capacity.evaluate_capacity(self.config, execute_live=True,
+                token_counter=lambda _messages: self.fail('A later workload must not run'))
+        self.assertEqual(code, 1)
+        self.assertEqual(len(workers), 2)
+        self.assertIsNotNone(workers[0].ident)
+        self.assertTrue(all(not worker.is_alive() for worker in workers))
+        self.assertEqual(self.received, [])  # The setup barrier prevents forwarding.
+        read_identity.assert_called_once()  # No post-failure metadata probe.
+        path = next(Path(self.config.state_dir).glob('capacity-evaluations/*/report.json'))
+        recorded = read_capacity_report(path)
+        self.assertEqual(len(recorded['cases']), 1)
+        case = recorded['cases'][0]
+        self.assertEqual(case['worker_error'], 'RuntimeError: controlled start failure')
+        self.assertEqual(case['status'], 'infrastructure-failure')
+        self.assertEqual(case['dimensions']['infrastructure'], 'failed')
+        self.assertFalse(case['unknown_outcome'])
+        self.assertFalse(case['cleanup_pending'])
+        self.assertEqual([row['worker_started'] for row in case['requests']], [True, False])
+        self.assertTrue(all(row['diagnostics']['requests'] == [] for row in case['requests']))
+        self.assertEqual(read_capacity_report(path.parent / 'checkpoint-1.json')['cases'], recorded['cases'])
+        self.assertEqual(_records(self.config.state_dir), [])
+
+    def test_observation_failure_preserves_partial_http_evidence_and_unknown_reservations(self):
+        self.mode = 'partial-start'
+        requests = []
+        original_init, original_sample = capacity._Request.__init__, capacity._Resources.sample
+        samples = 0
+        def initialize(request, *args, **kwargs):
+            original_init(request, *args, **kwargs)
+            requests.append(request)
+        def sample(resources):
+            nonlocal samples
+            samples += 1
+            if samples <= 2:
+                return original_sample(resources)
+            deadline = time.monotonic() + 3
+            while not any(request.text for request in requests) and time.monotonic() < deadline:
+                time.sleep(.01)
+            if not any(request.text for request in requests):
+                raise AssertionError('The controlled provider must emit partial output before the injected failure')
+            raise RuntimeError('controlled observation failure')
+        with patch.object(capacity._Request, '__init__', initialize), \
+                patch.object(capacity._Resources, 'sample', sample), \
+                patch.object(capacity, 'RESOURCE_INTERVAL', .01):
+            case = self.run_case(lambda _case: self.fail('Failed workers must not invoke backend instrumentation'))
+        self.assertEqual(case['status'], 'infrastructure-failure')
+        self.assertEqual(case['worker_error'], 'RuntimeError: controlled observation failure')
+        self.assertEqual(case['dimensions']['infrastructure'], 'failed')
+        self.assertTrue(case['unknown_outcome'])
+        self.assertFalse(case['cleanup_pending'])
+        partial = [row for row in case['requests'] if row['answer_chars'] > 0]
+        self.assertTrue(partial)
+        for request in partial:
+            self.assertEqual(len(request['diagnostics']['requests']), 1)
+            self.assertFalse(request['exchange_confirmed'])
+            path = Path(self.config.state_dir) / request['artifacts']['answer']['name']
+            self.assertIn('partial', path.read_text())
+        records = _records(self.config.state_dir)
+        self.assertTrue(records)
+        self.assertTrue(all(row['phase'] == 'unknown' for row in records))
+
     def test_evidence_runtime_failure_checkpoints_completed_http_cases_and_stops(self):
         observed = []
         def broken(case):
@@ -647,6 +751,8 @@ class CapacityHTTPTests(unittest.TestCase):
                 'short', 'fixture', self.manager, None, None,
                 relay_factory=lambda config: ModelRelay(config, models=self.manager))
         self.assertEqual(case['status'], 'infrastructure-failure')
+        self.assertFalse(case['unknown_outcome'])
+        self.assertEqual(case['dimensions']['infrastructure'], 'failed')
         self.assertEqual(self.received, [])
         self.assertEqual(_records(self.config.state_dir), [])
 
