@@ -22,6 +22,7 @@ import test_tool_discovery as discovery_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = 'recall_research_evidence'
+RECALL_GUIDANCE = 'use recall_research_evidence before opening an old spill path'
 SOURCE = 'https://example.test/Apollo11/Approach?dataset=ALSJ'
 EVIDENCE = 'The retroreflector alignment check recorded 03:42:19 at LOC-7H.'
 SEED = 'RECALL_SEED Retrieve the lunar alignment record.'
@@ -52,6 +53,7 @@ class ResearchRecallTests(unittest.TestCase):
             fixture.responses = [[('web_fetch', {'url': SOURCE})]]
             session = fixture.run_turn(prompt='Retrieve the lunar alignment record.')
             self.assertNotIn(TOOL, fixture.names(fixture.requests[0]))
+            self.assertNotIn(RECALL_GUIDANCE, json.dumps(fixture.requests[0]['messages']))
             self.assertIn(EVIDENCE, json.dumps(fixture.requests[-1]['messages']))
             for index in range(5):
                 fixture.run_turn(session, prompt=f'Unrelated block {index}. ' + 'navigation waypoint ' * 1200)
@@ -64,6 +66,7 @@ class ResearchRecallTests(unittest.TestCase):
             self.assertIn('<compacted-summary>', compacted)
             self.assertNotIn(EVIDENCE, compacted)
             self.assertIn(TOOL, fixture.names(fixture.requests[-1]))
+            self.assertIn(RECALL_GUIDANCE, compacted)
 
             fixture.responses = [[(TOOL, {'query': 'retroreflector alignment'})]]
             start = len(fixture.requests)
@@ -75,6 +78,10 @@ class ResearchRecallTests(unittest.TestCase):
             self.assertIn('eventSeq', result)
             self.assertIn('fetchedAt', result)
             self.assertEqual(fixture.fetches, [])
+            checkpoints = {entry['text'] for event in fixture.events if event['type'] == 'qode_progress'
+                           for entry in event.get('research_checkpoints', [])}
+            self.assertIn('Looking for evidence from earlier in this chat', checkpoints)
+            self.assertIn('Recovered earlier source evidence', checkpoints)
 
     @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1'
                          and os.environ.get('QODE_TEST_BROWSER') == '1', 'requires installed web runtime')
@@ -89,12 +96,14 @@ class ResearchRecallTests(unittest.TestCase):
                             for index in range(8)] + [RECALL]
         launch_standard_web(fixture.root, prompts)
         self.assertNotIn(TOOL, fixture.names(fixture.requests[0]))
+        self.assertNotIn(RECALL_GUIDANCE, json.dumps(fixture.requests[0]['messages']))
         recalled = [request for request in fixture.requests if TOOL in fixture.names(request)
                     and any(m['role'] == 'user' and RECALL in str(m['content']) for m in request['messages'])]
         self.assertGreaterEqual(len(recalled), 2)
         before = json.dumps(recalled[0]['messages'])
         self.assertIn('<compacted-summary>', before)
         self.assertNotIn(EVIDENCE, before)
+        self.assertIn(RECALL_GUIDANCE, before)
         after = json.dumps(recalled[-1]['messages'])
         self.assertIn(EVIDENCE, after)
         self.assertIn(SOURCE, after)

@@ -42,6 +42,8 @@ export class ResearchProgress {
       if (source !== this.#source || !this.#started) {
         this.#record(source ? `Checking ${source}` : 'Checking a source');
       }
+    } else if (name === 'recall_research_evidence') {
+      this.#record('Looking for evidence from earlier in this chat');
     } else return;
     this.#source = source;
     this.#started = true;
@@ -67,6 +69,11 @@ export class ResearchProgress {
       else if (message.isError) this.#record(source ? `Could not fetch ${source}` : 'Could not fetch a source');
       else if (code >= 200 && code < 300) {
         this.#record(meta.truncated ? `Fetched part of ${source || 'a source'}` : `Fetched ${source || 'a source'}`);
+      }
+    } else if (name === 'recall_research_evidence') {
+      if (message.isError) this.#record('Earlier evidence lookup failed');
+      else if (typeof meta?.matched === 'boolean') {
+        this.#record(meta.matched ? 'Recovered earlier source evidence' : 'No earlier evidence matched');
       }
     }
   }

@@ -66,3 +66,9 @@ assert.equal((await checkpoints()).length, 6);
 assert.doesNotMatch(JSON.stringify(await snapshot('first')), /private test query|password|private=key|PRIVATE_OUTPUT/);
 session('turn/start');
 assert.deepEqual(await checkpoints(), []);
+session('tool/call', {name: 'recall_research_evidence', callId: 'recall', arguments: '{"query":"private recall term"}'});
+assert.equal((await checkpoints()).at(-1), 'Looking for evidence from earlier in this chat');
+session('tool/result', {message: {toolCallId: 'recall', content: [{type: 'text', text: 'private excerpt'}]},
+  meta: {matched: true}}, 'append');
+assert.equal((await checkpoints()).at(-1), 'Recovered earlier source evidence');
+assert.doesNotMatch(JSON.stringify(await snapshot('first')), /private recall term|private excerpt/);
