@@ -102,6 +102,33 @@ try {
   assert(compaction.compaction.after_tokens < compaction.compaction.before_tokens);
   assert.equal(compaction.compaction.measurement_basis, 'native-estimate');
   process.stderr.write('Controlled Standard web /compact committed durable context reduction.\n');
+
+  // Exercise long timers without waiting for a multi-day turn.
+  const duration = 93784056;
+  let phase = 'completed';
+  await page.setRequestInterception(true);
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/qode/task-progress') {
+      const last = Date.now() - 383000;
+      return request.respond({contentType: 'application/json', body: JSON.stringify({
+        phase, label: phase, started_at: last - duration, last_activity_at: last,
+        step: 1, requests: 1, tools_completed: 0, tools_failed: 0})});
+    }
+    if (path === '/api/qode/diagnostics') return request.respond({contentType: 'application/json',
+      body: JSON.stringify({...snapshot, duration_ms: duration, first_visible_output_ms: 56,
+        model_busy_ms: 3600000, tools: {...snapshot.tools, busy_ms: 60000}})});
+    return request.continue();
+  });
+  await page.waitForFunction(() => document.querySelector('.qode-task-details')?.innerText.includes('Duration 1d 2h 3m 4s'));
+  await page.click(trigger);
+  await page.waitForFunction(() => {
+    const text = document.querySelector('dialog[open]')?.innerText || '';
+    return ['1d 2h 3m 4.056s elapsed', 'First output 56ms', 'Model 1h 0m 0s', 'Tools 1m 0s'].every(s => text.includes(s));
+  });
+  await page.keyboard.press('Escape');
+  phase = 'waiting';
+  await page.waitForFunction(() => /Last activity 6m \d+s ago/.test(document.querySelector('.qode-task-details')?.innerText));
   assert.deepEqual(errors, []);
   assert(!JSON.stringify(snapshot).includes('PRIVATE'));
   process.stdout.write(JSON.stringify({snapshot, compaction}));

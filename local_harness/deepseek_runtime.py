@@ -37,6 +37,19 @@ def patch_runtime(executable, *, apply=True):
         raise ValueError("DeepSeek chat renderer needs adapter verification")
     replacements = {
         "@deepseek-ai/dsh-client-ui-chat/lib/client.js": [
+            # The native live and completed labels share these localized number/unit fragments.
+            ('const hours = Math.floor(total / 3600);',
+             'const days = Math.floor(total / 86400);\n\t\t\tconst hours = Math.floor(total / 3600) % 24;'),
+            ('if (hours > 0) parts.push({',
+             'if (days > 0) parts.push({ text: String(days), numeric: true }, '
+             '{ text: t("duration.dayUnit"), numeric: false });\n\t\t\tif (total >= 3600) parts.push({'),
+            ('"duration.hourUnit": "h ",', '"duration.dayUnit": "d ",\n\t\t\t"duration.hourUnit": "h ",'),
+            ('"duration.hourUnit": "小时",', '"duration.dayUnit": "天",\n\t\t\t"duration.hourUnit": "小时",'),
+            ('if (s < 60) return t("duration.compactSeconds", { seconds: Math.round(s * 10) / 10 });\n'
+             '\t\t\tconst whole = Math.round(s);\n\t\t\treturn t("duration.compactMinutes", {\n'
+             '\t\t\t\tminutes: Math.floor(whole / 60),\n\t\t\t\tseconds: whole % 60\n\t\t\t});',
+             'if (s < 60) return t("duration.compactSeconds", { seconds: Math.floor(ms / 100) / 10 });\n'
+             '\t\t\treturn formatRunDuration(ms, t).map((part) => part.text).join("");'),
             # The native node seat and group seat both decide whether an ended
             # turn may fold. Its answer and terminal error already sit outside
             # the process boundary. Retain the live and interleaved-input guards.

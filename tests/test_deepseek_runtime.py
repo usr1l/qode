@@ -42,6 +42,16 @@ if (reasoning(node)) pending.push({
 \t\t\t\t\t\t\tgroupPart: "reasoning"
 \t\t\t\t\t\t});
 const { expanded, toggle } = useDisclosure();
+const hours = Math.floor(total / 3600);
+if (hours > 0) parts.push({
+"duration.hourUnit": "h ",
+"duration.hourUnit": "小时",
+if (s < 60) return t("duration.compactSeconds", { seconds: Math.round(s * 10) / 10 });
+\t\t\tconst whole = Math.round(s);
+\t\t\treturn t("duration.compactMinutes", {
+\t\t\t\tminutes: Math.floor(whole / 60),
+\t\t\t\tseconds: whole % 60
+\t\t\t});
 ''',
             '@deepseek-ai/dsh-time-context/lib/index.js': '''
 function renderText(now, turn, step, previous, formatter, timeZone, browserContext) {

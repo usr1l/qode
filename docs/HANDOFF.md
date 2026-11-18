@@ -2,6 +2,19 @@
 
 Updated 2026-11-18. Verify Git and live service state before relying on observations.
 
+## Chat duration display, 2026-11-18
+
+Turn timers and last-activity readings in web and terminal chat now include
+minutes, hours and days as needed. Performance details show millisecond
+precision. The numerical export retains the source timings. The version-guarded
+native chat renderer also displays days in live and saved turn labels.
+
+Default discovery passed 513 tests with 92 opt-in skips. Isolated native
+terminal and Chrome diagnostics passed, including a browser fixture that
+displayed a simulated multi-day turn and a six-minute wait. Both localized
+native formatters passed a day-boundary check. The running managed web server
+serves the updated client bundles.
+
 ## Skill prerequisite panel removal, 2026-11-18
 
 Removed the Advanced skill prerequisites panel and its two web routes. The

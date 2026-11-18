@@ -1,7 +1,17 @@
 window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
   const React = require('react'), h = React.createElement;
   const token = value => value === null || value === undefined ? 'unknown' : value.toLocaleString();
-  const seconds = value => (value / 1000).toFixed(3) + 's';
+  function duration(ms, precise = true) {
+    const total = Math.max(0, Math.trunc(ms));
+    const seconds = Math.floor(total / 1000);
+    if (precise && total > 0 && total < 1000) return total + 'ms';
+    const parts = [];
+    if (seconds >= 86400) parts.push(Math.floor(seconds / 86400) + 'd');
+    if (seconds >= 3600) parts.push(Math.floor(seconds / 3600) % 24 + 'h');
+    if (seconds >= 60) parts.push(Math.floor(seconds / 60) % 60 + 'm');
+    parts.push((precise ? (total % 60000) / 1000 : seconds % 60) + 's');
+    return parts.join(' ');
+  }
   function metric(label, ...values) {
     return h(React.Fragment, null, h('dt', null, label),
       h('dd', null, values.map((value, index) => h('span', {key: index}, value))));
@@ -11,8 +21,8 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
     const reported = 'Usage reported for ' + tokens.reported_requests + ' of ' + requests
       + (requests === 1 ? ' request' : ' requests');
     return h('dl', null,
-      metric('Turn', seconds(snapshot.duration_ms) + ' elapsed', requests + (requests === 1 ? ' model request' : ' model requests'),
-        'First output ' + (snapshot.first_visible_output_ms === null ? 'unavailable' : seconds(snapshot.first_visible_output_ms))),
+      metric('Turn', duration(snapshot.duration_ms) + ' elapsed', requests + (requests === 1 ? ' model request' : ' model requests'),
+        'First output ' + (snapshot.first_visible_output_ms === null ? 'unavailable' : duration(snapshot.first_visible_output_ms))),
       tokens.reported_requests === 0 ? metric('Tokens', reported) : metric('Tokens',
         'Input ' + token(tokens.input_tokens), 'Output ' + token(tokens.output_tokens),
         'Cache read ' + token(tokens.cached_input_tokens), 'Cache write ' + token(tokens.cache_write_tokens),
@@ -22,8 +32,8 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
       metric('Compactions', token(compaction.count), compaction.failures + ' failed'),
       compaction.count ? metric('Context', token(compaction.before_tokens) + ' to ' + token(compaction.after_tokens)
         + ' tokens (' + compaction.measurement_basis + ')') : null,
-      metric('Busy time', 'Model ' + seconds(snapshot.model_busy_ms), 'Tools ' + seconds(tools.busy_ms),
-        'Approvals ' + seconds(approvals.busy_ms), 'Compaction ' + seconds(compaction.busy_ms)));
+      metric('Busy time', 'Model ' + duration(snapshot.model_busy_ms), 'Tools ' + duration(tools.busy_ms),
+        'Approvals ' + duration(approvals.busy_ms), 'Compaction ' + duration(compaction.busy_ms)));
   }
   function Diagnostics({sessionId}) {
     const [snapshot, setSnapshot] = React.useState(null);
@@ -92,10 +102,10 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
       return () => { controller.abort(); clearTimeout(timer); };
     }, [sessionId]);
     if (!progress) return null;
-    const age = Math.max(0, Math.floor((now - progress.last_activity_at) / 1000));
+    const age = now - progress.last_activity_at;
     const finished = ['completed', 'failed', 'interrupted', 'blocked', 'limited', 'stopped'].includes(progress.phase);
-    const timing = finished ? `Duration ${Math.max(0, Math.floor((progress.last_activity_at - progress.started_at) / 1000))}s` :
-      age < 3 ? 'Activity just now' : `Last activity ${age}s ago`;
+    const timing = finished ? `Duration ${duration(progress.last_activity_at - progress.started_at, false)}` :
+      age < 3000 ? 'Activity just now' : `Last activity ${duration(age, false)} ago`;
     return h('div', {'data-qode-task-progress': progress.phase, className: 'qode-task-progress'},
       h('span', {className: 'qode-task-label', role: 'status', 'aria-live': 'polite'}, progress.label),
       h('div', {className: 'qode-task-details'},

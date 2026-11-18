@@ -149,7 +149,7 @@ try {
   } finally { await fetch(config.progressControl); }
   await page.waitForFunction(() => document.body.innerText.includes('DELAYED_BROWSER_SUFFIX'), {timeout: 10000});
   await page.waitForSelector('[data-qode-task-progress="completed"]');
-  assert.match(await page.$eval('[data-qode-task-progress]', element => element.innerText), /Duration \d+s/);
+  assert.match(await page.$eval('[data-qode-task-progress]', element => element.innerText), /Duration (?:\d+d )?(?:\d+h )?(?:\d+m )?\d+s\b/);
   assert.doesNotMatch(await page.$eval('[data-qode-task-progress]', element => element.innerText), /Last activity/);
   console.log('Native web: partial reply and per-chat progress visible before completion.');
   await page.type('[contenteditable="true"]', 'QODE_RETRIEVAL_LOOP_FIXTURE');

@@ -424,9 +424,11 @@ Web progress uses the native full-width `conversation.input.dock` above the
 composer, with the same side clearance and maximum width as the message card.
 Its counters wrap independently of the native toolbar. The row opens a native
 HTML dialog for diagnostics and JSON export. Ended turns show the
-observed turn duration instead of an increasing last-activity age. Settings/model
-controls use the native model-text collapse variables; full status and switching
-instructions remain in the model popover. Both popovers use opaque theme backgrounds
+observed turn duration. Running turns show time since the last activity. Chat
+timers use days, hours, minutes and seconds as needed. Performance details keep
+millisecond precision, and the JSON snapshot carries the original timings.
+Settings/model controls use the native model-text collapse variables. The model
+popover includes full status and switching instructions. Both popovers use opaque theme backgrounds
 and support Escape without submitting the composer draft. Chat settings resets
 its loading state before reopening and restores focus to its toolbar button.
 

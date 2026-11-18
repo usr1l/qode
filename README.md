@@ -345,9 +345,10 @@ tool execution and approval waits, with request/tool counts and time since the
 last native event. Reasoning text is not added to the terminal display. Initial
 model processing can still show a wait until the provider emits an event.
 In the web app, progress sits above the message box and wraps at smaller widths;
-ended turns show their duration. Chat settings and model details stay in the
-toolbar, with compact controls when space is limited. Open the model details for
-the full status and loading instructions. Escape closes either popover while
+ended turns show their duration. Across web and terminal chat, elapsed time
+expands from seconds to minutes, hours and days as needed. Chat settings and
+model details stay in the toolbar, with compact controls when space is limited.
+Open the model details for the full status and loading instructions. Escape closes either popover while
 preserving your message draft.
 Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;

@@ -1,7 +1,7 @@
 """A width-aware, single-row status summary; exact diagnostics stay under F2."""
 import time
 
-from .terminal_ui import fit_text, text_width
+from .terminal_ui import elapsed_text, fit_text, text_width
 
 
 def reasoning_text(settings, model, overrides):
@@ -27,13 +27,6 @@ def reasoning_text(settings, model, overrides):
             elif not override:
                 value += ', budget unavailable'
     return value + (' (override)' if override else '')
-
-
-def elapsed_text(seconds):
-    seconds = max(0, int(seconds))
-    minutes, seconds = divmod(seconds, 60)
-    hours, minutes = divmod(minutes, 60)
-    return (f'{hours}h ' if hours else '') + (f'{minutes}m ' if minutes or hours else '') + f'{seconds}s'
 
 
 def worked_text(outcome, elapsed):
@@ -73,7 +66,7 @@ def status_fragments(state, width, *, elapsed=None, progress=None, session=None,
     if progress:
         age = max(0, int(time.time() - progress['last_activity_at'] / 1000))
         if age >= 3:
-            extra = f' | Last activity {age}s ago'
+            extra = f' | Last activity {elapsed_text(age)} ago'
     if details and session:
         extra += ' | Session ' + session
     if text_width(base + extra) <= width:

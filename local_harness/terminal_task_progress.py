@@ -1,6 +1,7 @@
 """Validate presentation metadata independently of model/tool text and approvals."""
 import time
 from .terminal_text import terminal_text
+from .terminal_ui import elapsed_text
 
 PHASES = {'preparing', 'waiting', 'reasoning', 'responding', 'tool_call', 'tools',
           'approval', 'finishing', 'completed', 'failed', 'interrupted', 'blocked', 'limited', 'stopped'}
@@ -24,5 +25,5 @@ def progress_detail(value):
              f"Tools completed {value['tools_completed']}"]
     if value['tools_failed']:
         parts.append(f"Failed {value['tools_failed']}")
-    parts.append('Activity just now' if age < 3 else f'Last activity {age}s ago')
+    parts.append('Activity just now' if age < 3 else f'Last activity {elapsed_text(age)} ago')
     return ' | '.join(parts)
