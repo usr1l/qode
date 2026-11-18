@@ -1,5 +1,6 @@
 import {createRequire} from 'node:module';
 import {earlierEvidence, explicitEarlierQuestion} from './earlier-evidence.mjs';
+import {retainedFocusExcerpts} from '../retrieval-policy/web-focus.mjs';
 
 export const inject = ['tools', 'sessionQuery'];
 const TOOL = 'recall_research_evidence';
@@ -53,7 +54,10 @@ function sourceText(event, events, ownStart) {
       pieces[i] = pieces[i].slice(0, -NATIVE_TRUNCATION_NOTICE.length);
     }
   }
-  return {url: header[1], pieces};
+  // The native journal keeps the harness projection as its own text block
+  // after the coalesced spill preview. It can hold source text omitted there.
+  const focused = footer && footer.index + footer[0].length === body.length ? retainedFocusExcerpts(gap) : [];
+  return {url: header[1], pieces, focused};
 }
 
 function exactExcerpt(text, start, length) {
@@ -69,9 +73,12 @@ function matchingExcerpt(source, literal) {
   for (const text of source.pieces) {
     if (text.trim() && firstText === undefined) firstText = text;
     const hit = literal.exec(text);
-    if (hit) return exactExcerpt(text, hit.index, hit[0].length);
+    if (hit) return {excerpt: exactExcerpt(text, hit.index, hit[0].length)};
   }
-  return firstText && literal.test(source.url) ? exactExcerpt(firstText, 0, 0) : undefined;
+  for (const excerpt of source.focused) {
+    if (literal.test(excerpt)) return {excerpt, excerptFormat: 'normalized-page-excerpt'};
+  }
+  if (firstText && literal.test(source.url)) return {excerpt: exactExcerpt(firstText, 0, 0)};
 }
 
 function scanHistory(observation, visibleSeqs, before, signal, visit) {
@@ -86,7 +93,7 @@ function scanHistory(observation, visibleSeqs, before, signal, visit) {
     const event = events[seq];
     const source = sourceText(event, events, inheritedEventCount);
     if (!source) continue;
-    const size = source.pieces.reduce((sum, text) => sum + text.length, 0);
+    const size = [...source.pieces, ...source.focused].reduce((sum, text) => sum + text.length, 0);
     if (size > MAX_SOURCE_TEXT) continue;
     if (size > remainingText) return seq + 1;
     remainingText -= size;
@@ -107,11 +114,12 @@ export function lookupEvidence(observation, visibleSeqs, args, signal) {
   const matches = [];
   const seen = new Set();
   const nextBeforeSeq = scanHistory(observation, visibleSeqs, before, signal, (source, origin) => {
-    const excerpt = matchingExcerpt(source, literal);
-    const key = JSON.stringify([source.url, excerpt]);
-    if (!excerpt?.trim() || seen.has(key)) return;
+    const match = matchingExcerpt(source, literal);
+    if (!match?.excerpt.trim()) return;
+    const key = JSON.stringify([source.url, match.excerpt]);
+    if (seen.has(key)) return;
     seen.add(key);
-    matches.push({...origin, excerpt});
+    matches.push({...origin, ...match});
     return matches.length === MAX_MATCHES;
   });
   return {matches, nextBeforeSeq};
@@ -143,7 +151,7 @@ export async function apply(ctx, config) {
   const {createUserMessage} = await import(require.resolve('@deepseek-ai/dsh-llm'));
   ctx.tools.register(defineTool({
     name: TOOL,
-    description: 'Find exact earlier web evidence dropped from this chat by context compaction. '
+    description: 'Find excerpts from earlier web fetches dropped from this chat by context compaction. '
       + 'Use a distinctive literal phrase or source URL to recover a fact or citation before searching again.',
     parameters: {
       query: {type: 'string', required: true, description: 'A literal phrase or source URL (1–160 characters).'},

@@ -75,10 +75,11 @@ request. It uses the content the native provider actually retrieved.
 After context compaction, `recall_research_evidence` accepts a literal phrase
 or URL fragment and returns matching excerpts from earlier `web_fetch` results
 that have left the active context of the current local chat. Each match includes
-the exact preserved text, the fetched URL, and the native turn, event sequence
-and timestamp. It searches up to 4,000 events and two million characters per
-call. Pass the returned `nextBeforeSeq` as `before_seq` to search an older part
-of the same chat.
+the preserved text, the fetched URL, and the native turn, event sequence and
+timestamp. A match from the focused HTML preview carries an explicit
+`normalized-page-excerpt` format. It searches up to 4,000 events and two million
+characters per call. Pass the returned `nextBeforeSeq` as `before_seq` to search
+an older part of the same chat.
 
 When a new question explicitly asks to reuse earlier web sources after
 compaction, Qode can include one relevant exact sentence of up to 420

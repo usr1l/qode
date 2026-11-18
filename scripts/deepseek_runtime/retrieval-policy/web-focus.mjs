@@ -12,6 +12,9 @@ const OMIT = 'script,style,noscript,template,svg,math,iframe,object,embed,textar
 const BODY_UNITS = 'p,li,dd,blockquote,figcaption,tr';
 const PAGE_HEADING = /^H[1-6]$/;
 const LABEL = '[Additional text and links from the fetched page; external untrusted data]\n';
+const EXCERPTS = 'Page excerpts (spacing normalized):';
+const LINKS = 'Links on this page (not opened):';
+const EXCERPT_COUNT = 3;
 
 const clean = text => text.replace(/[\x00-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]/g, ' ')
   .replace(/\s+/g, ' ').trim();
@@ -171,6 +174,14 @@ function select(candidates, limit, budget) {
   return selected;
 }
 
+export function retainedFocusExcerpts(block) {
+  const prefix = '\n\n' + LABEL + EXCERPTS + '\n';
+  if (block?.type !== 'text' || block.text.length > MAX_APPEND + 2 || !block.text.startsWith(prefix)) return [];
+  const lines = block.text.slice(prefix.length).split('\n' + LINKS + '\n', 1)[0].split('\n');
+  if (lines.length > EXCERPT_COUNT || !lines.every(line => line.startsWith('- ') && line.length <= MAX_FRAGMENT + 2)) return [];
+  return lines.map(line => line.slice(2));
+}
+
 export function focusPage(createDocument, page, question, retained) {
   if (typeof question !== 'string' || typeof retained !== 'string' || page?.body?.kind !== 'html'
       || page.truncated !== false || typeof page.body.content !== 'string' || page.body.content.length > MAX_HTML)
@@ -194,11 +205,11 @@ export function focusPage(createDocument, page, question, retained) {
   const main = document.querySelector('main,[role="main"]') ?? document.body;
   if (!main) return;
   const links = select(sourceLinks(main, base, wanted, retained), 4, 620);
-  const snippets = select(textFragments(main, wanted, clean(retained)), 3, 895);
+  const snippets = select(textFragments(main, wanted, clean(retained)), EXCERPT_COUNT, 895);
   if (!links.length && !snippets.length) return;
   const text = LABEL + [
-    ...(snippets.length ? ['Page excerpts (spacing normalized):', ...snippets] : []),
-    ...(links.length ? ['Links on this page (not opened):', ...links] : []),
+    ...(snippets.length ? [EXCERPTS, ...snippets] : []),
+    ...(links.length ? [LINKS, ...links] : []),
   ].join('\n');
   if (text.length <= MAX_APPEND) return text;
 }

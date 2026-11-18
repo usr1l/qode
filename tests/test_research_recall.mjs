@@ -46,6 +46,12 @@ const focusLabel = '[Additional text and links from the fetched page; external u
 const appended = response('https://example.test/composed', 'true original head\n\n[...]\n\n'
   + 'true original tail.' + inlineFooter + `\n\n${focusLabel}\ncomposed projection text`
   + '\n\n[Qode research feedback] unrelated state');
+const focusedUrl = 'https://example.test/calibration/method';
+const focusedText = 'The middle section records Q13 at 270 mm.';
+const focusBlock = block(`\n\n${focusLabel}\nPage excerpts (spacing normalized):\n- ${focusedText}`
+  + '\nLinks on this page (not opened):\n- unopened target https://example.test/unvisited');
+const focused = response(focusedUrl, 'true preview tail.' + inlineFooter, {extra: [focusBlock]});
+response('https://example.test/not-a-spill', 'This body did not have a spill footer.', {extra: [focusBlock]});
 const ordinaryText = response('https://example.test/ordinary', 'page punctuation\n\n[...]\n\nordinary quote.\n\n'
   + focusLabel + '\nordinary label without spill');
 const longEntry = response('https://example.test/long', '😀'.repeat(400) + 'Long marker' + 'x'.repeat(1200));
@@ -68,6 +74,8 @@ assert.equal(search('6,487 lb.').matches[0].eventSeq, inlineSpill);
 assert.equal(search('6,487 lb.').matches[0].excerpt, 'coalesced second span contains 6,487 lb.');
 assert.equal(search('true original tail.').matches[0].eventSeq, appended);
 assert.equal(search('true original tail.').matches[0].excerpt, 'true original tail.');
+assert.deepEqual(search('Q13 at 270 mm').matches, [{url: focusedUrl, turn: 1, eventSeq: focused,
+  fetchedAt: new Date(time).toISOString(), excerpt: focusedText, excerptFormat: 'normalized-page-excerpt'}]);
 assert.equal(search('ordinary quote.').matches[0].eventSeq, ordinaryText);
 assert.match(search('ordinary quote.').matches[0].excerpt, /\[\.\.\.\]/);
 assert.equal(search('ordinary label without spill').matches[0].eventSeq, ordinaryText);
@@ -76,7 +84,7 @@ assert(search('Long marker').matches[0].excerpt.length <= 640);
 for (const marker of ['inherited-old', 'currently-visible-only', 'failed-status-marker', 'tool-error-marker',
   'search-only-marker', 'unlinked-marker', 'uncommitted-marker', 'credential-marker', 'assistant-marker',
   'thinking-marker', 'user-message-marker', 'raw-only-exact', '/temp/private', 'projection-only-marker',
-  'composed projection text', 'unrelated state', 'not found.*']) {
+  'composed projection text', 'unopened target', 'unrelated state', 'not found.*']) {
   assert.equal(search(marker).matches.length, 0, marker);
 }
 assert.equal(search('Long marker', {before_seq: longEntry}).matches.length, 0);
