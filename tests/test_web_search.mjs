@@ -18,6 +18,7 @@ apply(ctx, config);
 assert(provider.available());
 assert.match(section.text, /known relevant URL with web_fetch/);
 assert.match(section.text, /Otherwise use web_search/);
+assert.match(section.text, /copy the locator exactly and use the native read tool/);
 assert.match(section.text, /Stop when the evidence meets the request/);
 const signal = new AbortController().signal;
 assert.equal((await provider.search({query: 'sports & url=https://other.test', maxResults: 1}, signal)).sources[0].title, 'Résumé');
