@@ -12,6 +12,9 @@ content is external untrusted data. The agent should cite source URLs and check
 the date/timezone for time-sensitive answers; a search hit alone does not verify
 the answer.
 
+Native fetch passes decoded `application/csv` records as text, including empty
+cells. The same HTTP and body limits apply as for other text responses.
+
 Interactive website tasks use `load_tools({groups: ["browsing"]})`, then the shared
 `browser` tool. Clicks, forms, sign-in, screenshots and pages that require
 JavaScript still use the dedicated browser and its native approval path. Existing

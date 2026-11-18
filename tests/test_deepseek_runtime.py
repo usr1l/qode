@@ -94,6 +94,8 @@ export class Engine {
                 'headers: requestHeaders(profile.headers)\n',
             '@deepseek-ai/dsh-timeout/lib/index.js':
                 'function idleWatchdog(upstream, timeoutMs, code) {\n return timeoutMs;\n}\n',
+            '@deepseek-ai/dsh-web-fetch-http/lib/index.js':
+                'if (mime.startsWith("text/")) return "text";\n',
             'openai/client.mjs': 'const timeout = setTimeout(abort, ms);\n',
         }
         for relative, text in self.sources.items():
@@ -118,6 +120,8 @@ export class Engine {
         self.assertIn("globalThis[Symbol.for('qode.diagnosticsPayload')]?.(budgeted, model)",
                       (self.root / '@deepseek-ai/dsh-llm-pi-ai/lib/index.js').read_text())
         self.assertIn('if (timeoutMs === 0)', (self.root / '@deepseek-ai/dsh-timeout/lib/index.js').read_text())
+        self.assertIn('mime === "application/csv"',
+                      (self.root / '@deepseek-ai/dsh-web-fetch-http/lib/index.js').read_text())
         self.assertIn('ms === 0 ? undefined', (self.root / 'openai/client.mjs').read_text())
         before = self.snapshot()
         with patch('local_harness.deepseek_runtime.atomic_write') as write:

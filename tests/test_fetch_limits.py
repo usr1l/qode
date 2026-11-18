@@ -73,6 +73,15 @@ try {
   assert.ok(formatted.includes('ALL_SEVEN_SOURCE_TAIL'));
   assert.ok(formatted.includes('Home 7'));
   assert.equal(JSON.stringify(canonical),preserved);
+  const csv = 'date,value\n2026-08-01,531.09\n2026-08-02,\n';
+  const tabular = await provider.readBody(new Response(csv, {headers:{'content-type':'application/csv; charset=utf-8'}}),
+    new URL(url), new AbortController().signal);
+  assert.equal(tabular.body.kind, 'text');
+  assert.equal(tabular.body.content, csv);
+  assert.ok(tool.formatFetchOutput(tabular,tool.DEFAULT_FETCH_MAX_OUTPUT_CHARS).includes(csv.trimEnd()));
+  const binary = new Response('not a supported source', {headers:{'content-type':'application/octet-stream'}});
+  await assert.rejects(provider.readBody(binary,new URL(url),new AbortController().signal),
+    error => error.code === 'WEB_UNSUPPORTED_CONTENT_TYPE');
   const old = new native.HttpFetchProvider({...provider.limits,maxBodyChars:100000});
   const cut = await old.readBody(await fetch(url),new URL(url),new AbortController().signal);
   assert.equal(cut.truncated,true);

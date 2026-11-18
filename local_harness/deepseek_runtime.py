@@ -117,6 +117,10 @@ def patch_runtime(executable, *, apply=True):
         [Symbol.dispose]() {},
     };'''),
         ],
+        "@deepseek-ai/dsh-web-fetch-http/lib/index.js": [
+            ('if (mime.startsWith("text/")) return "text";',
+             'if (mime.startsWith("text/") || mime === "application/csv") return "text";'),
+        ],
         "openai/client.mjs": [
             ('const timeout = setTimeout(abort, ms);', 'const timeout = ms === 0 ? undefined : setTimeout(abort, ms);'),
         ],
