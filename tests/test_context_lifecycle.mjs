@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {assertIdleBoundary} from '../scripts/deepseek_runtime/idle-boundary.mjs';
 import {contextPolicy, contextSnapshot, observeContextOperation} from '../scripts/deepseek_runtime/thread-settings/lifecycle.mjs';
+import {trackActiveResearch} from '../scripts/deepseek_runtime/thread-settings/active-research.mjs';
 
 const settings = {context_tokens: 131072, effective_context_tokens: 131072,
   loaded_context_tokens: 262144, max_output_tokens: 2048};
@@ -47,4 +48,49 @@ assert.throws(() => assertIdleBoundary(withEvents(pending)), /pending/);
 assert.throws(() => assertIdleBoundary(withEvents([{type: 'turn/start'}])), /unfinished/);
 assertIdleBoundary(withEvents([...pending.slice(0, 2),
   {type: 'tool/result', data: {message: {toolCallId: 'pending'}}}, pending[2]]));
+
+let onSessionEvent, nextSeq = 12;
+const restored = [];
+const session = {header: {origin: 'user'}, surface: {nodes: []}, append(type, data, intent) {
+  const seq = nextSeq++;
+  restored.push({type, data, intent, seq});
+  this.surface.nodes.push(seq);
+  return {seq};
+}};
+const restore = trackActiveResearch({on(name, handle) {
+  assert.equal(name, 'session/event'); onSessionEvent = handle;
+}}, message => message);
+const sourceText = 'Read https://example.test/start and https://example.test/ExactCase?x=2.';
+const emit = (type, data, extra) => onSessionEvent(session, {type, data, ...extra});
+const emitUser = (seq, text) => emit('user/message', {source: {kind: 'user'}, content: [{type: 'text', text}]},
+  {seq, surfaceOp: 'append'});
+const meter = {measure: () => ({totalTokens: 100}), estimateMessage: () => 20};
+emit('turn/start', {turn: 7});
+emitUser(5, sourceText);
+restore(session, 7, meter, 200);
+assert.equal(restored.length, 0);
+emit('tool/call', {name: 'web_fetch'});
+session.surface.nodes.push(5);
+restore(session, 7, meter, 200);
+session.surface.nodes = [];
+restore(session, 7, meter, 120);
+restore(session, 8, meter, 200);
+assert.equal(restored.length, 0);
+restore(session, 7, meter, 200);
+restore(session, 7, meter, 200);
+assert.equal(restored.length, 1);
+assert.deepEqual(restored[0].intent, {surfaceOp: 'append', sourceEventSeqs: [5]});
+assert(restored[0].data.content[0].text.endsWith(sourceText));
+assert.equal(restored[0].data.source.kind, 'qode-active-research-request');
+session.surface.nodes = [];
+restore(session, 7, meter, 200);
+assert.equal(restored.length, 2);
+emitUser(6, 'Switch the research topic.');
+session.surface.nodes = [];
+restore(session, 7, meter, 200);
+emit('turn/end', {turn: 7});
+emit('turn/start', {turn: 8});
+emit('tool/call', {name: 'web_fetch'});
+restore(session, 8, meter, 200);
+assert.equal(restored.length, 2);
 console.log('Context lifecycle, unchanged policy and safe idle boundary checks passed.');

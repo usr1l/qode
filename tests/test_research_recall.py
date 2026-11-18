@@ -1,5 +1,6 @@
 """Verify literal recall without public HTTP or live model inference."""
 from dataclasses import replace
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -33,12 +34,12 @@ ORDINARY = 'What can you tell me about retroreflector alignment?'
 NOTICE = 'Possible evidence from an earlier web fetch in this chat.'
 
 
-def overlay(config, *args, **kwargs):
+def overlay(config, *args, sources=None, trace=None, **kwargs):
     return launch_patch(config, *args, **kwargs) + [
         {'id': 'web', 'config': {'fetchProvider': 'qode-fixture-recall'}},
         {'insert': [{'id': 'fixture-research-recall',
                      'name': str(ROOT / 'tests/fixtures/research_recall.mjs'),
-                     'config': {'url': SOURCE, 'text': EVIDENCE}}]},
+                     'config': {'sources': sources or {SOURCE: EVIDENCE}, 'trace': trace}}]},
     ]
 
 
@@ -104,6 +105,59 @@ class ResearchRecallTests(unittest.TestCase):
             self.assertNotIn(EVIDENCE, json.dumps(fixture.requests[-1]['messages']))
             self.assertEqual(fixture.fetches, [])
 
+    @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'requires installed native runtime')
+    def test_active_research_request_survives_single_turn_pressure_and_resume(self):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        sources = {f'https://example.test/archive/{page}': f'Source {page}\n' + 'station record\n' * 1900
+                   for page in range(12)}
+        prompt = ('Read these sources in order and report each publication date. Cite each original URL.\n'
+                  + '\n'.join(sources))
+        trace = fixture.root / 'research-events.jsonl'
+        follow_up = 'Thanks. End the investigation.'
+        settings = {'context_tokens': 27000, 'max_output_tokens': 512, 'temperature': .1,
+                    'tool_catalog': 'general'}
+        fixture.responses = PressureResponses(fixture.requests, sources)
+        with patch('test_tool_discovery.launch_patch', side_effect=partial(overlay, sources=sources, trace=str(trace))):
+            session = fixture.run_turn(prompt=prompt, settings=settings)
+            pressure_requests = [request for request in fixture.requests if not is_compaction(request)]
+            self.assertEqual(len(pressure_requests), len(sources) + 1)
+            self.assertEqual(sum(message['content'] == prompt for message in pressure_requests[0]['messages']), 1)
+            for url, request in zip(sources, pressure_requests[1:], strict=True):
+                result = next(message['content'] for message in reversed(request['messages'])
+                              if message['role'] == 'tool')
+                self.assertIn(url, result)
+                self.assertIn('Full formatted result stored at:', result)
+
+            compacted = [request for request in pressure_requests
+                         if '<compacted-summary>' in json.dumps(request['messages'])]
+            self.assertTrue(compacted)
+            self.assertGreaterEqual(pressure_requests.index(compacted[0]), 9)
+            for request in compacted:
+                self.assert_retained_request(request, prompt)
+
+            start = len(fixture.requests)
+            fixture.run_turn(session, prompt=follow_up)
+            self.assertEqual(len(fixture.requests), start + 1)
+            self.assert_retained_request(fixture.requests[-1], prompt)
+            self.assertTrue(any(message['role'] == 'user' and message['content'] == follow_up
+                                for message in fixture.requests[-1]['messages']))
+
+        rows = [json.loads(line) for line in trace.read_text().splitlines()]
+        original, next_user = [row for row in rows if row['kind'] == 'user']
+        retained, = [row for row in rows if row['kind'] == 'qode-active-research-request']
+        self.assertEqual(retained['sources'], [original['seq']])
+        self.assertLess(retained['seq'], next_user['seq'])
+        self.assertEqual(fixture.fetches, [])
+
+    def assert_retained_request(self, request, prompt):
+        matching = [message['content'] for message in request['messages']
+                    if message['role'] == 'user' and isinstance(message['content'], str)
+                    and prompt in message['content']]
+        self.assertEqual(matching, ['Original user request for this research turn, retained after context compaction.\n\n'
+                                    + prompt])
+
     @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1'
                          and os.environ.get('QODE_TEST_BROWSER') == '1', 'requires installed web runtime')
     def test_standard_web_recovers_the_same_exact_compacted_evidence(self):
@@ -153,6 +207,23 @@ class ResearchRecallTests(unittest.TestCase):
 def latest_user(request):
     return next((message['content'] for message in reversed(request['messages'])
                  if message['role'] == 'user' and str(message['content']) in {SEED, RECALL, ASSIST, ORDINARY}), None)
+
+
+def is_compaction(request):
+    return str(request['messages'][-1]['content']).startswith('You are now acting as a compaction engine')
+
+
+class PressureResponses:
+    """Issue one new bounded fetch on each primary request, never on auxiliary compaction."""
+    def __init__(self, requests, sources):
+        self.requests = requests
+        self.sources = iter(sources)
+
+    def pop(self, _index):
+        if is_compaction(self.requests[-1]):
+            return None
+        url = next(self.sources, None)
+        return [('web_fetch', {'url': url})] if url else None
 
 
 class WebResponses:

@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {compactionView, createContextGuard, effectiveSettings} from './context.mjs';
 import {reasoningPayload, reasoningPayloadKey} from './reasoning.mjs';
 import {contextSnapshot, observeContextOperation} from './lifecycle.mjs';
+import {trackActiveResearch} from './active-research.mjs';
 import {assertIdleBoundary} from '../idle-boundary.mjs';
 
 export const inject = ['qodeSharedModel', 'llm', 'agents', 'sessions', 'tokenMeter', 'commands'];
@@ -65,7 +66,7 @@ export function bridgeClient(config) {
 export async function apply(ctx, config) {
   const require = createRequire(config.runtimePackage ?? process.env.QODE_DSH_PACKAGE);
   const {BasicCompactionEngine} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-compaction-basic')));
-  const {isAgentLoopRequest} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
+  const {isAgentLoopRequest, createUserMessage} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
   const bridge = bridgeClient(config);
   ctx.effect(() => {
     globalThis[reasoningPayloadKey] = reasoningPayload;
@@ -109,9 +110,14 @@ export async function apply(ctx, config) {
     notify: event => ctx.get('qodeDiagnostics')?.contextEvent(agent, event),
     remember: event => latestCompaction.set(agent, event),
   });
+  const retainResearch = trackActiveResearch(ctx, createUserMessage);
   const guard = createContextGuard({getAgent: id => ctx.agents.get(id),
     getSnapshot: agent => snapshots.get(agent), getEngine: engineOf,
-    compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest, observe});
+    compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest, observe,
+    retainResearch: (...args) => {
+      try { retainResearch(...args); }
+      catch { ctx.logger.warn('Could not retain the original research request after compaction'); }
+    }});
   const preferences = (agent, signal) => {
     if (!turnPreferences.has(agent)) {
       const pending = initialize(agent.session, signal).then(() =>

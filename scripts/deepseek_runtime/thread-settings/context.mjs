@@ -79,6 +79,7 @@ export function failure(code, message) {
 }
 
 export function createContextGuard({getAgent, getSnapshot, getEngine, compact, isAgentRequest,
+    retainResearch = () => {},
     observe = (_agent, _trigger, _view, _signal, operation) => operation()}) {
   const retries = new WeakMap();
   const grants = new WeakMap();
@@ -163,11 +164,16 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     }
     if (succeeded) clear(agent);
   }
+  function retainOriginalResearch(agent, snapshot) {
+    if (!snapshot) return;
+    retainResearch(agent.session, snapshot.turn, getEngine(agent).ctx.tokenMeter, contextPolicy(snapshot.settings).threshold);
+  }
   async function requestError({agent, provider, failure: error, signal}, next) {
     if (provider !== undefined && provider !== 'qode-local') return next();
     if (signal?.aborted) return next();
     if (error.code === COMPACTED && grants.get(agent) === agent.session.surface.replaceGeneration) {
       grants.delete(agent);
+      retainOriginalResearch(agent, getSnapshot(agent));
       return {kind: 'retry'};
     }
     // Keep native provider-confirmed overflow recovery, with the same bounded
@@ -177,6 +183,7 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
       try {
         if (snapshot && await reduce(agent, snapshot.settings, snapshot.route, signal, 'context-overflow')) {
           retries.set(agent, (retries.get(agent) ?? 0) + 1);
+          retainOriginalResearch(agent, snapshot);
           return {kind: 'retry'};
         }
       } catch (error) { if (signal?.aborted) throw error; }

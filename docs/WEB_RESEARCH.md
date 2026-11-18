@@ -67,6 +67,13 @@ searching again, use primary evidence, and provide supported findings and
 remaining gaps when it finishes. For longer tasks, it asks the agent to track
 claims, source locations and conflicting evidence.
 
+If automatic compaction shadows the original request during an active local
+web research turn, Qode can restore that exact text, including user-supplied
+links, before retrying the same model step. The original must be a single
+text-only message of up to 4,096 characters containing a web link. The notice
+uses the native context estimate and appears only when there is room and no
+active copy remains.
+
 If native spill retention omits the middle of a successful HTML fetch, Qode
 can append up to three excerpts and four links from the fetched page. It ranks
 them using terms from the current user message and leaves unknown or incomplete
