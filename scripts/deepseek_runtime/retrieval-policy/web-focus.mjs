@@ -96,8 +96,8 @@ function textFragments(main, wanted, retained) {
     for (const word of row.words) seen.set(word, (seen.get(word) ?? 0) + 1);
   }
   for (const row of candidates) {
-    row.score = row.words.reduce((total, word) => total + Math.log1p(candidates.length / seen.get(word)), 0)
-      + (/\d/.test(row.text) ? 0.5 : 0);
+    row.weights = row.words.map(word => [word, Math.log1p(candidates.length / seen.get(word))]);
+    row.score = /\d/.test(row.text) ? 0.5 : 0;
   }
   return candidates;
 }
@@ -148,13 +148,25 @@ function sourceLinks(main, base, wanted, retained) {
 function select(candidates, limit, budget) {
   const selected = [];
   const seen = new Set();
-  for (const item of candidates.sort((a, b) => b.score - a.score)) {
-    const key = item.key ?? item.text;
-    if (seen.has(key) || item.text.length + 3 > budget) continue;
-    budget -= item.text.length + 3;
-    seen.add(key);
-    selected.push('- ' + item.text);
-    if (selected.length === limit) break;
+  const covered = new Set();
+  while (selected.length < limit) {
+    let next, best = -Infinity;
+    for (const item of candidates) {
+      if (seen.has(item.key ?? item.text) || item.text.length + 3 > budget) continue;
+      // An excerpt about a different part of the request can provide more
+      // evidence than a second paragraph repeating already selected terms.
+      const score = item.weights?.reduce((total, [word, weight]) =>
+        total + (covered.has(word) ? weight / 4 : weight), item.score) ?? item.score;
+      if (score > best) {
+        next = item;
+        best = score;
+      }
+    }
+    if (!next) break;
+    budget -= next.text.length + 3;
+    seen.add(next.key ?? next.text);
+    for (const [word] of next.weights ?? []) covered.add(word);
+    selected.push('- ' + next.text);
   }
   return selected;
 }
@@ -163,7 +175,8 @@ export function focusPage(createDocument, page, question, retained) {
   if (typeof question !== 'string' || typeof retained !== 'string' || page?.body?.kind !== 'html'
       || page.truncated !== false || typeof page.body.content !== 'string' || page.body.content.length > MAX_HTML)
     return;
-  let wanted = new Set([...terms(question.slice(0, MAX_PROMPT))].slice(0, MAX_TERMS));
+  const task = question.slice(0, MAX_PROMPT).replace(/https?:\/\/[^\s<>]+/g, ' ');
+  let wanted = new Set([...terms(task)].slice(0, MAX_TERMS));
   if (!wanted.size) return;
 
   let document, base;

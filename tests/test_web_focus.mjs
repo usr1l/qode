@@ -35,6 +35,18 @@ assert.equal(focusPage(createDocument, {...page, truncated: true}, question, '')
 assert.equal(focusPage(createDocument, {url}, question, ''), undefined);
 assert.equal(focusPage(createDocument, {...page, body: {...body, content: 'x'.repeat(200001)}}, question, ''), undefined);
 assert.equal(focusPage(createDocument, page, 'to be or not to be', ''), undefined);
+const transport = '<main>'
+  + '<p>The transfer distance and travel time reflect depot separation and standard freight hours of 7 h.</p>'
+  + '<p>The depot separation figures describe transfer distance, travel time and freight hours at night.</p>'
+  + '<p>Morning freight hours and travel time depend on transfer distance and depot separation.</p>'
+  + '<p>The access route follows Highway 34 past the loading gate and then uses the bypass road.</p>'
+  + '<p>The file name cerulean orange apricot appears in the site hosting configuration.</p></main>';
+const directions = focusPage(createDocument, {...page, body: {...body, content: transport}},
+  'Give transfer distance, travel time, depot separation, freight hours, and the access route and highway. '
+  + 'Start from https://example.test/cerulean/orange/apricot.', '');
+assert.match(directions, /standard freight hours of 7 h/);
+assert.match(directions, /Highway 34 past the loading gate/);
+assert.doesNotMatch(directions, /cerulean orange apricot/);
 const publicReport = '<main><p>Consolidated results (USD millions).</p><table>'
   + '<thead><tr><th>Metric</th><th>FY2025</th><th>FY2024</th></tr></thead>'
   + '<tbody><tr><th scope="row">Product revenue</th><td>281,724</td><td>245,122</td></tr></tbody></table>'
