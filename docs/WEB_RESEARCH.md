@@ -64,6 +64,14 @@ searching again, use primary evidence, and provide supported findings and
 remaining gaps when it finishes. For longer tasks, it asks the agent to track
 claims, source locations and conflicting evidence.
 
+If native spill retention omits the middle of a successful HTML fetch, Qode
+can append up to three excerpts and four links from the fetched page. It ranks
+them using terms from the current user message and leaves unknown or incomplete
+matches to the original spill. Links point to the same origin and are labeled
+as unopened. Table rows are shown with their ordered column headings when the
+association is clear. This preview performs no separate network fetch or model
+request. It uses the content the native provider actually retrieved.
+
 After context compaction, `recall_research_evidence` accepts a literal phrase
 or URL fragment and returns matching excerpts from earlier `web_fetch` results
 that have left the active context of the current local chat. Each match includes

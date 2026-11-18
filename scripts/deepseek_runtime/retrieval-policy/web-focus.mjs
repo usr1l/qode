@@ -1,0 +1,229 @@
+// Select bounded, untrusted extracts from a successful fetch before its
+// native spill preview drops the middle. This projection never opens a link.
+import {createRequire} from 'node:module';
+
+const MAX_HTML = 200000;
+const MAX_PROMPT = 1500;
+const MAX_TERMS = 40;
+const MAX_APPEND = 1700;
+const MAX_FRAGMENT = 325;
+const STOP_WORDS = new Set(('about according across also and are assuming can cite could did do does each for from give has have how i in is it its me of on or our please should show some than that the their then there these they this through to us use was were what when where which who why will with would you your').split(' '));
+const OMIT = 'script,style,noscript,template,svg,math,iframe,object,embed,textarea,select,input,button,[hidden],[aria-hidden="true"]';
+const BODY_UNITS = 'p,li,dd,blockquote,figcaption,tr';
+const PAGE_HEADING = /^H[1-6]$/;
+const LABEL = '[Additional text and links from the fetched page; external untrusted data]\n';
+
+const clean = text => text.replace(/[\x00-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]/g, ' ')
+  .replace(/\s+/g, ' ').trim();
+
+function terms(text) {
+  return new Set((text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])
+    .filter(term => !STOP_WORDS.has(term))
+    .map(term => term.length > 4 && term.endsWith('s') ? term.slice(0, -1) : term));
+}
+
+function matchingTerms(text, wanted) {
+  return [...terms(text)].filter(word => wanted.has(word));
+}
+
+function visibleLines(node) {
+  const pieces = [];
+  const walker = node.ownerDocument.createTreeWalker(node, 0x5, null, false);
+  for (let child = walker.nextNode(); child; child = walker.nextNode()) {
+    if (child.nodeType === 3) pieces.push(child.nodeValue);
+    else if (child.tagName === 'BR' || child.tagName === 'P'
+        || child.tagName === 'TD' || child.tagName === 'TH') pieces.push('\n');
+  }
+  return pieces.join('').split('\n').map(clean).filter(Boolean);
+}
+
+function tableContext(table) {
+  const rows = Array.from(table.rows);
+  const headerRows = Array.from(table.tHead?.rows ?? []);
+  const header = headerRows.length > 1 ? undefined : headerRows[0] ?? rows[0];
+  const cells = Array.from(header?.cells ?? []);
+  const labels = cells.map(cell => clean(cell.textContent));
+  const explicit = table.caption || table.tHead
+    || rows.some(row => Array.from(row.cells).some(cell => cell.tagName === 'TH'));
+  const dataCells = rows.flatMap(row => Array.from(row.cells));
+  const unmerged = dataCells.every(cell => cell.colSpan === 1 && cell.rowSpan === 1);
+  const columns = unmerged && labels.length > 1 && labels.every(Boolean)
+    && cells.every(cell => cell.tagName === 'TH' && cell.scope !== 'row') ? labels : undefined;
+  const note = table.caption ?? (table.previousElementSibling?.tagName === 'P' ? table.previousElementSibling : null);
+  const caption = clean(note?.textContent ?? '');
+  return {header, columns, caption: caption.length <= 160 ? caption : '',
+    layout: !explicit && Boolean(table.querySelector('article,section,h1,h2,h3,h4,h5,h6'))};
+}
+
+function orderedTableRow(row, table) {
+  if (!table?.columns || row === table.header) return;
+  const cells = Array.from(row.cells);
+  const values = cells.map(cell => clean(cell.textContent));
+  if (values.length !== table.columns.length || values.some(value => !value)
+      || cells.some(cell => cell.querySelector('table'))) return;
+  return (table.caption ? table.caption + ' ' : '') + 'Columns ' + table.columns.join(' | ')
+    + ' / Row ' + values.join(' | ');
+}
+
+function textFragments(main, wanted, retained) {
+  const candidates = [];
+  const tables = new Map();
+  for (const unit of main.querySelectorAll(BODY_UNITS)) {
+    if (unit.closest('nav,header,footer,[role="navigation"]')) continue;
+    const table = unit.closest('table');
+    if (table && !tables.has(table)) tables.set(table, tableContext(table));
+    const context = tables.get(table);
+    const isRow = unit.tagName === 'TR';
+    // Only prose from layout tables may be shown outside a row. Data rows
+    // are indivisible and carry the original column order and nearby units.
+    if (!isRow && (context && !context.layout || unit.querySelector(BODY_UNITS))) continue;
+    const row = isRow ? orderedTableRow(unit, context) : undefined;
+    if (isRow && !row) continue;
+    const blocks = row ? [row] : visibleLines(unit);
+    for (const part of blocks) {
+      const sentences = !isRow && part.length > MAX_FRAGMENT ? part.match(/[^.!?]+[.!?]?/g) ?? [] : [part];
+      for (const sentence of sentences) {
+        const text = clean(sentence);
+        if (text.length < 38 || text.length > MAX_FRAGMENT || retained.includes(text)) continue;
+        const words = matchingTerms(text, wanted);
+        if (words.length < Math.min(2, wanted.size)) continue;
+        candidates.push({text, words});
+      }
+    }
+  }
+  const seen = new Map();
+  for (const row of candidates) {
+    for (const word of row.words) seen.set(word, (seen.get(word) ?? 0) + 1);
+  }
+  for (const row of candidates) {
+    row.score = row.words.reduce((total, word) => total + Math.log1p(candidates.length / seen.get(word)), 0)
+      + (/\d/.test(row.text) ? 0.5 : 0);
+  }
+  return candidates;
+}
+
+function sourceLinks(main, base, wanted, retained) {
+  const candidates = [];
+  const neighborhoods = new Map();
+  for (const link of main.querySelectorAll('a[href]')) {
+    if (link.closest('nav,header,footer,[role="navigation"]')) continue;
+    const label = clean(link.textContent);
+    if (!label || label.length > 140) continue;
+    const href = link.getAttribute('href');
+    if (!href || /[\\\x00-\x20<>]/.test(href) || href.length > 400) continue;
+    let url;
+    try { url = new URL(href, base); } catch { continue; }
+    if (!['https:', 'http:'].includes(url.protocol) || url.origin !== base.origin || url.username || url.password
+        || url.pathname === base.pathname && url.search === base.search || url.href.length > 400
+        || retained.includes('(' + href + ')') || retained.includes('"' + href + '"')
+        || retained.includes("'" + href + "'")
+        || retained.includes(url.href)) continue;
+    const area = link.parentElement;
+    const heading = PAGE_HEADING.test(area?.tagName ?? '');
+    if (!neighborhoods.has(area)) {
+      let context = clean(area?.textContent ?? '').slice(0, 800);
+      if (heading) {
+        const parent = area.parentElement;
+        const section = parent !== main ? clean(parent?.textContent ?? '') : '';
+        if (section.length <= 800) context = section || context;
+        // Heading links often introduce following prose without a separate
+        // section wrapper. Read only a few adjacent blocks up to the next heading.
+        let sibling = section.length && section.length <= 800 ? null : area.nextElementSibling;
+        for (let i = 0; i < 3 && sibling && !PAGE_HEADING.test(sibling.tagName) && context.length < 800; i++) {
+          context += ' ' + clean(sibling.textContent).slice(0, 799 - context.length);
+          sibling = sibling.nextElementSibling;
+        }
+      }
+      neighborhoods.set(area, matchingTerms(context, wanted).length);
+    }
+    const direct = matchingTerms(label + ' ' + url.pathname.split('/').at(-1), wanted).length;
+    const section = neighborhoods.get(area);
+    if (direct + section < Math.min(2, wanted.size)) continue;
+    candidates.push({text: label + ' ' + url.href, key: url.href,
+      score: direct * 3 + Math.min(section, 6) + (heading ? 5 : 0)});
+  }
+  return candidates;
+}
+
+function select(candidates, limit, budget) {
+  const selected = [];
+  const seen = new Set();
+  for (const item of candidates.sort((a, b) => b.score - a.score)) {
+    const key = item.key ?? item.text;
+    if (seen.has(key) || item.text.length + 3 > budget) continue;
+    budget -= item.text.length + 3;
+    seen.add(key);
+    selected.push('- ' + item.text);
+    if (selected.length === limit) break;
+  }
+  return selected;
+}
+
+export function focusPage(createDocument, page, question, retained) {
+  if (typeof question !== 'string' || typeof retained !== 'string' || page?.body?.kind !== 'html'
+      || page.truncated !== false || typeof page.body.content !== 'string' || page.body.content.length > MAX_HTML)
+    return;
+  let wanted = new Set([...terms(question.slice(0, MAX_PROMPT))].slice(0, MAX_TERMS));
+  if (!wanted.size) return;
+
+  let document, base;
+  try {
+    base = new URL(page.url);
+    if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password) return;
+    document = createDocument(page.body.content);
+  } catch { return; }
+  for (const node of document.querySelectorAll(OMIT)) node.parentNode?.removeChild(node);
+  // A page's own name often repeats in unrelated links and boilerplate. Prefer
+  // the request's differentiating words when it contains any.
+  const titleWords = terms(document.title);
+  const specific = new Set([...wanted].filter(word => !titleWords.has(word)));
+  if (specific.size) wanted = specific;
+  const main = document.querySelector('main,[role="main"]') ?? document.body;
+  if (!main) return;
+  const links = select(sourceLinks(main, base, wanted, retained), 4, 620);
+  const snippets = select(textFragments(main, wanted, clean(retained)), 3, 895);
+  if (!links.length && !snippets.length) return;
+  const text = LABEL + [
+    ...(snippets.length ? ['Page excerpts (spacing normalized):', ...snippets] : []),
+    ...(links.length ? ['Links on this page (not opened):', ...links] : []),
+  ].join('\n');
+  if (text.length <= MAX_APPEND) return text;
+}
+
+export function applyWebFocusProjection(ctx, local, runtimePackage) {
+  const rootRequire = createRequire(runtimePackage);
+  const webRequire = createRequire(rootRequire.resolve('@deepseek-ai/dsh-tool-web/package.json'));
+  const converterRequire = createRequire(webRequire.resolve('turndown'));
+  const {createDocument} = converterRequire('@mixmark-io/domino');
+  const questions = new WeakMap();
+  ctx.on('session/event', (session, event) => {
+    if (event.type === 'turn/start' || event.type === 'turn/end') questions.delete(session);
+    if (event.type !== 'user/message' || event.surfaceOp !== 'append' || event.data.source?.kind !== 'user') return;
+    let text = '';
+    for (const block of event.data.content) {
+      if (block.type === 'text') text += ' ' + block.text.slice(0, MAX_PROMPT - text.length);
+      if (text.length >= MAX_PROMPT) break;
+    }
+    questions.set(session, text);
+  });
+  ctx.on('tools/post-execute', async (exec, result, next) => {
+    const decision = await next();
+    if (decision?.kind !== 'accept' || Object.hasOwn(decision, 'value')
+        || exec.name !== 'web_fetch' || exec.parent !== undefined || !local(exec.agent)
+        || exec.agent.session.header.origin === 'subagent' || result.isError
+        || result.value?.body?.kind !== 'html' || !Number.isInteger(result.value.statusCode) || result.value.statusCode < 200
+        || result.value.statusCode >= 300 || !Array.isArray(decision.content)) return decision;
+
+    const question = questions.get(exec.agent.session);
+    if (!question?.trim()) return decision;
+    const original = result.content[0]?.text;
+    const retained = decision.content.filter(block => block.type === 'text').map(block => block.text).join('\n');
+    if (typeof original !== 'string' || original.includes('[HTML content omitted: unable to convert safely.]')
+        || !/\(Omitted \d+ bytes\..* Full formatted result stored at:/.test(retained)
+        || retained.includes(original)) return decision;
+    try {
+      const block = focusPage(createDocument, result.value, question, retained);
+      return block ? {...decision, content: [...decision.content, {type: 'text', text: '\n\n' + block}]} : decision;
+    } catch { return decision; }
+  }, {prepend: true});
+}

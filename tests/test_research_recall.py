@@ -135,7 +135,7 @@ class WebResponses:
         return None
 
 
-def launch_standard_web(directory, prompts):
+def launch_standard_web(directory, prompts, *, worker=__file__):
     from local_harness.browser import executable, runtime_directory
     from measure_efficiency import browser_driver
     with socket.socket() as sock:
@@ -144,7 +144,7 @@ def launch_standard_web(directory, prompts):
     environment = {**os.environ, 'PYTHONPATH': str(ROOT / 'tests') + os.pathsep + str(ROOT)}
     path = directory / 'recall-web.log'
     with path.open('w') as log:
-        process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--worker',
+        process = subprocess.Popen([sys.executable, str(Path(worker).resolve()), '--worker',
                                     str(directory / 'config.json'), str(port)],
                                    cwd=directory, env=environment, stdout=log, stderr=log)
         try:

@@ -65,6 +65,7 @@ def overlay(root, baseline):
             shutil.copy(original / 'policy.mjs', target / 'policy.mjs')
             shutil.copy(original / 'scoreboards.mjs', target / 'scoreboards.mjs')
             shutil.copy(original / 'scoreboard-sources.mjs', target / 'scoreboard-sources.mjs')
+            shutil.copy(original / 'web-focus.mjs', target / 'web-focus.mjs')
             for entry in entries:
                 for plugin in entry.get('insert', []):
                     if plugin['id'] == 'qode-retrieval-policy':

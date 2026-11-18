@@ -5,6 +5,7 @@ import {RetrievalFeedback, retrievalKey, researchFeedback} from './policy.mjs';
 import {applyWebImageProjection} from './web-images.mjs';
 import {applyScoreboardProjection} from './scoreboards.mjs';
 import {applyScoreboardSourceProjection} from './scoreboard-sources.mjs';
+import {applyWebFocusProjection} from './web-focus.mjs';
 export const inject = ['tools', 'agents'];
 
 export async function apply(ctx, config) {
@@ -18,6 +19,7 @@ export async function apply(ctx, config) {
   applyWebImageProjection(ctx, local);
   applyScoreboardProjection(ctx, local);
   applyScoreboardSourceProjection(ctx, local);
+  applyWebFocusProjection(ctx, local, config.runtimePackage);
   ctx.on('session/event', (session, event) => {
     if (event.type !== 'turn/start') return;
     const agent = ctx.agents.get(session.id);
