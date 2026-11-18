@@ -17,6 +17,7 @@ import test_tool_discovery as discovery_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = 'https://example.test/records/archive'
+TABLE_SOURCE = 'https://example.test/records/segments'
 PROMPT = 'Find the documented calibration constants and baseline measurement criteria in the archive.'
 FACT = 'The primary calibration constants are recorded as 27.361 amperes and 0.908 volts.'
 FOCUS = '[Additional text and links from the fetched page; external untrusted data]'
@@ -26,7 +27,7 @@ def overlay(config, *args, **kwargs):
     return launch_patch(config, *args, **kwargs) + [
         {'id': 'web', 'config': {'fetchProvider': 'qode-fixture-web-focus'}},
         {'insert': [{'id': 'fixture-web-focus', 'name': str(ROOT / 'tests/fixtures/web_focus.mjs'),
-                     'config': {'url': SOURCE, 'fact': FACT}}]},
+                     'config': {'url': SOURCE, 'tableUrl': TABLE_SOURCE, 'fact': FACT}}]},
     ]
 
 
@@ -68,6 +69,24 @@ class WebFocusTests(unittest.TestCase):
 
     def test_headless_gets_question_relevant_facts_and_link_without_another_fetch(self):
         self.verify_fetched_middle()
+
+    def test_headless_retains_an_intact_grouped_table_from_truncated_html(self):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        fixture.responses = [[('web_fetch', {'url': TABLE_SOURCE})]]
+        with patch('test_tool_discovery.launch_patch', side_effect=overlay):
+            fixture.run_turn(prompt='Compare reported segment revenue in 2025 and 2024.')
+        self.assertEqual(len(fixture.requests), 2)
+        text = next(message['content'] for message in fixture.requests[-1]['messages'] if message['role'] == 'tool')
+        before, table = text.split('Complete table from the retained part of the page:', 1)
+        self.assertIn('Content truncated', before)
+        self.assertNotIn('72,419', before)
+        year, freight, passenger = table.index('2025'), table.index('Freight operations'), table.index('Passenger operations')
+        self.assertIn('2024', table[year:freight])
+        self.assertRegex(table[freight:passenger], r'Revenue.*72,419.*53,909')
+        self.assertRegex(table[passenger:], r'Revenue.*14,201.*10,001')
+        self.assertEqual(fixture.fetches, [])
 
     @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires controlled native browser')
     def test_standard_web_gets_the_same_focus_projection(self):

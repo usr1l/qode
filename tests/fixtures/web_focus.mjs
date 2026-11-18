@@ -4,8 +4,18 @@ export function apply(ctx, config) {
   ctx.web.registerFetchProvider({id: 'qode-fixture-web-focus', available: () => true,
     async fetch(request, signal) {
       signal?.throwIfAborted();
-      if (request.url !== config.url) throw new Error('Unexpected fixture URL');
       const padding = 'Archival margin. '.repeat(1200);
+      if (request.url === config.tableUrl) {
+        const content = '<main><p>' + padding + '</p><h3>Segment comparison</h3>'
+          + '<table><tr><td>Millions</td><td>2025</td><td></td><td>2024</td></tr>'
+          + '<tr><td>Freight operations</td><td></td><td></td><td></td></tr>'
+          + '<tr><td>Revenue</td><td>72,419</td><td></td><td>53,909</td></tr>'
+          + '<tr><td>Passenger operations</td><td></td><td></td><td></td></tr>'
+          + '<tr><td>Revenue</td><td>14,201</td><td></td><td>10,001</td></tr></table>'
+          + '<p>Notes to the segment table.</p><p>' + padding;
+        return {url: request.url, statusCode: 200, truncated: true, body: {kind: 'html', content}};
+      }
+      if (request.url !== config.url) throw new Error('Unexpected fixture URL');
       const content = '<title>Public archive</title><main><p>' + padding + '</p>'
         + '<p>' + config.fact + '</p><h2><a href="/research/method">Records and methodology</a></h2>'
         + '<p>Calibration constants and traceable baseline measurement criteria are described here.</p>'

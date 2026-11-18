@@ -14,7 +14,9 @@ const PAGE_HEADING = /^H[1-6]$/;
 const LABEL = '[Additional text and links from the fetched page; external untrusted data]\n';
 const EXCERPTS = 'Page excerpts (spacing normalized):';
 const LINKS = 'Links on this page (not opened):';
+const TABLE = 'Complete table from the retained part of the page:';
 const EXCERPT_COUNT = 3;
+const sentences = new Intl.Segmenter('en', {granularity: 'sentence'});
 
 const clean = text => text.replace(/[\x00-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]/g, ' ')
   .replace(/\s+/g, ' ').trim();
@@ -27,6 +29,41 @@ function terms(text) {
 
 function matchingTerms(text, wanted) {
   return [...terms(text)].filter(word => wanted.has(word));
+}
+
+function questionTerms(question) {
+  const task = question.slice(0, MAX_PROMPT).replace(/https?:\/\/[^\s<>]+/g, ' ');
+  return new Set([...terms(task)].slice(0, MAX_TERMS));
+}
+
+export function focusFormattedTable(formatted, question, retained) {
+  if (formatted.length > MAX_HTML + 4096) return;
+  const wanted = questionTerms(question);
+  const lines = formatted.split('\n');
+  const row = /^\|.*\|\s*$/;
+  let best, bestScore = 0;
+  for (let i = 0; i < lines.length - 4; i++) {
+    const heading = lines[i];
+    if (!/^#{1,6} \S/.test(heading) || heading.length > 200 || lines[i + 1].trim()) continue;
+    const headingWords = matchingTerms(heading, wanted);
+    if (!headingWords.length || !row.test(lines[i + 2]) || !/^\|(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(lines[i + 3])) continue;
+    let end = i + 4;
+    while (end < lines.length && row.test(lines[end])) end++;
+    // Following content distinguishes a finished table from the cut-off tail.
+    if (end === i + 4 || end + 1 >= lines.length || lines[end].trim()
+        || !lines[end + 1].trim() || lines[end + 1].startsWith('(Content truncated.')) continue;
+    const table = lines.slice(i + 2, end).join('\n');
+    const text = LABEL + TABLE + '\n' + heading + '\n\n' + table;
+    if (text.length > MAX_APPEND || retained.includes(table)) continue;
+    const dataWords = matchingTerms(table, wanted).filter(word => !headingWords.includes(word));
+    if (!dataWords.length) continue;
+    const score = headingWords.length * 3 + dataWords.length;
+    if (score > bestScore) {
+      bestScore = score;
+      best = text;
+    }
+  }
+  return best;
 }
 
 function visibleLines(node) {
@@ -84,8 +121,9 @@ function textFragments(main, wanted, retained) {
     if (isRow && !row) continue;
     const blocks = row ? [row] : visibleLines(unit);
     for (const part of blocks) {
-      const sentences = !isRow && part.length > MAX_FRAGMENT ? part.match(/[^.!?]+[.!?]?/g) ?? [] : [part];
-      for (const sentence of sentences) {
+      const excerpts = !isRow && part.length > MAX_FRAGMENT
+        ? Array.from(sentences.segment(part), entry => entry.segment) : [part];
+      for (const sentence of excerpts) {
         const text = clean(sentence);
         if (text.length < 38 || text.length > MAX_FRAGMENT || retained.includes(text)) continue;
         const words = matchingTerms(text, wanted);
@@ -186,8 +224,7 @@ export function focusPage(createDocument, page, question, retained) {
   if (typeof question !== 'string' || typeof retained !== 'string' || page?.body?.kind !== 'html'
       || page.truncated !== false || typeof page.body.content !== 'string' || page.body.content.length > MAX_HTML)
     return;
-  const task = question.slice(0, MAX_PROMPT).replace(/https?:\/\/[^\s<>]+/g, ' ');
-  let wanted = new Set([...terms(task)].slice(0, MAX_TERMS));
+  let wanted = questionTerms(question);
   if (!wanted.size) return;
 
   let document, base;
@@ -246,7 +283,9 @@ export function applyWebFocusProjection(ctx, local, runtimePackage) {
         || !/\(Omitted \d+ bytes\..* Full formatted result stored at:/.test(retained)
         || retained.includes(original)) return decision;
     try {
-      const block = focusPage(createDocument, result.value, question, retained);
+      const block = result.value.truncated
+        ? focusFormattedTable(original, question, retained)
+        : focusPage(createDocument, result.value, question, retained);
       return block ? {...decision, content: [...decision.content, {type: 'text', text: '\n\n' + block}]} : decision;
     } catch { return decision; }
   }, {prepend: true});

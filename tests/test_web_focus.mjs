@@ -47,6 +47,10 @@ const directions = focusPage(createDocument, {...page, body: {...body, content: 
 assert.match(directions, /standard freight hours of 7 h/);
 assert.match(directions, /Highway 34 past the loading gate/);
 assert.doesNotMatch(directions, /cerulean orange apricot/);
+const decimal = '<main><p>Consolidated service revenue reached $168.9 billion in the fiscal year. '
+  + 'This sentence contains longer unrelated commentary about archive records. '.repeat(6) + '</p></main>';
+assert.match(focusPage(createDocument, {...page, body: {...body, content: decimal}},
+  'What was consolidated service revenue in the fiscal year?', ''), /\$168\.9 billion/);
 const publicReport = '<main><p>Consolidated results (USD millions).</p><table>'
   + '<thead><tr><th>Metric</th><th>FY2025</th><th>FY2024</th></tr></thead>'
   + '<tbody><tr><th scope="row">Product revenue</th><td>281,724</td><td>245,122</td></tr></tbody></table>'
