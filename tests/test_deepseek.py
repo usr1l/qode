@@ -314,6 +314,7 @@ class NativeDeepSeekTests(unittest.TestCase):
             browser_model_requests = []
             retrieval_requests = []
             retrieval_fetches = []
+            extended_research_requests = []
             release_progress = threading.Event()
             release_checkpoint = threading.Event()
             def mode_marker(payload):
@@ -354,7 +355,17 @@ class NativeDeepSeekTests(unittest.TestCase):
                                         and not str(m.get('content', '')).startswith('Time sampled while preparing turn ')), {})
                     live_progress = 'QODE_LIVE_PROGRESS_FIXTURE' in json.dumps(latest_user)
                     live_answer = live_progress and any(m.get('tool_call_id') == 'live-source' for m in payload['messages'])
-                    if 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
+                    if 'QODE_EXTENDED_RESEARCH_FIXTURE' in json.dumps(latest_user):
+                        extended_research_requests.append(payload)
+                        step = len(extended_research_requests)
+                        if step <= 14:
+                            arguments = json.dumps({'url': f'https://example.test/research-docs/{step}'})
+                            delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0,
+                                'id': f'research-document-{step}', 'type': 'function',
+                                'function': {'name': 'web_fetch', 'arguments': arguments}}]}, 'tool_calls'
+                        else:
+                            delta, finish = {'role': 'assistant', 'content': 'EXTENDED_RESEARCH_DONE'}, 'stop'
+                    elif 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
                         retrieval_requests.append(payload)
                         if len(retrieval_requests) == 4:
                             return self.send_error(500, 'Controlled research provider failure')
@@ -545,6 +556,13 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertLess(len(preview), 12000)
                         self.assertIn('Full formatted result stored at:', preview)
                         self.assertIn('[Qode research feedback]', json.dumps(retrieval_requests[2]['messages']))
+                        self.assertEqual(len(extended_research_requests), 15)
+                        final_request = extended_research_requests[-1]['messages']
+                        documents = [message['content'] for message in final_request
+                                     if message.get('tool_call_id', '').startswith('research-document-')]
+                        self.assertEqual(len(documents), 14)
+                        for index, content in enumerate(documents, 1):
+                            self.assertIn(f'RESEARCH_DOCUMENT_{index}', content)
                         self.assertNotIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('web_search', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('web_fetch', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])

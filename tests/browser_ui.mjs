@@ -181,6 +181,11 @@ try {
   await page.waitForSelector('[data-chat-flow-kind="turn-error"]');
   await checkSettledActivity(page, '[data-chat-flow-kind="turn-error"]', '');
   console.log('Native web: failed retrievals give feedback and a native provider error stays visible with Activity folded.');
+  await page.type('[contenteditable="true"]', 'QODE_EXTENDED_RESEARCH_FIXTURE');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.body.innerText.includes('EXTENDED_RESEARCH_DONE'), {timeout: 15000});
+  await page.waitForSelector('[data-qode-task-progress="completed"]');
+  console.log('Native web: fourteen distinct documents reach the model in one turn.');
   await exerciseThreadSettings(page);
   await exerciseToolDiscovery(page);
   await exerciseGpuOffload(page);

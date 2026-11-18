@@ -22,6 +22,9 @@ export function apply(ctx) {
       if (request.url === 'https://example.test/schedule')
         return {url: request.url, statusCode: 200, body: {kind: 'html', content:
           '<h1>PAGE SOURCE FIXTURE</h1><p>Controlled schedule</p><script>SECRET_SCRIPT</script>'}, truncated: false};
+      if (url.origin === 'https://example.test' && /^\/research-docs\/\d+$/.test(url.pathname))
+        return {url: request.url, statusCode: 200, body: {kind: 'text',
+          content: 'RESEARCH_DOCUMENT_' + url.pathname.split('/').at(-1)}, truncated: false};
       throw new Error('Unexpected fixture fetch: ' + request.url);
     }});
 }
