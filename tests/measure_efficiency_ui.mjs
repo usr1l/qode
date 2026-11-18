@@ -25,13 +25,20 @@ try {
   await new Promise(resolve => setTimeout(resolve, 300));
   await click('Open');
   await page.waitForSelector('[contenteditable="true"]');
-  await page.type('[contenteditable="true"]', config.prompt);
-  const started = performance.now();
-  await page.keyboard.press('Enter');
-  await page.waitForSelector('[data-qode-task-progress="completed"]', {timeout: 20000});
-  const text = await page.evaluate(() => document.body.innerText);
-  const expectedOccurrences = config.prompt.split('DISCOVERY_DONE').length;
-  if (text.split('DISCOVERY_DONE').length - 1 < expectedOccurrences || errors.length)
+  let started;
+  let expectedOccurrences = 0;
+  for (const prompt of config.prompts ?? [config.prompt]) {
+    await page.focus('[contenteditable="true"]');
+    if (config.prompts) await page.keyboard.sendCharacter(prompt);
+    else await page.type('[contenteditable="true"]', prompt);
+    started ??= performance.now();
+    await page.keyboard.press('Enter');
+    expectedOccurrences += prompt.split('DISCOVERY_DONE').length;
+    await page.waitForFunction(expected => document.body.innerText.split('DISCOVERY_DONE').length - 1 >= expected,
+      {timeout: 20000}, expectedOccurrences);
+    await page.waitForSelector('[data-qode-task-progress="completed"]', {timeout: 20000});
+  }
+  if (errors.length)
     throw new Error('Private web fixture failed');
   process.stdout.write(JSON.stringify({turn_ms: performance.now() - started}));
 } finally {

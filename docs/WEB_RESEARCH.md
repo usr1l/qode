@@ -64,6 +64,21 @@ searching again, use primary evidence, and provide supported findings and
 remaining gaps when it finishes. For longer tasks, it asks the agent to track
 claims, source locations and conflicting evidence.
 
+After context compaction, `recall_research_evidence` accepts a literal phrase
+or URL fragment and returns matching excerpts from earlier `web_fetch` results
+that have left the active context of the current local chat. Each match includes
+the exact preserved text, the fetched URL, and the native turn, event sequence
+and timestamp. It searches up to 4,000 events and two million characters per
+call. Pass the returned `nextBeforeSeq` as `before_seq` to search an older part
+of the same chat.
+
+Recall reads the model-visible fetch text preserved in the native journal,
+including retained preview ends. Earlier text missing from that journal still
+requires opening a retained spill through normal file tools or fetching the
+source again. For questions that depend on current facts, check the retrieval
+time and fetch again if appropriate. The tool performs a local lookup and
+adds no network or model request.
+
 For NBA scores, Qode can show the dated ESPN JSON endpoint after a matching
 search or when the agent tries an ESPN scoreboard or box-score route with an
 explicit date. The endpoint suggestion is a candidate for the agent to fetch.

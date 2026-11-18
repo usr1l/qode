@@ -1,0 +1,175 @@
+"""Verify literal recall without public HTTP or live model inference."""
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import unittest
+from unittest.mock import patch
+
+from local_harness.config import RuntimeConfig, save_settings
+from local_harness.deepseek_launch import launch, launch_patch
+from local_harness.executables import linux_node
+from local_harness.thread_settings import save_thread, view_thread
+from test_deepseek import fixture_manager
+import test_tool_discovery as discovery_fixture
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOL = 'recall_research_evidence'
+SOURCE = 'https://example.test/Apollo11/Approach?dataset=ALSJ'
+EVIDENCE = 'The retroreflector alignment check recorded 03:42:19 at LOC-7H.'
+SEED = 'RECALL_SEED Retrieve the lunar alignment record.'
+RECALL = 'RECALL_QUERY Review the earlier retroreflector alignment and its citation.'
+
+
+def overlay(config, *args, **kwargs):
+    return launch_patch(config, *args, **kwargs) + [
+        {'id': 'web', 'config': {'fetchProvider': 'qode-fixture-recall'}},
+        {'insert': [{'id': 'fixture-research-recall',
+                     'name': str(ROOT / 'tests/fixtures/research_recall.mjs'),
+                     'config': {'url': SOURCE, 'text': EVIDENCE}}]},
+    ]
+
+
+class ResearchRecallTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node unavailable')
+    def test_bounded_exact_history_projection(self):
+        subprocess.run(['node', str(ROOT / 'tests/test_research_recall.mjs')],
+                       check=True, capture_output=True, text=True, timeout=10)
+
+    @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'requires installed native runtime')
+    def test_exact_evidence_returns_after_native_compaction_and_replay(self):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        with patch('test_tool_discovery.launch_patch', side_effect=overlay):
+            fixture.responses = [[('web_fetch', {'url': SOURCE})]]
+            session = fixture.run_turn(prompt='Retrieve the lunar alignment record.')
+            self.assertNotIn(TOOL, fixture.names(fixture.requests[0]))
+            self.assertIn(EVIDENCE, json.dumps(fixture.requests[-1]['messages']))
+            for index in range(5):
+                fixture.run_turn(session, prompt=f'Unrelated block {index}. ' + 'navigation waypoint ' * 1200)
+
+            record = view_thread(fixture.config, session)
+            save_thread(fixture.config, session, {**record['settings'], 'context_tokens': 12288,
+                                                  'max_output_tokens': 512}, record['revision'])
+            fixture.run_turn(session, prompt='Finish this step without retrieving more sources.')
+            compacted = json.dumps(fixture.requests[-1]['messages'])
+            self.assertIn('<compacted-summary>', compacted)
+            self.assertNotIn(EVIDENCE, compacted)
+            self.assertIn(TOOL, fixture.names(fixture.requests[-1]))
+
+            fixture.responses = [[(TOOL, {'query': 'retroreflector alignment'})]]
+            start = len(fixture.requests)
+            fixture.run_turn(session, prompt='Review the earlier retroreflector alignment and its citation.')
+            self.assertEqual(len(fixture.requests), start + 2)
+            result = json.dumps(fixture.requests[-1]['messages'])
+            self.assertIn(EVIDENCE, result)
+            self.assertIn(SOURCE, result)
+            self.assertIn('eventSeq', result)
+            self.assertIn('fetchedAt', result)
+            self.assertEqual(fixture.fetches, [])
+
+    @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1'
+                         and os.environ.get('QODE_TEST_BROWSER') == '1', 'requires installed web runtime')
+    def test_standard_web_recovers_the_same_exact_compacted_evidence(self):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        config = replace(fixture.config, context_tokens=10000, max_output_tokens=512)
+        save_settings(config, fixture.root / 'config.json')
+        fixture.responses = WebResponses(fixture.requests)
+        prompts = [SEED] + [f'Unrelated note {index}. ' + 'navigation waypoint ' * 700
+                            for index in range(8)] + [RECALL]
+        launch_standard_web(fixture.root, prompts)
+        self.assertNotIn(TOOL, fixture.names(fixture.requests[0]))
+        recalled = [request for request in fixture.requests if TOOL in fixture.names(request)
+                    and any(m['role'] == 'user' and RECALL in str(m['content']) for m in request['messages'])]
+        self.assertGreaterEqual(len(recalled), 2)
+        before = json.dumps(recalled[0]['messages'])
+        self.assertIn('<compacted-summary>', before)
+        self.assertNotIn(EVIDENCE, before)
+        after = json.dumps(recalled[-1]['messages'])
+        self.assertIn(EVIDENCE, after)
+        self.assertIn(SOURCE, after)
+        self.assertEqual(fixture.fetches, [])
+
+
+class WebResponses:
+    """Controlled provider queue keyed by the newest input, including native summary calls."""
+    def __init__(self, requests):
+        self.requests = requests
+
+    def pop(self, _index):
+        request = self.requests[-1]
+        if not request.get('tools'):
+            return None
+        messages = request['messages']
+        for index, message in reversed(list(enumerate(messages))):
+            if message['role'] != 'user':
+                continue
+            text = str(message['content'])
+            if text.startswith('Unrelated note'):
+                return None
+            if text.startswith(SEED) or text.startswith(RECALL):
+                if any(row['role'] == 'tool' for row in messages[index + 1:]):
+                    return None
+                if text.startswith(SEED):
+                    return [('web_fetch', {'url': SOURCE})]
+                return [(TOOL, {'query': 'retroreflector alignment'})]
+        return None
+
+
+def launch_standard_web(directory, prompts):
+    from local_harness.browser import executable, runtime_directory
+    from measure_efficiency import browser_driver
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    environment = {**os.environ, 'PYTHONPATH': str(ROOT / 'tests') + os.pathsep + str(ROOT)}
+    path = directory / 'recall-web.log'
+    with path.open('w') as log:
+        process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--worker',
+                                    str(directory / 'config.json'), str(port)],
+                                   cwd=directory, env=environment, stdout=log, stderr=log)
+        try:
+            deadline = time.monotonic() + 30
+            url = None
+            while time.monotonic() < deadline and process.poll() is None:
+                match = re.search(r'http://127.0.0.1:\d+/\?token=\S+', path.read_text())
+                if match:
+                    url = match.group(0)
+                    break
+                time.sleep(0.1)
+            if url is None:
+                raise RuntimeError('Isolated recall web fixture did not start')
+            options = {'url': url, 'package': str(runtime_directory() / 'package.json'),
+                       'executable': executable(), 'profile': str(directory / 'viewer'),
+                       'workspace': str(directory), 'prompts': prompts}
+            result = browser_driver([linux_node(), str(ROOT / 'tests/measure_efficiency_ui.mjs')], options, timeout=70)
+            if result.returncode:
+                raise RuntimeError('Isolated recall web fixture failed: ' + result.stderr[-1500:])
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGTERM)
+            try:
+                process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                raise RuntimeError('Isolated recall web fixture failed graceful shutdown')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1] == '--worker':
+        config = RuntimeConfig.from_env(sys.argv[2])
+        with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(config)), \
+                patch('local_harness.deepseek_launch.launch_patch', side_effect=overlay):
+            raise SystemExit(launch(config, web=True, port=int(sys.argv[3]), no_open=True))
+    unittest.main()

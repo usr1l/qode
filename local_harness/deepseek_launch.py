@@ -74,6 +74,9 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
     entries.append({'insert': [{'id': 'qode-retrieval-policy',
         'name': str(root / 'scripts/deepseek_runtime/retrieval-policy/index.mjs'),
         'config': {'runtimePackage': preferences['runtimePackage']}}]})
+    entries.append({'insert': [{'id': 'qode-research-recall',
+        'name': str(root / 'scripts/deepseek_runtime/research-recall/index.mjs'),
+        'config': {'runtimePackage': preferences['runtimePackage']}}]})
     entries.extend([
         {'id': 'web', 'config': {'searchProvider': 'qode-' + config.web_search_provider, 'fetchProvider': 'http'}},
         # Retain complete source bodies up to the native web tool's output cap.

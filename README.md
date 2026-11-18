@@ -256,6 +256,10 @@ native `read` pagination and tool values remain intact. Existing chat history is
 preserved. Start a new chat to retry a lookup without previously collected page
 dumps. These changes reduce repeated work; they do not increase model decoding speed.
 
+After context compaction, the local agent can use `recall_research_evidence` to
+recover a literal quote and its source URL from an earlier fetch in the same chat.
+It searches the fetched text that the native journal retained.
+
 For successful HTML fetches, both interfaces replace complete inline base64 image
 links in the model's preview with their image labels. Canonical tool values and
 full spill files retain the original content. Source URLs remain intact. Pages
