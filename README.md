@@ -640,13 +640,10 @@ The [live Q8 trial record](docs/benchmarks/foundation-adoption-2026-11-13.md)
 documents strict-format failures, request-cap exhaustion, compaction retention
 limits and the difference between observed speed and completed task performance.
 
-Skill preflight checks declared dependencies without invoking skill scripts or
-making model requests. Offline filesystem coverage and live native-session tool
-state are distinguished. The authenticated web skill panel uses the same checks.
-Missing, deferred, undeclared and stale/untested requirements remain explicit.
-`qode skills list`, optionally with `--session SESSION_ID`, lists the native
-winning skills and invocation controls. Listing leaves prerequisites unchecked;
-select a skill and explicitly check it. The web panel offers the same sequence.
+Use `qode skills list` to see which skills the native registry discovered and
+`qode skills check NAME` to inspect a skill's declared dependencies. Add
+`--session SESSION_ID` to inspect an idle terminal chat's tool availability.
+Pass `--report PATH` to `skills check` to include existing evaluation results.
 
 Capacity evaluation is separate from native capability evaluation. Without
 `--execute-live`, it only prints workloads and prerequisites. Explicit execution

@@ -324,6 +324,8 @@ unchanged. No unvalidated tokenizer/template projection was promoted.
 Evaluation's `native_state_dir` isolates histories and sidecars while ModelRelay
 retains the production state directory for locks and reservations. Skill preflight
 reuses the pinned native registry/parser and the evaluator's report reader.
+Only explicit terminal session skill-list and skill-check commands mount the
+inspection service.
 See [contracts, commands and limits](FOUNDATION.md) and
 [skill metadata/coverage](SKILL_PREFLIGHT.md).
 

@@ -14,16 +14,14 @@ can be supplied to the Python inspection API. No skill script, user plugin,
 provider generation or model operation is started by this mode.
 
 Use `--session ID` to inspect an existing idle terminal conversation through
-native control. The authenticated web conversation panel exposes the same
-native-registry check. Session inspection resolves the winning skill in that
+native control. Session inspection resolves the winning skill in that
 agent's scope. Disabled user/model invocation flags remain visible without
 changing them. Inspection never invokes `skill`, `load_tools` or `search_tools`.
 
 `qode skills list`, with optional `--session ID`, lists bounded native winning
 definitions using the same registry and precedence. `qode.skill-list` version 1
 retains descriptions, source, provider and invocation flags. Listing does not
-read prerequisite metadata or run checks. The authenticated web panel lists
-skills before explicit selected checks, and refreshing clears old check results.
+read prerequisite metadata or run checks.
 Filesystem-only listings state their provider coverage.
 
 Skills may declare bounded prerequisites in their ordinary native `metadata`:
@@ -58,8 +56,7 @@ preflight leaves nested SDK admission untested. Neither registration nor previou
 admission establishes a permission grant. An offline check leaves tools
 uninspected.
 
-`--report PATH`, or an explicitly selected evaluator report in the web panel,
-reads Task 2's versioned capability report through
+`qode skills check NAME --report PATH` reads an existing capability report through
 `local_harness.capability_reports`. That reader owns schema validation, case
 status, identity matching and freshness. Reports never authorize an action.
 Missing cases or unselected reports remain untested. Changed model/profile,
@@ -77,5 +74,5 @@ model capability.
 
 Implementation: [shared prerequisite checks](../local_harness/skill_preflight.py),
 [native filesystem adapter](../scripts/deepseek_runtime/skill-preflight/filesystem.mjs),
-and [native session/web adapter](../scripts/deepseek_runtime/skill-preflight/index.mjs).
+and [native terminal session adapter](../scripts/deepseek_runtime/skill-preflight/index.mjs).
 The adapters pin the inspected native service contract to DeepSeek 0.2.1-rc.5.

@@ -33,6 +33,7 @@ try {
   await page.type('[contenteditable="true"]', 'Read evidence.txt, then reply DIAGNOSTIC_DONE.');
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-qode-task-progress="completed"]', {timeout: 20000});
+  assert.equal(await page.$('[data-qode-skill-preflight]'), null);
   const trigger = '[data-qode-task-progress] .qode-performance-trigger';
   const panel = 'dialog.qode-performance-details';
   const cardTop = () => page.$eval('[data-composer-card]', el => el.getBoundingClientRect().top);

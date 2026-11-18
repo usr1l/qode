@@ -2,6 +2,20 @@
 
 Updated 2026-11-18. Verify Git and live service state before relying on observations.
 
+## Skill prerequisite panel removal, 2026-11-18
+
+Removed the Advanced skill prerequisites panel and its two web routes. The
+panel could read an existing evaluation report on request. Benchmarks never
+consumed the panel's results. The CLI retains filesystem and session-scoped
+checks. Only explicit session skill commands load the prerequisite checker.
+The agent continues to discover and invoke skills through the native registry.
+
+Default discovery passed 513 tests with 92 opt-in skips. Isolated CLI tests
+covered filesystem discovery and session list/check. Authenticated Chrome
+verified the panel was absent, and both former routes returned 404 on a fresh
+server. The running managed server serves the updated client on refresh. Its
+existing route registrations expire on the next server restart.
+
 ## Web activity, reasoning and final output, 2026-11-18
 
 The private 0.2.1-rc.5 chat renderer now applies the native completion fold to

@@ -5,6 +5,7 @@ from pathlib import Path
 import queue
 import re
 import socket
+import sys
 import tempfile
 import threading
 
@@ -48,9 +49,13 @@ def permission_state(value):
 
 
 def control_overlay(operation='turn', **settings):
-    plugin = Path(__file__).resolve().parents[1] / 'scripts/deepseek_runtime/terminal-control/index.mjs'
-    rows = [{'insert': [{'id': 'qode-terminal-control', 'name': str(plugin),
+    scripts = Path(__file__).resolve().parents[1] / 'scripts'
+    runtime = scripts / 'deepseek_runtime'
+    rows = [{'insert': [{'id': 'qode-terminal-control', 'name': str(runtime / 'terminal-control/index.mjs'),
                          'config': {'operation': operation, **settings}}]}]
+    if operation in ('skill-list', 'skill-check'):
+        rows.insert(0, {'insert': [{'id': 'qode-skill-preflight', 'name': str(runtime / 'skill-preflight/index.mjs'),
+                                    'config': {'python': sys.executable, 'helper': str(scripts / 'skill_preflight.py')}}]})
     if operation == 'turn':
         rows.append({'id': 'headless-runner', 'inject': ['headlessStartup', 'qodeTerminalControl']})
     else:
