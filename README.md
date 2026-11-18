@@ -242,12 +242,11 @@ and pages that need JavaScript. Search feeds can fail or return limited results;
 Qode reports that without automatically switching providers or opening a browser.
 See [web research](docs/WEB_RESEARCH.md) for the provider, limits and verification.
 
-Both interfaces stop a
-local-model turn after three consecutive failed or empty retrievals, reject a
-third identical retrieval, and allow at most 12 retrieval attempts per turn.
-The stop message explains the reason; a follow-up starts a new budget and retains
-the conversation. These checks cover browser search/open, web fetch/search and
-recognizable shell retrieval commands. They do not detect every possible loop.
+Both interfaces give the local agent feedback when retrieval repeats a request,
+returns the same search links, or fails twice in a row. There is no fixed
+retrieval count per turn. The agent decides whether another source can resolve a
+remaining question or whether to answer with what it has verified. Native
+cancellation is available while a turn is running.
 
 Large tool results use DeepSeek's private spill files with a native preview capped at
 2,048 estimated tokens. The model receives the file location for targeted reading;
@@ -325,9 +324,13 @@ The terminal has a compact model/workspace header, a bordered conversation,
 status row and persistent message box. Speaker labels separate You and Assistant
 from System, Warning, Error and Tool activity blocks. Model loading has its own panel;
 the browser startup summary keeps its authenticated URL under F2 details. Native
-web shows model reasoning in its own rows between tool calls. With the default
-collapse timing, finishing a turn folds those rows under **Activity** and leaves
-the final answer or error visible below it. Select **Activity** to review the steps.
+web defaults to Standard work details, which groups model reasoning and tool
+calls into compact activity. The latest research checkpoint appears above the
+composer, and **Recent checkpoints** opens earlier steps. The terminal prints
+each checkpoint as it arrives. Public research
+updates written by the model appear in the conversation. With the default
+collapse timing, finishing a turn folds tool and reasoning details under
+**Activity** and leaves the final answer or error visible below it.
 Terminal font sizes follow your terminal application's settings.
 Messages and their speaker labels share one gutter. One status row combines the
 current phase, elapsed time and request/tool counts. Tool activity shows what is

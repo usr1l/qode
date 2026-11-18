@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
-import {LABEL,MAX_APPEND_CHARS,queryDate,candidateForQueries,applyScoreboardSourceAppend,applyScoreboardSourceProjection} from '../scripts/deepseek_runtime/retrieval-policy/scoreboard-sources.mjs';
+import {LABEL,MAX_APPEND_CHARS,queryDate,candidateForQueries,candidateForEspnRoute,applyScoreboardSourceAppend,applyScoreboardSourceProjection} from '../scripts/deepseek_runtime/retrieval-policy/scoreboard-sources.mjs';
 import {calendarDate,scoreboardSourceForDate} from '../scripts/deepseek_runtime/retrieval-policy/scoreboards.mjs';
 const url='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261108';
 const pairs=[['NBA scores November 8 2026','NBA games results Sunday November 8 2026 final score'],
@@ -11,6 +11,7 @@ expected.text=`\n\n[${LABEL}]\n${JSON.stringify(expected.value)}`;
 for(const pair of pairs)assert.deepEqual(candidateForQueries(pair),expected);
 assert.equal(expected.text.length,329);assert.ok(expected.text.length<=MAX_APPEND_CHARS);
 for(const query of ['all official NBA final game results for November 8 2026','2026-11-08 NBA scores',
+ 'ESPN NBA scoreboard API endpoint November 8 2026',
  'for Sunday November 8 2026 all NBA scores and results'])assert.equal(queryDate(query),'2026-11-08');
 for(const query of ['NBA scores November 31 2026','NBA results Monday November 8 2026',
  'NBA scores November 8-9 2026','NBA scores 2026-11-08 and 2026-11-09',
@@ -24,6 +25,18 @@ for(const queries of [[],Array(4).fill(pairs[0][0]),[pairs[0][0],'NBA scores Nov
 assert.equal(calendarDate('2026-02-29'),false);assert.equal(calendarDate('2024-02-29'),true);
 assert.deepEqual(scoreboardSourceForDate('2026-11-08'),{url,date:'2026-11-08'});
 assert.equal(scoreboardSourceForDate('2026-11-31'),undefined);
+const wrongRoutes = [
+  'https://www.espn.com/nba/boxscore/_/date/20261108',
+  'https://www.espn.com/nba/scoreboard/_/date/2026-11-08',
+  'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?date=2026-11-08',
+];
+for (const route of wrongRoutes) assert.deepEqual(candidateForEspnRoute(route).value, expected.value);
+for (const route of [url, 'https://www.espn.com/nba/scoreboard/_/date/20260230',
+  'https://www.espn.com.example.test/nba/scoreboard/_/date/20261108',
+  'https://www.espn.com/nfl/scoreboard/_/date/20261108',
+  'https://www.espn.com/nba/boxscore/_/gameId/20261108']) {
+  assert.equal(candidateForEspnRoute(route), undefined);
+}
 const local=agent=>agent?.options?.provider==='qode-local';
 const owner={options:{provider:'qode-local'}},other={options:{provider:'qode-local'}};
 const original=Object.freeze({isError:false,value:Object.freeze({sources:Object.freeze([]),truncated:false}),
@@ -36,6 +49,11 @@ let calls=0;const result=await hook(exec,original,async()=>{calls++;return decis
 assert.equal(calls,1);assert.equal(result.content[0],decision.content[0]);
 assert.equal(result.content.at(-1).text,expected.text);assert.equal(result.additionalContexts,decision.additionalContexts);
 assert.equal(original.content[0].text,'ORIGINAL');assert.equal(original.value.sources.length,0);
+const fromFailedFetch = await hook({...exec, name:'web_fetch', arguments:{url:wrongRoutes[0]}},
+  {isError: true, content: []}, async () => decision);
+assert.equal(fromFailedFetch.content[0], decision.content[0]);
+assert.match(fromFailedFetch.content.at(-1).text, /date in the requested URL/);
+assert.equal(fromFailedFetch.content.at(-1).text.includes(url), true);
 for(const [request,value,outcome] of [[{...exec,agent:other},original,decision],
  [{...exec,parent:{}},original,decision],[{...exec,name:'web_fetch'},original,decision],
  [{...exec,arguments:{queries:['NBA scores today']}},original,decision],

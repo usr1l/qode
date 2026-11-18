@@ -176,6 +176,7 @@ class TerminalTurn:
         self.stream_finished = False
         self.stream_interrupted = False
         self.progress_seen = False
+        self.last_research_checkpoint = 0
         self.tool_calls = {}
         self.started = time.monotonic()
         self.finished = False
@@ -257,6 +258,10 @@ class TerminalTurn:
             if progress['phase'] in ('completed', 'failed', 'interrupted', 'blocked', 'limited', 'stopped'):
                 self.outcome = progress['phase']
             self.view.progress(progress)
+            for checkpoint in progress['research_checkpoints']:
+                if checkpoint['id'] > self.last_research_checkpoint:
+                    self.last_research_checkpoint = checkpoint['id']
+                    self.view.activity('Research: ' + checkpoint['text'])
         elif kind == 'qode_stream':
             self._stream(event)
         elif kind == "session":

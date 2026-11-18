@@ -16,7 +16,9 @@ const ctx = {web: {registerSearchProvider(value) { provider = value; },
   systemPrompt: {section(value) { section = value; }}, on(event, handler) { assert.equal(event, 'dispose'); dispose = handler; }};
 apply(ctx, config);
 assert(provider.available());
-assert.match(section.text, /start with web_search/);
+assert.match(section.text, /known relevant URL with web_fetch/);
+assert.match(section.text, /Otherwise use web_search/);
+assert.match(section.text, /Stop when the evidence meets the request/);
 const signal = new AbortController().signal;
 assert.equal((await provider.search({query: 'sports & url=https://other.test', maxResults: 1}, signal)).sources[0].title, 'Résumé');
 const url = new URL(requests[0].request.url);

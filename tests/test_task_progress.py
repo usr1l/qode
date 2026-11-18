@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from local_harness.config import RuntimeConfig
-from local_harness.deepseek_launch import launch
+from local_harness.deepseek_launch import launch, launch_patch
 from local_harness.executables import default_deepseek_executable
 from local_harness.terminal_chat import PlainTerminal, TerminalTurn
 from local_harness.terminal_task_progress import progress_detail, progress_snapshot
@@ -94,6 +94,22 @@ class TaskProgressTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 progress_snapshot({**data, key: value})
 
+    def test_research_checkpoints_are_sanitized_and_print_once(self):
+        data = dict(type='qode_progress', phase='tools', label='Using web_fetch', step=2,
+                    requests=2, tools_completed=1, tools_failed=0, active_tools=1,
+                    started_at=1000, last_activity_at=2000)
+        first = {'id': 1, 'text': 'Searching for sources'}
+        second = {'id': 2, 'text': 'Checking example.test\x1b[2J'}
+        with redirect_stdout(self.buffer):
+            self.event(**data, research_checkpoints=[first])
+            self.event(**data, research_checkpoints=[first, second])
+            self.event(**data, research_checkpoints=[first, second])
+        self.assertEqual(self.buffer.getvalue().count('Research: Searching for sources'), 1)
+        self.assertEqual(self.buffer.getvalue().count('Research: Checking example.test'), 1)
+        self.assertNotIn('\x1b', self.buffer.getvalue())
+        with self.assertRaisesRegex(ValueError, 'Invalid research checkpoint'):
+            progress_snapshot({**data, 'research_checkpoints': [second, first]})
+
     @unittest.skipUnless(shutil.which('node'), 'Node unavailable')
     def test_native_observer_contracts(self):
         subprocess.run(['node', str(ROOT / 'tests/test_task_progress.mjs')], check=True, capture_output=True, timeout=15)
@@ -105,8 +121,12 @@ class NativeTaskProgressTests(unittest.TestCase):
         received, finished = threading.Event(), threading.Event()
         requests, visible_before_finish, events = [], [], []
         with tempfile.TemporaryDirectory() as directory:
-            fixture = Path(directory) / 'read.txt'
-            fixture.write_text('TOOL_FIXTURE')
+            source = 'https://example.test/schedule'
+            def fixture_overlay(*args, **kwargs):
+                return launch_patch(*args, **kwargs) + [
+                    {'id': 'web', 'config': {'fetchProvider': 'qode-fixture-http'}},
+                    {'insert': [{'id': 'fixture-web-search',
+                                 'name': str(ROOT/'tests/fixtures/search_provider.mjs')}]}]
             class Handler(http.server.BaseHTTPRequestHandler):
                 def log_message(self, *_args): pass
                 def do_POST(self):
@@ -118,8 +138,8 @@ class NativeTaskProgressTests(unittest.TestCase):
                                 'model': request['model'], 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
                         self.wfile.write(('data: ' + json.dumps(body) + '\n\n').encode()); self.wfile.flush()
                     if len(requests) == 1:
-                        chunk({'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'read-fixture', 'type': 'function',
-                              'function': {'name': 'read', 'arguments': json.dumps({'file_path': str(fixture)})}}]})
+                        chunk({'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'fetch-fixture', 'type': 'function',
+                              'function': {'name': 'web_fetch', 'arguments': json.dumps({'url': source})}}]})
                         chunk({}, 'tool_calls')
                     else:
                         chunk({'role': 'assistant', 'reasoning_content': 'PRIVATE_REASONING_MARKER'})
@@ -143,13 +163,18 @@ class NativeTaskProgressTests(unittest.TestCase):
                     event = json.loads(line); events.append(event)
                     if event['type'] == 'qode_stream' and event.get('text') == 'LIVE_PREFIX 🙂':
                         if 'LIVE_PREFIX 🙂' in buffer.getvalue() and not finished.is_set(): received.set()
-            with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(config)), redirect_stdout(buffer):
-                self.assertEqual(launch(config, web=False, prompt=f'Read {fixture}, then respond.', json_events=True,
+            with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(config)), \
+                    patch('local_harness.deepseek_launch.launch_patch', side_effect=fixture_overlay), redirect_stdout(buffer):
+                self.assertEqual(launch(config, web=False, prompt=f'Fetch {source}, then respond.', json_events=True,
                                         output=output, workspace=directory), 0)
             self.assertEqual(visible_before_finish, [True], buffer.getvalue())
             self.assertTrue(turn.final)
             self.assertEqual(buffer.getvalue().count('LIVE_PREFIX 🙂'), 1)
             self.assertNotIn('PRIVATE_REASONING_MARKER', buffer.getvalue())
+            self.assertIn('Research: Checking example.test', buffer.getvalue())
+            self.assertIn('Research: Fetched example.test', buffer.getvalue())
+            self.assertLess(buffer.getvalue().index('Research: Writing an update after checking sources'),
+                            buffer.getvalue().index('LIVE_PREFIX 🙂'))
             progress = [event for event in events if event['type'] == 'qode_progress']
             self.assertTrue(any(event['phase'] == 'tools' and event['active_tools'] == 1 for event in progress), progress)
             self.assertEqual(progress[-1]['phase'], 'completed')

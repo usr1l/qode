@@ -43,11 +43,21 @@ with titles capped at 240 characters and snippets at 1,600. HTML markup is remov
 from snippets. Parser workers have a five-second resource timeout and are joined on
 shutdown. This is not a model-generation deadline.
 
-The existing retrieval budget also applies: three consecutive failed/empty
-retrievals, a third repeated call, or more than 12 attempts stops the turn with an
-explanation. Native search query arrays are normalized for repeated-call
-detection; a multi-query call counts as one attempt. These are loop heuristics,
-not network restrictions or a guarantee of research completeness.
+Qode gives the agent feedback when a retrieval repeats a request, returns the
+same set of search links, or follows another failed or empty retrieval. The
+feedback accompanies the tool result and leaves the next action to the agent.
+Qode does not end a turn based on the number of retrievals. Native permissions
+and cancellation still apply.
+
+The research prompt asks the agent to identify what remains unresolved before
+searching again, use primary evidence, and provide supported findings and
+remaining gaps when it finishes. For longer tasks, it asks the agent to track
+claims, source locations and conflicting evidence.
+
+For NBA scores, Qode can show the dated ESPN JSON endpoint after a matching
+search or when the agent tries an ESPN scoreboard or box-score route with an
+explicit date. The endpoint suggestion is a candidate for the agent to fetch.
+The complete game index appears only after a validated ESPN response.
 
 Native provider settings remain a separate integration boundary. DeepSeek's
 bundled credential-dependent search providers remain installed; the Qode default

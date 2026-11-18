@@ -3,7 +3,7 @@ import {apply} from '../scripts/deepseek_runtime/task-progress/index.mjs';
 
 const events = new Map(), agents = new Map(), routes = new Map();
 const ctx = {agents, on: (name, callback) => events.set(name, callback),
-  provide() {}, effect: effect => effect(),
+  provide: (name, value) => events.set(name, value), effect: effect => effect(),
   inject: (_deps, callback) => callback({effect: effect => effect(),
     connection: {fetch: {register: value => { routes.set(value.path, value.fetch); }}}})};
 apply(ctx, {web: true});
@@ -41,3 +41,28 @@ for (const [kind, phase] of [['error', 'failed'], ['blocked', 'blocked'], ['max-
 }
 // The observer delegates exceptions and never changes an approval decision.
 await assert.rejects(events.get('approval/request')({agent}, async () => { throw new Error('native denial'); }), /native denial/);
+session('turn/start');
+const checkpoints = async () => (await snapshot('first')).research_checkpoints.map(entry => entry.text);
+session('tool/call', {name: 'web_search', callId: 'search', arguments: '{"queries":["private test query"]}'});
+assert.deepEqual(await checkpoints(), ['Searching for sources']);
+session('tool/result', {message: {toolCallId: 'search'}, meta: {sources: [{}, {}]}}, 'append');
+assert.deepEqual(await checkpoints(), ['Searching for sources', 'Search returned 2 source links']);
+session('tool/call', {name: 'web_fetch', callId: 'old-source',
+  arguments: '{"url":"https://user:password@first.test/path?private=key"}'});
+session('tool/call', {name: 'web_fetch', callId: 'new-source', arguments: '{"url":"https://second.test/"}'});
+session('tool/result', {message: {toolCallId: 'old-source', isError: true}}, 'append');
+assert.equal((await checkpoints()).at(-1), 'Could not fetch first.test');
+session('tool/result', {message: {toolCallId: 'new-source'}, meta: {statusCode: 404, url: 'https://second.test/'}}, 'append');
+assert.equal((await checkpoints()).at(-1), 'second.test returned HTTP 404');
+session('tool/call', {name: 'web_search', callId: 'pivot'});
+assert.equal((await checkpoints()).at(-1), 'Returning to search for another source');
+stream({type: 'chunk', chunk: {type: 'text-delta', text: 'PRIVATE_OUTPUT'}});
+assert.equal((await checkpoints()).at(-1), 'Writing an update after checking sources');
+const diagnostics = events.get('qodeDiagnostics');
+diagnostics.contextEvent(agent, {phase: 'started'});
+diagnostics.contextEvent(agent, {phase: 'completed'});
+assert.deepEqual((await checkpoints()).slice(-2), ['Compacting earlier context', 'Context compaction complete']);
+assert.equal((await checkpoints()).length, 6);
+assert.doesNotMatch(JSON.stringify(await snapshot('first')), /private test query|password|private=key|PRIVATE_OUTPUT/);
+session('turn/start');
+assert.deepEqual(await checkpoints(), []);

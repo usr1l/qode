@@ -52,6 +52,11 @@ window.__ModuleLoader__.load({id: '@qode/interface-presentation', factory: () =>
       width: calc(100% - var(--dsh-composer-side-clearance) * 2); max-width: var(--dsh-composer-card-max-width);
       min-width: 0; margin: 0 auto; padding: 4px 6px 4px 14px; border-radius: 10px; font-size: 12px; line-height: 18px; }
     .qode-task-label { font-weight: 500; }
+    .qode-research-progress { flex-basis: 100%; padding: 2px 0 4px;
+      border-bottom: 1px solid var(--dsw-alias-border-l2); overflow-wrap: anywhere; }
+    .qode-research-progress > details { color: var(--dsw-alias-label-secondary); }
+    .qode-research-progress summary { width: fit-content; cursor: pointer; }
+    .qode-research-progress ol { margin: 2px 0; padding-inline-start: 22px; }
     .qode-task-details { display: flex; flex-wrap: wrap; gap: 2px 12px;
       color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
     .qode-task-details > span { white-space: nowrap; }

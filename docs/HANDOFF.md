@@ -2,6 +2,19 @@
 
 Updated 2026-11-18. Verify Git and live service state before relying on observations.
 
+## Live research checkpoints, 2026-11-18
+
+Web Activity uses compact native groups for reasoning and tool calls. Its
+completion disclosure still leaves the answer or error visible. The task progress
+strip shows action-derived research checkpoints with a disclosure for the latest
+six. The terminal prints the same live checkpoints. Public model updates stream
+in the conversation through the native assistant text channel.
+
+A copied private 0.2.1-rc.5 runtime passed the authenticated Chrome and headless
+terminal checks with controlled providers. The runtime migration and native event
+observer passed their focused tests. The checks used temporary sessions and the
+copied installation.
+
 ## Skill prerequisite panel removal, 2026-11-18
 
 Removed the Advanced skill prerequisites panel and its two web routes. The

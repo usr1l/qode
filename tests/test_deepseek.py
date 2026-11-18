@@ -315,6 +315,7 @@ class NativeDeepSeekTests(unittest.TestCase):
             retrieval_requests = []
             retrieval_fetches = []
             release_progress = threading.Event()
+            release_checkpoint = threading.Event()
             def mode_marker(payload):
                 # Native web can append user-role context after the submitted
                 # message. Match the latest explicit fixture marker in history.
@@ -334,6 +335,9 @@ class NativeDeepSeekTests(unittest.TestCase):
                     if self.path == '/progress-release':
                         release_progress.set()
                         self.send_response(200); self.end_headers(); return
+                    if self.path == '/checkpoint-release':
+                        release_checkpoint.set()
+                        self.send_response(200); self.end_headers(); return
                     if self.path == '/browser-fixture':
                         self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers()
                         self.wfile.write(b'<title>Panel Fixture</title><h1>EMBEDDED_BROWSER_FIXTURE</h1><input aria-label="Test field"><button onclick="document.querySelector(\'h1\').textContent=\'CLICKED_FIXTURE\'+document.querySelector(\'input\').value">Change heading</button>')
@@ -349,14 +353,20 @@ class NativeDeepSeekTests(unittest.TestCase):
                     latest_user = next((m for m in reversed(payload['messages']) if m['role'] == 'user'
                                         and not str(m.get('content', '')).startswith('Time sampled while preparing turn ')), {})
                     live_progress = 'QODE_LIVE_PROGRESS_FIXTURE' in json.dumps(latest_user)
+                    live_answer = live_progress and any(m.get('tool_call_id') == 'live-source' for m in payload['messages'])
                     if 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
                         retrieval_requests.append(payload)
+                        if len(retrieval_requests) == 4:
+                            return self.send_error(500, 'Controlled research provider failure')
                         url = f'http://127.0.0.1:{self.server.server_port}/retrieval-failure?attempt={len(retrieval_requests)}'
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0,
                             'id': f'retrieval-{len(retrieval_requests)}', 'type': 'function',
                             'function': {'name': 'browser', 'arguments': json.dumps({'action': 'open', 'url': url})}}]}, 'tool_calls'
-                    elif live_progress:
+                    elif live_answer:
                         delta, finish = {'role': 'assistant', 'content': 'DELAYED_BROWSER_PREFIX'}, 'stop'
+                    elif live_progress:
+                        delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'live-source', 'type': 'function',
+                            'function': {'name': 'web_fetch', 'arguments': '{"url":"https://example.test/schedule"}'}}]}, 'tool_calls'
                     elif len(browser_model_requests) == 1:
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'search-source', 'type': 'function',
                             'function': {'name': 'web_search', 'arguments': '{"queries":["basketball today"]}'}}]}, 'tool_calls'
@@ -377,10 +387,14 @@ class NativeDeepSeekTests(unittest.TestCase):
                     if len(browser_model_requests) == 1 or live_progress or 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
                         chunks.insert(0, ({'role': 'assistant', 'reasoning_content':
                             'Checking the fixture schedule.\n\nI will verify the source.'}, None))
-                    if live_progress: chunks.append(({'content': ' DELAYED_BROWSER_SUFFIX'}, None))
+                    if live_progress and not live_answer:
+                        chunks.insert(1, ({'content': 'I’ll check the schedule before I report it.'}, None))
+                    if live_answer: chunks.append(({'content': ' DELAYED_BROWSER_SUFFIX'}, None))
                     chunks.append(({}, finish))
                     for data, reason in chunks:
-                        if live_progress and data.get('content') == ' DELAYED_BROWSER_SUFFIX':
+                        if live_progress and not live_answer and data is delta:
+                            release_checkpoint.wait(45)
+                        if live_answer and data.get('content') == ' DELAYED_BROWSER_SUFFIX':
                             release_progress.wait(45)
                         event = {'id':'fixture', 'object':'chat.completion.chunk', 'created':1, 'model':payload['model'],
                             'choices':[{'index':0, 'delta':data, 'finish_reason':reason}]}
@@ -522,13 +536,15 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                             'workspace': str(root/'workspace'),
                             'site': f'http://127.0.0.1:{inventory.server_port}/browser-fixture',
                             'progressControl': f'http://127.0.0.1:{inventory.server_port}/progress-release',
+                            'checkpointControl': f'http://127.0.0.1:{inventory.server_port}/checkpoint-release',
                         }), text=True, check=True, timeout=90)
                         self.assertTrue(browser_model_requests)
-                        self.assertEqual(len(retrieval_requests), 3)
+                        self.assertEqual(len(retrieval_requests), 4)
                         self.assertEqual(len(retrieval_fetches), 3)
                         preview = next(m['content'] for m in reversed(retrieval_requests[1]['messages']) if m['role'] == 'tool')
                         self.assertLess(len(preview), 12000)
                         self.assertIn('Full formatted result stored at:', preview)
+                        self.assertIn('[Qode research feedback]', json.dumps(retrieval_requests[2]['messages']))
                         self.assertNotIn('browser', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('web_search', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])
                         self.assertIn('web_fetch', [tool['function']['name'] for tool in browser_model_requests[0]['tools']])

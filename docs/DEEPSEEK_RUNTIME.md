@@ -389,13 +389,15 @@ Activity framing belongs to the native settled-turn disclosure button. Its empty
 live wrapper has no caption, padding or border, preserving native collapse/layout
 behavior during generation.
 
-The pinned web chat adapter emits each reasoning part as a sibling of tool
-groups in transcript order. Standard and Detailed views show its Markdown body
-on separate lines. Compact retains a disclosure. Successful, failed and stopped
-turns follow the native collapse timing preference. The default folds activity
-at completion. The final answer and terminal error render outside the fold.
-Manual reopening, Verbose mode and native handling of interleaved user input
-continue through the chat renderer, including when it displays saved history.
+The pinned web chat groups reasoning and tool calls using the native process
+disclosure. New viewers default to Standard work details. Select Detailed to
+display individual rows during tool use. Successful, failed and stopped turns
+follow the native collapse timing preference. The default folds activity at
+completion and leaves the final answer or error visible. The version-guarded
+adapter migrates the earlier Qode renderer to that grouping through the private
+runtime configuration command.
+Manual reopening, Verbose mode and interleaved user input use the chat renderer,
+including when it displays saved history.
 
 `process_output.py` drains both child pipes through selectors, caps individual
 lines at 1 MiB and decodes split UTF-8 only at line boundaries. Invalid/oversized
@@ -422,8 +424,15 @@ a provider waits silently. The approval observer delegates the original decision
 unchanged; terminal permission controls retain their private transport.
 Web progress uses the native full-width `conversation.input.dock` above the
 composer, with the same side clearance and maximum width as the message card.
-Its counters wrap independently of the native toolbar. The row opens a native
-HTML dialog for diagnostics and JSON export. Ended turns show the
+Research progress displays the latest of six recent checkpoints from native
+search, fetch, compaction and visible-text events. Metadata reports the source
+hostname or result status. The terminal prints the same checkpoints in its
+activity transcript. The model can write public updates in its ordinary
+assistant text, which streams live and commits through native conversation
+history. Checkpoints derived from events are in-memory presentation metadata.
+
+The progress counters wrap independently of the native toolbar. The row opens
+a native HTML dialog for diagnostics and JSON export. Ended turns show the
 observed turn duration instead of an increasing last-activity age. Settings/model
 controls use the native model-text collapse variables; full status and switching
 instructions remain in the model popover. Both popovers use opaque theme backgrounds

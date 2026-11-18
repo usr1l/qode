@@ -47,16 +47,18 @@ def patch_runtime(executable, *, apply=True):
              'const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true '
              '|| reason === "aborted" || reason === "interrupted" || reason === "error";',
              'const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true;'),
-            # Flush preceding tool rows before emitting the existing keyed
-            # reasoning seat. Both live updates and history use this projector.
-            ('if (reasoning(node)) pending.push({\n\t\t\t\t\t\t\tkind: "node",\n'
-             '\t\t\t\t\t\t\tkey,\n\t\t\t\t\t\t\tgroupPart: "reasoning"\n\t\t\t\t\t\t});',
-             'if (reasoning(node)) {\n\t\t\t\t\t\t\tflush(true);\n'
-             '\t\t\t\t\t\t\temit(key, { kind: "node", key, groupPart: "reasoning" });\n\t\t\t\t\t\t}'),
-            ('const { expanded, toggle } = useDisclosure();',
-             'const { expanded: toggled, toggle } = useDisclosure();\n\t\t\t'
+            # Restore the native compact process groups and reasoning
+            # disclosure after the previous Qode customization.
+            ('if (reasoning(node)) {\n\t\t\t\t\t\t\tflush(true);\n'
+             '\t\t\t\t\t\t\temit(key, { kind: "node", key, groupPart: "reasoning" });\n\t\t\t\t\t\t}',
+             'if (reasoning(node)) pending.push({\n\t\t\t\t\t\t\tkind: "node",\n'
+             '\t\t\t\t\t\t\tkey,\n\t\t\t\t\t\t\tgroupPart: "reasoning"\n\t\t\t\t\t\t});'),
+            ('const { expanded: toggled, toggle } = useDisclosure();\n\t\t\t'
              'const showReasoning = usePresentation((policy) => policy.mode !== "compact");\n\t\t\t'
-             'const expanded = showReasoning !== toggled;'),
+             'const expanded = showReasoning !== toggled;',
+             'const { expanded, toggle } = useDisclosure();'),
+            ('const DEFAULT_TRANSCRIPT_VIEW_MODE = "detailed";',
+             'const DEFAULT_TRANSCRIPT_VIEW_MODE = "standard";'),
         ],
         "@deepseek-ai/dsh-time-context/lib/index.js": [
             ('function renderText(now, turn, step, previous, formatter, timeZone, browserContext) {',

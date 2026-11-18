@@ -42,6 +42,7 @@ if (reasoning(node)) pending.push({
 \t\t\t\t\t\t\tgroupPart: "reasoning"
 \t\t\t\t\t\t});
 const { expanded, toggle } = useDisclosure();
+const DEFAULT_TRANSCRIPT_VIEW_MODE = "detailed";
 ''',
             '@deepseek-ai/dsh-time-context/lib/index.js': '''
 function renderText(now, turn, step, previous, formatter, timeZone, browserContext) {
@@ -130,6 +131,28 @@ export class Engine {
         with self.assertRaisesRegex(ValueError, 'needs Qode integration patches'):
             patch_runtime(self.executable, apply=False)
         self.assertEqual(self.snapshot(), before)
+
+    def test_previous_reasoning_rows_migrate_back_to_native_process_group(self):
+        path = self.root / '@deepseek-ai/dsh-client-ui-chat/lib/client.js'
+        original = path.read_text()
+        previous = original.replace(
+            'if (reasoning(node)) pending.push({\n\t\t\t\t\t\t\tkind: "node",\n'
+            '\t\t\t\t\t\t\tkey,\n\t\t\t\t\t\t\tgroupPart: "reasoning"\n\t\t\t\t\t\t});',
+            'if (reasoning(node)) {\n\t\t\t\t\t\t\tflush(true);\n'
+            '\t\t\t\t\t\t\temit(key, { kind: "node", key, groupPart: "reasoning" });\n\t\t\t\t\t\t}'
+        ).replace('const { expanded, toggle } = useDisclosure();',
+                  'const { expanded: toggled, toggle } = useDisclosure();\n\t\t\t'
+                  'const showReasoning = usePresentation((policy) => policy.mode !== "compact");\n\t\t\t'
+                  'const expanded = showReasoning !== toggled;')
+        path.write_text(previous)
+        patch_runtime(self.executable)
+        result = path.read_text()
+        self.assertIn('if (reasoning(node)) pending.push', result)
+        self.assertIn('const { expanded, toggle } = useDisclosure();', result)
+        self.assertIn('const DEFAULT_TRANSCRIPT_VIEW_MODE = "standard";', result)
+        self.assertNotIn('const expanded = showReasoning !== toggled;', result)
+        self.assertNotIn('reason === "aborted"', result)
+        patch_runtime(self.executable, apply=False)
 
     def test_previous_reviewed_payload_hook_migrates_and_unknown_hooks_fail_closed(self):
         target = self.root / '@deepseek-ai/dsh-llm-pi-ai/lib/index.js'

@@ -70,6 +70,14 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
           h('button', {className: 'qode-composer-control', type: 'button', onClick: () => dialog.current.close()}, 'Close')),
         open && h(Diagnostics, {sessionId})));
   }
+  function ResearchCheckpoints({checkpoints}) {
+    if (!checkpoints?.length) return null;
+    const latest = h('span', {role: 'status', 'aria-live': 'polite'}, 'Research: ' + checkpoints.at(-1).text);
+    return h('div', {className: 'qode-research-progress', 'data-qode-research-progress': true},
+      latest,
+      checkpoints.length > 1 && h('details', null, h('summary', null, 'Recent checkpoints'),
+        h('ol', null, checkpoints.slice(0, -1).map(checkpoint => h('li', {key: checkpoint.id}, checkpoint.text)))));
+  }
   function TaskProgress({sessionId}) {
     const [progress, setProgress] = React.useState(null);
     const [now, setNow] = React.useState(Date.now());
@@ -97,6 +105,7 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
     const timing = finished ? `Duration ${Math.max(0, Math.floor((progress.last_activity_at - progress.started_at) / 1000))}s` :
       age < 3 ? 'Activity just now' : `Last activity ${age}s ago`;
     return h('div', {'data-qode-task-progress': progress.phase, className: 'qode-task-progress'},
+      h(ResearchCheckpoints, {key: progress.started_at, checkpoints: progress.research_checkpoints}),
       h('span', {className: 'qode-task-label', role: 'status', 'aria-live': 'polite'}, progress.label),
       h('div', {className: 'qode-task-details'},
         [`Step ${progress.step}`, `Model requests ${progress.requests}`, `Tools completed ${progress.tools_completed}`,

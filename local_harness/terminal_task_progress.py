@@ -15,6 +15,21 @@ def progress_snapshot(event):
         if type(value) is not int or not 0 <= value <= 2 ** 53 - 1:
             raise ValueError('Invalid task progress counter')
         result[key] = value
+    entries = event.get('research_checkpoints', [])
+    if not isinstance(entries, list) or len(entries) > 6:
+        raise ValueError('Invalid research checkpoints')
+    checkpoints = []
+    last = 0
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError('Invalid research checkpoint')
+        identifier, text = entry.get('id'), entry.get('text')
+        if type(identifier) is not int or not last < identifier <= 2 ** 53 - 1 \
+                or not isinstance(text, str) or not 0 < len(text) <= 160:
+            raise ValueError('Invalid research checkpoint')
+        checkpoints.append({'id': identifier, 'text': terminal_text(text)})
+        last = identifier
+    result['research_checkpoints'] = checkpoints
     return result
 
 
