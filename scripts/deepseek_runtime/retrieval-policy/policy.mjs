@@ -63,5 +63,5 @@ export class RetrievalFeedback {
   }
 }
 
-export const researchFeedback = observation => '[Qode research feedback] ' + observation
+export const researchFeedback = observation => '\n\n[Qode research feedback] ' + observation
   + ' If a requested fact is still unresolved, choose a source or method that could resolve it. Otherwise answer with the evidence already available and identify any remaining uncertainty.';
