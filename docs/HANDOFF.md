@@ -2,6 +2,39 @@
 
 Updated 2026-11-18. Verify Git and live service state before relying on observations.
 
+## Research plan and source recovery, 2026-11-18
+
+Compound local research can record an evidence-backed checklist through
+`update_research_plan`. It lives in native tool-result events. The browser
+shows the latest checklist and the terminal reports changes. Automatic
+compaction can restore the checklist, exact source backing and relevant
+archived passages before the retry. Earlier-source synthesis can recover
+both successful web excerpts and labeled pasted documents in the same chat.
+See [web research](WEB_RESEARCH.md) for scope and behavior.
+
+A native fixture exercised 25 distinct fetches, multiple compactions and
+fresh-process resume with a durable plan. It rejected unsupported quote text
+and overlapping plan updates. An authenticated Chrome fixture verified live
+checklist updates and reload using the copied 0.2.1-rc.5 runtime. These used
+controlled providers.
+
+The live Qwen3.5 9B Q6_K Apollo replay used the same 12,288-token logical
+settings, question and journal prefix in three arms. The predecessor scored
+0/20 under the strict JSON rubric after replying in prose. Hand-selected and
+automatically recovered source passages each scored 18/20 with all seven
+exact citations. Each arm made one confirmed model request with zero tools.
+The automatic response still made two structured errors and misattributed one
+figure in prose. The archive was inspected while developing the ranker.
+The final extractor reproduced the same 12 passages in a read-only replay.
+
+Two live Q6 continuations resumed the same park-research archive after four
+compactions. The refined extractor replaced mostly undated headings with five
+dated excerpts. Three directly supported the requested establishment dates and
+two described different milestones. Neither arm produced a final answer by its
+five-admission evaluation ceiling. Twenty-one final focused native and Chrome
+checks passed with controlled providers. The final default run passed 480 checks
+with 145 opt-in skips. Q6 was verified idle with no queued work or reservations.
+
 ## Live research checkpoints, 2026-11-18
 
 Web Activity uses compact native groups for reasoning and tool calls. Its

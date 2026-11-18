@@ -186,6 +186,30 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes('EXTENDED_RESEARCH_DONE'), {timeout: 15000});
   await page.waitForSelector('[data-qode-task-progress="completed"]');
   console.log('Native web: fourteen distinct documents reach the model in one turn.');
+  await page.type('[contenteditable="true"]',
+    'QODE_RESEARCH_PLAN_FIXTURE Research each of these sources and compare the publication dates.');
+  await page.keyboard.press('Enter');
+  const researchPlan = '[data-qode-research-plan]';
+  try {
+    await page.waitForFunction(selector => document.querySelector(selector + ' summary')
+      ?.innerText.includes('0/2 supported'), {timeout: 12000}, researchPlan);
+    assert(!await page.evaluate(() => document.body.innerText.includes('RESEARCH_PLAN_DONE')));
+    assert.equal(await page.$eval(researchPlan, element => element.open), false);
+    await page.click(researchPlan + ' summary');
+    assert.match(await page.$eval(researchPlan, element => element.innerText), /In progress Verify the published schedule/);
+    assert.match(await page.$eval(researchPlan, element => element.innerText), /Pending Compare the two publication dates/);
+  } finally { await fetch(config.researchPlanControl); }
+  await page.waitForFunction(selector => document.querySelector(selector + ' summary')
+    ?.innerText.includes('1/2 supported, 1 unresolved'), {timeout: 12000}, researchPlan);
+  assert.match(await page.$eval(researchPlan, element => element.innerText), /Supported Verify the published schedule/);
+  assert.match(await page.$eval(researchPlan, element => element.innerText), /Unresolved Compare the two publication dates/);
+  assert.doesNotMatch(await page.$eval(researchPlan, element => element.innerText), /PAGE SOURCE FIXTURE/);
+  await page.waitForFunction(() => document.body.innerText.includes('RESEARCH_PLAN_DONE'));
+  await page.reload();
+  await page.waitForFunction(selector => document.querySelector(selector + ' summary')
+    ?.innerText.includes('1/2 supported, 1 unresolved'), {timeout: 12000}, researchPlan);
+  assert.equal(await page.$eval(researchPlan, element => element.open), false);
+  console.log('Native web: confirmed research plan updates live and remains after reload.');
   await exerciseThreadSettings(page);
   await exerciseToolDiscovery(page);
   await exerciseGpuOffload(page);

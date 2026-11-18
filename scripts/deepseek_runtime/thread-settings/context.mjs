@@ -164,16 +164,18 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     }
     if (succeeded) clear(agent);
   }
-  function retainOriginalResearch(agent, snapshot) {
+  async function retainResearchContext(agent, snapshot, signal) {
     if (!snapshot) return;
-    retainResearch(agent.session, snapshot.turn, getEngine(agent).ctx.tokenMeter, contextPolicy(snapshot.settings).threshold);
+    await retainResearch({agent, turn: snapshot.turn, tokenMeter: getEngine(agent).ctx.tokenMeter,
+      threshold: contextPolicy(snapshot.settings).threshold, signal});
   }
   async function requestError({agent, provider, failure: error, signal}, next) {
     if (provider !== undefined && provider !== 'qode-local') return next();
     if (signal?.aborted) return next();
     if (error.code === COMPACTED && grants.get(agent) === agent.session.surface.replaceGeneration) {
       grants.delete(agent);
-      retainOriginalResearch(agent, getSnapshot(agent));
+      await retainResearchContext(agent, getSnapshot(agent), signal);
+      if (signal?.aborted) return next();
       return {kind: 'retry'};
     }
     // Keep native provider-confirmed overflow recovery, with the same bounded
@@ -183,7 +185,8 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
       try {
         if (snapshot && await reduce(agent, snapshot.settings, snapshot.route, signal, 'context-overflow')) {
           retries.set(agent, (retries.get(agent) ?? 0) + 1);
-          retainOriginalResearch(agent, snapshot);
+          await retainResearchContext(agent, snapshot, signal);
+          if (signal?.aborted) return next();
           return {kind: 'retry'};
         }
       } catch (error) { if (signal?.aborted) throw error; }

@@ -251,6 +251,15 @@ compositions, private recoverable output, advisory feedback and completion with
 fourteen distinct retrievals. The focused view for long HTML fetches and local
 evidence recall are described in [web research](WEB_RESEARCH.md).
 
+`research-plan/` records the current local compound research checklist in the
+successful native tool result. Source-backed items carry an exact excerpt and
+the event that supplied it. The shared progress adapter projects the checklist
+to terminal and authenticated web. Before retrying a step following native
+compaction, `thread-settings/` can restore the original bounded request and
+checklist, then ask `research-recall/` to recover relevant archived passages.
+The native token estimate controls how much can be restored. An explicit
+synthesis of earlier material enables the same passage lookup at step entry.
+
 `retrieval-policy/web-images.mjs` installs an outer post-execution projection
 after native spill registration. It waits for native acceptance and spill
 retention, then omits complete base64 data-image destinations only from text

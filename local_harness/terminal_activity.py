@@ -32,6 +32,8 @@ def tool_summary(name, arguments=None):
             context = '; '.join(_short(query, 90) for query in queries[:2] if isinstance(query, str))
     elif name == 'web_fetch':
         label, context = 'Reading page', _url(args.get('url'))
+    elif name == 'update_research_plan':
+        label = 'Updating research plan'
     elif name in ('read', 'write', 'edit'):
         label = {'read': 'Reading file', 'write': 'Writing file', 'edit': 'Editing file'}[name]
         context = _short(args.get('file_path'))

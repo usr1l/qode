@@ -64,15 +64,26 @@ and cancellation still apply.
 
 The research prompt asks the agent to identify what remains unresolved before
 searching again, use primary evidence, and provide supported findings and
-remaining gaps when it finishes. For longer tasks, it asks the agent to track
-claims, source locations and conflicting evidence.
+remaining gaps when it finishes. For a compound research request, the local
+agent can use `update_research_plan` after its first step. Updates add or change
+questions by ID. The checklist distinguishes pending, in-progress, supported and
+unresolved questions. A supported item needs an exact excerpt from an earlier
+fetch or a labeled document supplied in the current chat. Qode checks that the
+excerpt exists. The model still decides whether it answers the question.
+
+Successful changes are recorded with the native tool result. Qode restores a
+bounded checklist after compaction and can resume it when the user explicitly
+continues the research. The browser shows a collapsible plan and the terminal
+reports committed changes. Status and repeat-retrieval feedback guide the model's
+next action. The model can answer immediately when it has enough evidence, keep
+going with a distinct source or method, or report partial findings and gaps.
 
 If automatic compaction shadows the original request during an active local
 web research turn, Qode can restore that exact text, including user-supplied
 links, before retrying the same model step. The original must be a single
-text-only message of up to 4,096 characters containing a web link. The notice
-uses the native context estimate and appears only when there is room and no
-active copy remains.
+text-only message of up to 4,096 characters containing a web link or recognized
+as a compound research request. The notice uses the native context estimate and
+appears only when there is room and no active copy remains.
 
 If native spill retention omits the middle of a successful HTML fetch, Qode
 can append up to three excerpts and four links from the fetched page. It ranks
@@ -101,6 +112,15 @@ turn. It ranks sentences by overlap with the question and labels the result
 as untrusted source content. This local lookup adds no network or model
 request. Ordinary turns add no source notice. The model can use literal
 recall when the automatic match is incomplete.
+
+When the user explicitly asks to synthesize earlier material, Qode can include
+several relevant exact passages under the native context estimate. The same
+lookup supports recovery in an active compound research turn after automatic
+compaction. It considers retained web results and text-only user messages with
+a labeled source or document and a separately pasted body. It identifies pasted
+material as user-supplied and includes the original journal location. A small
+passage bundle supplements the usual compaction summary without a separate
+model or network request.
 
 Recall reads the model-visible fetch text preserved in the native journal,
 including retained preview ends. It excludes retrieval feedback and links

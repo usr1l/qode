@@ -78,6 +78,17 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
       checkpoints.length > 1 && h('details', null, h('summary', null, 'Recent checkpoints'),
         h('ol', null, checkpoints.slice(0, -1).map(checkpoint => h('li', {key: checkpoint.id}, checkpoint.text)))));
   }
+  const planStatuses = {pending: 'Pending', in_progress: 'In progress', supported: 'Supported', unresolved: 'Unresolved'};
+  function ResearchPlan({plan}) {
+    if (!plan?.items.length) return null;
+    const supported = plan.items.filter(item => item.status === 'supported').length;
+    const unresolved = plan.items.filter(item => item.status === 'unresolved').length;
+    return h('details', {className: 'qode-research-plan', 'data-qode-research-plan': true},
+      h('summary', null, h('span', {'aria-live': 'polite'},
+        `Research plan · ${supported}/${plan.items.length} supported` + (unresolved ? `, ${unresolved} unresolved` : ''))),
+      h('ul', null, plan.items.map(item => h('li', {key: item.id},
+        h('strong', null, planStatuses[item.status]), ' ', item.question))));
+  }
   function TaskProgress({sessionId}) {
     const [progress, setProgress] = React.useState(null);
     const [now, setNow] = React.useState(Date.now());
@@ -91,7 +102,10 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
             {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])});
           if (!response.ok) throw new Error('Task updates unavailable');
           const value = await response.json();
-          if (!controller.signal.aborted) { setProgress(value.phase === 'idle' ? null : value); setNow(Date.now()); }
+          if (!controller.signal.aborted) {
+            setProgress(value.phase === 'idle' && !value.research_plan?.items.length ? null : value);
+            setNow(Date.now());
+          }
         } catch (error) {
           if (!controller.signal.aborted) setProgress(previous => previous && {...previous, label: 'Task updates unavailable'});
         } finally { if (!controller.signal.aborted) timer = setTimeout(poll, 500); }
@@ -100,12 +114,15 @@ window.__ModuleLoader__.load({id: '@qode/task-progress', factory: require => {
       return () => { controller.abort(); clearTimeout(timer); };
     }, [sessionId]);
     if (!progress) return null;
+    if (progress.phase === 'idle') return h('div', {className: 'qode-task-progress'},
+      h(ResearchPlan, {plan: progress.research_plan}));
     const age = Math.max(0, Math.floor((now - progress.last_activity_at) / 1000));
     const finished = ['completed', 'failed', 'interrupted', 'blocked', 'limited', 'stopped'].includes(progress.phase);
     const timing = finished ? `Duration ${Math.max(0, Math.floor((progress.last_activity_at - progress.started_at) / 1000))}s` :
       age < 3 ? 'Activity just now' : `Last activity ${age}s ago`;
     return h('div', {'data-qode-task-progress': progress.phase, className: 'qode-task-progress'},
       h(ResearchCheckpoints, {key: progress.started_at, checkpoints: progress.research_checkpoints}),
+      h(ResearchPlan, {plan: progress.research_plan}),
       h('span', {className: 'qode-task-label', role: 'status', 'aria-live': 'polite'}, progress.label),
       h('div', {className: 'qode-task-details'},
         [`Step ${progress.step}`, `Model requests ${progress.requests}`, `Tools completed ${progress.tools_completed}`,

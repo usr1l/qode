@@ -32,6 +32,14 @@ RECALL = 'RECALL_QUERY Review the earlier retroreflector alignment and its citat
 ASSIST = 'What did the retroreflector alignment check record? Cite the source we consulted earlier.'
 ORDINARY = 'What can you tell me about retroreflector alignment?'
 NOTICE = 'Possible evidence from an earlier web fetch in this chat.'
+PASSAGE_NOTICE = 'Source passages recovered from this chat.'
+DOCUMENT_URL = 'https://example.test/Apollo12/calibration'
+SUPPLIED = 'The alignment calibration measured 17.31 millivolts with the sensor shield fitted.'
+DOCUMENT = (f'Apollo 12 archive. Source URL {DOCUMENT_URL}\n\n{SUPPLIED} '
+            'The instrument operated inside a controlled environment for the verification.')
+SYNTHESIS = ('Write the comparison using evidence collected in this session.\n'
+             '{"Apollo 11":{"retroreflector alignment":null},'
+             '"Apollo 12":{"alignment calibration":null}}')
 
 
 def overlay(config, *args, sources=None, trace=None, **kwargs):
@@ -106,11 +114,42 @@ class ResearchRecallTests(unittest.TestCase):
             self.assertEqual(fixture.fetches, [])
 
     @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'requires installed native runtime')
+    def test_synthesis_recovers_compacted_supplied_and_fetched_passages(self):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        with patch('test_tool_discovery.launch_patch', side_effect=overlay):
+            fixture.responses = [[('web_fetch', {'url': SOURCE})]]
+            session = fixture.run_turn(prompt='Retrieve the Apollo 11 evidence.')
+            fixture.run_turn(session, prompt=DOCUMENT)
+            for index in range(4):
+                fixture.run_turn(session, prompt=f'Unrelated block {index}. ' + 'navigation waypoint ' * 1200)
+
+            record = view_thread(fixture.config, session)
+            save_thread(fixture.config, session, {**record['settings'], 'context_tokens': 12288,
+                                                  'max_output_tokens': 512}, record['revision'])
+            fixture.run_turn(session, prompt='Finish this step without retrieving more sources.')
+            compacted = json.dumps(fixture.requests[-1]['messages'])
+            self.assertIn('<compacted-summary>', compacted)
+            self.assertNotIn(EVIDENCE, compacted)
+            self.assertNotIn(SUPPLIED, compacted)
+            self.assertNotIn(PASSAGE_NOTICE, compacted)
+
+            start = len(fixture.requests)
+            fixture.run_turn(session, prompt=SYNTHESIS)
+            self.assertEqual(len(fixture.requests), start + 1)
+            self.assert_passage_notice(fixture.requests[-1])
+            fixture.run_turn(session, prompt='What is the latest Apollo 12 calibration?')
+            self.assertLessEqual(json.dumps(fixture.requests[-1]['messages']).count(PASSAGE_NOTICE), 1)
+            self.assertEqual(fixture.fetches, [])
+
+    @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'requires installed native runtime')
     def test_active_research_request_survives_single_turn_pressure_and_resume(self):
         fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
-        sources = {f'https://example.test/archive/{page}': f'Source {page}\n' + 'station record\n' * 1900
+        sources = {f'https://example.test/archive/{page}':
+                   f'The publication date was 17 July 1992 for source {page}.\n' + 'station record\n' * 1900
                    for page in range(12)}
         prompt = ('Read these sources in order and report each publication date. Cite each original URL.\n'
                   + '\n'.join(sources))
@@ -134,6 +173,11 @@ class ResearchRecallTests(unittest.TestCase):
                          if '<compacted-summary>' in json.dumps(request['messages'])]
             self.assertTrue(compacted)
             self.assertGreaterEqual(pressure_requests.index(compacted[0]), 9)
+            passages, = [message['content'] for message in compacted[0]['messages']
+                         if message['role'] == 'user' and PASSAGE_NOTICE in str(message['content'])]
+            recovered = [json.loads(line) for line in passages.splitlines()[1:]]
+            self.assertIn(next(iter(sources)), [row['url'] for row in recovered])
+            self.assertTrue(all(row['kind'] == 'web-fetch' and '17 July 1992' in row['excerpt'] for row in recovered))
             for request in compacted:
                 self.assert_retained_request(request, prompt)
 
@@ -167,8 +211,8 @@ class ResearchRecallTests(unittest.TestCase):
         config = replace(fixture.config, context_tokens=10800, max_output_tokens=512)
         save_settings(config, fixture.root / 'config.json')
         fixture.responses = WebResponses(fixture.requests)
-        prompts = [SEED] + [f'Unrelated note {index}. ' + 'navigation waypoint ' * 700
-                            for index in range(8)] + [RECALL, ASSIST, ORDINARY]
+        prompts = [SEED, DOCUMENT] + [f'Unrelated note {index}. ' + 'navigation waypoint ' * 700
+                                      for index in range(8)] + [RECALL, ASSIST, SYNTHESIS, ORDINARY]
         launch_standard_web(fixture.root, prompts)
         self.assertNotIn(TOOL, fixture.names(fixture.requests[0]))
         self.assertNotIn(RECALL_GUIDANCE, json.dumps(fixture.requests[0]['messages']))
@@ -185,10 +229,23 @@ class ResearchRecallTests(unittest.TestCase):
         assisted = [request for request in fixture.requests if latest_user(request) == ASSIST]
         self.assertEqual(len(assisted), 1)
         self.assert_notice(assisted[0])
+        synthesis = [request for request in fixture.requests if latest_user(request) == SYNTHESIS]
+        self.assertEqual(len(synthesis), 1)
+        self.assert_passage_notice(synthesis[0])
         ordinary = [request for request in fixture.requests if latest_user(request) == ORDINARY]
         self.assertEqual(len(ordinary), 1)
         self.assertLessEqual(json.dumps(ordinary[0]['messages']).count(NOTICE), 1)
         self.assertEqual(fixture.fetches, [])
+
+    def assert_passage_notice(self, request):
+        notices = [message['content'] for message in request['messages']
+                   if message['role'] == 'user' and PASSAGE_NOTICE in str(message['content'])]
+        self.assertEqual(len(notices), 1)
+        fetch, paste = [json.loads(line) for line in notices[0].splitlines()[1:]]
+        self.assertEqual((fetch['kind'], fetch['url'], fetch['excerpt']), ('web-fetch', SOURCE, EVIDENCE))
+        self.assertEqual((paste['kind'], paste['url'], paste['excerpt']), ('user-supplied', DOCUMENT_URL, SUPPLIED))
+        self.assertEqual((fetch['turn'], paste['turn']), (1, 2))
+        self.assertLess(fetch['eventSeq'], paste['eventSeq'])
 
     def assert_notice(self, request):
         notices = [(message['role'], message['content']) for message in request['messages']
@@ -206,7 +263,7 @@ class ResearchRecallTests(unittest.TestCase):
 
 def latest_user(request):
     return next((message['content'] for message in reversed(request['messages'])
-                 if message['role'] == 'user' and str(message['content']) in {SEED, RECALL, ASSIST, ORDINARY}), None)
+                 if message['role'] == 'user' and str(message['content']) in {SEED, RECALL, ASSIST, SYNTHESIS, ORDINARY}), None)
 
 
 def is_compaction(request):
@@ -240,7 +297,7 @@ class WebResponses:
             if message['role'] != 'user':
                 continue
             text = str(message['content'])
-            if text.startswith('Unrelated note') or text in (ASSIST, ORDINARY):
+            if text.startswith('Unrelated note') or text in (DOCUMENT, ASSIST, SYNTHESIS, ORDINARY):
                 return None
             if text.startswith(SEED) or text.startswith(RECALL):
                 if any(row['role'] == 'tool' for row in messages[index + 1:]):

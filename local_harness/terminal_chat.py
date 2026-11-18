@@ -177,6 +177,7 @@ class TerminalTurn:
         self.stream_interrupted = False
         self.progress_seen = False
         self.last_research_checkpoint = 0
+        self.research_plan = None
         self.tool_calls = {}
         self.started = time.monotonic()
         self.finished = False
@@ -251,7 +252,7 @@ class TerminalTurn:
             self._identity(event)
             self.diagnostics = validate_snapshot(event.get('snapshot'))
         elif kind == 'qode_progress':
-            from .terminal_task_progress import progress_snapshot
+            from .terminal_task_progress import progress_snapshot, research_plan_update
             self._identity(event)
             self.progress_seen = True
             progress = progress_snapshot(event)
@@ -262,6 +263,13 @@ class TerminalTurn:
                 if checkpoint['id'] > self.last_research_checkpoint:
                     self.last_research_checkpoint = checkpoint['id']
                     self.view.activity('Research: ' + checkpoint['text'])
+            plan = progress.get('research_plan')
+            previous = self.research_plan
+            if plan and (previous is None or plan['revision'] > previous['revision']):
+                self.research_plan = plan
+                previous_items = previous['items'] if previous else []
+                if plan['items'] != previous_items:
+                    self.view.activity(research_plan_update(plan['items'], previous_items))
         elif kind == 'qode_stream':
             self._stream(event)
         elif kind == "session":
@@ -293,7 +301,7 @@ class TerminalTurn:
             if not self.progress_seen:
                 self.view.status('Using ' + tool)
             self.view.activity(tool_summary(tool, event.get('input')))
-            if "input" in event:
+            if "input" in event and tool != 'update_research_plan':
                 self.view.activity(json.dumps(event["input"], ensure_ascii=False), detail=True)
             self.texts.clear()
             self.truncated = False

@@ -325,6 +325,8 @@ class NativeDeepSeekTests(unittest.TestCase):
                            'REASONING_MODE_budget', 'REASONING_MODE_off', 'REASONING_MODE_auto')
                 return next((marker for message in reversed(payload['messages'])
                              for marker in markers if marker in json.dumps(message)), None)
+            plan_requests, release_plan = [], threading.Event()
+            self.addCleanup(release_plan.set)
             class InventoryHandler(http.server.BaseHTTPRequestHandler):
                 def log_message(self,*a): pass
                 def do_GET(self):
@@ -338,6 +340,9 @@ class NativeDeepSeekTests(unittest.TestCase):
                         self.send_response(200); self.end_headers(); return
                     if self.path == '/checkpoint-release':
                         release_checkpoint.set()
+                        self.send_response(200); self.end_headers(); return
+                    if self.path == '/research-plan-release':
+                        release_plan.set()
                         self.send_response(200); self.end_headers(); return
                     if self.path == '/browser-fixture':
                         self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers()
@@ -355,7 +360,29 @@ class NativeDeepSeekTests(unittest.TestCase):
                                         and not str(m.get('content', '')).startswith('Time sampled while preparing turn ')), {})
                     live_progress = 'QODE_LIVE_PROGRESS_FIXTURE' in json.dumps(latest_user)
                     live_answer = live_progress and any(m.get('tool_call_id') == 'live-source' for m in payload['messages'])
-                    if 'QODE_EXTENDED_RESEARCH_FIXTURE' in json.dumps(latest_user):
+                    research_plan = 'QODE_RESEARCH_PLAN_FIXTURE' in json.dumps(latest_user)
+                    if research_plan:
+                        plan_requests.append(payload)
+                        step = len(plan_requests)
+                        source = 'https://example.test/schedule'
+                        if step == 1:
+                            name, arguments = 'web_fetch', {'url': source}
+                        elif step in (2, 3):
+                            name = 'update_research_plan'
+                            supported = {'evidence': {'quote': 'PAGE SOURCE FIXTURE', 'url': source}}
+                            arguments = {'items': [
+                                {'id': 'schedule', 'question': 'Verify the published schedule',
+                                 'status': 'in_progress' if step == 2 else 'supported',
+                                 **(supported if step == 3 else {})},
+                                {'id': 'comparison', 'question': 'Compare the two publication dates',
+                                 'status': 'pending' if step == 2 else 'unresolved'}]}
+                        if step < 4:
+                            delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0,
+                                'id': f'research-plan-{step}', 'type': 'function',
+                                'function': {'name': name, 'arguments': json.dumps(arguments)}}]}, 'tool_calls'
+                        else:
+                            delta, finish = {'role': 'assistant', 'content': 'RESEARCH_PLAN_DONE'}, 'stop'
+                    elif 'QODE_EXTENDED_RESEARCH_FIXTURE' in json.dumps(latest_user):
                         extended_research_requests.append(payload)
                         step = len(extended_research_requests)
                         if step <= 14:
@@ -405,6 +432,8 @@ class NativeDeepSeekTests(unittest.TestCase):
                     for data, reason in chunks:
                         if live_progress and not live_answer and data is delta:
                             release_checkpoint.wait(45)
+                        if research_plan and step == 3 and data is delta:
+                            release_plan.wait(45)
                         if live_answer and data.get('content') == ' DELAYED_BROWSER_SUFFIX':
                             release_progress.wait(45)
                         event = {'id':'fixture', 'object':'chat.completion.chunk', 'created':1, 'model':payload['model'],
@@ -548,6 +577,7 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                             'site': f'http://127.0.0.1:{inventory.server_port}/browser-fixture',
                             'progressControl': f'http://127.0.0.1:{inventory.server_port}/progress-release',
                             'checkpointControl': f'http://127.0.0.1:{inventory.server_port}/checkpoint-release',
+                            'researchPlanControl': f'http://127.0.0.1:{inventory.server_port}/research-plan-release',
                         }), text=True, check=True, timeout=90)
                         self.assertTrue(browser_model_requests)
                         self.assertEqual(len(retrieval_requests), 4)
@@ -557,6 +587,7 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                         self.assertIn('Full formatted result stored at:', preview)
                         self.assertIn('[Qode research feedback]', json.dumps(retrieval_requests[2]['messages']))
                         self.assertEqual(len(extended_research_requests), 15)
+                        self.assertEqual(len(plan_requests), 4)
                         final_request = extended_research_requests[-1]['messages']
                         documents = [message['content'] for message in final_request
                                      if message.get('tool_call_id', '').startswith('research-document-')]

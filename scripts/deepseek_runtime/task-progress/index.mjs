@@ -23,10 +23,15 @@ export function apply(ctx, config = {}) {
     // JSON text remains separate from the inherited approval socket.
     if (!process.stdout.destroyed) process.stdout.write(JSON.stringify({...message, sessionId: agent.session.id}) + '\n');
   };
-  function snapshot(state) {
-    return {phase: state.phase, label: state.label, step: state.step, requests: state.requests,
+  function snapshot(agent, state) {
+    const plan = agent && ctx.get('qodeResearchPlan')?.snapshot(agent);
+    const progress = state ? {phase: state.phase, label: state.label, step: state.step, requests: state.requests,
       tools_completed: state.completed, tools_failed: state.failed, active_tools: state.active,
-      started_at: state.started, last_activity_at: state.updated, research_checkpoints: state.research.checkpoints};
+      started_at: state.started, last_activity_at: state.updated, research_checkpoints: state.research.checkpoints}
+      : {phase: 'idle'};
+    if (plan) progress.research_plan = {revision: plan.revision,
+      items: plan.items.map(({id, question, status}) => ({id, question, status}))};
+    return progress;
   }
   const emitDiagnostics = (agent, state) => emit(agent, {type: 'qode_diagnostics', snapshot: state.diagnostics.snapshot()});
   function update(agent, phase, label, force = false) {
@@ -36,7 +41,7 @@ export function apply(ctx, config = {}) {
     state.phase = phase; state.label = label ?? phases[phase]; state.updated = Date.now();
     if (force || changed || state.updated - state.sent >= 500) {
       state.sent = state.updated;
-      emit(agent, {type: 'qode_progress', ...snapshot(state)});
+      emit(agent, {type: 'qode_progress', ...snapshot(agent, state)});
       emitDiagnostics(agent, state);
     }
   }
@@ -164,7 +169,7 @@ export function apply(ctx, config = {}) {
         const id = new URL(request.url).searchParams.get('session_id');
         if (!id || !/^[A-Za-z0-9_-]{1,250}$/.test(id)) return Response.json({error: 'Choose a native conversation.'}, {status: 400});
         const agent = ctx.agents.get(id), state = agent && states.get(agent);
-        return Response.json(state ? snapshot(state) : {phase: 'idle'}, {headers: {'Cache-Control': 'no-store'}});
+        return Response.json(snapshot(agent, state), {headers: {'Cache-Control': 'no-store'}});
       }}));
     web.effect(() => web.connection.fetch.register({path: '/api/qode/diagnostics', methods: ['GET'], requestBody: 'buffered',
       async fetch(request) {

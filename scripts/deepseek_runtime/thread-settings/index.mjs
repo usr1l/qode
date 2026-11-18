@@ -114,9 +114,17 @@ export async function apply(ctx, config) {
   const guard = createContextGuard({getAgent: id => ctx.agents.get(id),
     getSnapshot: agent => snapshots.get(agent), getEngine: engineOf,
     compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest, observe,
-    retainResearch: (...args) => {
-      try { retainResearch(...args); }
+    async retainResearch(options) {
+      const {agent, turn, tokenMeter, threshold, signal} = options;
+      try { retainResearch(agent.session, turn, tokenMeter, threshold); }
       catch { ctx.logger.warn('Could not retain the original research request after compaction'); }
+      if (signal?.aborted) return;
+      try {
+        const questions = ctx.get('qodeResearchPlan')?.retain(options);
+        if (questions?.length) await ctx.get('qodeResearchRecall')?.restore({...options, questions});
+      } catch {
+        if (!signal?.aborted) ctx.logger.warn('Could not retain research plan or evidence after compaction');
+      }
     }});
   const preferences = (agent, signal) => {
     if (!turnPreferences.has(agent)) {

@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import {assertIdleBoundary} from '../scripts/deepseek_runtime/idle-boundary.mjs';
 import {contextPolicy, contextSnapshot, observeContextOperation} from '../scripts/deepseek_runtime/thread-settings/lifecycle.mjs';
 import {trackActiveResearch} from '../scripts/deepseek_runtime/thread-settings/active-research.mjs';
+import {isLongResearchRequest, isResearchContinuation} from '../scripts/deepseek_runtime/research-plan/scope.mjs';
+
+assert(isLongResearchRequest('Research the history of each site and verify the sources.'));
+assert(!isLongResearchRequest('Get last night’s NBA scores.'));
+assert(!isLongResearchRequest('Read all source files in this workspace.'));
+assert(!isLongResearchRequest('Read notes.txt and correct its spelling.\n\nThe research summarized all participants.'));
+assert(!isLongResearchRequest('What are all sources of revenue in this sentence?'));
+assert(!isLongResearchRequest('Add https://example.test/a https://example.test/b https://example.test/c to the readme.'));
+assert(isResearchContinuation('Please resume the same investigation where we left off.'));
+assert(!isResearchContinuation('Finish the analysis of this unrelated PDF.'));
 
 const settings = {context_tokens: 131072, effective_context_tokens: 131072,
   loaded_context_tokens: 262144, max_output_tokens: 2048};

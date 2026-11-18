@@ -1,5 +1,7 @@
 // Keep exact user-supplied research directions within the current turn when
 // pressure compaction replaces them with a summary.
+import {isLongResearchRequest} from '../research-plan/scope.mjs';
+
 const MAX_REQUEST_LENGTH = 4096;
 const SOURCE = 'qode-active-research-request';
 const topLevel = session => session.header.origin !== 'subagent' && session.header.parentSession === undefined;
@@ -12,7 +14,8 @@ export function trackActiveResearch(ctx, createUserMessage) {
     if (event.type === 'turn/end') active.delete(session);
     const state = active.get(session);
     if (!state) return;
-    if (event.type === 'tool/call' && ['web_fetch', 'web_search'].includes(event.data.name)) state.research = true;
+    if (event.type === 'tool/call' && ['web_fetch', 'web_search', 'update_research_plan'].includes(event.data.name))
+      state.research = true;
     if (event.type !== 'user/message' || event.surfaceOp !== 'append' || event.data.source.kind !== 'user') return;
     if (state.receivedUser) {
       state.request = undefined;
@@ -24,7 +27,7 @@ export function trackActiveResearch(ctx, createUserMessage) {
     const length = parts.reduce((size, block) => size + block.text.length, Math.max(0, parts.length - 1));
     if (length > MAX_REQUEST_LENGTH) return;
     const text = parts.map(block => block.text).join('\n');
-    if (/https?:\/\/[^\s<>]+/i.test(text)) state.request = {seq: event.seq, text};
+    if (/https?:\/\/[^\s<>]+/i.test(text) || isLongResearchRequest(text)) state.request = {seq: event.seq, text};
   });
 
   return (session, turn, meter, threshold) => {

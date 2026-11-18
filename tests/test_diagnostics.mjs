@@ -65,7 +65,8 @@ await assert.rejects(async () => {
 // Manual compaction has no turn/start event and still gets a bounded snapshot.
 const events = new Map(), agents = new Map(), services = new Map(), routes = new Map();
 const ctx = {agents, on: (name, callback) => events.set(name, callback), effect: callback => callback(),
-  provide: (name, service) => services.set(name, service), inject: (_deps, callback) => callback({
+  get: name => services.get(name), provide: (name, service) => services.set(name, service),
+  inject: (_deps, callback) => callback({
     effect: effect => effect(), connection: {fetch: {register: route => routes.set(route.path, route.fetch)}}})};
 apply(ctx, {web: true});
 const agent = {options: {provider: 'qode-local'}, session: {id: 'manual', header: {}, requestHeader: () => null}};

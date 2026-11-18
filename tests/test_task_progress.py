@@ -110,6 +110,32 @@ class TaskProgressTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid research checkpoint'):
             progress_snapshot({**data, 'research_checkpoints': [second, first]})
 
+    def test_research_plan_displays_confirmed_revisions_and_changed_items(self):
+        data = dict(type='qode_progress', phase='tools', label='Working', step=2, requests=2,
+                    tools_completed=1, tools_failed=0, active_tools=0, started_at=1000, last_activity_at=2000)
+        date = {'id': 'date', 'question': 'Verify the\nofficial date\x1b', 'status': 'in_progress',
+                'evidence': 'Private evidence details'}
+        source = {'id': 'source', 'question': 'Find a second source', 'status': 'pending'}
+        initial = {'revision': 16, 'items': [date, source]}
+        revised = {'revision': 21, 'items': [{**date, 'status': 'supported'}, source]}
+        with redirect_stdout(self.buffer):
+            self.event(type='tool_call', tool='update_research_plan', callId='unconfirmed',
+                       input={'items': [{'question': 'Unconfirmed draft'}]})
+            self.event(**data, research_plan=initial)
+            self.event(**data, research_plan=initial)
+            self.event(**data, research_plan=revised)
+            self.event(**data, research_plan=initial)
+        shown = self.buffer.getvalue()
+        self.assertEqual(shown.count('Research plan (0/2 supported)'), 1)
+        self.assertEqual(shown.count('Research plan (1/2 supported)'), 1)
+        self.assertEqual(shown.count('Find a second source'), 1)
+        self.assertIn('In progress. Verify the official date', shown)
+        self.assertIn('Supported. Verify the official date', shown)
+        for excluded in ('Unconfirmed draft', 'Private evidence details', '\x1b'):
+            self.assertNotIn(excluded, shown)
+        with self.assertRaisesRegex(ValueError, 'Invalid research plan item'):
+            progress_snapshot({**data, 'research_plan': {'revision': 22, 'items': [date, date]}})
+
     @unittest.skipUnless(shutil.which('node'), 'Node unavailable')
     def test_native_observer_contracts(self):
         subprocess.run(['node', str(ROOT / 'tests/test_task_progress.mjs')], check=True, capture_output=True, timeout=15)

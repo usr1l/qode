@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import {apply} from '../scripts/deepseek_runtime/task-progress/index.mjs';
 
 const events = new Map(), agents = new Map(), routes = new Map();
+const plans = new Map();
 const ctx = {agents, on: (name, callback) => events.set(name, callback),
   provide: (name, value) => events.set(name, value), effect: effect => effect(),
+  get: name => name === 'qodeResearchPlan' ? {snapshot: agent => plans.get(agent)} : undefined,
   inject: (_deps, callback) => callback({effect: effect => effect(),
     connection: {fetch: {register: value => { routes.set(value.path, value.fetch); }}}})};
 apply(ctx, {web: true});
@@ -72,3 +74,20 @@ session('tool/result', {message: {toolCallId: 'recall', content: [{type: 'text',
   meta: {matched: true}}, 'append');
 assert.equal((await checkpoints()).at(-1), 'Recovered earlier source evidence');
 assert.doesNotMatch(JSON.stringify(await snapshot('first')), /private recall term|private excerpt/);
+
+const item = {id: 'date', question: 'Find the official date', status: 'in_progress'};
+session('tool/call', {name: 'update_research_plan', callId: 'draft',
+  arguments: '{"items":[{"id":"unconfirmed","question":"Private draft","status":"pending"}]}'});
+assert.equal((await snapshot('first')).research_plan, undefined);
+plans.set(agent, {revision: 15, items: [{...item, evidence: 'private excerpt'}]});
+session('tool/result', {message: {toolCallId: 'draft'}}, 'append');
+assert.deepEqual((await snapshot('first')).research_plan, {revision: 15, items: [item]});
+session('tool/call', {name: 'update_research_plan', callId: 'rejected'});
+session('tool/result', {message: {toolCallId: 'rejected', isError: true}}, 'append');
+assert.equal((await snapshot('first')).research_plan.revision, 15);
+const resumed = {...agent, session: {...agent.session, id: 'resumed'}};
+agents.set('resumed', resumed);
+plans.set(resumed, {revision: 21, items: [{...item, status: 'supported'}]});
+assert.deepEqual(await snapshot('resumed'), {phase: 'idle', research_plan: {
+  revision: 21, items: [{...item, status: 'supported'}]}});
+assert.deepEqual(await snapshot('other'), {phase: 'idle'});

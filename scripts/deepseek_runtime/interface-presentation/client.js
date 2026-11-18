@@ -57,6 +57,11 @@ window.__ModuleLoader__.load({id: '@qode/interface-presentation', factory: () =>
     .qode-research-progress > details { color: var(--dsw-alias-label-secondary); }
     .qode-research-progress summary { width: fit-content; cursor: pointer; }
     .qode-research-progress ol { margin: 2px 0; padding-inline-start: 22px; }
+    .qode-research-plan { flex-basis: 100%; min-width: 0; }
+    .qode-research-plan summary { width: fit-content; cursor: pointer; }
+    .qode-research-plan ul { margin: 4px 0; padding-inline-start: 22px; max-height: min(28dvh, 250px);
+      overflow: auto; overscroll-behavior: contain; }
+    .qode-research-plan li strong { color: var(--dsw-alias-label-secondary); font-weight: 600; }
     .qode-task-details { display: flex; flex-wrap: wrap; gap: 2px 12px;
       color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
     .qode-task-details > span { white-space: nowrap; }
