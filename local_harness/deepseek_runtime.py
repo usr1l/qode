@@ -1,4 +1,4 @@
-"""Version-scoped private patches for request timing, clocks and thread budgets.
+"""Version-scoped private patches for timing, thread budgets and native chat.
 
 Upstream 0.2.1-rc.5's pi-ai adapter has a mandatory idle watchdog and OpenAI's
 SDK interprets timeout=0 as immediate cancellation. These narrow patches make
@@ -31,7 +31,33 @@ def patch_runtime(executable, *, apply=True):
     version = json.loads((root / "@deepseek-ai/dsh/package.json").read_text()).get("version")
     if version != DEEPSEEK_VERSION:
         raise ValueError(f"DeepSeek {version} needs adapter verification; tested release is {DEEPSEEK_VERSION}")
+    chat = root / "@deepseek-ai/dsh-client-ui-chat"
+    metadata = json.loads((chat / "package.json").read_text())
+    if (metadata.get("name"), metadata.get("version")) != ("@deepseek-ai/dsh-client-ui-chat", DEEPSEEK_VERSION):
+        raise ValueError("DeepSeek chat renderer needs adapter verification")
     replacements = {
+        "@deepseek-ai/dsh-client-ui-chat/lib/client.js": [
+            # The native node seat and group seat both decide whether an ended
+            # turn may fold. Its answer and terminal error already sit outside
+            # the process boundary. Retain the live and interleaved-input guards.
+            ('const reason = location.turn.end?.data.reason.kind;\n\t\t\t'
+             'return location.turn.status === "open" || reason === "aborted" || reason === "interrupted" || reason === "error";',
+             'return location.turn.status === "open";'),
+            ('const reason = turnLocation?.end?.data.reason.kind;\n\t\t\t'
+             'const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true '
+             '|| reason === "aborted" || reason === "interrupted" || reason === "error";',
+             'const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true;'),
+            # Flush preceding tool rows before emitting the existing keyed
+            # reasoning seat. Both live updates and history use this projector.
+            ('if (reasoning(node)) pending.push({\n\t\t\t\t\t\t\tkind: "node",\n'
+             '\t\t\t\t\t\t\tkey,\n\t\t\t\t\t\t\tgroupPart: "reasoning"\n\t\t\t\t\t\t});',
+             'if (reasoning(node)) {\n\t\t\t\t\t\t\tflush(true);\n'
+             '\t\t\t\t\t\t\temit(key, { kind: "node", key, groupPart: "reasoning" });\n\t\t\t\t\t\t}'),
+            ('const { expanded, toggle } = useDisclosure();',
+             'const { expanded: toggled, toggle } = useDisclosure();\n\t\t\t'
+             'const showReasoning = usePresentation((policy) => policy.mode !== "compact");\n\t\t\t'
+             'const expanded = showReasoning !== toggled;'),
+        ],
         "@deepseek-ai/dsh-time-context/lib/index.js": [
             ('function renderText(now, turn, step, previous, formatter, timeZone, browserContext) {',
              'function renderText(now, turn, step, previous, formatter, timeZone, browserContext, qodeClock = false) {'),

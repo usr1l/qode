@@ -387,6 +387,14 @@ Activity framing belongs to the native settled-turn disclosure button. Its empty
 live wrapper has no caption, padding or border, preserving native collapse/layout
 behavior during generation.
 
+The pinned web chat adapter emits each reasoning part as a sibling of tool
+groups in transcript order. Standard and Detailed views show its Markdown body
+on separate lines. Compact retains a disclosure. Successful, failed and stopped
+turns follow the native collapse timing preference. The default folds activity
+at completion. The final answer and terminal error render outside the fold.
+Manual reopening, Verbose mode and native handling of interleaved user input
+continue through the chat renderer, including when it displays saved history.
+
 `process_output.py` drains both child pipes through selectors, caps individual
 lines at 1 MiB and decodes split UTF-8 only at line boundaries. Invalid/oversized
 events stop the owned child with normal cleanup and an explicit error. The UI

@@ -374,6 +374,9 @@ class NativeDeepSeekTests(unittest.TestCase):
                         delta, finish = {'role': 'assistant', 'content': 'DONE_' + marker if marker else 'BROWSER_WEB_DONE'}, 'stop'
                     self.send_response(200); self.send_header('Content-Type','text/event-stream'); self.end_headers()
                     chunks = [(delta, None)]
+                    if len(browser_model_requests) == 1 or live_progress or 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
+                        chunks.insert(0, ({'role': 'assistant', 'reasoning_content':
+                            'Checking the fixture schedule.\n\nI will verify the source.'}, None))
                     if live_progress: chunks.append(({'content': ' DELAYED_BROWSER_SUFFIX'}, None))
                     chunks.append(({}, finish))
                     for data, reason in chunks:

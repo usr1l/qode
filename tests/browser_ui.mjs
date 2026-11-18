@@ -10,6 +10,33 @@ const config = JSON.parse(fs.readFileSync(0, 'utf8'));
 const puppeteer = createRequire(config.package)('puppeteer-core');
 const browser = await puppeteer.launch({executablePath: config.executable, headless: true,
   userDataDir: config.profile, defaultViewport: {width: 1450, height: 1000}});
+
+async function checkSettledActivity(page, outcomeSelector, finalText) {
+  const turn = await page.$eval(outcomeSelector, el => el.dataset.chatTurn);
+  const scope = '[data-chat-turn="' + turn + '"]';
+  const button = scope + ' button[data-turn-process]';
+  const end = scope + outcomeSelector;
+  async function check(open) {
+    await page.waitForFunction(({scope, button, end, open, finalText}) => {
+      const control = document.querySelector(button), outcome = document.querySelector(end);
+      const visible = el => el && !el.closest('[hidden]') && el.getBoundingClientRect().height > 0;
+      const thoughts = [...document.querySelectorAll(scope + '[data-chat-group-part="reasoning"]')];
+      const groups = [...document.querySelectorAll(scope + '[data-step-process]')];
+      return control?.getAttribute('aria-expanded') === String(open) && !control.disabled
+        && visible(outcome) && outcome.innerText.includes(finalText)
+        && Boolean(control.compareDocumentPosition(outcome) & Node.DOCUMENT_POSITION_FOLLOWING)
+        && thoughts.length > 0 && groups.length > 0
+        && thoughts.every(el => !el.closest('[data-step-process]') && Boolean(visible(el)) === open)
+        && groups.every(el => Boolean(visible(el)) === open)
+        && (!open || thoughts.some(el => el.innerText.includes('I will verify the source.')));
+    }, {timeout: 5000}, {scope, button, end, open, finalText});
+  }
+  await check(false);
+  await page.click(button);
+  await check(true);
+  await page.click(button);
+  await check(false);
+}
 try {
   const page = await browser.newPage();
   const errors = [];
@@ -55,6 +82,7 @@ try {
   assert(hierarchy.some(node => node.kind === 'turn-process' && node.label === 'none' && node.size === '13px'
     && node.border === '0px' && node.activity?.label === '"Activity"'
     && node.activity.border === '1px' && node.activity.height >= 36), JSON.stringify(hierarchy));
+  await checkSettledActivity(page, '[data-chat-group-part="response"]', 'BROWSER_WEB_DONE');
   await page.click('button[aria-label="Open right sidebar"]');
   await new Promise(resolve => setTimeout(resolve, 300));
   await page.evaluate(() => {
@@ -100,6 +128,9 @@ try {
       progress: document.querySelector('[data-qode-task-progress]').innerText}));
     assert(!live.text.includes('DELAYED_BROWSER_SUFFIX'));
     assert.match(live.progress, /Receiving response/);
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-chat-group-part="reasoning"]')]
+      .some(el => !el.closest('[data-step-process], [hidden]') && el.getBoundingClientRect().height > 0
+        && el.innerText.includes('I will verify the source.')));
     assert.match(live.progress, /Model requests 1/);
     const layout = await page.evaluate(() => {
       const card = document.querySelector('[data-composer-card]');
@@ -125,6 +156,10 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.body.innerText.includes('QODE_RETRIEVAL_STOP'), {timeout: 15000});
   await page.waitForSelector('[data-qode-task-progress="failed"]', {timeout: 10000});
+  await checkSettledActivity(page, '[data-chat-flow-kind="turn-error"]', 'QODE_RETRIEVAL_STOP');
+  await page.reload();
+  await page.waitForSelector('[data-chat-flow-kind="turn-error"]');
+  await checkSettledActivity(page, '[data-chat-flow-kind="turn-error"]', 'QODE_RETRIEVAL_STOP');
   console.log('Native web: failed retrievals stop with an explanation and no fourth model request.');
   await exerciseThreadSettings(page);
   await exerciseToolDiscovery(page);

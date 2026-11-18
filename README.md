@@ -325,7 +325,9 @@ The terminal has a compact model/workspace header, a bordered conversation,
 status row and persistent message box. Speaker labels separate You and Assistant
 from System, Warning, Error and Tool activity blocks. Model loading has its own panel;
 the browser startup summary keeps its authenticated URL under F2 details. Native
-web uses the same speaker/activity distinction with smaller activity text.
+web shows model reasoning in its own rows between tool calls. With the default
+collapse timing, finishing a turn folds those rows under **Activity** and leaves
+the final answer or error visible below it. Select **Activity** to review the steps.
 Terminal font sizes follow your terminal application's settings.
 Messages and their speaker labels share one gutter. One status row combines the
 current phase, elapsed time and request/tool counts. Tool activity shows what is

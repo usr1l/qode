@@ -2,6 +2,20 @@
 
 Updated 2026-11-18. Verify Git and live service state before relying on observations.
 
+## Web activity, reasoning and final output, 2026-11-18
+
+The private 0.2.1-rc.5 chat renderer now applies the native completion fold to
+failed and stopped turns as well as successful turns. Reasoning has a separate
+row between tool groups. The final answer or terminal error stays visible when
+Activity is closed. The adapter checks the chat package identity and version.
+
+Default discovery passed 513 tests with 93 opt-in skips. An authenticated Chrome
+fixture with a controlled provider verified live reasoning, automatic folding
+on success and failure, manual reopening and the saved failure after reload.
+The tested client bundle was applied to the private runtime. An authenticated
+read of the running managed server's advertised JavaScript confirmed that it
+serves the updated renderer.
+
 ## Web performance details, 2026-11-18
 
 The task-progress web client renders one composer-aligned row with a Performance

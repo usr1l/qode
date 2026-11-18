@@ -29,6 +29,20 @@ class DeepSeekRuntimePatchTests(unittest.TestCase):
         self.executable.parent.mkdir()
         self.executable.symlink_to(executable)
         self.sources = {
+            '@deepseek-ai/dsh-client-ui-chat/package.json': json.dumps({
+                'name': '@deepseek-ai/dsh-client-ui-chat', 'version': DEEPSEEK_VERSION}),
+            '@deepseek-ai/dsh-client-ui-chat/lib/client.js': '''
+const reason = location.turn.end?.data.reason.kind;
+\t\t\treturn location.turn.status === "open" || reason === "aborted" || reason === "interrupted" || reason === "error";
+const reason = turnLocation?.end?.data.reason.kind;
+\t\t\tconst alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true || reason === "aborted" || reason === "interrupted" || reason === "error";
+if (reasoning(node)) pending.push({
+\t\t\t\t\t\t\tkind: "node",
+\t\t\t\t\t\t\tkey,
+\t\t\t\t\t\t\tgroupPart: "reasoning"
+\t\t\t\t\t\t});
+const { expanded, toggle } = useDisclosure();
+''',
             '@deepseek-ai/dsh-time-context/lib/index.js': '''
 function renderText(now, turn, step, previous, formatter, timeZone, browserContext) {
     const browserText = renderBrowserTimeZoneContext(browserContext);
@@ -171,6 +185,14 @@ export class Engine {
                         patch_runtime(self.executable)
                     write.assert_not_called()
                 self.assertEqual(self.snapshot(), before)
+
+    def test_unverified_chat_package_refused_before_writes(self):
+        (self.root / '@deepseek-ai/dsh-client-ui-chat/package.json').write_text(
+            json.dumps({'name': '@deepseek-ai/dsh-client-ui-chat', 'version': '0.2.2'}))
+        with patch('local_harness.deepseek_runtime.atomic_write') as write:
+            with self.assertRaisesRegex(ValueError, 'chat renderer needs adapter verification'):
+                patch_runtime(self.executable)
+            write.assert_not_called()
 
     @unittest.skipUnless(shutil.which('node'), 'Node is unavailable')
     def test_trusted_flag_delegates_only_local_provider_hooks_and_preserves_other_routes(self):
