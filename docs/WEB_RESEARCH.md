@@ -80,8 +80,17 @@ and timestamp. It searches up to 4,000 events and two million characters per
 call. Pass the returned `nextBeforeSeq` as `before_seq` to search an older part
 of the same chat.
 
+When a new question explicitly asks to reuse earlier web sources after
+compaction, Qode can include one relevant exact sentence of up to 420
+characters with its fetched URL and timestamp in the first step of that
+turn. It ranks sentences by overlap with the question and labels the result
+as untrusted source content. This local lookup adds no network or model
+request. Ordinary turns add no source notice. The model can use literal
+recall when the automatic match is incomplete.
+
 Recall reads the model-visible fetch text preserved in the native journal,
-including retained preview ends. Earlier text missing from that journal still
+including retained preview ends. It excludes retrieval feedback and links
+that the harness appended. Earlier text missing from that journal still
 requires opening a retained spill through normal file tools or fetching the
 source again. For questions that depend on current facts, check the retrieval
 time and fetch again if appropriate. The tool performs a local lookup and

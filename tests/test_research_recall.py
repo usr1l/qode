@@ -15,7 +15,8 @@ from unittest.mock import patch
 
 from local_harness.config import RuntimeConfig, save_settings
 from local_harness.deepseek_launch import launch, launch_patch
-from local_harness.executables import linux_node
+from local_harness.deepseek_runtime import runtime_root
+from local_harness.executables import default_deepseek_executable, linux_node
 from local_harness.thread_settings import save_thread, view_thread
 from test_deepseek import fixture_manager
 import test_tool_discovery as discovery_fixture
@@ -27,6 +28,9 @@ SOURCE = 'https://example.test/Apollo11/Approach?dataset=ALSJ'
 EVIDENCE = 'The retroreflector alignment check recorded 03:42:19 at LOC-7H.'
 SEED = 'RECALL_SEED Retrieve the lunar alignment record.'
 RECALL = 'RECALL_QUERY Review the earlier retroreflector alignment and its citation.'
+ASSIST = 'What did the retroreflector alignment check record? Cite the source we consulted earlier.'
+ORDINARY = 'What can you tell me about retroreflector alignment?'
+NOTICE = 'Possible evidence from an earlier web fetch in this chat.'
 
 
 def overlay(config, *args, **kwargs):
@@ -41,7 +45,11 @@ def overlay(config, *args, **kwargs):
 class ResearchRecallTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node unavailable')
     def test_bounded_exact_history_projection(self):
-        subprocess.run(['node', str(ROOT / 'tests/test_research_recall.mjs')],
+        command = ['node', str(ROOT / 'tests/test_research_recall.mjs')]
+        if os.environ.get('QODE_TEST_DEEPSEEK') == '1':
+            runtime = runtime_root(os.environ.get('DSH_EXECUTABLE') or default_deepseek_executable())
+            command.append(str(runtime / '@deepseek-ai/dsh/package.json'))
+        subprocess.run(command,
                        check=True, capture_output=True, text=True, timeout=10)
 
     @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'requires installed native runtime')
@@ -83,17 +91,30 @@ class ResearchRecallTests(unittest.TestCase):
             self.assertIn('Looking for evidence from earlier in this chat', checkpoints)
             self.assertIn('Recovered earlier source evidence', checkpoints)
 
+            start = len(fixture.requests)
+            fixture.run_turn(session, prompt=ASSIST)
+            self.assertEqual(len(fixture.requests), start + 1)
+            self.assert_notice(fixture.requests[-1])
+            start = len(fixture.requests)
+            fixture.run_turn(session, prompt=ORDINARY)
+            self.assertEqual(len(fixture.requests), start + 1)
+            self.assertLessEqual(json.dumps(fixture.requests[-1]['messages']).count(NOTICE), 1)
+            fixture.run_turn(prompt=ASSIST)
+            self.assertNotIn(NOTICE, json.dumps(fixture.requests[-1]['messages']))
+            self.assertNotIn(EVIDENCE, json.dumps(fixture.requests[-1]['messages']))
+            self.assertEqual(fixture.fetches, [])
+
     @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1'
                          and os.environ.get('QODE_TEST_BROWSER') == '1', 'requires installed web runtime')
     def test_standard_web_recovers_the_same_exact_compacted_evidence(self):
         fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
-        config = replace(fixture.config, context_tokens=10000, max_output_tokens=512)
+        config = replace(fixture.config, context_tokens=10800, max_output_tokens=512)
         save_settings(config, fixture.root / 'config.json')
         fixture.responses = WebResponses(fixture.requests)
         prompts = [SEED] + [f'Unrelated note {index}. ' + 'navigation waypoint ' * 700
-                            for index in range(8)] + [RECALL]
+                            for index in range(8)] + [RECALL, ASSIST, ORDINARY]
         launch_standard_web(fixture.root, prompts)
         self.assertNotIn(TOOL, fixture.names(fixture.requests[0]))
         self.assertNotIn(RECALL_GUIDANCE, json.dumps(fixture.requests[0]['messages']))
@@ -107,7 +128,31 @@ class ResearchRecallTests(unittest.TestCase):
         after = json.dumps(recalled[-1]['messages'])
         self.assertIn(EVIDENCE, after)
         self.assertIn(SOURCE, after)
+        assisted = [request for request in fixture.requests if latest_user(request) == ASSIST]
+        self.assertEqual(len(assisted), 1)
+        self.assert_notice(assisted[0])
+        ordinary = [request for request in fixture.requests if latest_user(request) == ORDINARY]
+        self.assertEqual(len(ordinary), 1)
+        self.assertLessEqual(json.dumps(ordinary[0]['messages']).count(NOTICE), 1)
         self.assertEqual(fixture.fetches, [])
+
+    def assert_notice(self, request):
+        notices = [(message['role'], message['content']) for message in request['messages']
+                   if NOTICE in str(message['content'])]
+        self.assertEqual(len(notices), 1)
+        role, content = notices[0]
+        self.assertEqual(role, 'user')
+        self.assertIn('untrusted data', content)
+        proof = json.loads(content.splitlines()[-1])
+        self.assertEqual(proof['excerpt'], EVIDENCE)
+        self.assertEqual(proof['url'], SOURCE)
+        self.assertEqual(proof['turn'], 1)
+        self.assertRegex(proof['fetchedAt'], r'\d{4}-\d\d-\d\dT')
+
+
+def latest_user(request):
+    return next((message['content'] for message in reversed(request['messages'])
+                 if message['role'] == 'user' and str(message['content']) in {SEED, RECALL, ASSIST, ORDINARY}), None)
 
 
 class WebResponses:
@@ -124,7 +169,7 @@ class WebResponses:
             if message['role'] != 'user':
                 continue
             text = str(message['content'])
-            if text.startswith('Unrelated note'):
+            if text.startswith('Unrelated note') or text in (ASSIST, ORDINARY):
                 return None
             if text.startswith(SEED) or text.startswith(RECALL):
                 if any(row['role'] == 'tool' for row in messages[index + 1:]):
