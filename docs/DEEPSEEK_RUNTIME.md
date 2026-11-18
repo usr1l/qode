@@ -209,42 +209,36 @@ reported separately.
 ### Retrieval loops and tool output
 
 Native `web_search` and `web_fetch` remain in the core catalog. The shared
-`web-search/` plugin registers the `qode-bing-rss` search provider through
-`ctx.web.registerSearchProvider`; the launch overlay selects it alongside native
-anonymous HTTP fetch (`http`). It retrieves Bing RSS through `ctx.web.fetch`, then
-uses the bounded Python RSS parser to return titles, source URLs, snippets and
-available dates. It creates no browser worker or auxiliary model request and
-requires no search API key. See [web research](WEB_RESEARCH.md) for limits and
-verification. Installed native dependencies and the runtime lock are unchanged.
+`web-search/` plugin registers the configured Bing RSS or Purili search provider
+through `ctx.web.registerSearchProvider`. The overlay selects it alongside native
+anonymous HTTP fetch (`http`). A bounded Python parser returns titles, source URLs,
+snippets and dates when the feed provides them. Both providers use anonymous
+HTTP without a browser worker or auxiliary model request. See
+[web research](WEB_RESEARCH.md) for limits and verification.
 
 The `browsing` discovery group now holds interactive `browser` and its matching
 instructions. Existing saved group names remain readable; saved selections keep
 their scope. Default instructions prefer search/fetch for factual research and
 reserve browser tools for interaction, sign-in, screenshots or JavaScript content.
 All tools/PTC/custom compositions retain their existing catalog policy. Browser
-actions and permissions remain unchanged. Native web settings still own explicit
-provider changes; no search-provider retry or fallback is added.
+actions and permissions remain unchanged. The Qode launch configuration selects
+Bing RSS by default. An explicit setting selects Purili for a new launch.
 
-The shared `retrieval-policy/` plugin uses native `tools.guard`, `tools/result`
-and `agent/pre-step` hooks. Each local-provider agent gets a fresh budget on
-`turn/start`: at most two identical retrievals and 12 total retrieval attempts,
-with a stop after three consecutive failed or empty results. Failure checks use
-tool errors, exit/status codes, empty search results and narrow error-only response
-patterns. Browser navigation returns its actual HTTP status. Successful retrieval
-resets the consecutive-failure count. Native guards only deny; they grant no
-permission. Already admitted actions retain native completion/cancellation handling.
-The next step ends with `QODE_RETRIEVAL_STOP` instead of another inference request.
-Native history and a subsequent user follow-up remain available.
+The shared `retrieval-policy/` plugin keeps recent retrieval observations for
+each local-provider turn. It uses `session/event` to start fresh state and
+`tools/post-execute` to append advisory text to accepted tool results. It flags
+identical requests, repeated sets of search URLs, and repeated failed or empty
+results. Failure checks use tool errors, exit or HTTP status codes, empty search
+results and narrow error-only response patterns. A successful retrieval ends a
+consecutive-failure sequence. The model chooses how to address the remaining
+question or when to answer. Native permissions, cancellation and admission own
+actual execution.
 
 Classification covers browser search/open, web fetch/search, common curl/wget
 commands and recognizable Python/JavaScript HTTP calls. It is a bounded heuristic,
-not a complete network detector or permission boundary. Changed shell syntax,
-background jobs, unrelated tools and semantic reasoning loops can fall outside it.
-The native search tool's `queries` array is normalized for repeated-call detection;
-a multi-query tool call consumes one retrieval attempt in this heuristic budget.
-The budget also limits valid long research turns; a user follow-up starts a fresh
-budget. PTC nested retrievals share their calling agent's budget. No model-driven
-retry, generation timeout, custom agent loop or automatic history rewrite is added.
+with no fixed turn quota. Its observations can miss changed shell syntax,
+background jobs, unrelated tools and semantic reasoning loops. The native search
+tool's `queries` array is normalized before comparing repeated calls.
 
 The plugin mounts the pinned native `dsh-spill-policy` at `maxInlineTokens: 2048`.
 Native storage retains the complete formatted result while model-facing content
@@ -253,8 +247,9 @@ PTC program access remain intact; native paginated `read` is exempt. Native poli
 keeps the original content and logs a warning if safe spilling/pricing fails, so
 this is not an absolute request-size guarantee. It does not shrink older tool
 results already in a saved conversation. Test fixtures verify both native launch
-compositions, private recoverable output, repeated and distinct retrieval limits,
-failure stops and subsequent turns. Live-model answer quality remains separate.
+compositions, private recoverable output, advisory feedback and completion with
+fourteen distinct retrievals. The focused view for long HTML fetches and local
+evidence recall are described in [web research](WEB_RESEARCH.md).
 
 `retrieval-policy/web-images.mjs` installs an outer post-execution projection
 after native spill registration. It waits for native acceptance and spill

@@ -872,6 +872,10 @@ launch to import the corrected paths. Unrelated scripts/dev_runtime is preserved
 
 ## Retrieval loop prevention, 2026-11-06
 
+This entry records the November 6 implementation. The November 18 research
+update replaced the quota and failure stops with advisory feedback. See
+[current web research behavior](WEB_RESEARCH.md).
+
 The observed stalled lookup repeatedly chose shell retrievals and guessed URLs,
 while large HTML/API results expanded its input. Browser discovery was never used.
 The shared catalog now exposes `browser` and its search guidance from the first
