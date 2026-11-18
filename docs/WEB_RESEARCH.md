@@ -20,28 +20,38 @@ retain their catalog policy.
 
 ## Provider and limits
 
-The shared launch overlay selects `qode-bing-rss` for native web search and `http`
-for page retrieval. Search sends the query to
-`https://www.bing.com/search?format=rss&q=...` through DeepSeek's anonymous HTTP
-fetch provider. The query is URL-encoded data; it cannot change the destination.
-The original prompt, chat history, model credentials and browser cookies are not
-sent to the search engine. Native HTTP transport enforces public addresses,
-connection pinning, same-origin redirects, cancellation and response bounds.
+Both interfaces use Bing RSS by default. Set `web_search_provider` to `purili`
+in the runtime configuration to use [Purili's public Search API](https://puri.li/developer/documentation).
+The `LOCAL_HARNESS_WEB_SEARCH_PROVIDER` environment variable overrides this
+setting for a fresh Qode process. It accepts `bing-rss` or `purili`. A running
+managed web server uses the selection from its startup. Restart it while idle
+to pick up a provider change.
+
+The selected provider receives the URL-encoded search query through DeepSeek's
+anonymous HTTP transport. Bing uses `https://www.bing.com/search` with
+`format=rss`. Purili uses the first page at `https://puri.li/api/search`.
+Both endpoints accept anonymous requests. The adapter constructs requests
+from the search query and fixed endpoint parameters. Native HTTP transport
+enforces public addresses, connection pinning, same-origin redirects,
+cancellation and response bounds.
 
 Microsoft [documented the RSS format](https://blogs.bing.com/search/2005/1/RSS-Feeds-for-Search-Results/)
 as experimental. A live HTTP check on 2026-11-06 returned usable results, but this
-feed has no API availability or ranking guarantee. It can return poor results,
-rate limits, challenges or failures. Qode reports those outcomes without an
-automatic browser, hosted-model or alternate-provider fallback. An empty valid
-feed remains empty; no sources are invented.
+feed has no API availability or ranking guarantee. Both services can return
+irrelevant results, empty lists, rate limits, challenges or failures. Qode
+returns the outcome from the selected provider and leaves the next action to
+the agent. Purili's index found different sources in a small test on
+2026-11-18 and returned an empty list for seven of fourteen queries. Use it as
+an optional research provider.
 
 Queries accept at most 500 characters, subject to the native HTTP URL limit.
-The parser rejects oversized/malformed feeds, DTD/entity declarations and invalid
-source links. It accepts at most 512 KiB of feed text; native HTTP limits can be
-stricter. Provider results cap at 20 sources per query before native tool bounds,
-with titles capped at 240 characters and snippets at 1,600. HTML markup is removed
-from snippets. Parser workers have a five-second resource timeout and are joined on
-shutdown. This is not a model-generation deadline.
+The parser rejects oversized or malformed responses and RSS DTD/entity declarations.
+It excludes invalid and duplicate source links, preserves provider order, and
+accepts up to 512 KiB of response text. Native HTTP limits can be stricter.
+Provider results cap at 20 sources per query before native tool bounds, with
+titles capped at 240 characters and snippets at 1,600. The parser removes HTML
+markup from titles and snippets. Parser workers have a five-second timeout and
+are joined on shutdown.
 
 Qode gives the agent feedback when a retrieval repeats a request, returns the
 same set of search links, or follows another failed or empty retrieval. The
@@ -59,10 +69,8 @@ search or when the agent tries an ESPN scoreboard or box-score route with an
 explicit date. The endpoint suggestion is a candidate for the agent to fetch.
 The complete game index appears only after a validated ESPN response.
 
-Native provider settings remain a separate integration boundary. DeepSeek's
-bundled credential-dependent search providers remain installed; the Qode default
-does not invoke them. A future provider adapter can register with `ctx.web`
-without changing model inference or interactive browser controls.
+The selected search provider supplies links and snippets. `web_fetch` opens
+source pages through the same native HTTP provider for both selections.
 
 ## Verification
 
@@ -75,3 +83,8 @@ A manual check used the actual native HTTP provider and Qode RSS parser against
 Bing on 2026-11-06, returning NBA and ESPN links. This verifies public retrieval,
 not answer quality, freshness of a specific game's schedule, or a live LM Studio
 model's tool choice. The native model requests in automated checks are simulated.
+
+On 2026-11-18 the native HTTP provider and Purili adapter returned source results
+for Grand Canyon directions and veterinary guidance. A domain-scoped Grand
+Canyon query returned a valid empty list. The isolated headless fixture also
+checks that a selected Purili result reaches the next model request.

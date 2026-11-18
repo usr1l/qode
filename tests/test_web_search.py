@@ -1,4 +1,5 @@
 """Search feed parsing and provider behavior without Chrome, keys or public HTTP."""
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -6,9 +7,12 @@ import shutil
 import subprocess
 import sys
 import unittest
+import tempfile
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from local_harness.search_results import MAX_FEED_BYTES, parse_search_results
+from local_harness.config import RuntimeConfig
+from local_harness.search_results import MAX_FEED_BYTES, parse_purili_results, parse_search_results
 from local_harness.deepseek_launch import launch_patch as base_launch_patch
 import test_tool_discovery as discovery_fixture
 
@@ -55,6 +59,52 @@ class SearchResultsTests(unittest.TestCase):
         for value in [0, 21, True, '2']:
             with self.assertRaises(ValueError): parse_search_results(feed(), value)
 
+    def test_purili_keeps_provider_order_for_valid_unique_public_links(self):
+        rows = [
+            {'url': 'https://example.test/a', 'title': 'An <b>article</b>',
+             'description': 'Snippet<script>hidden</script>', 'favicon': 'https://other.test/icon'},
+            {'url': 'https://example.test/a', 'title': 'Duplicate'},
+            {'url': 'https://user:secret@example.test/'},
+            {'url': 'file:///tmp/private'}, {'url': 'https://[invalid/'}, None,
+            {'url': 'https://example.test/b', 'title': 'x' * 241, 'description': 'y' * 1601},
+            {'url': 'https://example.test/c'},
+        ]
+        source = {'url': 'https://example.test/a', 'title': 'An article', 'snippet': 'Snippet'}
+        data = json.dumps({'results': rows, 'hasNext': False})
+        self.assertEqual(parse_purili_results(data, 1), {'sources': [source], 'truncated': True})
+        result = parse_purili_results(data)
+        self.assertEqual(result['sources'], [
+            source, {'url': rows[6]['url'], 'title': 'x' * 240, 'snippet': 'y' * 1600}, rows[7]])
+        self.assertFalse(result['truncated'])
+        self.assertEqual(parse_purili_results('{"results": []}'), {'sources': [], 'truncated': False})
+        for invalid in ('<html>Challenge</html>', '{}', '[]', '{"results":true}', 'x' * (MAX_FEED_BYTES + 1)):
+            with self.subTest(invalid=invalid[:50]), self.assertRaises(ValueError):
+                parse_purili_results(invalid)
+
+    def test_launch_reads_explicit_provider_for_both_interfaces(self):
+        env_name = 'LOCAL_HARNESS_WEB_SEARCH_PROVIDER'
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, clear=True):
+            path = Path(directory) / 'qode.json'
+            path.write_text('{"schema_version": 3}')
+            self.assertEqual(RuntimeConfig.from_env(path).web_search_provider, 'bing-rss')
+            saved = '{"schema_version": 3, "web_search_provider": "purili"}'
+            path.write_text(saved)
+            self.assertEqual(RuntimeConfig.from_env(path).web_search_provider, 'purili')
+            with patch.dict(os.environ, {env_name: 'bing-rss'}):
+                self.assertEqual(RuntimeConfig.from_env(path).web_search_provider, 'bing-rss')
+            with patch.dict(os.environ, {env_name: 'unknown'}), self.assertRaisesRegex(ValueError, 'web_search_provider'):
+                RuntimeConfig.from_env(path)
+            config = RuntimeConfig.from_env(path)
+            self.assertEqual(path.read_text(), saved)
+            for web in (False, True):
+                rows = base_launch_patch(config, config.endpoint, web=web,
+                                         catalog=SimpleNamespace(selected='fixture', entries=[], bindings={}))
+                web_config = next(row['config'] for row in rows if row.get('id') == 'web')
+                adapter = next(entry['config'] for row in rows for entry in row.get('insert', [])
+                               if entry['id'] == 'qode-web-search')
+                self.assertEqual(web_config, {'searchProvider': 'qode-purili', 'fetchProvider': 'http'})
+                self.assertEqual(adapter['provider'], 'purili')
+
     @unittest.skipUnless(shutil.which('node'), 'Node unavailable')
     def test_native_provider_bridge_and_failure_cleanup(self):
         subprocess.run(['node', str(ROOT/'tests/test_web_search.mjs'), sys.executable],
@@ -68,9 +118,10 @@ class NativeWebSearchTests(unittest.TestCase):
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
 
-    def overlay(self, *args, **kwargs):
-        return base_launch_patch(*args, **kwargs) + [
-            {'id': 'web', 'config': {'searchProvider': 'qode-bing-rss', 'fetchProvider': 'qode-fixture-http'}},
+    def overlay(self, config, *args, **kwargs):
+        return base_launch_patch(config, *args, **kwargs) + [
+            {'id': 'web', 'config': {'searchProvider': 'qode-' + config.web_search_provider,
+                                    'fetchProvider': 'qode-fixture-http'}},
             {'insert': [{'id': 'fixture-web-search', 'name': str(ROOT/'tests/fixtures/search_provider.mjs')}]}]
 
     def test_search_and_read_sources_without_loading_browser_tools_or_starting_chrome(self):
@@ -97,3 +148,13 @@ class NativeWebSearchTests(unittest.TestCase):
         self.assertIn('HTTP 429', json.dumps(f.requests[-1]['messages']))
         self.assertIn('The last two retrievals failed', json.dumps(f.requests[-1]['messages']))
         self.assertFalse((Path(f.config.state_dir)/'browser').exists())
+
+    def test_explicit_purili_search_reaches_the_next_native_request(self):
+        f = self.fixture
+        f.config = replace(f.config, web_search_provider='purili')
+        f.responses = [[('web_search', {'queries': ['basketball today']})]]
+        with patch('test_tool_discovery.launch_patch', side_effect=self.overlay):
+            f.run_turn()
+        result = json.dumps(f.requests[1]['messages'])
+        self.assertIn('PURILI_SOURCE_FIXTURE', result)
+        self.assertNotIn('SEARCH_SOURCE_FIXTURE', result)

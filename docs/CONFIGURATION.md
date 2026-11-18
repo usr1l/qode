@@ -53,6 +53,9 @@ it with a backup. Old `harnesses` profiles remain inert compatibility data.
 - `web_port` / `LOCAL_HARNESS_WEB_PORT`: automatic browser port, default 8765,
   integer 1 through 65535. `qode web --port` overrides it for a new server. An
   already-running managed server is reused unless an explicit port conflicts.
+- `web_search_provider` / `LOCAL_HARNESS_WEB_SEARCH_PROVIDER` selects `bing-rss`
+  (default) or `purili` for a new terminal or web process. An already-running
+  managed web server uses the selection from its startup. See [web research](WEB_RESEARCH.md).
 
 The legacy top-level `reasoning_effort`, `instruction_policy`, `permission_mode`,
 and `network_mode` remain readable for migration. Reasoning for Qode's local model

@@ -3,6 +3,10 @@ import {spawn} from 'node:child_process';
 
 export const inject = ['web', 'systemPrompt'];
 export function apply(ctx, config) {
+  const provider = config.provider ?? 'bing-rss';
+  const purili = provider === 'purili';
+  if (!purili && provider !== 'bing-rss') throw new Error('Unsupported search provider');
+  const endpoint = purili ? 'https://puri.li/api/search' : 'https://www.bing.com/search';
   const children = new Set();
   let closed = false;
   function parse(feed, maximum, signal) {
@@ -35,17 +39,19 @@ export function apply(ctx, config) {
           resolve(result);
         } catch (error) { reject(error); }
       });
-      child.stdin.end(JSON.stringify({feed, maximum}));
+      child.stdin.end(JSON.stringify({feed, maximum, provider}));
     });
   }
-  ctx.web.registerSearchProvider({id: 'qode-bing-rss', available: () => !closed,
+  ctx.web.registerSearchProvider({id: 'qode-' + provider, available: () => !closed,
     async search(request, signal) {
       signal?.throwIfAborted();
       if (closed) throw new Error('Web search is shutting down');
       if (typeof request.query !== 'string' || !request.query.trim() || request.query.length > 500)
         throw new Error('Search query must contain from 1 through 500 characters');
-      const url = new URL('https://www.bing.com/search');
-      url.searchParams.set('format', 'rss'); url.searchParams.set('q', request.query.trim());
+      const url = new URL(endpoint);
+      if (purili) url.searchParams.set('page', '1');
+      else url.searchParams.set('format', 'rss');
+      url.searchParams.set('q', request.query.trim());
       const result = await ctx.web.fetch({url: url.href}, signal);
       if (result.statusCode !== 200) throw new Error('Search engine returned HTTP ' + result.statusCode);
       if (result.truncated || typeof result.body?.content !== 'string'

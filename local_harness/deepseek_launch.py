@@ -75,11 +75,12 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
         'name': str(root / 'scripts/deepseek_runtime/retrieval-policy/index.mjs'),
         'config': {'runtimePackage': preferences['runtimePackage']}}]})
     entries.extend([
-        {'id': 'web', 'config': {'searchProvider': 'qode-bing-rss', 'fetchProvider': 'http'}},
+        {'id': 'web', 'config': {'searchProvider': 'qode-' + config.web_search_provider, 'fetchProvider': 'http'}},
         # Retain complete source bodies up to the native web tool's output cap.
         {'id': 'web-fetch-http', 'config': {'maxBodyChars': 200000}},
         {'insert': [{'id': 'qode-web-search', 'name': str(root / 'scripts/deepseek_runtime/web-search/index.mjs'),
-                     'config': {'python': sys.executable, 'helper': str(root / 'scripts/search_results.py')}}]},
+                     'config': {'python': sys.executable, 'helper': str(root / 'scripts/search_results.py'),
+                                'provider': config.web_search_provider}}]},
     ])
     entries.append({'insert': [{'id': 'qode-browser', 'name': str(root / 'scripts/deepseek_runtime/browser/index.mjs'),
         'inject': ['tools', 'systemPrompt', 'approval', 'sandboxPolicy'] + (['connection'] if web else []),

@@ -13,6 +13,12 @@ export function apply(ctx) {
           + '<link>https://example.test/schedule</link><description>SEARCH_SOURCE_FIXTURE</description>'
           + '</item></channel></rss>'}, truncated: false};
       }
+      if (url.origin === 'https://puri.li' && url.pathname === '/api/search') {
+        return {url: request.url, statusCode: 200, body: {kind: 'text', content: JSON.stringify({
+          results: [{url: 'https://example.test/schedule', title: 'Controlled Purili schedule',
+            description: 'PURILI_SOURCE_FIXTURE'}],
+        })}, truncated: false};
+      }
       if (request.url === 'https://example.test/schedule')
         return {url: request.url, statusCode: 200, body: {kind: 'html', content:
           '<h1>PAGE SOURCE FIXTURE</h1><p>Controlled schedule</p><script>SECRET_SCRIPT</script>'}, truncated: false};

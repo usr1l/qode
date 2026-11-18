@@ -1,8 +1,9 @@
-"""Bounded RSS search results; no network, browser, credentials or model access."""
+"""Bounded search results; no network, browser, credentials or model access."""
 
 from email.utils import parsedate_to_datetime
 from html import unescape
 from html.parser import HTMLParser
+import json
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
@@ -34,11 +35,25 @@ def _text(value, limit):
     return ' '.join(' '.join(parser.parts).split())[:limit]
 
 
-def parse_search_results(feed, maximum=10):
+def _validate_input(feed, maximum):
     if not isinstance(feed, str) or len(feed.encode('utf-8')) > MAX_FEED_BYTES:
         raise ValueError('Search feed exceeds its size limit')
     if type(maximum) is not int or not 1 <= maximum <= 20:
         raise ValueError('Search result limit must be from 1 through 20')
+
+
+def _valid_url(url):
+    try:
+        parsed = urlsplit(url)
+        return (parsed.scheme in ('http', 'https') and parsed.hostname and parsed.username is None
+                and parsed.password is None and len(url) <= 2048
+                and not any(ord(char) < 33 or ord(char) == 127 for char in url))
+    except ValueError:
+        return False
+
+
+def parse_search_results(feed, maximum=10):
+    _validate_input(feed, maximum)
     if '<!DOCTYPE' in feed.upper() or '<!ENTITY' in feed.upper():
         raise ValueError('Search feed contains an unsupported XML declaration')
     try:
@@ -51,15 +66,7 @@ def parse_search_results(feed, maximum=10):
     sources, seen = [], set()
     for item in channel.findall('item'):
         url = (item.findtext('link') or '').strip()
-        try:
-            parsed = urlsplit(url)
-            if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username is not None \
-                    or parsed.password is not None or len(url) > 2048 \
-                    or any(ord(char) < 33 or ord(char) == 127 for char in url):
-                continue
-        except ValueError:
-            continue
-        if url in seen:
+        if url in seen or not _valid_url(url):
             continue
         seen.add(url)
         source = {'url': url, 'title': _text(item.findtext('title'), 240),
@@ -72,3 +79,30 @@ def parse_search_results(feed, maximum=10):
             pass
         sources.append(source)
     return {'sources': sources[:maximum], 'truncated': len(sources) > maximum}
+
+
+def parse_purili_results(feed, maximum=10):
+    _validate_input(feed, maximum)
+    try:
+        page = json.loads(feed)
+    except (ValueError, RecursionError) as error:
+        raise ValueError('Purili returned invalid JSON') from error
+    if not isinstance(page, dict) or not isinstance(page.get('results'), list):
+        raise ValueError('Purili returned an invalid search response')
+    sources, seen = [], set()
+    for item in page['results']:
+        if not isinstance(item, dict) or not isinstance(item.get('url'), str):
+            continue
+        url = item['url'].strip()
+        if url in seen or not _valid_url(url):
+            continue
+        if len(sources) == maximum:
+            return {'sources': sources, 'truncated': True}
+        source = {'url': url}
+        for key, field, limit in (('title', 'title', 240), ('snippet', 'description', 1600)):
+            text = item.get(field)
+            if isinstance(text, str) and text.strip():
+                source[key] = _text(text, limit)
+        seen.add(url)
+        sources.append(source)
+    return {'sources': sources, 'truncated': False}

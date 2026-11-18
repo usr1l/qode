@@ -42,6 +42,26 @@ await dispose();
 assert(!provider.available());
 await assert.rejects(provider.search({query: 'test'}), /shutting down/);
 
+apply(ctx, {...config, provider: 'purili'});
+assert.equal(provider.id, 'qode-purili');
+assert.throws(() => apply(ctx, {...config, provider: 'invalid'}), /Unsupported search provider/);
+result = {statusCode: 200, truncated: false, body: {kind: 'text', content: JSON.stringify({results: [
+  {url: 'https://example.test/p', title: 'Guide', description: 'Source description'},
+]})}};
+const beforePurili = requests.length;
+assert.deepEqual(await provider.search({query: '  guide & url=https://other.test/  '}, signal), {
+  sources: [{url: 'https://example.test/p', title: 'Guide', snippet: 'Source description'}], truncated: false,
+});
+assert.deepEqual(requests.at(-1), {
+  request: {url: 'https://puri.li/api/search?page=1&q=guide+%26+url%3Dhttps%3A%2F%2Fother.test%2F'}, signal,
+});
+result = {...result, statusCode: 429};
+await assert.rejects(provider.search({query: 'test'}, signal), /HTTP 429/);
+assert.equal(requests.length, beforePurili + 2);
+result = {...result, statusCode: 200, body: {kind: 'html', content: '<html>Challenge</html>'}};
+await assert.rejects(provider.search({query: 'test'}, signal), /Purili returned invalid JSON/);
+await dispose();
+
 // Dispose must finish an owned parser, rather than leaving its process behind.
 const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'qode-search-'));
 try {

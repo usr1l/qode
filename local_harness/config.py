@@ -38,6 +38,7 @@ class RuntimeConfig:
     model_profiles: dict = field(default_factory=dict)
     state_dir: str = "~/.local/state/local-llm-harness/runtime"
     web_port: int = 8765
+    web_search_provider: str = "bing-rss"
     context_tokens: int = 32768
     reasoning_effort: str = "medium"
     network_mode: str = "auto"
@@ -58,6 +59,8 @@ class RuntimeConfig:
     def __post_init__(self):
         if type(self.web_port) is not int or not 1 <= self.web_port <= 65535:
             raise ValueError('web_port must be between 1 and 65535')
+        if self.web_search_provider not in ("bing-rss", "purili"):
+            raise ValueError("web_search_provider must be bing-rss or purili")
         validate_mode(self.permission_mode)
         if type(self.schema_version) is not int or self.schema_version != 3:
             raise ValueError("Unsupported configuration schema_version")
@@ -180,6 +183,7 @@ class RuntimeConfig:
             "executable": "DSH_EXECUTABLE", "endpoint": "LOCAL_LLM_ENDPOINT",
             "model": "LOCAL_LLM_MODEL", "state_dir": "LOCAL_HARNESS_STATE_DIR",
             "web_port": "LOCAL_HARNESS_WEB_PORT",
+            "web_search_provider": "LOCAL_HARNESS_WEB_SEARCH_PROVIDER",
             "context_tokens": "LOCAL_LLM_CONTEXT_TOKENS",
             "network_mode": "LOCAL_HARNESS_NETWORK_MODE",
             "instruction_policy": "LOCAL_LLM_INSTRUCTION_POLICY", "max_output_tokens": "LOCAL_LLM_MAX_OUTPUT_TOKENS",

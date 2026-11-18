@@ -236,7 +236,9 @@ first; reopen `qode`, and restart the managed web server with `qode web --stop`
 then `qode web` when idle. See the [clock verification](docs/benchmarks/time-context.md).
 
 Qode uses text search and page fetching for ordinary internet lookups. Search
-defaults to Bing RSS without an account or API key and opens no browser tabs.
+defaults to Bing RSS. To try Purili, set `web_search_provider` to `purili` or
+start Qode with `LOCAL_HARNESS_WEB_SEARCH_PROVIDER=purili`. Both use anonymous
+HTTP without opening browser tabs.
 Interactive browsing remains available for clicks, forms, sign-in, screenshots
 and pages that need JavaScript. Search feeds can fail or return limited results;
 Qode reports that without automatically switching providers or opening a browser.
