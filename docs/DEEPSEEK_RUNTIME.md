@@ -404,7 +404,7 @@ progress metadata create session records or change native execution.
 The same plugin observes step, tool, approval and turn events in both compositions.
 Terminal progress is emitted over stdout, separately from the approval socket.
 An authenticated native web GET route exposes in-memory per-agent snapshots;
-it never resumes or mounts a saved agent. The existing model-settings client
+it never resumes or mounts a saved agent. The task-progress client
 shows progress for the currently selected native web chat and polls every 500 ms,
 aborting polling on selection changes. Counts, phases and last-activity timestamps
 come from native events. There is no progress percentage or synthetic event while
@@ -412,7 +412,8 @@ a provider waits silently. The approval observer delegates the original decision
 unchanged; terminal permission controls retain their private transport.
 Web progress uses the native full-width `conversation.input.dock` above the
 composer, with the same side clearance and maximum width as the message card.
-Its counters wrap independently of the native toolbar. Ended turns show the
+Its counters wrap independently of the native toolbar. The row opens a native
+HTML dialog for diagnostics and JSON export. Ended turns show the
 observed turn duration instead of an increasing last-activity age. Settings/model
 controls use the native model-text collapse variables; full status and switching
 instructions remain in the model popover. Both popovers use opaque theme backgrounds

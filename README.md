@@ -595,9 +595,11 @@ Native compaction and image-recovery workflows are separate from provider retrie
 
 F2 Details and `/diagnostics` show duration, model requests, first assistant text,
 reported tokens/cache, tools, approvals and compaction. The authenticated web
-conversation provides **Performance details**. `/export-diagnostics FILE` or the
-web export button creates an explicit numerical snapshot. Times use client
-monotonic clocks; busy categories overlap. Missing provider usage stays unknown,
+conversation offers **Performance details** in the task progress row. It opens a
+dialog with live readings and a JSON export button. Press Escape or select Close
+to return to the chat. The terminal command `/export-diagnostics FILE` saves the
+same numerical snapshot. Times use client monotonic clocks. Busy categories
+overlap. Missing provider usage stays unknown,
 and first output does not establish backend prefill/decode time or UI paint time.
 
 ```bash

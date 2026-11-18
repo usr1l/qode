@@ -1,6 +1,20 @@
 # Qode: current handoff
 
-Updated 2026-11-14. Verify Git and live service state before relying on observations.
+Updated 2026-11-18. Verify Git and live service state before relying on observations.
+
+## Web performance details, 2026-11-18
+
+The task-progress web client renders one composer-aligned row with a Performance
+details button. The button opens a modal dialog with the live readings and JSON
+export. Diagnostics polling runs while the dialog is open. The web presentation
+plugin owns the shared composer button styles.
+
+Default discovery passed 512 tests with 93 opt-in skips. Two authenticated Chrome
+fixtures passed with controlled providers. They exercised the composer in both
+themes, the modal at desktop and phone widths, keyboard focus restoration, and
+the exported JSON against the authenticated snapshot. An additional browser
+check covered missing usage, a diagnostics error, backdrop dismissal, draft
+retention, and progress row placement. These checks used isolated sessions.
 
 ## Context/concurrency controls and final finite measurements, 2026-11-14
 

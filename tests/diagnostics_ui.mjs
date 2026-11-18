@@ -33,16 +33,46 @@ try {
   await page.type('[contenteditable="true"]', 'Read evidence.txt, then reply DIAGNOSTIC_DONE.');
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-qode-task-progress="completed"]', {timeout: 20000});
-  await page.waitForSelector('.qode-performance-details summary');
+  const trigger = '[data-qode-task-progress] .qode-performance-trigger';
+  const panel = 'dialog.qode-performance-details';
+  const cardTop = () => page.$eval('[data-composer-card]', el => el.getBoundingClientRect().top);
+  assert.equal(await page.$eval(panel, el => el.open), false);
+  const topBefore = await cardTop();
   const ready = page.waitForResponse(response => response.url().includes('/api/qode/diagnostics?') && response.status() === 200);
-  await page.click('.qode-performance-details summary');
+  await page.focus(trigger);
+  await page.keyboard.press('Enter');
   const response = await ready, snapshot = await response.json();
   assert.equal(snapshot.schema, 'qode.diagnostics'); assert.equal(snapshot.version, 1);
   assert.equal(snapshot.coverage.relay, 'available');
   const unauthenticated = await fetch(response.url());
   assert([401, 403].includes(unauthenticated.status));
-  await page.waitForFunction(() => document.querySelector('.qode-performance-details').textContent.includes('input 23'));
-  assert.equal(await page.$eval('.qode-performance-details button', button => button.textContent), 'Export numerical snapshot');
+  await page.waitForFunction(() => document.querySelector('dialog[open]')?.innerText.includes('Input 23'));
+  assert.equal(await cardTop(), topBefore, 'Opening diagnostics moved the composer');
+  const originalViewport = page.viewport();
+  for (const viewport of [originalViewport, {width: 390, height: 760}]) {
+    await page.setViewport(viewport);
+    assert(await page.$eval(panel, el => {
+      const rect = el.getBoundingClientRect(), close = el.querySelector('header button').getBoundingClientRect();
+      return el.matches(':modal') && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0
+        && rect.bottom <= innerHeight && el.scrollWidth <= el.clientWidth
+        && el.contains(document.elementFromPoint(close.x + close.width / 2, close.y + close.height / 2));
+    }), 'Diagnostics dialog must be visible and fit at ' + viewport.width + 'px');
+  }
+  await page.setViewport(originalViewport);
+  const cdp = await page.createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', {behavior: 'allow', downloadPath: config.profile, eventsEnabled: true});
+  const saved = new Promise(resolve => cdp.on('Browser.downloadProgress', event => {
+    if (event.state === 'completed') resolve();
+  }));
+  await page.click(panel + ' footer button');
+  await saved;
+  assert.deepEqual(JSON.parse(fs.readFileSync(config.profile + '/qode-diagnostics-v1.json', 'utf8')), snapshot);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(panel, {hidden: true});
+  assert(await page.$eval(trigger, el => el === document.activeElement), 'Escape should return focus to the trigger');
+  await page.click(trigger);
+  await page.click(panel + ' header button');
+  await page.waitForSelector(panel, {hidden: true});
   process.stderr.write('Controlled web diagnostics and authentication passed.\n');
   const api = response.url();
   // Native commands run on the existing idle Standard preset, with no model

@@ -5,14 +5,6 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
   const models = globalThis.__QODE_MODEL_SETTINGS__?.models || [];
   const composerCss = `
     .qode-model-controls { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 13px; }
-    .qode-composer-control { display: flex; align-items: center; justify-content: center; gap: 6px;
-      box-sizing: border-box; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 8px;
-      background: transparent; color: var(--dsw-alias-label-secondary); font: inherit;
-      line-height: 20px; cursor: pointer; white-space: nowrap; }
-    .qode-composer-control:hover:not(:disabled), .qode-composer-control[aria-expanded="true"],
-    details[open] > .qode-composer-control { background: var(--dsw-alias-interactive-bg-hover); }
-    .qode-composer-control:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
-    .qode-composer-control:disabled { opacity: .5; cursor: default; }
     .qode-composer-control svg { width: 16px; height: 16px; flex: none; }
     .qode-control-text { display: var(--dsh-composer-model-text-display, block); }
     .qode-model-menu { position: relative; min-width: 0; }
@@ -43,17 +35,6 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
       background: var(--dsw-alias-button-info-fill) !important; color: white !important; border-color: transparent !important; }
     .qode-settings-dialog :is(input, select, button):focus-visible {
       outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
-    .qode-task-progress { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px;
-      width: calc(100% - var(--dsh-composer-side-clearance) * 2);
-      max-width: var(--dsh-composer-card-max-width); margin: 0 auto;
-      box-sizing: border-box; min-width: 0; padding: 8px 14px;
-      border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px;
-      background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary);
-      font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
-    .qode-task-label { font-weight: 500; }
-    .qode-task-details { display: flex; flex-wrap: wrap; gap: 2px 12px;
-      color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
-    .qode-task-details > span { white-space: nowrap; }
   `;
   function icon(kind, className) {
     const paths = {settings: 'M3 4h10M3 8h10M3 12h10M6 2v4M10 6v4M6 10v4',
@@ -171,39 +152,6 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
           onClick: () => void inspect('reset')}, 'Reset discovered tools'),
         !snapshot.reset_allowed && h('p', null, snapshot.reset_reason)),
       h('p', {role: 'status'}, message));
-  }
-  function TaskProgress({sessionId}) {
-    const [progress, setProgress] = React.useState(null);
-    const [now, setNow] = React.useState(Date.now());
-    React.useEffect(() => {
-      const controller = new AbortController(); let timer;
-      setProgress(null);
-      if (!sessionId) return () => controller.abort();
-      async function poll() {
-        try {
-          const response = await fetch('/api/qode/task-progress?session_id=' + encodeURIComponent(sessionId),
-            {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])});
-          if (!response.ok) throw new Error('Task updates unavailable');
-          const value = await response.json();
-          if (!controller.signal.aborted) { setProgress(value.phase === 'idle' ? null : value); setNow(Date.now()); }
-        } catch (error) {
-          if (!controller.signal.aborted) setProgress(previous => previous && {...previous, label: 'Task updates unavailable'});
-        } finally { if (!controller.signal.aborted) timer = setTimeout(poll, 500); }
-      }
-      void poll();
-      return () => { controller.abort(); clearTimeout(timer); };
-    }, [sessionId]);
-    if (!progress) return null;
-    const age = Math.max(0, Math.floor((now - progress.last_activity_at) / 1000));
-    const finished = ['completed', 'failed', 'interrupted', 'blocked', 'limited', 'stopped'].includes(progress.phase);
-    const timing = finished ? `Duration ${Math.max(0, Math.floor((progress.last_activity_at - progress.started_at) / 1000))}s` :
-      age < 3 ? 'Activity just now' : `Last activity ${age}s ago`;
-    return h('div', {'data-qode-task-progress': progress.phase, className: 'qode-task-progress'},
-      h('span', {className: 'qode-task-label', role: 'status', 'aria-live': 'polite'}, progress.label),
-      h('div', {className: 'qode-task-details'},
-        [`Step ${progress.step}`, `Model requests ${progress.requests}`, `Tools completed ${progress.tools_completed}`,
-          ...(progress.tools_failed ? [`Failed ${progress.tools_failed}`] : []),
-          timing].map((text, index) => h('span', {key: index}, text))));
   }
   function NumberField({field, value, busy, style, edit}) {
     const presets = field.presets || [];
@@ -445,9 +393,6 @@ window.__ModuleLoader__.load({id: '@qode/model-settings', factory: require => {
       style.dataset.pluginCss = '@qode/model-settings'; style.textContent = composerCss;
       document.head.appendChild(style); return () => style.remove();
     });
-    ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
-      name: 'conversation.input.dock', id: 'qode-task-progress', inject: sessionId => ({sessionId}),
-    }, TaskProgress));
     ctx.slots.inject('conversation.input.model', () => ctx.slots.register({
       name: 'conversation.input.model', id: 'qode-shared-model',
       inject: sessionId => ({sessionId, select: model => ctx.remote.session.selectModel({sessionId, provider: 'qode-local', model})}),
