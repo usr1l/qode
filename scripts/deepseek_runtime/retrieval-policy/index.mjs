@@ -1,7 +1,7 @@
 // Native tools, persistence and step admission retain execution ownership.
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
-import {RetrievalFeedback, retrievalKey, researchFeedback} from './policy.mjs';
+import {RetrievalFeedback, retrievalKey, researchFeedback, savedPageSearchFeedback} from './policy.mjs';
 import {applyWebImageProjection} from './web-images.mjs';
 import {applyScoreboardProjection} from './scoreboards.mjs';
 import {applyScoreboardSourceProjection} from './scoreboard-sources.mjs';
@@ -27,10 +27,11 @@ export async function apply(ctx, config) {
   });
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const state = states.get(exec.agent);
-    const key = state && retrievalKey(exec.name, exec.arguments);
     const decision = await next();
-    if (!key || decision.kind !== 'accept' || Object.hasOwn(decision, 'value')) return decision;
-    const observation = state.observe(key, result);
+    if (!state || decision.kind !== 'accept' || Object.hasOwn(decision, 'value')) return decision;
+    const key = retrievalKey(exec.name, exec.arguments);
+    const observation = (key && state.observe(key, result))
+      || (exec.parent === undefined && savedPageSearchFeedback(exec.name, exec.arguments, result));
     const content = decision.content ?? result.content;
     if (!observation || !Array.isArray(content)) return decision;
     return {...decision, content: [...content, {type: 'text', text: researchFeedback(observation)}]};

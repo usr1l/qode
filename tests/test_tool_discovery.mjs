@@ -55,7 +55,7 @@ assert.throws(() => resolveToolPolicy({tool_catalog: 'unknown'}), /Unknown/);
 assert.throws(() => resolveToolPolicy({tool_loading: 'unknown'}), /Unknown/);
 console.log('Tool discovery catalog and search checks passed');
 
-const {RetrievalFeedback, retrievalKey, retrievalFailed} = await import('../scripts/deepseek_runtime/retrieval-policy/policy.mjs');
+const {RetrievalFeedback, retrievalKey, retrievalFailed, savedPageSearchFeedback} = await import('../scripts/deepseek_runtime/retrieval-policy/policy.mjs');
 assert.equal(retrievalKey('bash', {command: 'python3 -m unittest'}), null);
 assert.equal(retrievalKey('bash', null), null);
 assert.equal(retrievalKey('bash', {command: 'printf "curl https://example.test"'}), null);
@@ -87,3 +87,13 @@ const a = {url: 'https://example.test/a'}, b = {url: 'https://example.test/b'};
 assert.equal(feedback.observe('search A', {value: {sources: [a, b]}}), undefined);
 assert.match(feedback.observe('search B', {value: {sources: [b, a]}}), /same set of source URLs/);
 assert.equal(feedback.observe('search C', {value: {sources: [b]}}), undefined);
+
+const savedPage = '/tmp/dsh-spill-example/session-0a1b/2345-web_fetch.txt';
+const shellSearch = {command: `grep -i "annual update" '${savedPage}' | head`};
+const shellText = text => ({value: {exitCode: 0}, content: [{type: 'text', text}]});
+assert.match(savedPageSearchFeedback('bash', shellSearch, shellText('(no output)')), /native read tool/);
+assert.match(savedPageSearchFeedback('bash', shellSearch, shellText(`[stderr] grep: ${savedPage}: No such file or directory`)), /file_path/);
+assert.equal(savedPageSearchFeedback('bash', shellSearch, shellText('The report schedules the annual update.')), undefined);
+assert.equal(savedPageSearchFeedback('bash', {command: 'grep "revision" notes.txt'}, shellText('(no output)')), undefined);
+assert.equal(savedPageSearchFeedback('web_fetch', shellSearch, shellText('(no output)')), undefined);
+assert.equal(savedPageSearchFeedback('bash', shellSearch, {...shellText(''), isError: true}), undefined);

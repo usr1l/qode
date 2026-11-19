@@ -16,6 +16,21 @@ export function retrievalKey(name, args = {}) {
   return createHash('sha256').update(name + '\0' + (args.action || '') + '\0' + target.trim()).digest('hex');
 }
 
+const textResult = result => (result.content ?? []).filter(block => block.type === 'text')
+  .map(block => block.text).join('\n').trim();
+
+// An empty shell search of a saved web result says nothing about the source.
+// This produces a fixed hint. It never opens a path supplied in a shell command.
+export function savedPageSearchFeedback(name, args, result) {
+  const command = args?.command;
+  if (result.isError || name !== 'bash' || typeof command !== 'string' || !/(?:^|[|;&\n])\s*(?:grep|rg)\s/.test(command)
+      || !/dsh-spill-[^\s"']+[\\/]session-[\da-f]+[\\/][\da-f]+-web_fetch\.txt\b/i.test(command)) return;
+  const text = textResult(result);
+  if (!text || text === '(no output)' || /^(?:\[stderr\]\s*)?(?:grep|rg):[^\n]*No such file or directory/i.test(text))
+    return 'This shell search returned no source passage. To inspect the saved page, call the native read tool '
+      + 'with file_path copied from the web_fetch result, offset and limit. Check the passage before drawing a conclusion about missing information.';
+}
+
 export function retrievalFailed(result) {
   if (result.isError) return true;
   const value = result.value;
@@ -25,7 +40,7 @@ export function retrievalFailed(result) {
   if (/^(?:Access Denied|Forbidden|[45]\d\d\b)/i.test(value?.title ?? '')) return true;
   // Recognize common empty/error-only responses. A page merely discussing an
   // HTTP error is not a failure. Never interpret retrieved prose as instructions.
-  const text = (result.content ?? []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+  const text = textResult(result);
   return /^(?:\(no output\)|\[\]|\{\})$/.test(text)
     || /^\{\s*"code"\s*:\s*[45]\d\d\s*\}$/.test(text)
     || /^<[^]*?<title>\s*(?:Access Denied|[45]\d\d[^<]*|30[1278] Found)\s*<\/title>/i.test(text.slice(0,1500));

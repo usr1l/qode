@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -52,6 +53,42 @@ def overlay(config, *args, sources=None, trace=None, **kwargs):
 
 
 class ResearchRecallTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'requires installed native runtime')
+    def test_saved_page_feedback_leads_to_the_omitted_source_lines(self):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        marker = 'The archive schedules its annual update for September 26.'
+        lines = [f'Bulletin entry {index}: district records for this reporting year.' for index in range(1100)]
+        lines[548] = marker
+        source = 'https://example.test/archives/district-bulletin'
+
+        class Responses:
+            path = None
+
+            def pop(self, _index):
+                step = len(fixture.requests)
+                if step == 1:
+                    return [('web_fetch', {'url': source})]
+                last = next(m['content'] for m in reversed(fixture.requests[-1]['messages']) if m['role'] == 'tool')
+                if step == 2:
+                    self.path = re.search(r'Full formatted result stored at: (.*?)\. Use read', last)[1]
+                    command = f'grep "unpublished-exact-phrase" {shlex.quote(self.path)} 2>/dev/null | head -1'
+                    return [('bash', {'command': command, 'description': 'Look for the original forecast wording'})]
+                if step == 3:
+                    return [('read', {'file_path': self.path, 'offset': 541, 'limit': 30})]
+
+        fixture.responses = Responses()
+        with patch('test_tool_discovery.launch_patch', side_effect=partial(overlay, sources={source: '\n'.join(lines)})):
+            fixture.run_turn(prompt='Check the annual update date in this source. ' + source,
+                             settings={'context_tokens': 32768, 'max_output_tokens': 512, 'temperature': .1, 'tool_catalog': 'auto'})
+        outputs = [next(m['content'] for m in reversed(request['messages']) if m['role'] == 'tool')
+                   for request in fixture.requests[1:]]
+        self.assertNotIn(marker, outputs[0])
+        self.assertIn('This shell search returned no source passage.', outputs[1])
+        self.assertIn('native read tool', outputs[1])
+        self.assertIn(marker, outputs[2])
+
     @unittest.skipUnless(shutil.which('node'), 'Node unavailable')
     def test_bounded_exact_history_projection(self):
         command = ['node', str(ROOT / 'tests/test_research_recall.mjs')]

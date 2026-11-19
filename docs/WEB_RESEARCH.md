@@ -59,6 +59,8 @@ are joined on shutdown.
 Qode gives the agent feedback when a retrieval repeats a request, returns the
 same set of search links, or follows another failed or empty retrieval. The
 feedback accompanies the tool result and leaves the next action to the agent.
+An empty shell search of a saved web-fetch result also points the agent to
+native `read` with the original locator, offset and limit.
 Qode does not end a turn based on the number of retrievals. Native permissions
 and cancellation still apply.
 

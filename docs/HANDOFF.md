@@ -15,6 +15,11 @@ questions under the opening request through final synthesis. This replay
 checked task recognition. A separate controlled native run committed a plan
 on its first model decision, and the existing native compaction fixture
 exercised quote restoration, fresh-process resume and scope replacement.
+On an original six-release GDP task, the loaded Q6 made two rejected plan
+updates with the initial guidance. The revised guidance produced the same
+six correct dates, rates and URLs and both correct signed changes in 10m 07s.
+An empty shell search of a saved web page now points back to native `read`.
+A controlled native test retrieved an omitted middle line through that tool.
 
 ## Research plan and source recovery, 2026-11-18
 
