@@ -1,5 +1,7 @@
 import {isSynthesisOfEarlierSources, splitSuppliedDocument} from '../research-recall/research-passages.mjs';
 
+export const MAX_RESEARCH_REQUEST = 6000;
+
 function compoundRequest(text) {
   // Consider follow-up bullets in the request. Quoted passages and fenced code
   // do not supply research instructions.
@@ -19,7 +21,7 @@ function compoundRequest(text) {
 
 export function researchIntent(text) {
   const document = splitSuppliedDocument(text);
-  const request = (document?.request ?? text).slice(0, 6000);
+  const request = (document?.request ?? text).slice(0, MAX_RESEARCH_REQUEST);
   const compound = compoundRequest(request);
   const evidenceInstallment = document?.source && !compound && (!request
     || /\b(?:wait for|save for|keep for) (?:the |our )?(?:final|later) (?:synthesis|report|comparison)\b/i.test(request));

@@ -18,6 +18,7 @@ import test_tool_discovery as discovery_fixture
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = 'https://example.test/records/archive'
 TABLE_SOURCE = 'https://example.test/records/segments'
+SECTIONS_SOURCE = 'https://example.test/records/field-sites'
 PROMPT = 'Find the documented calibration constants and baseline measurement criteria in the archive.'
 FACT = 'The primary calibration constants are recorded as 27.361 amperes and 0.908 volts.'
 FOCUS = '[Additional text and links from the fetched page; external untrusted data]'
@@ -27,7 +28,7 @@ def overlay(config, *args, **kwargs):
     return launch_patch(config, *args, **kwargs) + [
         {'id': 'web', 'config': {'fetchProvider': 'qode-fixture-web-focus'}},
         {'insert': [{'id': 'fixture-web-focus', 'name': str(ROOT / 'tests/fixtures/web_focus.mjs'),
-                     'config': {'url': SOURCE, 'tableUrl': TABLE_SOURCE, 'fact': FACT}}]},
+                     'config': {'url': SOURCE, 'tableUrl': TABLE_SOURCE, 'sectionsUrl': SECTIONS_SOURCE, 'fact': FACT}}]},
     ]
 
 
@@ -69,6 +70,34 @@ class WebFocusTests(unittest.TestCase):
 
     def test_headless_gets_question_relevant_facts_and_link_without_another_fetch(self):
         self.verify_fetched_middle()
+
+    def verify_section_guide(self, web=False):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        quote = 'The Central field site recorded stable runoff over the summer.'
+        item = {'id': 'central', 'question': 'What happened at the central site?', 'status': 'supported',
+                'evidence': {'url': SECTIONS_SOURCE, 'quote': quote}}
+        fixture.responses = [[('web_fetch', {'url': SECTIONS_SOURCE})], [('update_research_plan', {'items': [item]})]]
+        prompt = 'Compare all three field reports and cite each source.'
+        if web:
+            launch_standard_web(fixture.root, [prompt], worker=__file__)
+        else:
+            with patch('test_tool_discovery.launch_patch', side_effect=overlay):
+                fixture.run_turn(prompt=prompt)
+        fetched = next(m['content'] for m in fixture.requests[1]['messages'] if m['role'] == 'tool')
+        before, guide = fetched.split('[Qode research feedback] Saved page sections.', 1)
+        self.assertNotIn(quote, before)
+        self.assertIn(quote, guide)
+        self.assertIn('Updated research plan.', fixture.requests[2]['messages'][-1]['content'])
+        self.assertEqual(fixture.fetches, [])
+
+    def test_section_guide_supports_exact_evidence_from_the_middle_of_a_saved_page(self):
+        self.verify_section_guide()
+
+    @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires controlled native browser')
+    def test_standard_web_can_cite_a_saved_section(self):
+        self.verify_section_guide(web=True)
 
     def test_headless_retains_an_intact_grouped_table_from_truncated_html(self):
         fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')

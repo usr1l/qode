@@ -102,6 +102,15 @@ original heading, row labels and column layout. This preview performs no
 separate network fetch or model request. It uses the content the native
 provider actually retrieved.
 
+For a compound research request, a complete saved HTML result with 48,000 to
+750,000 formatted characters and at least three Markdown headings can also
+include a section guide. Qode samples up to 24 headings across the document.
+Each entry gives its one-based native read offset and, when available, the
+opening prose sentence within ten lines. The guide fits in 4,600 characters.
+It skips fenced and indented code. The saved page remains available for deeper
+reading. The checklist and evidence recall can use source excerpts in the
+separate native guide block with the original fetch URL.
+
 After context compaction, `recall_research_evidence` accepts a literal phrase
 or URL fragment and returns matching excerpts from earlier `web_fetch` results
 that have left the active context of the current local chat. Each match includes

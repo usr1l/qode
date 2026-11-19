@@ -266,6 +266,11 @@ installments and requests to synthesize the earlier sources. The web interface
 shows the checklist above the composer, and the terminal prints changes as they
 arrive.
 
+For compound research, a large saved HTML report can include a section guide.
+Each entry gives the heading, its line number for native `read`, and an opening
+sentence when available. The agent can cite those excerpts from the fetched URL
+or read farther into the saved report.
+
 For successful HTML fetches, both interfaces replace complete inline base64 image
 links in the model's preview with their image labels. Canonical tool values and
 full spill files retain the original content. Source URLs remain intact. Pages

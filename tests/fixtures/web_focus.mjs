@@ -5,6 +5,12 @@ export function apply(ctx, config) {
     async fetch(request, signal) {
       signal?.throwIfAborted();
       const padding = 'Archival margin. '.repeat(1200);
+      if (request.url === config.sectionsUrl) {
+        const sections = ['North', 'Central', 'South'].map(name =>
+          '<h2>' + name + '</h2><p>The ' + name + ' field site recorded stable runoff over the summer.</p>');
+        const content = '<main><p>' + padding.repeat(2) + '</p>' + sections.join('') + '<p>' + padding.repeat(2) + '</p></main>';
+        return {url: request.url, statusCode: 200, truncated: false, body: {kind: 'html', content}};
+      }
       if (request.url === config.tableUrl) {
         const content = '<main><p>' + padding + '</p><h3>Segment comparison</h3>'
           + '<table><tr><td>Millions</td><td>2025</td><td></td><td>2024</td></tr>'

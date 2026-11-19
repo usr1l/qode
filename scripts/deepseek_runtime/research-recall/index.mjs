@@ -1,6 +1,6 @@
 import {createRequire} from 'node:module';
 import {earlierEvidence, explicitEarlierQuestion} from './earlier-evidence.mjs';
-import {retainedFocusExcerpts} from '../retrieval-policy/web-focus.mjs';
+import {retainedPageExcerpts} from '../retrieval-policy/web-focus.mjs';
 import {nativeSuppliedEvidence, questionsForRequest, rankResearchPassages, synthesisQuestions} from './research-passages.mjs';
 
 export {nativeSuppliedEvidence, questionsForRequest};
@@ -60,7 +60,7 @@ export function nativeWebEvidence(event, lookup, ownStart = 0) {
   }
   // The native journal keeps the harness projection as its own text block
   // after the coalesced spill preview. It can hold source text omitted there.
-  const focused = footer && footer.index + footer[0].length === body.length ? retainedFocusExcerpts(gap) : [];
+  const focused = footer && footer.index + footer[0].length === body.length ? retainedPageExcerpts(gap, tail) : [];
   let requestedUrl;
   try { requestedUrl = JSON.parse(call.data.arguments)?.url; } catch { /* The result URL remains the source. */ }
   return {url: header[1], requestedUrl, pieces, focused};

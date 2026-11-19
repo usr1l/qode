@@ -1,6 +1,8 @@
 // Select bounded, untrusted extracts from a successful fetch before its
 // native spill preview drops the middle. This projection never opens a link.
 import {createRequire} from 'node:module';
+import {isLongResearchRequest, MAX_RESEARCH_REQUEST} from '../research-plan/scope.mjs';
+import {retainedSectionExcerpts, savedWebSections} from './web-sections.mjs';
 
 const MAX_HTML = 200000;
 const MAX_PROMPT = 1500;
@@ -214,10 +216,19 @@ function select(candidates, limit, budget) {
 
 export function retainedFocusExcerpts(block) {
   const prefix = '\n\n' + LABEL + EXCERPTS + '\n';
-  if (block?.type !== 'text' || block.text.length > MAX_APPEND + 2 || !block.text.startsWith(prefix)) return [];
+  if (block?.type !== 'text' || typeof block.text !== 'string'
+      || block.text.length > MAX_APPEND + 2 || !block.text.startsWith(prefix)) return [];
   const lines = block.text.slice(prefix.length).split('\n' + LINKS + '\n', 1)[0].split('\n');
   if (lines.length > EXCERPT_COUNT || !lines.every(line => line.startsWith('- ') && line.length <= MAX_FRAGMENT + 2)) return [];
   return lines.map(line => line.slice(2));
+}
+
+export function retainedPageExcerpts(first, second) {
+  const excerpts = [...retainedFocusExcerpts(first), ...retainedSectionExcerpts(first)];
+  if (first?.type === 'text' && typeof first.text === 'string'
+      && first.text.length <= MAX_APPEND + 2 && first.text.startsWith('\n\n' + LABEL))
+    excerpts.push(...retainedSectionExcerpts(second));
+  return excerpts;
 }
 
 export function focusPage(createDocument, page, question, retained) {
@@ -262,10 +273,10 @@ export function applyWebFocusProjection(ctx, local, runtimePackage) {
     if (event.type !== 'user/message' || event.surfaceOp !== 'append' || event.data.source?.kind !== 'user') return;
     let text = '';
     for (const block of event.data.content) {
-      if (block.type === 'text') text += ' ' + block.text.slice(0, MAX_PROMPT - text.length);
-      if (text.length >= MAX_PROMPT) break;
+      if (block.type === 'text') text += ' ' + block.text.slice(0, MAX_RESEARCH_REQUEST - text.length);
+      if (text.length >= MAX_RESEARCH_REQUEST) break;
     }
-    questions.set(session, text);
+    questions.set(session, {question: text.slice(0, MAX_PROMPT), sections: isLongResearchRequest(text)});
   });
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next();
@@ -275,7 +286,7 @@ export function applyWebFocusProjection(ctx, local, runtimePackage) {
         || result.value?.body?.kind !== 'html' || !Number.isInteger(result.value.statusCode) || result.value.statusCode < 200
         || result.value.statusCode >= 300 || !Array.isArray(decision.content)) return decision;
 
-    const question = questions.get(exec.agent.session);
+    const {question, sections} = questions.get(exec.agent.session) ?? {};
     if (!question?.trim()) return decision;
     const original = result.content[0]?.text;
     const retained = decision.content.filter(block => block.type === 'text').map(block => block.text).join('\n');
@@ -286,7 +297,10 @@ export function applyWebFocusProjection(ctx, local, runtimePackage) {
       const block = result.value.truncated
         ? focusFormattedTable(original, question, retained)
         : focusPage(createDocument, result.value, question, retained);
-      return block ? {...decision, content: [...decision.content, {type: 'text', text: '\n\n' + block}]} : decision;
+      const guide = sections && result.value.truncated === false && result.content.length === 1
+        ? savedWebSections(original, sentences) : undefined;
+      const additions = [block, guide].filter(Boolean).map(text => ({type: 'text', text: '\n\n' + text}));
+      return additions.length ? {...decision, content: [...decision.content, ...additions]} : decision;
     } catch { return decision; }
   }, {prepend: true});
 }

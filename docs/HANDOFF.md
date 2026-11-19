@@ -2,6 +2,19 @@
 
 Updated 2026-11-19. Verify Git and live service state before relying on observations.
 
+## Saved report sections, 2026-11-19
+
+Compound research can expose headings, native read offsets and opening sentences
+from the omitted middle of a large saved HTML report. The shared fetch projection
+adds the bounded guide to the native receipt. Evidence recall and checklist
+validation accept excerpts from that separate block. Controlled headless and
+web runs committed a supported checklist item using a middle section. On the eight
+2023 Beige Book reports, the live Q6 experiment exposed all 96 district openings
+by its fourth model request. The integrated extractor produced the same eight
+guides. Independent checks on the Python collections and pathlib references
+verified 33 heading offsets and 23 excerpts against the native saved pages.
+Source visibility and final-answer quality are graded separately.
+
 ## Research task recognition, 2026-11-19
 
 The local research plan is available at the first model decision for a

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {applyWebFocusProjection, focusPage} from '../scripts/deepseek_runtime/retrieval-policy/web-focus.mjs';
+import {retainedSectionExcerpts, savedWebSections} from '../scripts/deepseek_runtime/retrieval-policy/web-sections.mjs';
 
 const runtime = process.argv[2];
 const web = createRequire(createRequire(runtime).resolve('@deepseek-ai/dsh-tool-web/package.json'));
@@ -76,6 +77,38 @@ const events = kind => ({type: 'user/message', surfaceOp: 'append',
 emit(session, {type: 'turn/start'});
 emit(session, events('runtime-context'));
 assert.equal(await transform(captured, pre, async () => original), original);
+const segmenter = new Intl.Segmenter('en', {granularity: 'sentence'});
+const introductions = [
+  'The northern site recorded a small increase in runoff.',
+  'The southern site recorded a measurable decrease in runoff.',
+  'The eastern site reported stable conditions over the year.',
+];
+const formatted = ['Native page header', 'padding '.repeat(6700), '```text', '# Fenced example', '```',
+  '    # Indented example', ...introductions.flatMap((text, i) => ['## Site ' + i, '', text + ' Later details follow.'])].join('\n');
+const outline = savedWebSections(formatted, segmenter);
+const outlineBlock = {type: 'text', text: '\n\n' + outline};
+assert.deepEqual(retainedSectionExcerpts(outlineBlock), introductions);
+const records = outline.split('\n').slice(1).map(line => JSON.parse(line));
+for (const row of records) assert.equal(formatted.split('\n')[row.offset - 1], '## ' + row.heading);
+assert.equal(savedWebSections('## Short page', segmenter), undefined);
+assert.equal(savedWebSections('large '.repeat(130000), segmenter), undefined);
+assert.deepEqual(retainedSectionExcerpts({...outlineBlock, text: outlineBlock.text + '\ninvalid'}), []);
+assert.deepEqual(retainedSectionExcerpts({...outlineBlock, text: outlineBlock.text.replace('"offset":', '"unknown":')}), []);
+const many = savedWebSections(formatted + Array.from({length: 80},
+  (_, i) => '\n## Extra ' + i + '\n' + 'word '.repeat(100)).join(''), segmenter);
+assert(many.length <= 4600 && many.split('\n').length <= 25);
+const large = {...pre, content: [{type: 'text', text: formatted}]};
+assert.equal((await transform(captured, large, async () => original)).content.some(b => b.text.includes(outline)), false);
+emit(session, {type: 'user/message', surfaceOp: 'append', data: {source: {kind: 'user'},
+  content: [{type: 'text', text: 'Compare the findings across all three reports and cite each source.'}]}});
+const projected = await transform(captured, large, async () => original);
+assert.deepEqual(projected.content.at(-1), outlineBlock);
+assert.equal(projected.content[0], original.content[0]);
+for (const value of [{...page, truncated: true}, {...page, statusCode: 404}]) {
+  const decision = await transform(captured, {...large, value}, async () => original);
+  assert(!decision.content.some(b => b.text.includes(outline)));
+}
+emit(session, {type: 'turn/start'});
 emit(session, events('user'));
 const added = await transform(captured, pre, async () => original);
 assert(added.content.at(-1).text.includes(fact));
@@ -96,3 +129,4 @@ emit(session, {type: 'turn/start'});
 emit(session, {type: 'user/message', surfaceOp: 'append',
   data: {source: {kind: 'user'}, content: [{type: 'text', text: 'Who wrote Macbeth?'}]}});
 assert.equal(await transform(captured, pre, async () => original), original);
+assert(!(await transform(captured, large, async () => original)).content.some(b => b.text.includes(outline)));

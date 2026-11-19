@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import {apply, lookupEvidence, nativeSuppliedEvidence, questionsForRequest, suggestEarlierEvidence, suggestResearchPassages}
+import {apply, lookupEvidence, nativeSuppliedEvidence, nativeWebEvidence, questionsForRequest, suggestEarlierEvidence, suggestResearchPassages}
   from '../scripts/deepseek_runtime/research-recall/index.mjs';
+import {savedWebSections} from '../scripts/deepseek_runtime/retrieval-policy/web-sections.mjs';
 import {explicitEarlierQuestion} from '../scripts/deepseek_runtime/research-recall/earlier-evidence.mjs';
 import {synthesisQuestions} from '../scripts/deepseek_runtime/research-recall/research-passages.mjs';
 import {researchIntent} from '../scripts/deepseek_runtime/research-plan/scope.mjs';
@@ -67,6 +68,19 @@ const focusedText = 'The middle section records Q13 at 270 mm.';
 const focusBlock = block(`\n\n${focusLabel}\nPage excerpts (spacing normalized):\n- ${focusedText}`
   + '\nLinks on this page (not opened):\n- unopened target https://example.test/unvisited');
 const focused = response(focusedUrl, 'true preview tail.' + inlineFooter, {extra: [focusBlock]});
+const sectionSource = 'https://example.test/field-reports';
+const sectionSentences = [1, 2, 3].map(i => 'The team surveyed site ' + i + ' twice during the spring.');
+const sectionDocument = ['Old text. '.repeat(6000), ...sectionSentences.flatMap((s, i) => ['## Site ' + i, '', s])].join('\n');
+const sectionBlock = block('\n\n' + savedWebSections(sectionDocument, new Intl.Segmenter('en', {granularity: 'sentence'})));
+const linksBlock = block('\n\n' + focusLabel + '\nLinks on this page (not opened):\n- Field archive https://example.test/fields');
+for (const extra of [[sectionBlock], [linksBlock, sectionBlock]]) {
+  const seq = response(sectionSource, 'Body.' + inlineFooter, {extra});
+  assert.deepEqual(nativeWebEvidence(events[seq], i => events[i]).focused.slice(-3), sectionSentences);
+}
+for (const [text, extra] of [['ordinary page', [sectionBlock]], ['body' + inlineFooter, [block('unrelated'), sectionBlock]]]) {
+  const seq = response(sectionSource, text, {extra});
+  assert.deepEqual(nativeWebEvidence(events[seq], i => events[i]).focused, []);
+}
 response('https://example.test/not-a-spill', 'This body did not have a spill footer.', {extra: [focusBlock]});
 const ordinaryText = response('https://example.test/ordinary', 'page punctuation\n\n[...]\n\nordinary quote.\n\n'
   + focusLabel + '\nordinary label without spill');
