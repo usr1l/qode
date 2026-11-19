@@ -28,6 +28,18 @@ class ResearchPlanTests(unittest.TestCase):
                                 capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_first_model_decision_can_commit_a_plan(self):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        item = {'id': 'dates', 'question': 'What are the release dates?', 'status': 'pending'}
+        fixture.responses = [[(PLAN, {'items': [item]})]]
+        fixture.run_turn(prompt='What were the original publication dates?\\n\\n- Compare each report and cite its source.')
+        self.assertIn(PLAN, fixture.names(fixture.requests[0]))
+        self.assertIn('Updated research plan.', json.dumps(fixture.requests[1]['messages']))
+        plans = [row['research_plan'] for row in fixture.events if 'research_plan' in row]
+        self.assertEqual(plans[-1]['items'], [item])
+
     def test_committed_plan_survives_multiple_compactions_and_process_resume(self):
         fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
         fixture.setUp()
@@ -59,9 +71,9 @@ class ResearchPlanTests(unittest.TestCase):
             compactions = [row['snapshot']['compaction']['count'] for row in fixture.events
                            if row['type'] == 'qode_diagnostics']
             self.assertGreaterEqual(max(compactions), 3)
-            self.assertNotIn(PLAN, fixture.names(requests[0]))
+            self.assertIn(PLAN, fixture.names(requests[0]))
             self.assertIn(PLAN, fixture.names(requests[1]))
-            self.assertIn('exact excerpt was unavailable', json.dumps(requests[2]['messages']))
+            self.assertIn('For first, that exact excerpt was unavailable', json.dumps(requests[2]['messages']))
             self.assertIn('Combine plan changes into one update per model step', json.dumps(requests[3]['messages']))
             restored = [message['content'] for request in requests for message in request['messages']
                         if message['role'] == 'user' and MARKER in str(message['content'])]
@@ -77,8 +89,19 @@ class ResearchPlanTests(unittest.TestCase):
             self.assertTrue(resumed)
             self.assertEqual([item['status'] for item in resumed[-1]['items']], ['supported', 'in_progress'])
             self.assertEqual({plan['revision'] for plan in resumed}, {resumed[-1]['revision']})
+            fixture.run_turn(session, prompt='Document: Additional archive entry\n\n'
+                             + 'This record describes the same archives and their publication histories. ' * 3)
+            self.assertIn(PLAN, fixture.names(fixture.requests[-1]))
+            self.assertIn(QUOTE, json.dumps(fixture.requests[-1]['messages']))
+            fixture.run_turn(session, prompt='Compare the earlier sources from this chat and summarize each report.')
+            self.assertIn(PLAN, fixture.names(fixture.requests[-1]))
+            latest = [row['research_plan'] for row in fixture.events if 'research_plan' in row][-1]
+            self.assertEqual(latest['revision'], resumed[-1]['revision'])
             fixture.run_turn(session, prompt='What is the current score?')
             self.assertNotIn(PLAN, fixture.names(fixture.requests[-1]))
             self.assertNotIn('research_plan', [row for row in fixture.events if row['type'] == 'qode_progress'][-1])
+            fixture.run_turn(session, prompt='Document: Unrelated archive entry\n\n'
+                             + 'Research each source and verify all dates against earlier documents. ' * 3)
+            self.assertNotIn(PLAN, fixture.names(fixture.requests[-1]))
 
         self.assertEqual(fixture.fetches, [])

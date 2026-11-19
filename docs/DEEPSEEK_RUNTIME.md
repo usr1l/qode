@@ -252,7 +252,10 @@ fourteen distinct retrievals. The focused view for long HTML fetches and local
 evidence recall are described in [web research](WEB_RESEARCH.md).
 
 `research-plan/` records the current local compound research checklist in the
-successful native tool result. Source-backed items carry an exact excerpt and
+successful native tool result. The shared agent uses the claimed inbox to select
+its tools before the first model request. The committed native user message owns
+the task. Later evidence installments and explicit synthesis of earlier sources
+can continue it across turns. Source-backed items carry an exact excerpt and
 the event that supplied it. The shared progress adapter projects the checklist
 to terminal and authenticated web. Before retrying a step following native
 compaction, `thread-settings/` can restore the original bounded request and

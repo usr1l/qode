@@ -46,3 +46,20 @@ session.surface.nodes = [4];
 retain(1700);
 assert.equal(journal.length, 8);
 assert.equal(journal.at(-1).data.source.summary, 'Restored plan evidence');
+
+// A native journal from a previous version can have scoped its next revision to
+// the explicit synthesis message. An unrelated event cannot claim that scope.
+session.append('turn/start', {turn: 2}, {});
+const priorMessage = session.append('user/message', {source: {kind: 'user'},
+  content: [{type: 'text', text: 'Compare the earlier sources from this chat.'}]}, {surfaceOp: 'append'});
+const call = session.append('tool/call', {name: 'update_research_plan', callId: 'older-scope', turn: 2, step: 2}, {});
+const secondItem = {id: 'comparison', question: 'What changed across reports?', status: 'pending'};
+const saved = {version: 1, scope: priorMessage.seq, items: [secondItem]};
+const data = {turn: 2, step: 2, message: {toolCallId: 'older-scope', isError: false}, meta: {qodeResearchPlan: saved}};
+session.append('tool/result', data, {sourceEventSeqs: [priorMessage.seq]});
+assert.equal(service.snapshot({session}).items[0].id, item.id);
+session.append('tool/result', data, {sourceEventSeqs: [call.seq]});
+assert.deepEqual(service.snapshot({session}).items, [secondItem]);
+session.append('turn/start', {turn: 3}, {});
+session.append('user/message', {source: {kind: 'user'}, content: [{type: 'text', text: 'Continue.'}]}, {surfaceOp: 'append'});
+assert.deepEqual(service.snapshot({session}).items, [secondItem]);

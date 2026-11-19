@@ -1,6 +1,20 @@
 # Qode: current handoff
 
-Updated 2026-11-18. Verify Git and live service state before relying on observations.
+Updated 2026-11-19. Verify Git and live service state before relying on observations.
+
+## Research task recognition, 2026-11-19
+
+The local research plan is available at the first model decision for a
+recognized compound task. It follows the original questions through labeled
+source installments, explicit resume and synthesis of earlier sources. Qode excludes
+labeled document bodies when it decides whether to open a new plan. Named checklist questions join numbered and
+bulleted questions in the existing passage-recovery path.
+
+Reclassification of the original 21-message Apollo journal retained all 15
+questions under the opening request through final synthesis. This replay
+checked task recognition. A separate controlled native run committed a plan
+on its first model decision, and the existing native compaction fixture
+exercised quote restoration, fresh-process resume and scope replacement.
 
 ## Research plan and source recovery, 2026-11-18
 

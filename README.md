@@ -260,9 +260,11 @@ After context compaction, the local agent can use `recall_research_evidence` to
 recover a literal quote and its source URL from an earlier fetch in the same chat.
 For synthesis of earlier research, Qode can also recover relevant passages
 automatically from retained fetch text and labeled documents pasted into the chat.
-On multi-step research, a checklist in the native journal tracks open and
-supported questions. The web interface shows the checklist above the composer,
-and the terminal prints changes as they arrive.
+On multi-step research, the agent can start a checklist on its first decision.
+The native journal keeps its open and supported questions across evidence
+installments and requests to synthesize the earlier sources. The web interface
+shows the checklist above the composer, and the terminal prints changes as they
+arrive.
 
 For successful HTML fetches, both interfaces replace complete inline base64 image
 links in the model's preview with their image labels. Canonical tool values and

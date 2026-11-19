@@ -47,33 +47,50 @@ export function nativeSuppliedEvidence(event) {
   const {content} = event.data;
   if (!content?.length || content.some(block => block.type !== 'text' || typeof block.text !== 'string')) return;
   if (content.reduce((length, block) => length + block.text.length + 1, 0) > MAX_DOCUMENT) return;
-  const text = content.map(block => block.text).join('\n');
+  return splitSuppliedDocument(content.map(block => block.text).join('\n'))?.source;
+}
+
+// The text outside the declared document can describe the user's research task.
+// Keep it separate from the body used to validate quotations.
+export function splitSuppliedDocument(text) {
   let offset = 0;
-  for (const line of text.split('\n', 25)) {
+  for (const line of text.slice(0, 3001).split('\n', 25)) {
+    const lineStart = offset;
     offset += line.length + 1;
     if (offset > 3000) break;
     const match = SOURCE_LABEL.exec(line);
     if (!match) continue;
+    const preamble = text.slice(0, lineStart).trim();
+    const directions = {request: preamble};
+    if (text.length > MAX_DOCUMENT) return directions;
     const declared = match[1] ?? match[2]?.trim();
     let url;
     if (/^https?:\/\//i.test(declared ?? '')) {
-      if (declared.length > 400) return;
+      if (declared.length > 400) return directions;
       try {
         const parsed = new URL(declared);
-        if (parsed.username || parsed.password) return;
+        if (parsed.username || parsed.password) return directions;
         url = declared;
-      } catch { return; }
+      } catch { return directions; }
     }
     // Only quote the separated source body. The prose introducing it is
     // user direction, even if it contains topic keywords and numbers.
     const rest = text.slice(offset);
     const title = line.slice(0, match.index).trim().replace(/[,;:]+$/, '');
-    if (hasAnotherSource(title) || hasAnotherSource(rest)) return;
+    if (hasAnotherSource(title) || hasAnotherSource(rest)) {
+      // A plain list of URLs belongs to the request. A second document body has
+      // ambiguous provenance, so only the directions before the header qualify.
+      const labels = text.slice(lineStart).trim().split(/\r?\n/).filter(part => part.trim());
+      if (labels.every(part => /^\s*source(?: URL)?\s*:?\s*https?:\/\/[^\s<>]+\s*$/i.test(part))) return {request: text};
+      return directions;
+    }
     const separation = /\r?\n[ \t]*\r?\n|^[ \t]*\r?\n/.exec(rest.slice(0, 800));
-    if (!separation) return;
+    if (!separation) return directions;
     const body = rest.slice(separation.index + separation[0].length).trim();
-    if (body.length < 120) return;
-    return {url, label: (title || (url ? undefined : declared) || 'Supplied document')?.slice(0, 200), pieces: [body]};
+    if (body.length < 120) return directions;
+    const request = [preamble, rest.slice(0, separation.index).trim()].filter(Boolean).join('\n\n');
+    return {request, source: {url, label: (title || (url ? undefined : declared)
+      || 'Supplied document')?.slice(0, 200), pieces: [body]}};
   }
 }
 
@@ -97,11 +114,15 @@ function structuredFacets(text) {
   return result;
 }
 
+export function isSynthesisOfEarlierSources(text) {
+  return Boolean(text) && text.length <= MAX_QUESTION && SYNTHESIS.test(text) && SHARED.test(text);
+}
+
 export function synthesisQuestions(messages) {
   const input = messages.findLast(message => message.source.kind === 'user');
   if (!input?.content.every(block => block.type === 'text')) return [];
   const text = input.content.map(block => block.text).join('\n');
-  if (!text || text.length > MAX_QUESTION || !SYNTHESIS.test(text) || !SHARED.test(text)) return [];
+  if (!isSynthesisOfEarlierSources(text)) return [];
   return questionsForRequest(text);
 }
 
@@ -120,7 +141,7 @@ export function questionsForRequest(text) {
   if (urls.size >= 3 && lines.length) {
     return [...urls].map(([url, label]) => ({url, question: [label, lines[0].slice(0, 500)].filter(Boolean).join(' ')}));
   }
-  const listed = [...text.matchAll(/^(?:\s*[-*]|\s*\d+[.)])\s+(.{8,260})$/gm)].map(match => match[1]);
+  const listed = [...text.matchAll(/^\s*(?:[-*]|\d+[.)]|(?:[a-z]\w*[_-][\w-]+|[a-z]+\d+)[.)])\s+(.{8,260})$/gim)].map(match => match[1]);
   if (listed.length) return listed.slice(0, MAX_FACETS);
   return lines.slice(0, 4).map(line => line.slice(0, 520));
 }

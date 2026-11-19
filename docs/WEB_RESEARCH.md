@@ -65,16 +65,20 @@ and cancellation still apply.
 The research prompt asks the agent to identify what remains unresolved before
 searching again, use primary evidence, and provide supported findings and
 remaining gaps when it finishes. For a compound research request, the local
-agent can use `update_research_plan` after its first step. Updates add or change
+agent can use `update_research_plan` on its first model decision. Qode reads the
+opening request and its follow-up instructions separately from labeled source
+text. The prompt asks for a checklist when it can guide later work and a direct
+answer when the sources already cover the request. Updates add or change
 questions by ID. The checklist distinguishes pending, in-progress, supported and
 unresolved questions. A supported item needs an exact excerpt from an earlier
 fetch or a labeled document supplied in the current chat. Qode checks that the
 excerpt exists. The model still decides whether it answers the question.
 
 Successful changes are recorded with the native tool result. Qode restores a
-bounded checklist after compaction and can resume it when the user explicitly
-continues the research. The browser shows a collapsible plan and the terminal
-reports committed changes. Status and repeat-retrieval feedback guide the model's
+bounded checklist after compaction. A follow-on labeled evidence installment,
+an explicit continuation or a synthesis of earlier sources can keep the same
+checklist across turns. A new task starts its own scope. The browser shows a
+collapsible plan and the terminal reports committed changes. Status and repeat-retrieval feedback guide the model's
 next action. The model can answer immediately when it has enough evidence, keep
 going with a distinct source or method, or report partial findings and gaps.
 
