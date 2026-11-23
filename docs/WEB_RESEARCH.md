@@ -102,6 +102,15 @@ original heading, row labels and column layout. This preview performs no
 separate network fetch or model request. It uses the content the native
 provider actually retrieved.
 
+An exact HTML element link can put the requested passage first on a large
+page. Qode requires a complete HTTP 200 response at the requested URL and a
+unique visible target. It places up to three normalized excerpts directly
+below the native fetched URL and untrusted-content notice, ahead of the
+general preview and any saved-file links. A passage already visible in the
+first 1,024 characters needs no extra copy. The native journal records the
+excerpts separately from the page body so recall and the research checklist
+can verify their source after compaction.
+
 For a compound research request, a complete saved HTML result with 48,000 to
 750,000 formatted characters and at least three Markdown headings can also
 include a section guide. Qode samples up to 24 headings across the document.

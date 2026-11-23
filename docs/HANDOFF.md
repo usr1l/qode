@@ -2,6 +2,16 @@
 
 Updated 2026-11-24. Verify Git and live service state before relying on observations.
 
+## Exact-fragment presentation candidate, 2026-11-24
+
+A resolved HTML fragment on a spilled or renderer-limited page now places its
+source excerpts beside the fetched URL. Native spill storage still contains
+the original general page. On frozen RFC 9110 and Python reference pages,
+controlled native sessions exposed the requested clauses in the opening 300
+characters and recovered each exact quote, URL and originating fetch event
+after compaction. A Standard web fixture accepted an evidence-backed research
+plan item from an early excerpt. These checks used a scripted model.
+
 ## HTML fragment retrieval candidate, 2026-11-24
 
 The shared native fetch path can retain a complete anchored HTML document up to

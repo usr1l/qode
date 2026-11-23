@@ -204,7 +204,10 @@ For an HTML URL with an element fragment such as `#section-15.3.5`, `web_fetch`
 can find the named section past the ordinary 200,000-character preview. It can
 retain up to 1,500,000 decoded characters for this lookup. A complete HTTP 200
 page at the requested address can contribute up to three short passages from
-the matching element or heading. The native HTTP byte limit still applies.
+the matching element or heading. When the native preview spills or the HTML
+exceeds the renderer's input limit, passages missing from the opening preview
+appear immediately below the fetched URL. The full native preview and its
+saved-file links follow. The native HTTP byte limit still applies.
 
 Legacy General starts with six tools, deferring the coding bundle. Legacy Coding
 includes file editing, commands and jobs immediately. Auto defers job management
