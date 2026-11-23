@@ -253,8 +253,10 @@ See [web research](docs/WEB_RESEARCH.md) for the provider, limits and verificati
 Both interfaces give the local agent feedback when retrieval repeats a request,
 returns the same search links, or fails twice in a row. There is no fixed
 retrieval count per turn. The agent decides whether another source can resolve a
-remaining question or whether to answer with what it has verified. Native
-cancellation is available while a turn is running.
+remaining question or whether to answer with what it has verified. Research
+guidance asks for the requested output format when visible source passages
+cover every required fact. A saved-file notice offers an optional way to inspect
+missing evidence. Native cancellation is available while a turn is running.
 
 Large tool results use DeepSeek's private spill files with a native preview capped at
 2,048 estimated tokens. The model receives the file location for targeted reading;

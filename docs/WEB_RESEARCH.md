@@ -64,10 +64,13 @@ native `read` with the original locator, offset and limit.
 Qode does not end a turn based on the number of retrievals. Native permissions
 and cancellation still apply.
 
-The research prompt asks the agent to identify what remains unresolved before
-searching again, use primary evidence, and provide supported findings and
-remaining gaps when it finishes. For a compound research request, the local
-agent can use `update_research_plan` on its first model decision. Qode reads the
+After a retrieval, the research prompt asks the agent to match the requested
+facts and citations to the visible source passages. When those passages cover
+the request, it should answer in the requested format. Otherwise it should
+identify the unsupported fact, required source or conflict that the next tool
+could address. A saved-file notice offers an optional route to missing text.
+
+For a compound research request, the local agent can use `update_research_plan` on its first model decision. Qode reads the
 opening request and its follow-up instructions separately from labeled source
 text. The prompt asks for a checklist when it can guide later work and a direct
 answer when the sources already cover the request. Updates add or change

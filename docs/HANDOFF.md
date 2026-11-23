@@ -2,6 +2,16 @@
 
 Updated 2026-11-24. Verify Git and live service state before relying on observations.
 
+## Research stopping instruction candidate, 2026-11-24
+
+The shared web research instruction asks the model to check visible passages
+against the requested facts and citations before another tool call. It treats
+saved-file notices as optional and asks for the user's output format when the
+evidence is sufficient. Controlled native prompt captures verified the exact
+system section and preserved the original tool output on complete RFC, partial
+RFC and Python documentation fixtures. Generated decisions require separate
+live evaluation.
+
 ## HTML fragment retrieval candidate, 2026-11-24
 
 The shared native fetch path can retain a complete anchored HTML document up to
