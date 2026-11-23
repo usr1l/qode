@@ -79,7 +79,13 @@ excerpt exists. The model still decides whether it answers the question.
 Successful changes are recorded with the native tool result. Qode restores a
 bounded checklist after compaction. A follow-on labeled evidence installment,
 an explicit continuation or a synthesis of earlier sources can keep the same
-checklist across turns. A new task starts its own scope. The browser shows a
+checklist across turns. For a flat installment, put the user directions before
+a detached header such as `Survey report. Original URL https://example.org/report#page=2`,
+followed by a blank line and the source text. A direction such as “Record this
+installment as evidence. Wait for the remaining reports.” carries the existing
+checklist forward. The page text cannot change the task. Exact citation updates
+still require a verifiable single document or fetched source. A new task starts
+its own scope. The browser shows a
 collapsible plan and the terminal reports committed changes. Status and repeat-retrieval feedback guide the model's
 next action. The model can answer immediately when it has enough evidence, keep
 going with a distinct source or method, or report partial findings and gaps.

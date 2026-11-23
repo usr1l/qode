@@ -4,6 +4,9 @@ const MAX_PASSAGES = 16;
 const MAX_EXCERPT = 640;
 const MAX_DOCUMENT = 100000;
 const SOURCE_LABEL = /\b(?:source(?: URL)?\s*:?\s*(https?:\/\/[^\s<>]+)|(?:source|document(?: title)?|excerpt|passage|evidence):\s*([^\r\n]{0,200}))\s*$/i;
+// A standalone original-source header ends user directions. It does not establish
+// trustworthy boundaries or citation ownership among pages in a flat paste.
+const ORIGINAL_HEADER = /^(?:[\p{L}\p{N}][^<>\r\n]{0,190}?\.[ \t]+)?Original URL[ \t]*:?[ \t]+https?:\/\/[^\s<>]+[ \t]*$/iu;
 const SYNTHESIS = /\b(?:comparison|synthesi[sz]\w*|compile|consolidate|final report|combined report|compare|summari[sz]\w*)\b/i;
 const SHARED = /\b(?:in this (?:session|chat|conversation|thread)|(?:earlier|previous|prior|above|collected|provided|supplied|gathered)\b.{0,40}\b(?:evidence|sources?|passages?|documents?)|(?:evidence|sources?|passages?|documents?)\b.{0,40}\b(?:earlier|previous|prior|above|collected|provided|supplied|gathered))\b/is;
 const STOP = new Set('a an and are as at be by can cite compare document evidence for from how i in is it my of on or our report session source that the their this to use was were what when where which with write you your'.split(' '));
@@ -32,6 +35,7 @@ function hasAnotherSource(text) {
   const lines = text.split(/\r?\n/);
   return lines.some((line, index) => {
     if (/^\s*>/.test(line)) return false;
+    if (ORIGINAL_HEADER.test(line.trimEnd())) return true;
     const match = SOURCE_LABEL.exec(line);
     if (!match) return false;
     if (match[1] || /^https?:\/\//i.test(match[2]?.trim() ?? '')) return true;
@@ -54,10 +58,30 @@ export function nativeSuppliedEvidence(event) {
 // Keep it separate from the body used to validate quotations.
 export function splitSuppliedDocument(text) {
   let offset = 0;
-  for (const line of text.slice(0, 3001).split('\n', 25)) {
+  let lineNumber = 0;
+  let previousBlank = true;
+  let fence;
+  for (const line of text.slice(0, MAX_QUESTION + 1).split('\n')) {
     const lineStart = offset;
     offset += line.length + 1;
-    if (offset > 3000) break;
+    lineNumber++;
+    const detached = previousBlank;
+    previousBlank = !line.trim();
+    const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.trimEnd());
+    if (delimiter) {
+      if (!fence) fence = delimiter[1];
+      else if (delimiter[1].startsWith(fence) && !delimiter[2].trim()) fence = undefined;
+      continue;
+    }
+    if (fence || /^\s*>/.test(line)) continue;
+    if (ORIGINAL_HEADER.test(line.trimEnd())) {
+      const request = text.slice(0, lineStart).trim();
+      const rest = text.slice(offset);
+      const originalSourceBody = detached && text.length <= MAX_DOCUMENT
+        && /^[ \t]*\r?\n/.test(rest) && /\S/.test(rest);
+      return {request, originalSourceBody};
+    }
+    if (offset > 3000 || lineNumber > 25) continue;
     const match = SOURCE_LABEL.exec(line);
     if (!match) continue;
     const preamble = text.slice(0, lineStart).trim();

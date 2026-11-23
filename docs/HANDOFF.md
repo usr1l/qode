@@ -2,6 +2,17 @@
 
 Updated 2026-11-19. Verify Git and live service state before relying on observations.
 
+## Supplied research installments, 2026-11-24
+
+The local plan follows explicit evidence installments across native process restarts.
+For flat `Original URL` packets, only the directions before the first detached
+source header can continue the original task. The parser grants no page-level
+citation authority to that packet. A controlled 256K acquisition with 23
+installments and three replayed pressure replacements retained the opening
+plan item at synthesis. An unrelated fresh-process control kept a verified
+single-source citation, and a new task cleared the prior scope. The model
+endpoint for these checks returned scripted responses.
+
 ## Saved report sections, 2026-11-19
 
 Compound research can expose headings, native read offsets and opening sentences

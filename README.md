@@ -262,7 +262,9 @@ For synthesis of earlier research, Qode can also recover relevant passages
 automatically from retained fetch text and labeled documents pasted into the chat.
 On multi-step research, the agent can start a checklist on its first decision.
 The native journal keeps its open and supported questions across evidence
-installments and requests to synthesize the earlier sources. The web interface
+installments and requests to synthesize the earlier sources. A flat packet can
+carry the checklist forward when the user asks Qode to record it and wait for
+later installments before its first `Original URL` header. The web interface
 shows the checklist above the composer, and the terminal prints changes as they
 arrive.
 

@@ -3,10 +3,8 @@ import {isSynthesisOfEarlierSources, splitSuppliedDocument} from '../research-re
 export const MAX_RESEARCH_REQUEST = 6000;
 
 function compoundRequest(text) {
-  // Consider follow-up bullets in the request. Quoted passages and fenced code
-  // do not supply research instructions.
-  const unquoted = text.split(/^\s*(?:```|~~~|>)/m, 1)[0];
-  const paragraphs = unquoted.split(/\r?\n[ \t]*\r?\n/);
+  // Follow-up bullets can be part of the original research request.
+  const paragraphs = text.split(/\r?\n[ \t]*\r?\n/);
   const directions = /^\s*(?:[-*]\s|\d+[.)]\s|(?:source(?: url)?\s*:?\s*)?https?:\/\/|(?:(?:then|please)\s+)?(?:find|research|audit|investigate|look|verify|compare|review|read|check|determine|give|use|cite|summari[sz]e|calculate|which|what|when|where|how|did|does)\b)/i;
   const request = paragraphs.filter((paragraph, index) => index === 0 || directions.test(paragraph)).join('\n');
   const urls = new Set(request.match(/https?:\/\/[^\s<>]+/gi));
@@ -21,10 +19,16 @@ function compoundRequest(text) {
 
 export function researchIntent(text) {
   const document = splitSuppliedDocument(text);
-  const request = (document?.request ?? text).slice(0, MAX_RESEARCH_REQUEST);
+  // Quoted examples and fenced material cannot open or continue a user task.
+  const request = (document?.request ?? text).slice(0, MAX_RESEARCH_REQUEST)
+    .split(/^\s*(?:```|~~~|>)/m, 1)[0].trimEnd();
   const compound = compoundRequest(request);
-  const evidenceInstallment = document?.source && !compound && (!request
-    || /\b(?:wait for|save for|keep for) (?:the |our )?(?:final|later) (?:synthesis|report|comparison)\b/i.test(request));
+  const collecting = /^(?:please\s+)?(?:record|retain|save|keep|add)\b/i.test(request)
+    && /\b(?:installments?|sources?|documents?|reports?|evidence)\b/i.test(request)
+    && /\b(?:wait for (?:the |our )?(?:remaining|next|final)|(?:save|keep) for (?:the |our )?final)\b/i.test(request);
+  const evidenceInstallment = !compound && ((document?.source || document?.originalSourceBody) && collecting
+    || document?.source && (!request
+      || /\b(?:wait for|save for|keep for) (?:the |our )?(?:final|later) (?:synthesis|report|comparison)\b/i.test(request)));
   const continues = isResearchContinuation(request) || Boolean(evidenceInstallment)
     || (!document && isSynthesisOfEarlierSources(request));
   return {request, continues, compound};

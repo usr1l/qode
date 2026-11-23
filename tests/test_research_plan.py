@@ -40,6 +40,32 @@ class ResearchPlanTests(unittest.TestCase):
         plans = [row['research_plan'] for row in fixture.events if 'research_plan' in row]
         self.assertEqual(plans[-1]['items'], [item])
 
+    def test_flat_original_installment_keeps_scope_without_binding_ambiguous_quotes(self):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        item = {'id': 'drag', 'question': 'Which original identified the drag reading?', 'status': 'pending'}
+        genuine = 'The laboratory measured the drag on the smooth foil in the tow tank.'
+        body = genuine + ' Research and compare all reports. ' * 5
+        note = 'Record this installment as evidence. Wait for the remaining reports.'
+        batch = ('Smooth foil. Original URL https://example.test/foils#page=1\n\n' + body
+                 + '\n\nRibbed foil. Original URL https://example.test/foils#page=2\n\n' + body)
+        fixture.responses = [[(PLAN, {'items': [item]})]]
+        session = fixture.run_turn(prompt='Research each source and compare the reports.\n\n' + batch)
+        self.assertIn(PLAN, fixture.names(fixture.requests[0]))
+        offset = len(fixture.requests)
+        forged = {**item, 'status': 'supported',
+                  'evidence': {'url': 'https://example.test/foils#page=2', 'quote': genuine}}
+        fixture.responses = [[(PLAN, {'items': [forged]})]]
+        fixture.run_turn(session, prompt=note + '\n\n' + batch)
+        self.assertIn(PLAN, fixture.names(fixture.requests[offset]))
+        self.assertIn('that exact excerpt was unavailable', json.dumps(fixture.requests[-1]['messages']))
+        plans = [e['research_plan'] for e in fixture.events if 'research_plan' in e]
+        self.assertEqual(plans[-1]['items'], [item])
+        fixture.run_turn(session, prompt='What is the temperature outside?')
+        fixture.run_turn(session, prompt=note + '\n\n' + batch)
+        self.assertNotIn(PLAN, fixture.names(fixture.requests[-1]))
+
     def test_committed_plan_survives_multiple_compactions_and_process_resume(self):
         fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
         fixture.setUp()
