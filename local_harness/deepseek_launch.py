@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from .deepseek_runtime import patch_runtime
+from .deepseek_runtime import bundled_skill_directory, patch_runtime
 from .harnesses import executable_version
 from .model_relay import ModelRelay
 from .model_selection import selected_config
@@ -103,6 +103,7 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
 
 def runtime_environment(home, runtime, node):
     return {**os.environ, 'DSH_HOME': str(home), 'DSH_TELEMETRY_DISABLED': '1',
+            'DSH_BUNDLED_SKILL_DIR': bundled_skill_directory(),
             'QODE_THREAD_CONTEXT': '1',
             'QODE_TIME_CONTEXT': '1',
             'QODE_RELAY_TOKEN': 'local-only',

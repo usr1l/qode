@@ -1,7 +1,7 @@
 // Native tools, persistence and step admission retain execution ownership.
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
-import {RetrievalBudget, retrievalKey, stopped} from './policy.mjs';
+import {RetrievalFeedback, retrievalKey, researchFeedback} from './policy.mjs';
 import {applyWebImageProjection} from './web-images.mjs';
 import {applyScoreboardProjection} from './scoreboards.mjs';
 import {applyScoreboardSourceProjection} from './scoreboard-sources.mjs';
@@ -21,25 +21,16 @@ export async function apply(ctx, config) {
   ctx.on('session/event', (session, event) => {
     if (event.type !== 'turn/start') return;
     const agent = ctx.agents.get(session.id);
-    if (local(agent)) states.set(agent, Object.assign(new RetrievalBudget(), {pending: new Set()}));
+    if (local(agent)) states.set(agent, new RetrievalFeedback());
   });
-  ctx.tools.guard(exec => {
-    if (!local(exec.agent)) return;
-    const key = retrievalKey(exec.name, exec.arguments);
-    if (!key) return;
+  ctx.on('tools/post-execute', async (exec, result, next) => {
     const state = states.get(exec.agent);
-    if (!state) return;
-    const reason = state.begin(key);
-    if (reason) return stopped(reason);
-    state.pending.add(exec.token);
-  });
-  ctx.on('tools/result', (exec, result) => {
-    const state = states.get(exec.agent);
-    if (state?.pending.delete(exec.token)) state.settle(result);
-  });
-  ctx.on('agent/pre-step', async (request, next) => {
-    const reason = states.get(request.agent)?.reason;
-    if (reason) throw new Error(stopped(reason));
-    return next();
+    const key = state && retrievalKey(exec.name, exec.arguments);
+    const decision = await next();
+    if (!key || decision.kind !== 'accept' || Object.hasOwn(decision, 'value')) return decision;
+    const observation = state.observe(key, result);
+    const content = decision.content ?? result.content;
+    if (!observation || !Array.isArray(content)) return decision;
+    return {...decision, content: [...content, {type: 'text', text: researchFeedback(observation)}]};
   }, {prepend: true});
 }

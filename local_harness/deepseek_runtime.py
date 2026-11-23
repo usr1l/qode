@@ -11,10 +11,17 @@ pi-ai's request payload callback.
 """
 
 import json
+import os
 from pathlib import Path
 
 from .executables import DEEPSEEK_VERSION, deepseek_install_directory
 from .state import atomic_write
+
+
+def bundled_skill_directory():
+    """Use the native host override or Qode's shipped, lowest-priority skill root."""
+    return os.environ.get('DSH_BUNDLED_SKILL_DIR',
+                          str(Path(__file__).resolve().parents[1] / 'scripts/deepseek_runtime/skills'))
 
 
 def runtime_root(executable):

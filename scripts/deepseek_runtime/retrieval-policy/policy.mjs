@@ -31,24 +31,37 @@ export function retrievalFailed(result) {
     || /^<[^]*?<title>\s*(?:Access Denied|[45]\d\d[^<]*|30[1278] Found)\s*<\/title>/i.test(text.slice(0,1500));
 }
 
-export class RetrievalBudget {
-  count = 0;
-  failures = 0;
-  repeats = new Map();
-  reason = '';
-  begin(key) {
-    if (this.reason) return this.reason;
-    const repeated = (this.repeats.get(key) || 0) + 1;
-    if (repeated > 2) this.reason = 'The same retrieval was requested three times.';
-    else if (this.count >= 12) this.reason = 'This turn reached its limit of 12 retrieval attempts.';
-    if (!this.reason) { this.count++; this.repeats.set(key, repeated); }
-    return this.reason;
-  }
-  settle(result) {
-    this.failures = retrievalFailed(result) ? this.failures + 1 : 0;
-    if (this.failures >= 3) this.reason = 'Three consecutive retrievals failed or returned no usable data.';
+const RECENT_RESULTS = 64;
+
+function searchSourceSet(result) {
+  const sources = result.value?.sources;
+  if (!Array.isArray(sources) || sources.length === 0) return;
+  const urls = sources.map(source => source?.url);
+  if (!urls.every(url => typeof url === 'string' && url)) return;
+  return createHash('sha256').update(JSON.stringify([...new Set(urls)].sort())).digest('hex');
+}
+
+export class RetrievalFeedback {
+  recent = new Map();
+  previousFailed = false;
+
+  observe(key, result) {
+    const prior = this.recent.get(key);
+    const failed = retrievalFailed(result);
+    const sources = failed ? undefined : searchSourceSet(result);
+    const sourcesRepeated = sources && [...this.recent.values()].some(entry => entry.sources === sources);
+    const previousFailed = this.previousFailed;
+    this.previousFailed = failed;
+    this.recent.delete(key);
+    this.recent.set(key, {failed, sources});
+    if (this.recent.size > RECENT_RESULTS) this.recent.delete(this.recent.keys().next().value);
+
+    if (failed && prior?.failed) return 'This same retrieval failed again.';
+    if (failed && previousFailed) return 'The last two retrievals failed or yielded empty results.';
+    if (sourcesRepeated) return 'A recent search returned the same set of source URLs.';
+    if (!failed && prior && !prior.failed) return 'This retrieval already ran successfully earlier in the turn.';
   }
 }
 
-export const stopped = reason => 'QODE_RETRIEVAL_STOP: ' + reason
-  + ' The task stopped to prevent a retrieval loop. Send a follow-up with a source or a narrower request to continue. Saved conversation and completed results are retained.';
+export const researchFeedback = observation => '\n\n[Qode research feedback] ' + observation
+  + ' If a requested fact is still unresolved, choose a source or method that could resolve it. Otherwise answer with the evidence already available and identify any remaining uncertainty.';

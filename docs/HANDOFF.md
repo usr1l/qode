@@ -1,6 +1,22 @@
 # Qode: current handoff
 
-Updated 2026-11-18. Verify Git and live service state before relying on observations.
+Updated 2026-11-24. Verify Git and live service state before relying on observations.
+
+## Native research skill and retrieval feedback, 2026-11-24
+
+The terminal and Standard web surface the research skill through the native
+registry. Ordinary prompts can discover it on demand. A leading `/research`
+loads it on the first request. User and project overrides continue to apply.
+The shared retrieval plugin gives feedback on failures and repeated evidence
+while leaving the decision to continue with the model.
+
+Controlled native sessions verified both activation paths, work beyond the
+former retrieval limit, and a reload from the registry after compaction.
+These checks exercised the runtime with simulated model responses. Default
+discovery ran 613 tests, with 141 opt-in skips and zero failures. The Node
+model service checks, Python compilation and shell syntax checks passed. Physical
+Distill trials use a separate benchmark workspace and track accuracy, source
+exposure, calls after sufficient evidence, and cost.
 
 ## Chat duration display, 2026-11-18
 

@@ -7,8 +7,10 @@ precedence and invocation flags remain native. Qode does not parse a second
 skill catalog or infer dependencies from the instruction body.
 
 Filesystem-only inspection includes the native project `.dsh/skills` and
-`.agents/skills` roots, the Qode native state's user skill root, and the native
-agent home. It does not mount runtime, custom-plugin, remote or preset-scoped
+`.agents/skills` roots, the Qode native state's user skill root, the native
+agent home and Qode's bundled research skill. User and project definitions
+with the same name take precedence over the bundle. The native
+`DSH_BUNDLED_SKILL_DIR` setting can select a replacement bundle directory. It does not mount runtime, custom-plugin, remote or preset-scoped
 providers. Its output states that coverage. Explicitly selected additional roots
 can be supplied to the Python inspection API. No skill script, user plugin,
 provider generation or model operation is started by this mode.

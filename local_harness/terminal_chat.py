@@ -9,7 +9,7 @@ import time
 from . import HarnessError
 from .deepseek_launch import launch, validate_session_id
 from .model_selection import selected_config
-from .terminal_commands import command_help, parse_command
+from .terminal_commands import UnknownCommand, command_help, parse_command
 from .terminal_text import terminal_text
 from .terminal_ui import detail, section
 
@@ -438,12 +438,20 @@ def _chat_loop(config, ask, view, initial_command=None):
         if session_id:
             preferences = view_thread(config, session_id, preferences)['settings']
             show_preferences()
+        command = None
         if prompt.startswith("/"):
             try:
                 command, argument = parse_command(prompt)
+            except UnknownCommand as exc:
+                from .skill_preflight import user_invocable_filesystem_skill
+                if not user_invocable_filesystem_skill(config, prompt.split(maxsplit=1)[0][1:], workspace=workspace):
+                    say(str(exc))
+                    continue
+                view.message('user', prompt)
             except ValueError as exc:
                 say(str(exc))
                 continue
+        if command is not None:
             if command == "/exit":
                 return 0
             if command == "/help":

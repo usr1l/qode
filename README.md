@@ -242,12 +242,11 @@ and pages that need JavaScript. Search feeds can fail or return limited results;
 Qode reports that without automatically switching providers or opening a browser.
 See [web research](docs/WEB_RESEARCH.md) for the provider, limits and verification.
 
-Both interfaces stop a
-local-model turn after three consecutive failed or empty retrievals, reject a
-third identical retrieval, and allow at most 12 retrieval attempts per turn.
-The stop message explains the reason; a follow-up starts a new budget and retains
-the conversation. These checks cover browser search/open, web fetch/search and
-recognizable shell retrieval commands. They do not detect every possible loop.
+The terminal and web agent can choose the bundled research skill when a question
+needs source discovery, comparison or synthesis. Use `/research` followed by
+your question to request the method explicitly. Repeated or failed retrievals
+give the model feedback. It can change sources, continue searching or answer
+with the supported findings. See the [research skill](scripts/deepseek_runtime/skills/research/SKILL.md).
 
 Large tool results use DeepSeek's private spill files with a native preview capped at
 2,048 estimated tokens. The model receives the file location for targeted reading;

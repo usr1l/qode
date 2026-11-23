@@ -314,6 +314,7 @@ class NativeDeepSeekTests(unittest.TestCase):
             browser_model_requests = []
             retrieval_requests = []
             retrieval_fetches = []
+            provider_failure_requests = []
             release_progress = threading.Event()
             def mode_marker(payload):
                 # Native web can append user-role context after the submitted
@@ -349,12 +350,34 @@ class NativeDeepSeekTests(unittest.TestCase):
                     latest_user = next((m for m in reversed(payload['messages']) if m['role'] == 'user'
                                         and not str(m.get('content', '')).startswith('Time sampled while preparing turn ')), {})
                     live_progress = 'QODE_LIVE_PROGRESS_FIXTURE' in json.dumps(latest_user)
-                    if 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
+                    retrieval_turn = 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user)
+                    failure_turn = 'QODE_PROVIDER_ERROR_FIXTURE' in json.dumps(latest_user)
+                    if retrieval_turn:
                         retrieval_requests.append(payload)
-                        url = f'http://127.0.0.1:{self.server.server_port}/retrieval-failure?attempt={len(retrieval_requests)}'
+                        attempt = len(retrieval_requests)
+                        if attempt <= 3:
+                            url = f'http://127.0.0.1:{self.server.server_port}/retrieval-failure?attempt={attempt}'
+                            delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0,
+                                'id': f'retrieval-{attempt}', 'type': 'function', 'function': {'name': 'browser',
+                                'arguments': json.dumps({'action': 'open', 'url': url})}}]}, 'tool_calls'
+                        elif attempt == 4:
+                            # Pivot after the access failures. Each source contributes a different record.
+                            delta, finish = {'role': 'assistant', 'tool_calls': [
+                                {'index': i, 'id': f'record-{i}', 'type': 'function',
+                                 'function': {'name': 'web_fetch', 'arguments': json.dumps({'url': f'https://example.test/records/{i}'})}}
+                                for i in range(14)]}, 'tool_calls'
+                        else:
+                            delta, finish = {'role': 'assistant', 'content': 'RETRIEVAL_PIVOT_DONE'}, 'stop'
+                    elif failure_turn:
+                        provider_failure_requests.append(payload)
+                        if len(provider_failure_requests) > 1:
+                            body = json.dumps({'error': {'message': 'CONTROLLED_PROVIDER_FAILURE', 'type': 'invalid_request_error'}}).encode()
+                            self.send_response(400); self.send_header('Content-Type', 'application/json'); self.end_headers()
+                            self.wfile.write(body)
+                            return
                         delta, finish = {'role': 'assistant', 'tool_calls': [{'index': 0,
-                            'id': f'retrieval-{len(retrieval_requests)}', 'type': 'function',
-                            'function': {'name': 'browser', 'arguments': json.dumps({'action': 'open', 'url': url})}}]}, 'tool_calls'
+                            'id': 'before-failure', 'type': 'function', 'function': {'name': 'web_fetch',
+                            'arguments': '{"url":"https://example.test/schedule"}'}}]}, 'tool_calls'
                     elif live_progress:
                         delta, finish = {'role': 'assistant', 'content': 'DELAYED_BROWSER_PREFIX'}, 'stop'
                     elif len(browser_model_requests) == 1:
@@ -374,7 +397,7 @@ class NativeDeepSeekTests(unittest.TestCase):
                         delta, finish = {'role': 'assistant', 'content': 'DONE_' + marker if marker else 'BROWSER_WEB_DONE'}, 'stop'
                     self.send_response(200); self.send_header('Content-Type','text/event-stream'); self.end_headers()
                     chunks = [(delta, None)]
-                    if len(browser_model_requests) == 1 or live_progress or 'QODE_RETRIEVAL_LOOP_FIXTURE' in json.dumps(latest_user):
+                    if len(browser_model_requests) == 1 or live_progress or retrieval_turn or failure_turn:
                         chunks.insert(0, ({'role': 'assistant', 'reasoning_content':
                             'Checking the fixture schedule.\n\nI will verify the source.'}, None))
                     if live_progress: chunks.append(({'content': ' DELAYED_BROWSER_SUFFIX'}, None))
@@ -524,7 +547,12 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                             'progressControl': f'http://127.0.0.1:{inventory.server_port}/progress-release',
                         }), text=True, check=True, timeout=90)
                         self.assertTrue(browser_model_requests)
-                        self.assertEqual(len(retrieval_requests), 3)
+                        self.assertEqual(len(retrieval_requests), 5)
+                        self.assertIn('The last two retrievals failed', json.dumps(retrieval_requests[3]['messages']))
+                        results = [m['content'] for m in retrieval_requests[-1]['messages'] if m['role'] == 'tool']
+                        for i in range(14):
+                            self.assertTrue(any(f'Verified record {i}.' in result for result in results))
+                        self.assertEqual(len(provider_failure_requests), 2)
                         self.assertEqual(len(retrieval_fetches), 3)
                         preview = next(m['content'] for m in reversed(retrieval_requests[1]['messages']) if m['role'] == 'tool')
                         self.assertLess(len(preview), 12000)
