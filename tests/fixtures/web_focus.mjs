@@ -5,6 +5,11 @@ export function apply(ctx, config) {
     async fetch(request, signal) {
       signal?.throwIfAborted();
       const padding = 'Archival margin. '.repeat(1200);
+      if (request.url === config.sectionsUrl + '#central') {
+        const content = '<p>Native preview.</p><!--' + 'x'.repeat(205000)
+          + '--><section id="central"><p>The Central field site recorded stable runoff over the summer.</p></section>';
+        return {url: request.url, statusCode: 200, truncated: false, body: {kind: 'html', content}};
+      }
       if (request.url === config.sectionsUrl) {
         const sections = ['North', 'Central', 'South'].map(name =>
           '<h2>' + name + '</h2><p>The ' + name + ' field site recorded stable runoff over the summer.</p>');

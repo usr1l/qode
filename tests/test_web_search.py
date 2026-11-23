@@ -102,7 +102,7 @@ class SearchResultsTests(unittest.TestCase):
                 web_config = next(row['config'] for row in rows if row.get('id') == 'web')
                 adapter = next(entry['config'] for row in rows for entry in row.get('insert', [])
                                if entry['id'] == 'qode-web-search')
-                self.assertEqual(web_config, {'searchProvider': 'qode-purili', 'fetchProvider': 'http'})
+                self.assertEqual(web_config, {'searchProvider': 'qode-purili', 'fetchProvider': 'qode-fragment-http'})
                 self.assertEqual(adapter['provider'], 'purili')
 
     @unittest.skipUnless(shutil.which('node'), 'Node unavailable')

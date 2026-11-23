@@ -1,6 +1,19 @@
 # Qode: current handoff
 
-Updated 2026-11-19. Verify Git and live service state before relying on observations.
+Updated 2026-11-24. Verify Git and live service state before relying on observations.
+
+## HTML fragment retrieval candidate, 2026-11-24
+
+The shared native fetch path can retain a complete anchored HTML document up to
+1,500,000 decoded characters. The projector looks for a unique, visible element
+and adds up to three exact excerpts with normalized spacing. Native public
+address and redirect checks, timeout, response-byte limit, renderer and spill
+policy still apply. A changed effective URL, missing target or incomplete page
+cannot contribute a fragment passage. Controlled model requests using public
+RFC 9110 and Python's built-in types reference each received the requested
+late passage after one fetch. A controlled native research-plan update also
+accepted a passage after the native renderer exhausted its input on a document
+with a short visible preview. These checks exercise tool delivery and provenance.
 
 ## Saved report sections, 2026-11-19
 

@@ -26,7 +26,7 @@ class FetchLimitCompositionTests(unittest.TestCase):
                 http = [row for row in rows if row.get('id') == 'web-fetch-http']
                 self.assertEqual(http, [{'id': 'web-fetch-http', 'config': {'maxBodyChars': 200000}}])
                 provider = next(row for row in rows if row.get('id') == 'web')
-                self.assertEqual(provider['config']['fetchProvider'], 'http')
+                self.assertEqual(provider['config']['fetchProvider'], 'qode-fragment-http')
 
 
 # The real provider reads an actual loopback response here. Its public-network

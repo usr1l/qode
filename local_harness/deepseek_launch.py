@@ -81,9 +81,11 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
         'name': str(root / 'scripts/deepseek_runtime/research-plan/index.mjs'),
         'config': {'runtimePackage': preferences['runtimePackage']}}]})
     entries.extend([
-        {'id': 'web', 'config': {'searchProvider': 'qode-' + config.web_search_provider, 'fetchProvider': 'http'}},
+        {'id': 'web', 'config': {'searchProvider': 'qode-' + config.web_search_provider, 'fetchProvider': 'qode-fragment-http'}},
         # Retain complete source bodies up to the native web tool's output cap.
         {'id': 'web-fetch-http', 'config': {'maxBodyChars': 200000}},
+        {'insert': [{'id': 'qode-fragment-http', 'name': str(root / 'scripts/deepseek_runtime/retrieval-policy/fragment-http.mjs'),
+                     'config': {'runtimePackage': preferences['runtimePackage']}}]},
         {'insert': [{'id': 'qode-web-search', 'name': str(root / 'scripts/deepseek_runtime/web-search/index.mjs'),
                      'config': {'python': sys.executable, 'helper': str(root / 'scripts/search_results.py'),
                                 'provider': config.web_search_provider}}]},

@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {isLongResearchRequest, MAX_RESEARCH_REQUEST} from '../research-plan/scope.mjs';
 import {retainedSectionExcerpts, savedWebSections} from './web-sections.mjs';
 
-const MAX_HTML = 200000;
+import {DEFAULT_BODY_CHARS as MAX_HTML, FRAGMENT_BODY_CHARS, elementFragment} from './fragment-http.mjs';
 const MAX_PROMPT = 1500;
 const MAX_TERMS = 40;
 const MAX_APPEND = 1700;
@@ -231,12 +231,59 @@ export function retainedPageExcerpts(first, second) {
   return excerpts;
 }
 
-export function focusPage(createDocument, page, question, retained) {
+// A successful full HTML response can carry a section beyond the native rendering
+// prefix. Select only prose structurally attached to the exact, unique element.
+function fragmentProse(target) {
+  const anchor = target.closest('h1,h2,h3,h4,h5,h6,dt,p,li,dd,blockquote') ?? target;
+  let roots = [anchor];
+  if (anchor.tagName === 'DT') {
+    roots = [];
+    for (let next = anchor.nextElementSibling; next?.tagName === 'DD'; next = next.nextElementSibling) roots.push(next);
+  } else if (PAGE_HEADING.test(anchor.tagName)) {
+    roots = [];
+    for (let next = anchor.nextElementSibling; next; next = next.nextElementSibling) {
+      if (PAGE_HEADING.test(next.tagName) || ['SECTION', 'ARTICLE'].includes(next.tagName)
+          || next.querySelector('h1,h2,h3,h4,h5,h6')) break;
+      roots.push(next);
+    }
+  }
+  const units = [];
+  for (const root of roots) {
+    const items = root.matches('p,li,dd,blockquote') && !root.querySelector('p,li,dd,blockquote')
+      ? [root] : root.querySelectorAll('p,li,dd,blockquote');
+    for (const item of items) {
+      if (!item.querySelector('p,li,dd,blockquote') && !item.closest('nav,header,footer,table,[role="navigation"]'))
+        units.push(item);
+    }
+  }
+  return units;
+}
+
+function fragmentExcerpts(target, question, retained) {
+  const wanted = questionTerms(question);
+  const candidates = [];
+  for (const unit of fragmentProse(target)) {
+    const line = clean(unit.textContent).replace(/¶$/, '').trim();
+    const parts = line.length > MAX_FRAGMENT ? Array.from(sentences.segment(line), item => item.segment) : [line];
+    for (const part of parts) {
+      const text = clean(part);
+      if (text && text.length <= MAX_FRAGMENT && !retained.includes(text)) {
+        candidates.push({text, score: matchingTerms(text, wanted).length});
+      }
+    }
+  }
+  const snippets = select(candidates, EXCERPT_COUNT, 895);
+  if (snippets.length) return LABEL + EXCERPTS + '\n' + snippets.join('\n');
+}
+
+export function focusPage(createDocument, page, question, retained, requestedUrl) {
+  const id = elementFragment(requestedUrl);
+  if (id && (page?.statusCode !== 200 || !elementFragment(requestedUrl, page?.url))) return;
   if (typeof question !== 'string' || typeof retained !== 'string' || page?.body?.kind !== 'html'
-      || page.truncated !== false || typeof page.body.content !== 'string' || page.body.content.length > MAX_HTML)
+      || page.truncated !== false || typeof page.body.content !== 'string' || page.body.content.length > (id ? FRAGMENT_BODY_CHARS : MAX_HTML))
     return;
   let wanted = questionTerms(question);
-  if (!wanted.size) return;
+  if (!id && !wanted.size) return;
 
   let document, base;
   try {
@@ -244,7 +291,11 @@ export function focusPage(createDocument, page, question, retained) {
     if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password) return;
     document = createDocument(page.body.content);
   } catch { return; }
+  const target = id && document.getElementById(id);
+  if (id && (!target || target.closest(OMIT + ',nav,header,footer,[role="navigation"]')
+      || [...document.querySelectorAll('[id]')].some(node => node !== target && node.id === id))) return;
   for (const node of document.querySelectorAll(OMIT)) node.parentNode?.removeChild(node);
+  if (target) return fragmentExcerpts(target, question, clean(retained));
   // A page's own name often repeats in unrelated links and boilerplate. Prefer
   // the request's differentiating words when it contains any.
   const titleWords = terms(document.title);
@@ -284,23 +335,28 @@ export function applyWebFocusProjection(ctx, local, runtimePackage) {
         || exec.name !== 'web_fetch' || exec.parent !== undefined || !local(exec.agent)
         || exec.agent.session.header.origin === 'subagent' || result.isError
         || result.value?.body?.kind !== 'html' || !Number.isInteger(result.value.statusCode) || result.value.statusCode < 200
-        || result.value.statusCode >= 300 || !Array.isArray(decision.content)) return decision;
+        || result.value.statusCode >= 300) return decision;
 
     const {question, sections} = questions.get(exec.agent.session) ?? {};
     if (!question?.trim()) return decision;
     const original = result.content[0]?.text;
-    const retained = decision.content.filter(block => block.type === 'text').map(block => block.text).join('\n');
+    const content = decision.content ?? result.content;
+    if (!Array.isArray(content)) return decision;
+    const retained = content.filter(block => block.type === 'text').map(block => block.text).join('\n');
+    const spilled = /\(Omitted \d+ bytes\..* Full formatted result stored at:/.test(retained) && !retained.includes(original);
+    const requestedUrl = exec.arguments?.url;
+    const largeFragment = result.value.statusCode === 200 && result.value.truncated === false
+      && result.value.body.content?.length > MAX_HTML && elementFragment(requestedUrl, result.value.url);
     if (typeof original !== 'string' || original.includes('[HTML content omitted: unable to convert safely.]')
-        || !/\(Omitted \d+ bytes\..* Full formatted result stored at:/.test(retained)
-        || retained.includes(original)) return decision;
+        || !spilled && !largeFragment) return decision;
     try {
       const block = result.value.truncated
         ? focusFormattedTable(original, question, retained)
-        : focusPage(createDocument, result.value, question, retained);
-      const guide = sections && result.value.truncated === false && result.content.length === 1
+        : focusPage(createDocument, result.value, question, retained, requestedUrl);
+      const guide = spilled && sections && result.value.truncated === false && result.content.length === 1
         ? savedWebSections(original, sentences) : undefined;
       const additions = [block, guide].filter(Boolean).map(text => ({type: 'text', text: '\n\n' + text}));
-      return additions.length ? {...decision, content: [...decision.content, ...additions]} : decision;
+      return additions.length ? {...decision, content: [...content, ...additions]} : decision;
     } catch { return decision; }
   }, {prepend: true});
 }
