@@ -62,10 +62,12 @@ def overlay(root, baseline):
                 assert code.count(line) == 1
                 code = code.replace(line, '')
             (target / 'index.mjs').write_text(code)
-            shutil.copy(original / 'policy.mjs', target / 'policy.mjs')
-            shutil.copy(original / 'scoreboards.mjs', target / 'scoreboards.mjs')
-            shutil.copy(original / 'scoreboard-sources.mjs', target / 'scoreboard-sources.mjs')
-            shutil.copy(original / 'web-focus.mjs', target / 'web-focus.mjs')
+            # Resolve each helper at its real location so its transitive imports
+            # match the current plugin, including shared research-plan modules.
+            for module in original.glob('*.mjs'):
+                link = target / module.name
+                if module.name != 'index.mjs' and not link.exists():
+                    link.symlink_to(module)
             for entry in entries:
                 for plugin in entry.get('insert', []):
                     if plugin['id'] == 'qode-retrieval-policy':

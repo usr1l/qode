@@ -1,6 +1,17 @@
 # Qode: current handoff
 
-Updated 2026-11-19. Verify Git and live service state before relying on observations.
+Updated 2026-11-24. Verify Git and live service state before relying on observations.
+
+## Saved tool results, 2026-11-24
+
+Both chat surfaces install the native spill policy once, with the 2,048-token
+preview configured by Qode. Earlier compositions also mounted the stock
+12,500-token policy. A large source could then expose two paths, including one
+whose file contained the first preview and its notice. Headless and Standard
+web tests using a scripted model reopened the single path with native read,
+verified its complete formatted contents against the original digest, and
+retained source-focus excerpts. A public RFC 9110 control and candidate fetch
+returned the same 86,734-byte native render.
 
 ## Saved report sections, 2026-11-19
 
