@@ -1,7 +1,9 @@
 """Opt-in web focus checks use a pinned runtime, fake model and owned workspace."""
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
@@ -29,7 +31,8 @@ def overlay(config, *args, **kwargs):
     return launch_patch(config, *args, **kwargs) + [
         {'id': 'web', 'config': {'fetchProvider': 'qode-fixture-web-focus'}},
         {'insert': [{'id': 'fixture-web-focus', 'name': str(ROOT / 'tests/fixtures/web_focus.mjs'),
-                     'config': {'url': SOURCE, 'tableUrl': TABLE_SOURCE, 'sectionsUrl': SECTIONS_SOURCE, 'fact': FACT}}]},
+                     'config': {'url': SOURCE, 'tableUrl': TABLE_SOURCE, 'sectionsUrl': SECTIONS_SOURCE, 'fact': FACT,
+                                'digests': str(Path(config.state_dir) / 'web-focus-digests')}}]},
     ]
 
 
@@ -51,7 +54,17 @@ class WebFocusTests(unittest.TestCase):
         fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
-        fixture.responses = [[('web_fetch', {'url': SOURCE})]]
+        class FetchThenRead:
+            def pop(self, _):
+                if len(fixture.requests) == 1:
+                    return [('web_fetch', {'url': SOURCE})]
+                if len(fixture.requests) == 2:
+                    text = fixture.requests[-1]['messages'][-1]['content']
+                    locator = re.search(r'Full formatted result stored at: (.*?)\. Use read', text)
+                    if locator:
+                        return [('read', {'file_path': locator[1], 'offset': 1, 'limit': 4})]
+
+        fixture.responses = FetchThenRead()
         if web:
             launch_standard_web(fixture.root, [PROMPT], worker=__file__)
         else:
@@ -59,9 +72,19 @@ class WebFocusTests(unittest.TestCase):
                 session = fixture.run_turn(prompt=PROMPT)
                 fixture.responses = [[('web_fetch', {'url': SOURCE})]]
                 fixture.run_turn(session, prompt='Who wrote Macbeth?')
-        self.assertEqual(len(fixture.requests), 2 if web else 4)
+        self.assertEqual(len(fixture.requests), 3 if web else 5)
+        reopened = fixture.requests[2]['messages'][-1]['content']
+        self.assertIn('1: Fetched ' + SOURCE + ' (HTTP 200)', reopened)
         text = next(message['content'] for message in fixture.requests[1]['messages'] if message['role'] == 'tool')
-        self.assertIn('Full formatted result stored at:', text)
+        locators = re.findall(r'Full formatted result stored at: ([^\r\n]+?)\. Use read', text)
+        self.assertEqual(len(locators), 1)
+        path = Path(locators[0])
+        self.assertTrue(path.is_absolute() and path.parent.parent.name.startswith('dsh-spill-'))
+        saved = path.read_bytes()
+        digest = (Path(fixture.config.state_dir) / 'web-focus-digests').read_text().splitlines()[0]
+        self.assertEqual(hashlib.sha256(saved).hexdigest(), digest)
+        self.assertIn(FACT.encode(), saved)
+        self.assertNotIn(b'Full formatted result stored at:', saved)
         before, after = text.split(FOCUS, 1)
         self.assertNotIn(FACT, before)
         self.assertNotIn('/research/method', before)

@@ -260,8 +260,8 @@ remaining question or whether to answer with what it has verified. Native
 cancellation is available while a turn is running.
 
 Large tool results use DeepSeek's private spill files with a native preview capped at
-2,048 estimated tokens. The model receives the file location for targeted reading;
-native `read` pagination and tool values remain intact. Existing chat history is
+2,048 estimated tokens. Each saved result has one locator for the original
+formatted output. The native `read` tool can reopen and paginate it. Existing chat history is
 preserved. Start a new chat to retry a lookup without previously collected page
 dumps. These changes reduce repeated work; they do not increase model decoding speed.
 

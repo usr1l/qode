@@ -25,6 +25,17 @@ late passage after one fetch. A controlled native research-plan update also
 accepted a passage after the native renderer exhausted its input on a document
 with a short visible preview. These checks exercise tool delivery and provenance.
 
+## Saved tool results, 2026-11-24
+
+Both chat surfaces install the native spill policy once, with the 2,048-token
+preview configured by Qode. Earlier compositions also mounted the stock
+12,500-token policy. A large source could then expose two paths, including one
+whose file contained the first preview and its notice. Headless and Standard
+web tests using a scripted model reopened the single path with native read,
+verified its complete formatted contents against the original digest, and
+retained source-focus excerpts. A public RFC 9110 control and candidate fetch
+returned the same 86,734-byte native render.
+
 ## Saved report sections, 2026-11-19
 
 Compound research can expose headings, native read offsets and opening sentences

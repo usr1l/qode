@@ -1,5 +1,8 @@
 // Native fetch/render/retain runs against an owned and deterministic source.
-export const inject = ['web'];
+import {createHash} from 'node:crypto';
+import {appendFileSync} from 'node:fs';
+
+export const inject = ['web', 'tools'];
 export function apply(ctx, config) {
   ctx.web.registerFetchProvider({id: 'qode-fixture-web-focus', available: () => true,
     async fetch(request, signal) {
@@ -27,12 +30,20 @@ export function apply(ctx, config) {
         return {url: request.url, statusCode: 200, truncated: true, body: {kind: 'html', content}};
       }
       if (request.url !== config.url) throw new Error('Unexpected fixture URL');
-      const content = '<title>Public archive</title><main><p>' + padding + '</p>'
+      // Both native spill thresholds would be crossed if mounted together.
+      const content = '<title>Public archive</title><main><p>' + padding.repeat(3) + '</p>'
         + '<p>' + config.fact + '</p><h2><a href="/research/method">Records and methodology</a></h2>'
         + '<p>Calibration constants and traceable baseline measurement criteria are described here.</p>'
         + '<script>CALIBRATION_SCRIPT_MARKER</script>'
-        + '<p>' + padding + '</p></main>';
+        + '<p>' + padding.repeat(3) + '</p></main>';
       return {url: request.url, statusCode: 200, truncated: false, body: {kind: 'html', content}};
     },
+  });
+  ctx.on('tools/post-execute', (exec, result, next) => {
+    if (exec.name === 'web_fetch' && exec.arguments.url === config.url && !result.isError) {
+      const canonical = result.content[0].text;
+      appendFileSync(config.digests, createHash('sha256').update(canonical).digest('hex') + '\n');
+    }
+    return next();
   });
 }

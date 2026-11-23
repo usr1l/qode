@@ -71,6 +71,9 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
     entries.append({'insert': [{'id': 'qode-task-progress',
         'name': str(root / 'scripts/deepseek_runtime/task-progress/index.mjs'),
         'config': {'web': web, 'terminalEvents': terminal_events, 'endpoint': endpoint}}]})
+    # The shared Qode retrieval plugin mounts this same native policy with a
+    # 2,048-token preview. Stacking both policies saves a preview of a preview.
+    entries.append({'id': 'spill-policy', 'disabled': True})
     entries.append({'insert': [{'id': 'qode-retrieval-policy',
         'name': str(root / 'scripts/deepseek_runtime/retrieval-policy/index.mjs'),
         'config': {'runtimePackage': preferences['runtimePackage']}}]})
