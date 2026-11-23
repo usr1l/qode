@@ -59,6 +59,41 @@ class SearchResultsTests(unittest.TestCase):
         for value in [0, 21, True, '2']:
             with self.assertRaises(ValueError): parse_search_results(feed(), value)
 
+    def test_site_filter_precedes_limit_and_checks_host_and_path_boundaries(self):
+        matches = ['https://www.EXAMPLE.test/Press?year=2024', 'https://example.test/Press/release']
+        others = ['https://notexample.test/Press', 'https://example.test.other.test/Press',
+                  'https://other.test/?url=https://example.test/Press', 'https://example.test/Presses',
+                  'https://example.test/press', 'https://example.test/Press/%2e%2e/home',
+                  'https://example.test/Press%2frelease', 'https://example.test/Press/%2f../home',
+                  r'https://other.test\sub.example.test/Press', 'https://example.test/home#/Press']
+        urls = others + [matches[0], matches[0], matches[1]]
+        for parser, body in [(parse_search_results, feed(*(f'<link>{url}</link>' for url in urls))),
+                             (parse_purili_results, json.dumps({'results': [{'url': url} for url in urls]}))]:
+            with self.subTest(parser=parser.__name__):
+                query = '"press release" SITE:Example.Test/Press/'
+                result = parser(body, 2, query)
+                self.assertEqual([s['url'] for s in result['sources']], matches)
+                self.assertFalse(result['truncated'])
+                result = parser(body, 1, query)
+                self.assertEqual([s['url'] for s in result['sources']], matches[:1])
+                self.assertTrue(result['truncated'])
+                empty = parser(body, 1, 'site:absent.test/records release')
+                self.assertEqual(empty['sources'], [])
+                self.assertFalse(empty['truncated'])
+                self.assertIn('no links matching site:absent.test/records in this response', empty['content'])
+
+    def test_ambiguous_site_syntax_preserves_provider_results(self):
+        data = feed('<link>https://other.test/a</link>')
+        ordinary = parse_search_results(data)
+        self.assertEqual(parse_search_results(data, query='site:or.example.test/or press')['sources'], [])
+        for query in ['-site:example.test', 'not site:example.test', '- site:example.test',
+                      '"a site:example.test b"', "'a site:example.test b'", 'site:example.test"extra"',
+                      'site:example.test site:second.test', 'site:example.test OR newspaper',
+                      'site:example.test | newspaper', '(site:example.test) news',
+                      'site:example.test/../news', 'site:*.example.test', 'site:example.test/news?tag=a']:
+            with self.subTest(query=query):
+                self.assertEqual(parse_search_results(data, query=query), ordinary)
+
     def test_purili_keeps_provider_order_for_valid_unique_public_links(self):
         rows = [
             {'url': 'https://example.test/a', 'title': 'An <b>article</b>',
@@ -158,3 +193,12 @@ class NativeWebSearchTests(unittest.TestCase):
         result = json.dumps(f.requests[1]['messages'])
         self.assertIn('PURILI_SOURCE_FIXTURE', result)
         self.assertNotIn('SEARCH_SOURCE_FIXTURE', result)
+
+    def test_mixed_site_queries_keep_scoped_gap_and_matching_source_in_native_tool_result(self):
+        f = self.fixture
+        f.responses = [[('web_search', {'queries': ['site:missing.test schedule', 'site:example.test schedule']})]]
+        with patch('test_tool_discovery.launch_patch', side_effect=self.overlay):
+            f.run_turn()
+        result = '\n'.join(message['content'] for message in f.requests[1]['messages'] if message['role'] == 'tool')
+        self.assertIn('no links matching site:missing.test in this response', result)
+        self.assertIn('SEARCH_SOURCE_FIXTURE', result)

@@ -17,7 +17,8 @@ if __name__ == '__main__':
         parser = parsers.get(request.get('provider', 'bing-rss'))
         if parser is None:
             raise ValueError('Unsupported search provider')
-        print(json.dumps(parser(request['feed'], request.get('maximum', 10)), ensure_ascii=False))
+        print(json.dumps(parser(request['feed'], request.get('maximum', 10), request.get('query', '')),
+                         ensure_ascii=False))
     except Exception as error:
         print(json.dumps({'error': str(error)}))
         sys.exit(1)

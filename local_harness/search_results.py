@@ -4,10 +4,13 @@ from email.utils import parsedate_to_datetime
 from html import unescape
 from html.parser import HTMLParser
 import json
-from urllib.parse import urlsplit
+import re
+from urllib.parse import unquote, urlsplit
 import xml.etree.ElementTree as ET
 
 MAX_FEED_BYTES = 524288
+_LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+_SITE = re.compile(rf'site:((?:{_LABEL}\.)+{_LABEL})((?:/[a-z0-9._~-]+)*/?)', re.I | re.ASCII)
 
 
 class _Text(HTMLParser):
@@ -42,18 +45,60 @@ def _validate_input(feed, maximum):
         raise ValueError('Search result limit must be from 1 through 20')
 
 
-def _valid_url(url):
+def _single_site(query):
+    # Quoted phrases are terms. Leave boolean expressions and unusual site syntax to the provider.
+    terms = re.sub(r'''"[^"]*"|(?<!\w)'[^']*'(?!\w)''', '#', query)
+    if terms.lower().count('site:') != 1 or any(char in terms for char in '"\\|()'):
+        return None
+    tokens = terms.split()
+    if any(term.upper() in ('OR', 'NOT', '-') or term.startswith("'") for term in tokens):
+        return None
+    for term in tokens:
+        scope = _SITE.fullmatch(term)
+        if scope:
+            host, path = scope.groups()
+            if len(host) <= 253 and not {'.', '..'}.intersection(path.split('/')):
+                return host.lower(), path.rstrip('/')
+    return None
+
+
+def _valid_url(url, site):
     try:
         parsed = urlsplit(url)
-        return (parsed.scheme in ('http', 'https') and parsed.hostname and parsed.username is None
-                and parsed.password is None and len(url) <= 2048
-                and not any(ord(char) < 33 or ord(char) == 127 for char in url))
+        host = parsed.hostname
+        if (parsed.scheme not in ('http', 'https') or not host or parsed.username is not None
+                or parsed.password is not None or len(url) > 2048
+                or any(ord(char) < 33 or ord(char) == 127 for char in url)):
+            return False
+        if not site:
+            return True
+        domain, prefix = site
+        host = host.removesuffix('.')
+        if ('\\' in parsed.netloc or '%' in parsed.netloc
+                or (host != domain and not host.endswith('.' + domain))):
+            return False
+        if not prefix:
+            return True
+        # Ambiguous separators and dot segments can resolve outside the displayed directory.
+        if (re.search(r'\\|%(?:2f|5c|25)', parsed.path, re.I)
+                or {'.', '..'}.intersection(unquote(parsed.path).split('/'))):
+            return False
+        return parsed.path == prefix or parsed.path.startswith(prefix + '/')
     except ValueError:
         return False
 
 
-def parse_search_results(feed, maximum=10):
+def _search_page(sources, maximum, site):
+    page = {'sources': sources[:maximum], 'truncated': len(sources) > maximum}
+    if site and not sources:
+        page['content'] = (f'The search provider returned no links matching site:{site[0]}{site[1]} '
+                           'in this response. Try another query or navigate from the publisher.')
+    return page
+
+
+def parse_search_results(feed, maximum=10, query=''):
     _validate_input(feed, maximum)
+    site = _single_site(query)
     if '<!DOCTYPE' in feed.upper() or '<!ENTITY' in feed.upper():
         raise ValueError('Search feed contains an unsupported XML declaration')
     try:
@@ -66,7 +111,7 @@ def parse_search_results(feed, maximum=10):
     sources, seen = [], set()
     for item in channel.findall('item'):
         url = (item.findtext('link') or '').strip()
-        if url in seen or not _valid_url(url):
+        if url in seen or not _valid_url(url, site):
             continue
         seen.add(url)
         source = {'url': url, 'title': _text(item.findtext('title'), 240),
@@ -78,11 +123,12 @@ def parse_search_results(feed, maximum=10):
         except (ValueError, TypeError, OverflowError):
             pass
         sources.append(source)
-    return {'sources': sources[:maximum], 'truncated': len(sources) > maximum}
+    return _search_page(sources, maximum, site)
 
 
-def parse_purili_results(feed, maximum=10):
+def parse_purili_results(feed, maximum=10, query=''):
     _validate_input(feed, maximum)
+    site = _single_site(query)
     try:
         page = json.loads(feed)
     except (ValueError, RecursionError) as error:
@@ -94,7 +140,7 @@ def parse_purili_results(feed, maximum=10):
         if not isinstance(item, dict) or not isinstance(item.get('url'), str):
             continue
         url = item['url'].strip()
-        if url in seen or not _valid_url(url):
+        if url in seen or not _valid_url(url, site):
             continue
         if len(sources) == maximum:
             return {'sources': sources, 'truncated': True}
@@ -105,4 +151,4 @@ def parse_purili_results(feed, maximum=10):
                 source[key] = _text(text, limit)
         seen.add(url)
         sources.append(source)
-    return {'sources': sources, 'truncated': False}
+    return _search_page(sources, maximum, site)

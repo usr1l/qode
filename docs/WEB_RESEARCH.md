@@ -56,6 +56,14 @@ titles capped at 240 characters and snippets at 1,600. The parser removes HTML
 markup from titles and snippets. Parser workers have a five-second timeout and
 are joined on shutdown.
 
+For a single positive `site:host` or `site:host/path` term, the adapter checks
+each URL before applying the result limit. It accepts the domain and its
+subdomains, with an exact path or a descendant. Paths are case-sensitive.
+Directory names use letters, digits, dots, hyphens, underscores or tildes.
+The provider handles quoted operators, negation, alternatives, multiple sites
+and other complex syntax. When a scoped response contains no matching links,
+the tool reports that gap so the agent can try another route to the publisher.
+
 Qode gives the agent feedback when a retrieval repeats a request, returns the
 same set of search links, or follows another failed or empty retrieval. The
 feedback accompanies the tool result and leaves the next action to the agent.

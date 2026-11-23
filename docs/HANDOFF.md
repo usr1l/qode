@@ -1,6 +1,16 @@
 # Qode: current handoff
 
-Updated 2026-11-19. Verify Git and live service state before relying on observations.
+Updated 2026-11-24. Verify Git and live service state before relying on observations.
+
+## Publisher-scoped search candidate, 2026-11-24
+
+The shared provider adapter checks simple positive site operators before it
+caps search results. A controlled native search carried an empty-scope message
+and another query's valid result into the next model request. A replay of three
+topics with each provider kept all 60 unscoped links in order. It removed 30
+out-of-scope Bing RSS links and reported the three already empty Purili
+responses. This measures source filtering. End-to-end answer quality needs a
+separate trial.
 
 ## Saved report sections, 2026-11-19
 

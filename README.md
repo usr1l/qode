@@ -238,7 +238,9 @@ then `qode web` when idle. See the [clock verification](docs/benchmarks/time-con
 Qode uses text search and page fetching for ordinary internet lookups. Search
 defaults to Bing RSS. To try Purili, set `web_search_provider` to `purili` or
 start Qode with `LOCAL_HARNESS_WEB_SEARCH_PROVIDER=purili`. Both use anonymous
-HTTP without opening browser tabs.
+HTTP without opening browser tabs. For a single positive `site:host` or
+`site:host/path` query, Qode returns links within that host and path and reports
+when the provider supplied no matching links.
 Interactive browsing remains available for clicks, forms, sign-in, screenshots
 and pages that need JavaScript. Search feeds can fail or return limited results;
 Qode reports that without automatically switching providers or opening a browser.

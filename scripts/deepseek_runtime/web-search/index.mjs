@@ -9,7 +9,7 @@ export function apply(ctx, config) {
   const endpoint = purili ? 'https://puri.li/api/search' : 'https://www.bing.com/search';
   const children = new Set();
   let closed = false;
-  function parse(feed, maximum, signal) {
+  function parse(feed, maximum, query, signal) {
     signal?.throwIfAborted();
     if (closed) throw new Error('Web search is shutting down');
     if (children.size >= 8) throw new Error('Search parser is busy; wait for the current searches to finish');
@@ -39,7 +39,7 @@ export function apply(ctx, config) {
           resolve(result);
         } catch (error) { reject(error); }
       });
-      child.stdin.end(JSON.stringify({feed, maximum, provider}));
+      child.stdin.end(JSON.stringify({feed, maximum, provider, query}));
     });
   }
   ctx.web.registerSearchProvider({id: 'qode-' + provider, available: () => !closed,
@@ -51,12 +51,13 @@ export function apply(ctx, config) {
       const url = new URL(endpoint);
       if (purili) url.searchParams.set('page', '1');
       else url.searchParams.set('format', 'rss');
-      url.searchParams.set('q', request.query.trim());
+      const query = request.query.trim();
+      url.searchParams.set('q', query);
       const result = await ctx.web.fetch({url: url.href}, signal);
       if (result.statusCode !== 200) throw new Error('Search engine returned HTTP ' + result.statusCode);
       if (result.truncated || typeof result.body?.content !== 'string'
           || Buffer.byteLength(result.body.content) > 524288) throw new Error('Search feed exceeds its size limit');
-      return parse(result.body.content, Math.min(request.maxResults ?? 10, 20), signal);
+      return parse(result.body.content, Math.min(request.maxResults ?? 10, 20), query, signal);
     }});
   ctx.systemPrompt.section({name: 'qode-web-research', order: 89,
     text: [
