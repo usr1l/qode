@@ -15,8 +15,11 @@ function compoundRequest(text) {
   const material = /\b(?:sources?|evidence|studies|papers?|documents?|reports?|releases?|publications?|citations?)\b/i.test(request);
   const breadth = /\b(?:each|multiple|across|comprehensive|in[- ]depth|deep|all|literature|reconcile|conflict\w*|systematic|questions)\b/i.test(request);
   const localSources = /\b(?:source files?|source code)\b/i.test(request);
+  // A direct citation request can establish research intent in a calculation
+  // or chronology. Match the directive at the beginning of its clause.
+  const citesSources = /(?:^|[.!?;,\n]|\band\b)\s*(?:please\s+)?(?:cite|link to)\b[^.!?\n]{0,72}\b(?:sources|reports|records|studies|papers|releases|statements|publications)\b/i.test(request);
   return urls.size >= 3 && (explicitResearch || review)
-    || breadth && (explicitResearch || review && material && !localSources);
+    || breadth && (explicitResearch || !localSources && (review && material || citesSources));
 }
 
 export function researchIntent(text) {

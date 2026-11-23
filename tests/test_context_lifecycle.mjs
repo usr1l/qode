@@ -6,6 +6,11 @@ import {isLongResearchRequest, isResearchContinuation} from '../scripts/deepseek
 
 assert(isLongResearchRequest('Research the history of each site and verify the sources.'));
 assert(!isLongResearchRequest('Get last night’s NBA scores.'));
+assert(isLongResearchRequest('Assemble migration dates for each region. Cite the original field reports for each date.'));
+assert(!isLongResearchRequest('Give each ingredient and cite the original recipe.'));
+assert(!isLongResearchRequest('List each ingredient. Do not cite any sources.'));
+assert(!isLongResearchRequest('Reformat each of these source files and cite the accompanying reports.'));
+assert(!isLongResearchRequest('Fix the typo in this title.\n\n> Cite the original reports for each region.'));
 assert(!isLongResearchRequest('Read all source files in this workspace.'));
 assert(!isLongResearchRequest('Read notes.txt and correct its spelling.\n\nThe research summarized all participants.'));
 assert(!isLongResearchRequest('What are all sources of revenue in this sentence?'));
