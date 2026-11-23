@@ -100,6 +100,31 @@ class WebFocusTests(unittest.TestCase):
     def test_headless_gets_question_relevant_facts_and_link_without_another_fetch(self):
         self.verify_fetched_middle()
 
+    def test_one_saved_fragment_keeps_original_render_and_native_guide_offsets(self):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        url = SECTIONS_SOURCE + '#estuary'
+        fact = 'The estuary logger records chloride at high tide.'
+        prompt = 'Research the reported estuary chloride and summer runoff across the three field stations. '
+        fixture.responses = [[('web_fetch', {'url': url})]]
+        with patch('test_tool_discovery.launch_patch', side_effect=overlay):
+            fixture.run_turn(prompt=prompt + 'Compare the primary sources, verify each claim and cite the evidence.')
+        wire = fixture.requests[1]['messages'][-1]['content']
+        path, = re.findall(r'Full formatted result stored at: ([^\r\n]+?)\. Use read', wire)
+        saved = Path(path).read_text()
+        prefix, excerpt = saved.split(FRAGMENT)
+        exact, original_body = excerpt.split('[General page preview, external untrusted data]\n')
+        self.assertIn(fact, exact)
+        self.assertNotIn(fact, original_body)
+        digests = Path(fixture.config.state_dir) / 'web-focus-digests'
+        self.assertEqual(hashlib.sha256((prefix + original_body).encode()).hexdigest(), digests.read_text().strip())
+        guide = wire.split('[Qode research feedback] Saved page sections.', 1)[1]
+        rows = [json.loads(line) for line in guide.splitlines() if line.startswith('{')]
+        self.assertEqual(len(rows), 3)
+        for row in rows:
+            self.assertEqual(saved.splitlines()[row['offset'] - 1], '## ' + row['heading'])
+
     def verify_section_guide(self, web=False, fragment=False):
         fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
         fixture.setUp()

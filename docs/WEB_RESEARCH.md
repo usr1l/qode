@@ -107,7 +107,10 @@ page. Qode requires a complete HTTP 200 response at the requested URL and a
 unique visible target. It places up to three normalized excerpts directly
 below the native fetched URL and untrusted-content notice, ahead of the
 general preview and any saved-file links. A passage already visible in the
-first 1,024 characters needs no extra copy. The native journal records the
+first 1,024 characters needs no extra copy. When the native formatted page
+exceeds the spill budget, its single saved file starts with the same selected
+passages and preserves the complete original render. Saved section offsets
+refer to the lines in that file. The native journal records the
 excerpts separately from the page body so recall and the research checklist
 can verify their source after compaction.
 

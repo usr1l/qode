@@ -8,6 +8,13 @@ export function apply(ctx, config) {
     async fetch(request, signal) {
       signal?.throwIfAborted();
       const padding = 'Archival margin. '.repeat(1200);
+      if (request.url === config.sectionsUrl + '#estuary') {
+        const sections = ['North', 'Central', 'Coastal'].map(name => '<h2>' + name + ' field report</h2>'
+          + '<p>The ' + name + ' field site recorded stable runoff over the summer.</p>');
+        const content = '<main>' + sections.join('') + '<p>' + padding.repeat(3) + '</p><!--'
+          + 'x'.repeat(205000) + '--><section id="estuary"><p>The estuary logger records chloride at high tide.</p></section></main>';
+        return {url: request.url, statusCode: 200, truncated: false, body: {kind: 'html', content}};
+      }
       if (request.url === config.sectionsUrl + '#central') {
         const content = '<p>Native preview.</p><!--' + 'x'.repeat(205000)
           + '--><section id="central"><p>The Central field site recorded stable runoff over the summer.</p></section>';
@@ -40,7 +47,7 @@ export function apply(ctx, config) {
     },
   });
   ctx.on('tools/post-execute', (exec, result, next) => {
-    if (exec.name === 'web_fetch' && exec.arguments.url === config.url && !result.isError) {
+    if (exec.name === 'web_fetch' && [config.url, config.sectionsUrl + '#estuary'].includes(exec.arguments.url) && !result.isError) {
       const canonical = result.content[0].text;
       appendFileSync(config.digests, createHash('sha256').update(canonical).digest('hex') + '\n');
     }

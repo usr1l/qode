@@ -2,6 +2,16 @@
 
 Updated 2026-11-24. Verify Git and live service state before relying on observations.
 
+## Recoverable HTML fragment excerpts, 2026-11-24
+
+The single-spill policy now receives selected exact-fragment excerpts before
+it writes its saved file. The file retains the original formatted text and
+the native read tool can reopen the excerpts beside the fetched URL. Native
+fixtures on frozen RFC 9110 and Python HTML each returned one file and an
+8,124-character preview. Both restored source-linked evidence after fixture
+compaction. A separate field-site fixture verified three saved section line
+offsets. These checks used a scripted model.
+
 ## Exact-fragment presentation candidate, 2026-11-24
 
 A resolved HTML fragment on a spilled or renderer-limited page now places its

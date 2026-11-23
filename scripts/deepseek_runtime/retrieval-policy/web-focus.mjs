@@ -328,12 +328,18 @@ export function focusPage(createDocument, page, question, retained, requestedUrl
   if (text.length <= MAX_APPEND) return text;
 }
 
-export function applyWebFocusProjection(ctx, local, runtimePackage) {
+export function applyWebFocusProjection(ctx, local, runtimePackage, maxInlineTokens) {
   const rootRequire = createRequire(runtimePackage);
   const webRequire = createRequire(rootRequire.resolve('@deepseek-ai/dsh-tool-web/package.json'));
   const converterRequire = createRequire(webRequire.resolve('turndown'));
   const {createDocument} = converterRequire('@mixmark-io/domino');
+  const {estimateContent} = rootRequire('@deepseek-ai/dsh-token-meter/estimate');
   const questions = new WeakMap();
+  const prepared = new WeakMap();
+  const eligible = (exec, result) => exec.name === 'web_fetch' && exec.parent === undefined && local(exec.agent)
+    && exec.agent.session.header.origin !== 'subagent' && !result.isError
+    && result.value?.body?.kind === 'html' && Number.isInteger(result.value.statusCode)
+    && result.value.statusCode >= 200 && result.value.statusCode < 300;
   ctx.on('session/event', (session, event) => {
     if (event.type === 'turn/start' || event.type === 'turn/end') questions.delete(session);
     if (event.type !== 'user/message' || event.surfaceOp !== 'append' || event.data.source?.kind !== 'user') return;
@@ -344,13 +350,30 @@ export function applyWebFocusProjection(ctx, local, runtimePackage) {
     }
     questions.set(session, {question: text.slice(0, MAX_PROMPT), sections: isLongResearchRequest(text)});
   });
+  // This inner hook supplies the complete display text to the native spill policy.
+  // The unmodified canonical HTTP value and native source header stay with the call.
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next();
-    if (decision?.kind !== 'accept' || Object.hasOwn(decision, 'value')
-        || exec.name !== 'web_fetch' || exec.parent !== undefined || !local(exec.agent)
-        || exec.agent.session.header.origin === 'subagent' || result.isError
-        || result.value?.body?.kind !== 'html' || !Number.isInteger(result.value.statusCode) || result.value.statusCode < 200
-        || result.value.statusCode >= 300) return decision;
+    if (decision?.kind !== 'accept' || Object.hasOwn(decision, 'value') || Object.hasOwn(decision, 'content')
+        || !eligible(exec, result) || result.value.statusCode !== 200 || result.value.truncated !== false
+        || !elementFragment(exec.arguments?.url, result.value.url) || result.content.length !== 1) return decision;
+    const original = result.content[0];
+    const header = original?.type === 'text' && FETCH_HEADER.exec(original.text);
+    const question = questions.get(exec.agent.session)?.question;
+    if (!question?.trim() || !header || header[1] !== result.value.url
+        || original.text.includes('[HTML content omitted: unable to convert safely.]')
+        || estimateContent([original]) <= maxInlineTokens) return decision;
+    try {
+      const fragment = focusPage(createDocument, result.value, question, original.text, exec.arguments.url);
+      if (!fragment) return decision;
+      const formatted = header[0] + fragment + original.text.slice(header[0].length);
+      prepared.set(exec, {fragment, formatted});
+      return {...decision, content: [{type: 'text', text: formatted}]};
+    } catch { return decision; }
+  });
+  ctx.on('tools/post-execute', async (exec, result, next) => {
+    const decision = await next();
+    if (decision?.kind !== 'accept' || Object.hasOwn(decision, 'value') || !eligible(exec, result)) return decision;
 
     const {question, sections} = questions.get(exec.agent.session) ?? {};
     if (!question?.trim()) return decision;
@@ -365,21 +388,24 @@ export function applyWebFocusProjection(ctx, local, runtimePackage) {
     if (typeof original !== 'string' || original.includes('[HTML content omitted: unable to convert safely.]')
         || !spilled && !largeFragment) return decision;
     try {
-      const block = result.value.truncated
+      const saved = prepared.get(exec);
+      const block = saved?.fragment ?? (result.value.truncated
         ? focusFormattedTable(original, question, retained)
-        : focusPage(createDocument, result.value, question, retained, requestedUrl);
+        : focusPage(createDocument, result.value, question, retained, requestedUrl));
       const guide = spilled && sections && result.value.truncated === false && result.content.length === 1
-        ? savedWebSections(original, sentences) : undefined;
+        ? savedWebSections(saved?.formatted ?? original, sentences) : undefined;
       const appendix = text => ({type: 'text', text: '\n\n' + text});
       if (block?.startsWith(FRAGMENT)) {
         const [preview, ...rest] = content;
         const header = preview?.type === 'text' && FETCH_HEADER.exec(preview.text);
         if (header && header[1] === result.value.url) {
-          // Keep the native source locator first. Separate blocks preserve the
-          // provenance of the projected quote without copying it into a spill.
+          // Native retention coalesces text. Split only the exact prefix staged
+          // for this call so source-authored marker text cannot attest a fragment.
+          const prefix = header[0] + (saved?.fragment ?? '');
+          if (!preview.text.startsWith(prefix)) return decision;
           return {...decision, content: [
             {type: 'text', text: header[0]}, {type: 'text', text: block},
-            {type: 'text', text: preview.text.slice(header[0].length)}, ...rest,
+            {type: 'text', text: preview.text.slice(prefix.length)}, ...rest,
             ...(guide ? [appendix(guide)] : []),
           ]};
         }

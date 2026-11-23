@@ -13,13 +13,14 @@ export async function apply(ctx, config) {
   const spill = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-spill-policy')));
   // The native policy preserves full output in its private spill store and
   // changes only model-facing previews; canonical tool values remain intact.
-  spill.apply(ctx, {maxInlineTokens: 2048});
+  const maxInlineTokens = 2048;
+  spill.apply(ctx, {maxInlineTokens});
   const states = new WeakMap();
   const local = agent => agent && (agent.session.requestHeader()?.config.provider ?? agent.options.provider) === 'qode-local';
   applyWebImageProjection(ctx, local);
   applyScoreboardProjection(ctx, local);
   applyScoreboardSourceProjection(ctx, local);
-  applyWebFocusProjection(ctx, local, config.runtimePackage);
+  applyWebFocusProjection(ctx, local, config.runtimePackage, maxInlineTokens);
   ctx.on('session/event', (session, event) => {
     if (event.type !== 'turn/start') return;
     const agent = ctx.agents.get(session.id);
