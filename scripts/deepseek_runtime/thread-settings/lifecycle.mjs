@@ -7,7 +7,7 @@ export function contextPolicy(settings) {
   return {messageBudget, headroom,
     threshold: Math.min(settings.effective_context_tokens * .8, messageBudget - headroom),
     retain: Math.floor(messageBudget * .16),
-    summaryMaximum: Math.min(settings.max_output_tokens, 2048, Math.max(1, Math.floor(messageBudget / 4)))};
+    summaryMaximum: Math.min(settings.max_output_tokens, Math.max(1, Math.floor(messageBudget / 4)))};
 }
 
 export function contextSnapshot(measurement, settings, lastCompaction = null) {

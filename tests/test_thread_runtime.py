@@ -37,6 +37,7 @@ class NativeThreadSettingsTests(unittest.TestCase):
         self.requests = []
         requests = self.requests
         self.response_text = 'Remember MARKER_NATIVE. Previous work remains available in history.'
+        self.finish_reason = 'stop'
         owner = self
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
@@ -47,7 +48,7 @@ class NativeThreadSettingsTests(unittest.TestCase):
                 self.send_header('Content-Type', 'text/event-stream')
                 self.end_headers()
                 content = owner.response_text
-                for delta, finish in [({'role': 'assistant', 'content': content}, None), ({}, 'stop')]:
+                for delta, finish in [({'role': 'assistant', 'content': content}, None), ({}, owner.finish_reason)]:
                     event = {'id': 'thread-test', 'object': 'chat.completion.chunk', 'created': 1,
                              'model': data['model'], 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
                     self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
@@ -183,7 +184,7 @@ sys.exit(code)
         self.assertEqual(self.run_turn('Remember MARKER_NATIVE. ' + 'details ' * 4500), 0)
         session = next(iter(self.session_ids()))
         record = view_thread(self.config, session)
-        save_thread(self.config, session, {'context_tokens': 16384, 'max_output_tokens': 384,
+        save_thread(self.config, session, {'context_tokens': 24576, 'max_output_tokens': 4096,
                                           'temperature': .3}, record['revision'])
         self.manager.backend.models[0]['loaded_instances'] = []
         self.manager.backend.models[1]['loaded_instances'] = [instance('replacement-instance')]
@@ -193,9 +194,18 @@ sys.exit(code)
                 {'insert': [{'id': 'fixture-manual', 'name': str(ROOT / 'tests/fixtures/thread_manual.mjs'),
                              'config': {'sessionId': session}}]}]
         with patch('local_harness.deepseek_launch.launch_patch', side_effect=manual_overlay):
+            self.response_text = 'INCOMPLETE_CHECKPOINT'
+            self.finish_reason = 'length'
+            self.assertNotEqual(self.run_turn('Fixture executes the native command.', session), 0)
+            self.assertEqual(self.requests[-1]['max_tokens'], 4096)
+            self.response_text = 'Completed checkpoint with MARKER_NATIVE.'
+            self.finish_reason = 'stop'
             self.assertEqual(self.run_turn('Not submitted; fixture executes the native command.', session), 0)
         self.assertEqual(self.requests[-1]['model'], 'replacement-instance')
-        self.assertLessEqual(self.requests[-1]['max_tokens'], 384)
+        self.assertEqual(self.requests[-1]['max_tokens'], 4096)
+        retry_messages = json.dumps(self.requests[-1]['messages'])
+        self.assertIn('Remember MARKER_NATIVE. details details', retry_messages)
+        self.assertNotIn('INCOMPLETE_CHECKPOINT', retry_messages)
         self.assertEqual(self.run_turn('What marker remains?', session), 0)
         self.assertIn('<compacted-summary>', json.dumps(self.requests[-1]['messages']))
 

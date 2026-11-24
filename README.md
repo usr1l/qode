@@ -292,6 +292,9 @@ search output.
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.
 The effective budget cannot exceed the loaded model's physical context capacity.
+Compaction summaries use the chat's maximum output, capped at one quarter of
+the space left after reserving that output. A summary that hits its limit leaves
+the original history available for another attempt.
 Use `/context` to inspect usage estimates and policy, and `/compact` to explicitly
 compact older native history while idle. `/tools-reset` clears discovered tool
 groups while preserving discovery and explicit task catalogs. Active turns,

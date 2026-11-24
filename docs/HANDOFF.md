@@ -2,6 +2,16 @@
 
 Updated 2026-11-24. Verify Git and live service state before relying on observations.
 
+## Per-chat compaction summary allowance, 2026-11-24
+
+A compaction summary can now use the chat's maximum output, bounded by one
+quarter of the message budget. The previous fixed ceiling of 2,048 tokens cut
+off a native 256K research checkpoint in a chat allowing 4,096 output tokens.
+A controlled native provider verified a 4,096-token request, rejection of a
+length-limited summary, and a subsequent successful checkpoint from the original
+history. A second native test verified automatic compaction at a 512-token chat
+limit. Default test discovery passed 613 tests with 141 opt-in skips.
+
 ## Native research skill and retrieval feedback, 2026-11-24
 
 The terminal and Standard web surface the research skill through the native

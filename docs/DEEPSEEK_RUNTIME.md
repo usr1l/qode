@@ -281,6 +281,11 @@ triggering while retaining the native compaction implementation and history form
 Native manual compaction delegates through the same scoped conversation policy,
 using the current loaded model and preserving native maintenance, cancellation
 and history ownership. A scoped marker prevents recursive delegation.
+Both paths budget the checkpoint response using the chat's maximum output
+and one quarter of its remaining message budget, whichever is smaller, with
+a one-token minimum. Provider reasoning and visible checkpoint text share this
+output allowance. Native compaction rejects a length-limited response before
+replacing the selected history.
 
 The per-chat settings plugin snapshots reasoning with the other generation
 settings. LM Studio capabilities come from the exact loaded descriptor. The
