@@ -38,7 +38,7 @@ class NativeThreadSettingsTests(unittest.TestCase):
         requests = self.requests
         self.response_text = 'Remember MARKER_NATIVE. Previous work remains available in history.'
         self.finish_reason = 'stop'
-        self.next_read = None
+        self.tool_calls = []
         self.next_http_error = None
         owner = self
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -59,10 +59,10 @@ class NativeThreadSettingsTests(unittest.TestCase):
                 self.end_headers()
                 delta = {'role': 'assistant', 'content': owner.response_text}
                 reason = owner.finish_reason
-                if owner.next_read:
-                    delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'recall_archive',
-                        'type': 'function', 'function': {'name': 'read', 'arguments': json.dumps(owner.next_read)}}]}
-                    owner.next_read = None
+                if owner.tool_calls:
+                    name, arguments = owner.tool_calls.pop(0)
+                    delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': f'recall-{len(requests)}',
+                        'type': 'function', 'function': {'name': name, 'arguments': json.dumps(arguments)}}]}
                     reason = 'tool_calls'
                 for delta, finish in [(delta, None), ({}, reason)]:
                     event = {'id': 'thread-test', 'object': 'chat.completion.chunk', 'created': 1,
@@ -211,6 +211,37 @@ sys.exit(code)
         self.assertEqual(self.run_turn('Continue after the source overflow.', session), 0)
         self.assertIn('checkpoint-sources.jsonl', json.dumps(self.requests[-1]['messages']))
 
+    def test_empty_summary_recovers_and_later_checkpoint_preserves_archive_discovery(self):
+        marker = 'ORIGINAL_BEFORE_EMPTY_SUMMARY'
+        self.assertEqual(self.run_turn(marker + ' ' + 'data ' * 4500), 0)
+        session = next(iter(self.session_ids()))
+        self.response_text = ''
+        self.assertTrue(self.compact_with_control(session)['result']['last_compaction']['durable_progress'])
+        archive, = (Path(self.config.state_dir) / 'deepseek/compaction-sources').rglob('*.jsonl')
+        partial = archive.with_name('dea0dea0dea0-checkpoint-sources.jsonl.pending')
+        partial.write_text('Simulate an interrupted write.')
+
+        self.response_text = 'Ready to continue.'
+        self.assertEqual(self.run_turn('Another source. ' + 'new details ' * 2200, session), 0)
+        self.response_text = 'Reviewed the newer source.'
+        self.assertTrue(self.compact_with_control(session)['result']['last_compaction']['durable_progress'])
+
+        self.tool_calls = [
+            ('glob', {'path': str(archive.parent), 'pattern': '*-checkpoint-sources.jsonl'}),
+            ('read', {'file_path': str(archive), 'offset': 1, 'limit': 2}),
+        ]
+        first = len(self.requests)
+        self.assertEqual(self.run_turn('Find the original source and resume.', session), 0)
+        replay = json.dumps(self.requests[first]['messages'])
+        self.assertIn('Reviewed the newer source.', replay)
+        self.assertIn(str(archive.parent), replay)
+        self.assertNotIn(marker, replay)
+        glob_result, = [m['content'] for m in self.requests[first + 1]['messages'] if m['role'] == 'tool']
+        self.assertIn(archive.name, glob_result)
+        self.assertNotIn(partial.name, glob_result)
+        self.assertTrue(any(marker in str(m['content']) for m in self.requests[-1]['messages'] if m['role'] == 'tool'))
+        self.assertFalse(self.tool_calls)
+
     def test_nonshrinking_summary_uses_original_once_and_preserves_transport_failure(self):
         self.assertEqual(self.run_turn('INITIAL_SOURCE ' + 'data ' * 2200), 0)
         session = next(iter(self.session_ids()))
@@ -273,7 +304,7 @@ sys.exit(code)
         self.assertEqual(len(archives), 1)
         self.response_text = 'Resumed.'
         self.finish_reason = 'stop'
-        self.next_read = {'file_path': str(archives[0]), 'offset': 1, 'limit': 2}
+        self.tool_calls = [('read', {'file_path': str(archives[0]), 'offset': 1, 'limit': 2})]
         self.assertEqual(self.run_turn('Check the original source lines for the earlier marker.', session), 0)
         returned = [m.get('content', '') for m in self.requests[-1]['messages'] if m['role'] == 'tool']
         self.assertTrue(any('MARKER_NATIVE' in str(x) for x in returned), returned)

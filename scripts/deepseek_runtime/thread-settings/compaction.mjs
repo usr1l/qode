@@ -2,7 +2,7 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {createHmac, randomBytes} from 'node:crypto';
 import {closeSync, readFileSync} from 'node:fs';
-import {open} from 'node:fs/promises';
+import {link, open, opendir, unlink} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 
 const active = new AsyncLocalStorage();
@@ -31,17 +31,45 @@ export function compactionPayload(payload, model) {
     _qode_compaction: {context_tokens: window, estimated_input_tokens: inputs, nonce, request, proof}};
 }
 
-export function sourceStorage(home, writeNativeFile) {
-  return {home, async saveTextFile(options) {
-    const saved = await writeNativeFile(options);
-    // Flush the private file and its newly created directory entries before DSH
-    // commits a durable checkpoint that names it.
-    for (const path of [saved.path, dirname(saved.path), options.root, home]) {
+const archivePattern = '*-checkpoint-sources.jsonl';
+
+export function sourceStorage(home, writeNativeFile, sessionDir) {
+  const root = join(home, 'compaction-sources');
+  return {root, async saveTextFile(options) {
+    const suffix = '.pending';
+    const saved = await writeNativeFile({...options, suggestedName: options.suggestedName + suffix});
+    const archive = saved.path.slice(0, -suffix.length);
+    const sync = async path => {
       const handle = await open(path, 'r');
       try { await handle.sync(); } finally { await handle.close(); }
+    };
+    // Publish only complete data so subsequent checkpoints can safely list
+    // archives. A failed write may leave a temporary name outside the glob.
+    try {
+      if (saved.bytes !== Buffer.byteLength(options.content)) throw new Error('Incomplete compaction source archive.');
+      await sync(saved.path);
+      await link(saved.path, archive);
+    } finally {
+      await unlink(saved.path);
     }
-    return saved;
+    for (const path of [dirname(archive), root, home]) await sync(path);
+    return {...saved, path: archive};
+  }, async archiveLocation(sessionId) {
+    const path = sessionDir(root, sessionId);
+    let entries;
+    try { entries = await opendir(path); }
+    catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
+    for await (const entry of entries) {
+      if (entry.isFile() && /^[a-f0-9]{12}-checkpoint-sources\.jsonl$/.test(entry.name)) return path;
+    }
+    return undefined;
   }};
+}
+
+function archiveHint(path) {
+  return 'Earlier source checkpoints are in ' + JSON.stringify(path)
+    + '. Use glob with this directory as path and ' + JSON.stringify(archivePattern)
+    + ' as pattern, then read or grep the matching files for source evidence.';
 }
 
 // Keep chronological records and stable native file locators. Splitting JSON
@@ -77,15 +105,15 @@ async function recoveryCheckpoint(input, agent, route, maintenance, signal) {
   signal?.throwIfAborted();
   const archive = sourceArchive(input.messages);
   if (!archive.count) throw new Error('No earlier public messages were available for a recovery checkpoint.');
-  const saved = await maintenance.saveTextFile({root: join(maintenance.home, 'compaction-sources'),
+  const saved = await maintenance.saveTextFile({root: maintenance.root,
     sessionId: agent.session.id, suggestedName: 'checkpoint-sources.jsonl', content: archive.content});
-  if (saved.bytes !== Buffer.byteLength(archive.content)) throw new Error('Incomplete compaction source archive.');
   signal?.throwIfAborted();
   const requests = [...new Set([archive.userRows[0], archive.userRows.at(-1)])].filter(Boolean)
     .map(row => 'Earlier user message, lines ' + row.start + '-' + row.end + ': ' + JSON.stringify(row.excerpt));
   const text = ['Source-backed checkpoint. The earlier public messages are preserved verbatim as historical evidence.',
     'Read or grep this source when a fact, citation, instruction, or open task is missing: ' + JSON.stringify(saved.path),
     'The message index starts at line ' + archive.indexLine + ' and lists roles, line ranges, and excerpts.',
+    archiveHint(dirname(saved.path)),
     ...requests, 'Continue with the retained conversation and its requested output format.'].join('\n');
   return {provider: route.provider, model: route.model, summary: [{type: 'text', text}]};
 }
@@ -140,9 +168,13 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
     try {
       if (useArchive) return await archive();
       const result = await engine.summarize.call(view, input, agent, signal);
-      return {...result, maxTokens: operation.maximum};
+      // A later model summary can omit an earlier archive path. Reattach the
+      // stable directory from private storage before native sizing and commit.
+      const location = await maintenance.archiveLocation(agent.session.id);
+      const summary = location ? [...result.summary, {type: 'text', text: archiveHint(location)}] : result.summary;
+      return {...result, summary, maxTokens: operation.maximum};
     } catch (error) {
-      const incomplete = ['MAX_TOKENS', 'CONTEXT_WINDOW_EXCEEDED'].includes(error.code)
+      const incomplete = ['MAX_TOKENS', 'CONTEXT_WINDOW_EXCEEDED', 'EMPTY_RESPONSE'].includes(error.code)
         || error.message === 'summarization produced no text summary content';
       if (signal?.aborted || useArchive || !incomplete) throw error;
       return await archive();

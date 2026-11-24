@@ -14,6 +14,11 @@ Default discovery ran 617 tests with 144 opt-in skips and zero failures. Seven
 controlled native checks passed, including repeated compactions at 8K, 128K and
 256K. A Standard web session admitted a 28,214-token maintenance request with
 a 4,096-token chat reply limit. These checks used a controlled model provider.
+The follow-up verified that an empty response recovers through the same archive
+path. A second summary deliberately omitted the original locator. After a fresh
+native process reopened the chat, native glob found the archive, excluded an
+interrupted write, and native read returned the original evidence. All 11
+thread-runtime tests passed using the installed runtime and a controlled provider.
 The previous per-chat summary allowance below describes the preceding revision.
 
 ## Per-chat compaction summary allowance, 2026-11-24

@@ -16,7 +16,7 @@ const saved = {context_tokens: 8192, max_output_tokens: 1024, temperature: .2};
       for await (const _part of this.ctx.llm.stream({...input, purpose: 'compaction', provider: 'qode-local', model: 'fixture'})) {}
       return {summary: [{type: 'text', text: 'Done'}]};
     }};
-  const maintenance = {home: '/private', async saveTextFile(opts) {
+  const maintenance = {root: '/private', async archiveLocation() {}, async saveTextFile(opts) {
     archives.push(opts.content);
     return {path: '/private/source.jsonl', bytes: Buffer.byteLength(opts.content)};
   }};

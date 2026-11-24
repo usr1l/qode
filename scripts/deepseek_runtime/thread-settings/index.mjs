@@ -66,8 +66,8 @@ export function bridgeClient(config) {
 export async function apply(ctx, config) {
   const require = createRequire(config.runtimePackage ?? process.env.QODE_DSH_PACKAGE);
   initializeCompactionChannel();
-  const {saveTextFile} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-spill-local')));
-  const maintenance = sourceStorage(process.env.DSH_HOME, saveTextFile);
+  const {saveTextFile, sessionDir} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-spill-local')));
+  const maintenance = sourceStorage(process.env.DSH_HOME, saveTextFile, sessionDir);
   const {BasicCompactionEngine} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-compaction-basic')));
   const {isAgentLoopRequest} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
   const bridge = bridgeClient(config);

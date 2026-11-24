@@ -303,10 +303,13 @@ or the summary ends at its output limit or has no text, Qode writes the
 selected user, assistant-visible and tool content to a native private source
 file. A completed summary that fails DSH's shrink check gets one attempt using
 this same archival method. Files under the native home's `compaction-sources`
-directory use DSH's session-scoped names and 0600 permissions. Each numbered
-record has a line range in the index. A continuation can use the native read
-or grep tool under the session's existing permissions. The file and directory
-entries are synced before DSH commits the locator. Partial model output never
+directory use DSH's session-scoped names and 0600 permissions. Only complete
+files match the archive pattern. Later checkpoints retain a directory locator
+from private storage, so the model can use glob to find older archives after
+reopening. Each numbered record has a line range in the file's index. A
+continuation can use native read or grep under the session's existing
+permissions. The file and directory entries are synced before DSH commits
+the locator. Partial model output never
 becomes the checkpoint. DSH still owns shrink validation, atomic replacement,
 cancellation and replay. Transport and storage failures preserve the original
 history for a later attempt in the same session.
