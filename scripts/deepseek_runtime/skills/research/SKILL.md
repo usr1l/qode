@@ -13,6 +13,8 @@ For a lookup, go directly to the record most likely to settle it. For a broad qu
 
 Use search results to locate originals. Read the relevant passage, table, map or dated release. If a result misses, use what you learned to change the query or route. A publisher's index can resolve a broken link. A different edition can explain an apparent contradiction. Articles repeating the same original share one source.
 
+In a table or timeline, pair the value with the label, unit and qualifiers on its row. Copied PDF text can separate the labels from their column of numbers. For a local PDF, run `python3 scripts/pdf_page.py FILE PAGE` from this skill's directory to inspect the page layout when pypdf is available. If columns are still ambiguous, consult the page image or leave the value unresolved. Carry the verified association and its locator into the checkpoint.
+
 After a result, ask what material question remains and what another retrieval could establish. Continue when you have a promising route. If further work is unlikely to change the answer, give the supported findings and identify any material gap. A failed search alone establishes little about whether an event occurred.
 
 ## Carry evidence forward

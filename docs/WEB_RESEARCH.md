@@ -56,6 +56,10 @@ loaded, the skill guides the agent to preserve source locators, qualifiers
 and unresolved differences and to deliver requested data and citations in
 the final message. A user can load it explicitly with `/research`. After
 compaction the native catalog permits the agent to reload it as needed.
+For a PDF with separated table columns, the skill includes an optional
+page-layout reader for local files. It uses an installed pypdf with layout
+extraction and takes a one-based physical page number. Image-only pages need
+inspection of the original scan.
 See the [research skill](../scripts/deepseek_runtime/skills/research/SKILL.md).
 
 Native provider settings remain a separate integration boundary. DeepSeek's

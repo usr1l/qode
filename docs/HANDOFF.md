@@ -2,6 +2,13 @@
 
 Updated 2026-11-24. Verify Git and live service state before relying on observations.
 
+## Checking tabular evidence in research, 2026-11-24
+
+The research skill can use a local PDF page's layout to recover event-value
+associations. The helper preserves the text columns and explicitly reports
+when a page has no extractable text. Validate the pairing against the original
+image when OCR or row alignment is ambiguous.
+
 ## Research skill evaluation candidate, 2026-11-24
 
 The native catalog description now distinguishes answerable excerpts from
