@@ -230,6 +230,9 @@ Both interfaces supply a clock reading when preparing each local-model turn:
 date, weekday, time, UTC offset and timezone. Terminal chats use the system
 timezone; web chats prefer the browser's validated timezone. This uses DeepSeek's
 native time-context plugin, without tool discovery or full-access permissions.
+On a Qode-managed instance with the verified Qwen prompt template, background
+clock refreshes preserve the rendered prompt prefix. Other instances keep the
+standard clock projection.
 The reading describes preparation time, not the time the answer finishes.
 Existing interfaces need a restart to adopt this launch change. Save drafts
 first; reopen `qode`, and restart the managed web server with `qode web --stop`

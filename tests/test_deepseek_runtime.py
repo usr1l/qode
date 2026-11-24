@@ -100,6 +100,7 @@ export class Engine {
 ''',
             '@deepseek-ai/dsh-llm-pi-ai/lib/index.js':
                 'streamIdleTimeoutMs: z.number().min(Number.MIN_VALUE)\nstreamIdleTimeoutMs <= 0\n'
+                'function appendSharedHistory(message, options, messages, toolNames, onReplayDegrade) {\n}\n'
                 'headers: requestHeaders(profile.headers)\n',
             '@deepseek-ai/dsh-timeout/lib/index.js':
                 'function idleWatchdog(upstream, timeoutMs, code) {\n return timeoutMs;\n}\n',

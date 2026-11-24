@@ -101,11 +101,12 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
     return entries
 
 
-def runtime_environment(home, runtime, node):
+def runtime_environment(home, runtime, node, *, clock_context_model=None):
     return {**os.environ, 'DSH_HOME': str(home), 'DSH_TELEMETRY_DISABLED': '1',
             'DSH_BUNDLED_SKILL_DIR': bundled_skill_directory(),
             'QODE_THREAD_CONTEXT': '1',
             'QODE_TIME_CONTEXT': '1',
+            'QODE_CLOCK_CONTEXT_MODEL': clock_context_model or '',
             'QODE_RELAY_TOKEN': 'local-only',
             'QODE_DSH_PACKAGE': str(runtime / '@deepseek-ai/dsh/package.json'),
             'PATH': str(Path(node).parent) + os.pathsep + os.environ.get('PATH', '')}
@@ -258,7 +259,7 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
                         settings['sessionId'] = session_id
                     rows.extend(control_overlay(**settings))
                 atomic_write(patch, json.dumps(rows))
-                env = runtime_environment(home, runtime, node)
+                env = runtime_environment(home, runtime, node, clock_context_model=relay.catalog.clock_context_model)
                 preload = Path(__file__).resolve().parents[1] / "scripts/deepseek_runtime/network.mjs"
                 args = [node, "--import", str(preload), str(Path(executable).resolve()), "--profile", "web" if web else "headless", "--patch", str(patch)]
                 if web:

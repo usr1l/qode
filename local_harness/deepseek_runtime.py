@@ -118,6 +118,20 @@ def patch_runtime(executable, *, apply=True):
         "@deepseek-ai/dsh-llm-pi-ai/lib/index.js": [
             ('streamIdleTimeoutMs: z.number().min(Number.MIN_VALUE)', 'streamIdleTimeoutMs: z.number().min(0)'),
             ('streamIdleTimeoutMs <= 0', 'streamIdleTimeoutMs < 0'),
+            ('function appendSharedHistory(message, options, messages, toolNames, onReplayDegrade) {',
+             '''function appendSharedHistory(message, options, messages, toolNames, onReplayDegrade) {
+    // Keep each trusted clock reading visible without making it a new user query.
+    if (message.role === "user" && message.source?.kind === "time-context" && message.source.form === "snapshot"
+        && options.provider === "qode-local" && process.env.QODE_CLOCK_CONTEXT_MODEL
+        && options.model === process.env.QODE_CLOCK_CONTEXT_MODEL
+        && message.content.length > 0 && message.content.every(block => block.type === "text")) {
+        messages.push({
+            role: "user",
+            content: "<tool_response>\\nHost clock snapshot:\\n" + flattenText(message) + "\\n</tool_response>",
+            timestamp: 0
+        });
+        return true;
+    }'''),
             ('headers: requestHeaders(profile.headers)', '''...options.provider === 'qode-local' && model.api === 'openai-completions'
                         && process.env.QODE_THREAD_CONTEXT === '1'
                         ? {onPayload: (payload, model) => {

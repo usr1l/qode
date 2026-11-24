@@ -2,6 +2,20 @@
 
 Updated 2026-11-25. Verify Git and live service state before relying on observations.
 
+## Clock refresh and prompt cache, 2026-11-25
+
+The pinned adapter checks native clock provenance before projecting the reading.
+The launch catalog enables the projection for an exact Qwen Jinja template and
+its verified Qode-managed instance. The clock still publishes fresh readings
+on its native cadence, and unknown or replaced instances keep the standard
+projection. In an offline render of 25 captured requests, the old rendering
+rewrote six prefixes and the candidate preserved all 24 transitions. Controlled
+native provider tests verified a refresh after a read, ordinary user text that
+resembled a clock, an alternate template, timezone rollover and DST. An isolated
+web test retained the browser timezone. Default discovery ran 623 tests with 146
+opt-in skips and zero failures. Physical cache retention and speed with the
+changed adapter await a live comparison.
+
 ## Research skill selection candidate, 2026-11-25
 
 The shared prompt distinguishes direct answers from sufficient supplied evidence

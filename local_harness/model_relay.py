@@ -9,7 +9,7 @@ from .compaction_relay import CompactionRelay
 from .coordination import model_access
 from .http_relay import LocalHTTPRelay
 from .inference_state import InferenceReservation, reconcile_idle_inference
-from .model_catalog import HarnessModelCatalog
+from .model_catalog import HarnessModelCatalog, MANAGED_INSTANCE_ID
 from .models import ModelManager
 from .config import MAX_OUTPUT_TOKENS
 from .profile_store import refresh_profiles
@@ -58,6 +58,12 @@ class ModelRelay(LocalHTTPRelay):
                 current = shared_model_state(config, inventory)['model']
                 selected = replace(config, model=current['id']) if current else config
                 self.catalog = HarnessModelCatalog(selected, inventory)
+                if current and MANAGED_INSTANCE_ID.fullmatch(current['id']):
+                    try:
+                        snapshots = self.models.adapter.call('snapshot')
+                    except (OSError, RuntimeError, ValueError):
+                        snapshots = None
+                    self.catalog.bind_clock_context(snapshots)
         except Exception:
             if self._owns_models:
                 self.models.adapter.close()

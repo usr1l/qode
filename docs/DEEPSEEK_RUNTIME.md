@@ -143,7 +143,12 @@ clarification behavior. Rejected or cancelled pre-steps do not add a reading.
 
 Native snapshots and projections remain authoritative. Readings append to the
 conversation; earlier timestamps and the system prefix are not rewritten.
-They describe preparation time, not continuous time or response-completion time.
+The launch catalog matches the loaded SDK template hash to a Qode-managed
+instance ID. For the verified Qwen template, the adapter gives trusted
+time-context snapshots a tool-response text envelope that preserves the
+template's prior user boundary. Replacement routes and unverified templates
+keep the original projection until a new launch can verify their template.
+Each clock reading reports the time at request preparation.
 Other providers retain native refresh and missing-browser-zone behavior. Existing
 terminal and web processes need a restart after preserving drafts to adopt the
 launch flag and composition. See [clock verification](benchmarks/time-context.md)
