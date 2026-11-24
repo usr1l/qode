@@ -13,6 +13,9 @@ class StatusLineTests(unittest.TestCase):
     def test_elapsed_time_retains_minutes_hours_and_actual_outcome(self):
         self.assertEqual(elapsed_text(332.9), '5m 32s')
         self.assertEqual(elapsed_text(3602), '1h 0m 2s')
+        self.assertEqual(elapsed_text(86399.999), '23h 59m 59s')
+        self.assertEqual(elapsed_text(86400), '1d 0h 0m 0s')
+        self.assertEqual(worked_text('failed', 183845), 'Failed after 2d 3h 4m 5s')
         self.assertEqual(worked_text('completed', 332.9), 'Worked for 5m 32s')
         self.assertEqual(worked_text('interrupted', 60), 'Interrupted after 1m 0s')
         self.assertEqual(worked_text('unverified', 3), 'Completion unverified after 3s')

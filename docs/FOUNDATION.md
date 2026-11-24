@@ -9,9 +9,9 @@ existing per-chat `/effort` and Chat settings implementation.
 Terminal Details (F2) includes the latest turn's numerical diagnostics.
 `/diagnostics` displays them directly; `/export-diagnostics FILE` creates an
 explicit private JSON export and refuses to replace an existing file. The
-authenticated web conversation has **Performance details** and an export button.
-It polls only while expanded. Collection stays bounded and process-local;
-ordinary turns do not write diagnostic reports or a second history store.
+authenticated web conversation opens **Performance details** from the task
+progress row. The dialog polls for diagnostics while open and offers a JSON
+export. Ordinary collection keeps a bounded set of readings in process memory.
 
 The shared snapshot schema is `qode.diagnostics`, version 1. Python consumers use
 `local_harness.diagnostics.validate_snapshot`, `format_diagnostics` and

@@ -4,6 +4,34 @@ import {reasoningPayload, streamWithReasoningBudget} from '../scripts/deepseek_r
 
 const model = {id: 'loaded', contextWindow: 32768};
 const saved = {context_tokens: 8192, max_output_tokens: 1024, temperature: .2};
+// The reservation uses the selected summary request and tool envelope in a tight
+// logical window. With no space the native summarizer should never see a request.
+{
+  const admitted = [], archives = [];
+  const meter = {measure: () => ({totalTokens: 100, surfaceTokens: 80}),
+    estimateMessage: message => message.content[0].text.length};
+  const engine = {config: {}, ctx: {llm: {async *stream(options) { admitted.push(options); }},
+    tokenMeter: meter, get() {}, waterfall() {}},
+    async summarize(input) {
+      for await (const _part of this.ctx.llm.stream({...input, purpose: 'compaction', provider: 'qode-local', model: 'fixture'})) {}
+      return {summary: [{type: 'text', text: 'Done'}]};
+    }};
+  const maintenance = {root: '/private', async archiveLocation() {}, async saveTextFile(opts) {
+    archives.push(opts.content);
+    return {path: '/private/source.jsonl', bytes: Buffer.byteLength(opts.content)};
+  }};
+  const view = compactionView(engine, {...saved, effective_context_tokens: 128},
+    {provider: 'qode-local', model: 'fixture'}, maintenance);
+  const session = {id: 'session-test', requestHeader: () => undefined};
+  const request = n => ({messages: [{role: 'user', content: [{type: 'text', text: 'a'.repeat(n)}]}]});
+  assert.equal((await view.summarize(request(90), {session})).maxTokens, 18);
+  assert.equal(admitted[0].maxTokens, 18);
+  const recovered = await view.summarize(request(108), {session});
+  assert.match(recovered.summary[0].text, /source\.jsonl/);
+  assert.equal(admitted.length, 1);
+  assert.equal(archives.length, 1);
+}
+
 const effective = effectiveSettings(saved, {}, model);
 assert.equal(effective.effective_context_tokens, 8192);
 assert.equal(effectiveSettings(saved, {context_tokens: 65536}, model).effective_context_tokens, 32768);

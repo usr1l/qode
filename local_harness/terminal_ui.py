@@ -10,6 +10,29 @@ from .terminal_text import terminal_text
 _STYLES = {"heading": "1", "label": "1", "selected": "1;36", "muted": ""}
 
 
+def duration_ms_text(milliseconds):
+    total = max(0, int(milliseconds))
+    seconds, remainder = divmod(total, 1000)
+    if not seconds and remainder:
+        return f'{remainder}ms'
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    days, hours = divmod(hours, 24)
+    parts = []
+    if days:
+        parts.append(f'{days}d')
+    if parts or hours:
+        parts.append(f'{hours}h')
+    if parts or minutes:
+        parts.append(f'{minutes}m')
+    parts.append(f'{(seconds * 1000 + remainder) / 1000:g}s')
+    return ' '.join(parts)
+
+
+def elapsed_text(seconds):
+    return duration_ms_text(int(seconds) * 1000)
+
+
 def styled(value, role="label"):
     text = terminal_text(value)
     if (not _STYLES[role] or not sys.stdout.isatty()

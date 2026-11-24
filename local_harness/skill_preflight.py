@@ -7,7 +7,7 @@ import re
 import shutil
 import subprocess
 
-from .deepseek_runtime import runtime_root
+from .deepseek_runtime import bundled_skill_directory, runtime_root
 from .executables import DEEPSEEK_VERSION, default_deepseek_executable, linux_node
 from .terminal_text import terminal_text
 
@@ -254,7 +254,8 @@ def _filesystem_observation(config, *, name=None, workspace=None, custom_skill_d
         raise ValueError('Select at most 32 additional skill roots.')
     try:
         completed = subprocess.run([linux_node(config.model_service_node), '--max-old-space-size=128',
-            str(script), str(package)], input=json.dumps(request), capture_output=True, text=True, timeout=15)
+            str(script), str(package)], input=json.dumps(request), capture_output=True, text=True, timeout=15,
+            env={**os.environ, 'DSH_BUNDLED_SKILL_DIR': bundled_skill_directory()})
     except subprocess.TimeoutExpired as exc:
         raise ValueError('Native filesystem skill inspection timed out. No skill script or model was run.') from exc
     if completed.returncode:
@@ -268,6 +269,18 @@ def _filesystem_observation(config, *, name=None, workspace=None, custom_skill_d
     if not isinstance(observed, dict) or name is not None and observed.get('name') != name:
         raise ValueError('Native skill identity is unavailable.')
     return observed
+
+
+def user_invocable_filesystem_skill(config, name, *, workspace):
+    """Check a leading slash gesture without running prerequisites or model inference."""
+    if len(name) > 256 or not NAME.fullmatch(name):
+        return False
+    try:
+        observation = _filesystem_observation(config, name=name, workspace=workspace)
+    except (OSError, ValueError):
+        return False
+    definition = observation.get('definition')
+    return bool(definition and definition.get('invocation', {}).get('userInvocable') is True)
 
 
 def list_skills(config, *, workspace=None, custom_skill_dirs=(), limit=MAX_SKILLS):

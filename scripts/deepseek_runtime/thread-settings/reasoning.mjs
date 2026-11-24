@@ -1,3 +1,4 @@
+import {compactionPayload} from './compaction.mjs';
 import {AsyncLocalStorage} from 'node:async_hooks';
 
 const budgets = new AsyncLocalStorage();
@@ -5,6 +6,8 @@ export const reasoningPayloadKey = Symbol.for('qode.reasoningPayload');
 
 // Called by pi-ai's onPayload hook for the private local provider.
 export function reasoningPayload(payload, model) {
+  const maintenance = compactionPayload(payload, model);
+  if (maintenance) return maintenance;
   const scope = budgets.getStore();
   if (!scope) return undefined;
   if (model.provider !== 'qode-local' || model.id !== scope.model || payload.model !== scope.model)

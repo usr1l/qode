@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TerminalChatTests(unittest.TestCase):
-    def run_chat(self, entries, launch):
+    def run_chat(self, entries, launch, *, user_skill_lookup=None):
         entries = iter(entries)
         def ask(_):
             entry = next(entries)
@@ -31,7 +31,9 @@ class TerminalChatTests(unittest.TestCase):
                 raise entry
             return entry
         with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()) as output, patch(
-                'local_harness.terminal_chat.launch', side_effect=launch) as mocked, patch.dict(
+                'local_harness.terminal_chat.launch', side_effect=launch) as mocked, patch(
+                'local_harness.skill_preflight.user_invocable_filesystem_skill', side_effect=user_skill_lookup,
+                return_value=False), patch.dict(
                 os.environ, {'LOCAL_HARNESS_CONFIG': str(Path(d) / 'config.json')}):
             result = run_terminal(RuntimeConfig(state_dir=d), ask=ask)
         return result, output.getvalue(), mocked
@@ -43,6 +45,19 @@ class TerminalChatTests(unittest.TestCase):
         kwargs['output']('stdout', json.dumps({'type': 'text', 'text': 'ANSWER'}))
         kwargs['output']('stdout', json.dumps({'type': 'final', 'text': 'ANSWER'}))
         return 0
+
+    def test_user_invocable_skill_goes_to_the_native_turn_as_typed(self):
+        prompts = ['/research Compare these sources.', '/unknown skip this', '/help bad', '/exit']
+        checked = []
+        def lookup(config, name, *, workspace):
+            checked.append(name)
+            return name == 'research'
+        result, output, launch = self.run_chat(prompts, self.successful_turn, user_skill_lookup=lookup)
+        self.assertEqual(result, 0)
+        self.assertEqual(checked, ['research', 'unknown'])
+        self.assertEqual([call.kwargs['prompt'] for call in launch.call_args_list], [prompts[0]])
+        self.assertIn('Unknown command.', output)
+        self.assertIn('Usage: /help', output)
 
     def test_followups_new_and_resume_use_native_identity(self):
         result, output, launch = self.run_chat(

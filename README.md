@@ -230,6 +230,9 @@ Both interfaces supply a clock reading when preparing each local-model turn:
 date, weekday, time, UTC offset and timezone. Terminal chats use the system
 timezone; web chats prefer the browser's validated timezone. This uses DeepSeek's
 native time-context plugin, without tool discovery or full-access permissions.
+On a Qode-managed instance with the verified Qwen prompt template, background
+clock refreshes preserve the rendered prompt prefix. Other instances keep the
+standard clock projection.
 The reading describes preparation time, not the time the answer finishes.
 Existing interfaces need a restart to adopt this launch change. Save drafts
 first; reopen `qode`, and restart the managed web server with `qode web --stop`
@@ -242,12 +245,16 @@ and pages that need JavaScript. Search feeds can fail or return limited results;
 Qode reports that without automatically switching providers or opening a browser.
 See [web research](docs/WEB_RESEARCH.md) for the provider, limits and verification.
 
-Both interfaces stop a
-local-model turn after three consecutive failed or empty retrievals, reject a
-third identical retrieval, and allow at most 12 retrieval attempts per turn.
-The stop message explains the reason; a follow-up starts a new budget and retains
-the conversation. These checks cover browser search/open, web fetch/search and
-recognizable shell retrieval commands. They do not detect every possible loop.
+The terminal and Standard web agent can choose the research skill from the
+native catalog to verify claims across documents or source installments. It can
+answer directly from a sufficient supplied passage. Use `/research` followed by
+your question to request the method explicitly. Repeated or failed web retrievals
+give the model feedback. Local reads and searches also give feedback when the same
+request returns unchanged evidence or when searches within the same scope keep
+returning empty results. The model can change sources, continue searching or
+answer with the supported findings. The skill includes a local PDF page reader for
+preserving table layout when pypdf is available. See the
+[research skill](scripts/deepseek_runtime/skills/research/SKILL.md).
 
 Large tool results use DeepSeek's private spill files with a native preview capped at
 2,048 estimated tokens. The model receives the file location for targeted reading;
@@ -293,6 +300,12 @@ search output.
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.
 The effective budget cannot exceed the loaded model's physical context capacity.
+For a compaction summary, Qode subtracts the estimated size of the selected
+history, instructions and tools from the available chat context. Ordinary
+replies keep the output limit you selected. When a summary is cut short or the
+model rejects its size, the checkpoint can point to a private, indexed copy of
+the original source messages. The agent can read those records after reopening
+the chat. If the source cannot be saved, the original history remains available.
 Use `/context` to inspect usage estimates and policy, and `/compact` to explicitly
 compact older native history while idle. `/tools-reset` clears discovered tool
 groups while preserving discovery and explicit task catalogs. Active turns,
@@ -325,10 +338,12 @@ The terminal has a compact model/workspace header, a bordered conversation,
 status row and persistent message box. Speaker labels separate You and Assistant
 from System, Warning, Error and Tool activity blocks. Model loading has its own panel;
 the browser startup summary keeps its authenticated URL under F2 details. Native
-web uses the same speaker/activity distinction with smaller activity text.
+web shows model reasoning in its own rows between tool calls. With the default
+collapse timing, finishing a turn folds those rows under **Activity** and leaves
+the final answer or error visible below it. Select **Activity** to review the steps.
 Terminal font sizes follow your terminal application's settings.
 Messages and their speaker labels share one gutter. One status row combines the
-current phase, elapsed time and request/tool counts. Tool activity shows what is
+current phase and research action. Tool activity shows what is
 being searched, read or run, with full arguments under F2. After each task, a
 footer records `Worked for 5m 32s`, or identifies an interrupted/failed outcome
 with its elapsed time. The timer includes startup, approvals, tool work and cleanup.
@@ -339,13 +354,16 @@ conversation, and Ctrl+End returns to the latest output.
 Assistant text appears live as it arrives, including in `qode --plain`. The terminal
 updates one message and settles it against DeepSeek's committed response. Progress
 in both interfaces reports model waits, reasoning activity, response streaming,
-tool execution and approval waits, with request/tool counts and time since the
-last native event. Reasoning text is not added to the terminal display. Initial
-model processing can still show a wait until the provider emits an event.
-In the web app, progress sits above the message box and wraps at smaller widths;
-ended turns show their duration. Chat settings and model details stay in the
-toolbar, with compact controls when space is limited. Open the model details for
-the full status and loading instructions. Escape closes either popover while
+tool execution and approval waits. Research checkpoints show changes in source
+approach, reopened sources after a change, repeated retrieval results, and
+compaction outcomes. The model can also give a short public update alongside
+its next tool call. Initial model processing shows a wait until the provider
+emits an event. In the web app, checkpoints appear with the current activity and
+**Performance details** shows request counts and elapsed time.
+Across web and terminal chat, elapsed time
+expands from seconds to minutes, hours and days as needed. Chat settings and
+model details stay in the toolbar, with compact controls when space is limited.
+Open the model details for the full status and loading instructions. Escape closes either popover while
 preserving your message draft.
 Type a message and press Enter; follow-ups
 continue the same native DeepSeek session. Ctrl+J or Alt+Enter inserts a newline;
@@ -595,9 +613,11 @@ Native compaction and image-recovery workflows are separate from provider retrie
 
 F2 Details and `/diagnostics` show duration, model requests, first assistant text,
 reported tokens/cache, tools, approvals and compaction. The authenticated web
-conversation provides **Performance details**. `/export-diagnostics FILE` or the
-web export button creates an explicit numerical snapshot. Times use client
-monotonic clocks; busy categories overlap. Missing provider usage stays unknown,
+conversation offers **Performance details** in the task progress row. It opens a
+dialog with live readings and a JSON export button. Press Escape or select Close
+to return to the chat. The terminal command `/export-diagnostics FILE` saves the
+same numerical snapshot. Times use client monotonic clocks. Busy categories
+overlap. Missing provider usage stays unknown,
 and first output does not establish backend prefill/decode time or UI paint time.
 
 ```bash
@@ -636,13 +656,10 @@ The [live Q8 trial record](docs/benchmarks/foundation-adoption-2026-11-13.md)
 documents strict-format failures, request-cap exhaustion, compaction retention
 limits and the difference between observed speed and completed task performance.
 
-Skill preflight checks declared dependencies without invoking skill scripts or
-making model requests. Offline filesystem coverage and live native-session tool
-state are distinguished. The authenticated web skill panel uses the same checks.
-Missing, deferred, undeclared and stale/untested requirements remain explicit.
-`qode skills list`, optionally with `--session SESSION_ID`, lists the native
-winning skills and invocation controls. Listing leaves prerequisites unchecked;
-select a skill and explicitly check it. The web panel offers the same sequence.
+Use `qode skills list` to see which skills the native registry discovered and
+`qode skills check NAME` to inspect a skill's declared dependencies. Add
+`--session SESSION_ID` to inspect an idle terminal chat's tool availability.
+Pass `--report PATH` to `skills check` to include existing evaluation results.
 
 Capacity evaluation is separate from native capability evaluation. Without
 `--execute-live`, it only prints workloads and prerequisites. Explicit execution

@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from .deepseek_runtime import patch_runtime
+from .deepseek_runtime import bundled_skill_directory, patch_runtime
 from .harnesses import executable_version
 from .model_relay import ModelRelay
 from .model_selection import selected_config
@@ -74,9 +74,6 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
     entries.append({'insert': [{'id': 'qode-retrieval-policy',
         'name': str(root / 'scripts/deepseek_runtime/retrieval-policy/index.mjs'),
         'config': {'runtimePackage': preferences['runtimePackage']}}]})
-    entries.append({'insert': [{'id': 'qode-skill-preflight',
-        'name': str(root / 'scripts/deepseek_runtime/skill-preflight/index.mjs'),
-        'config': {'web': web, 'python': sys.executable, 'helper': str(root / 'scripts/skill_preflight.py')}}]})
     entries.extend([
         {'id': 'web', 'config': {'searchProvider': 'qode-bing-rss', 'fetchProvider': 'http'}},
         # Retain complete source bodies up to the native web tool's output cap.
@@ -104,22 +101,29 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
     return entries
 
 
-def runtime_environment(home, runtime, node):
+def runtime_environment(home, runtime, node, *, clock_context_model=None):
     return {**os.environ, 'DSH_HOME': str(home), 'DSH_TELEMETRY_DISABLED': '1',
+            'DSH_BUNDLED_SKILL_DIR': bundled_skill_directory(),
             'QODE_THREAD_CONTEXT': '1',
             'QODE_TIME_CONTEXT': '1',
+            'QODE_CLOCK_CONTEXT_MODEL': clock_context_model or '',
             'QODE_RELAY_TOKEN': 'local-only',
             'QODE_DSH_PACKAGE': str(runtime / '@deepseek-ai/dsh/package.json'),
             'PATH': str(Path(node).parent) + os.pathsep + os.environ.get('PATH', '')}
 
 
-def run_child(arguments, environment, *, output=None, workspace=None, control=None, timeout=None):
+def run_child(arguments, environment, *, output=None, workspace=None, control=None, timeout=None, compaction_fd=None):
     """Own a child process group, forward interruption, and wait before relay cleanup."""
     pipes = {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
              "stderr": subprocess.PIPE} if output is not None else {}
+    environment = dict(environment)
+    environment.pop('QODE_COMPACTION_FD', None)
     if control is not None:
         environment = {**environment, 'QODE_TERMINAL_CONTROL_FD': str(control.child.fileno())}
         pipes['pass_fds'] = (control.child.fileno(),)
+    if compaction_fd is not None:
+        environment = {**environment, 'QODE_COMPACTION_FD': str(compaction_fd)}
+        pipes['pass_fds'] = (*pipes.get('pass_fds', ()), compaction_fd)
     try:
         child = subprocess.Popen(arguments, env=environment, cwd=workspace, start_new_session=True, **pipes)
     except BaseException:
@@ -255,7 +259,7 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
                         settings['sessionId'] = session_id
                     rows.extend(control_overlay(**settings))
                 atomic_write(patch, json.dumps(rows))
-                env = runtime_environment(home, runtime, node)
+                env = runtime_environment(home, runtime, node, clock_context_model=relay.catalog.clock_context_model)
                 preload = Path(__file__).resolve().parents[1] / "scripts/deepseek_runtime/network.mjs"
                 args = [node, "--import", str(preload), str(Path(executable).resolve()), "--profile", "web" if web else "headless", "--patch", str(patch)]
                 if web:
@@ -279,6 +283,7 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
                     options['output'] = web_output
                 if workspace is not None:
                     options['workspace'] = workspace
-                return run_child(args, env, **options)
+                with relay.compaction.channel() as fd:
+                    return run_child(args, env, compaction_fd=fd, **options)
         finally:
             relay.close()

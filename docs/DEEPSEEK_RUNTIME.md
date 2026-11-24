@@ -143,7 +143,12 @@ clarification behavior. Rejected or cancelled pre-steps do not add a reading.
 
 Native snapshots and projections remain authoritative. Readings append to the
 conversation; earlier timestamps and the system prefix are not rewritten.
-They describe preparation time, not continuous time or response-completion time.
+The launch catalog matches the loaded SDK template hash to a Qode-managed
+instance ID. For the verified Qwen template, the adapter gives trusted
+time-context snapshots a tool-response text envelope that preserves the
+template's prior user boundary. Replacement routes and unverified templates
+keep the original projection until a new launch can verify their template.
+Each clock reading reports the time at request preparation.
 Other providers retain native refresh and missing-browser-zone behavior. Existing
 terminal and web processes need a restart after preserving drafts to adopt the
 launch flag and composition. See [clock verification](benchmarks/time-context.md)
@@ -225,26 +230,20 @@ All tools/PTC/custom compositions retain their existing catalog policy. Browser
 actions and permissions remain unchanged. Native web settings still own explicit
 provider changes; no search-provider retry or fallback is added.
 
-The shared `retrieval-policy/` plugin uses native `tools.guard`, `tools/result`
-and `agent/pre-step` hooks. Each local-provider agent gets a fresh budget on
-`turn/start`: at most two identical retrievals and 12 total retrieval attempts,
-with a stop after three consecutive failed or empty results. Failure checks use
-tool errors, exit/status codes, empty search results and narrow error-only response
-patterns. Browser navigation returns its actual HTTP status. Successful retrieval
-resets the consecutive-failure count. Native guards only deny; they grant no
-permission. Already admitted actions retain native completion/cancellation handling.
-The next step ends with `QODE_RETRIEVAL_STOP` instead of another inference request.
-Native history and a subsequent user follow-up remain available.
+The shared `retrieval-policy/` plugin observes native tool results for each
+local-provider agent. It recognizes browser search/open, web search/fetch and
+recognizable shell HTTP commands. It compares normalized requests and source
+URL sets. Tool errors, HTTP status codes, empty search results and narrowly
+recognized error-only responses can signal a failed retrieval. A bounded
+per-turn history of recent signatures keeps the comparison small.
 
-Classification covers browser search/open, web fetch/search, common curl/wget
-commands and recognizable Python/JavaScript HTTP calls. It is a bounded heuristic,
-not a complete network detector or permission boundary. Changed shell syntax,
-background jobs, unrelated tools and semantic reasoning loops can fall outside it.
-The native search tool's `queries` array is normalized for repeated-call detection;
-a multi-query tool call consumes one retrieval attempt in this heuristic budget.
-The budget also limits valid long research turns; a user follow-up starts a fresh
-budget. PTC nested retrievals share their calling agent's budget. No model-driven
-retry, generation timeout, custom agent loop or automatic history rewrite is added.
+The model receives a short observation after repeated successes, repeated or
+consecutive failures, or a search returning an earlier set of URLs. The native
+loop admits the next model decision as usual. A model can follow a lead for as
+many retrievals as the question warrants, or answer with a supported partial
+result. Execution, permissions, cancellation and session storage remain native.
+The bundled [research skill](../scripts/deepseek_runtime/skills/research/SKILL.md)
+provides the on-demand research method in both launch compositions.
 
 The plugin mounts the pinned native `dsh-spill-policy` at `maxInlineTokens: 2048`.
 Native storage retains the complete formatted result while model-facing content
@@ -253,8 +252,8 @@ PTC program access remain intact; native paginated `read` is exempt. Native poli
 keeps the original content and logs a warning if safe spilling/pricing fails, so
 this is not an absolute request-size guarantee. It does not shrink older tool
 results already in a saved conversation. Test fixtures verify both native launch
-compositions, private recoverable output, repeated and distinct retrieval limits,
-failure stops and subsequent turns. Live-model answer quality remains separate.
+compositions, private recoverable output, feedback on repeated results, extended
+retrieval sequences and recovery after failures. Live-model answer quality remains separate.
 
 `retrieval-policy/web-images.mjs` installs an outer post-execution projection
 after native spill registration. It waits for native acceptance and spill
@@ -287,6 +286,38 @@ triggering while retaining the native compaction implementation and history form
 Native manual compaction delegates through the same scoped conversation policy,
 using the current loaded model and preserving native maintenance, cancellation
 and history ownership. A scoped marker prevents recursive delegation.
+Both paths compute the checkpoint allowance when DSH assembles the selected
+history and its maintenance instruction. Qode prices these messages with the
+native meter and adds the current measured envelope overhead for the tool
+schemas. The allowance is the positive difference between the effective chat
+window and that estimated input. The effective window is the smaller of the
+chat setting and the verified loaded instance context. The installed LM Studio
+model descriptor supplies a context window without a separate output ceiling.
+The provider's reported token use is authoritative after generation. Generation
+can stop naturally sooner, and reasoning shares the output allowance.
+
+Only a native compaction call can send this reservation. Its local relay
+issues an ephemeral key through an inherited pipe. The private adapter
+authenticates the exact request, window and input estimate. The relay verifies
+the model and physical capacity, consumes the nonce once, and forwards the
+signed request body without the local envelope. Ordinary replies retain their
+existing sampling controls and output validation.
+
+If the selected input fills the window, the provider reports context overflow,
+or the summary ends at its output limit or has no text, Qode writes the
+selected user, assistant-visible and tool content to a native private source
+file. A completed summary that fails DSH's shrink check gets one attempt using
+this same archival method. Files under the native home's `compaction-sources`
+directory use DSH's session-scoped names and 0600 permissions. Only complete
+files match the archive pattern. Later checkpoints retain a directory locator
+from private storage, so the model can use glob to find older archives after
+reopening. Each numbered record has a line range in the file's index. A
+continuation can use native read or grep under the session's existing
+permissions. The file and directory entries are synced before DSH commits
+the locator. Partial model output never
+becomes the checkpoint. DSH still owns shrink validation, atomic replacement,
+cancellation and replay. Transport and storage failures preserve the original
+history for a later attempt in the same session.
 
 The per-chat settings plugin snapshots reasoning with the other generation
 settings. LM Studio capabilities come from the exact loaded descriptor. The
@@ -324,6 +355,8 @@ unchanged. No unvalidated tokenizer/template projection was promoted.
 Evaluation's `native_state_dir` isolates histories and sidecars while ModelRelay
 retains the production state directory for locks and reservations. Skill preflight
 reuses the pinned native registry/parser and the evaluator's report reader.
+Only explicit terminal session skill-list and skill-check commands mount the
+inspection service.
 See [contracts, commands and limits](FOUNDATION.md) and
 [skill metadata/coverage](SKILL_PREFLIGHT.md).
 
@@ -387,6 +420,14 @@ Activity framing belongs to the native settled-turn disclosure button. Its empty
 live wrapper has no caption, padding or border, preserving native collapse/layout
 behavior during generation.
 
+The pinned web chat adapter emits each reasoning part as a sibling of tool
+groups in transcript order. Standard and Detailed views show its Markdown body
+on separate lines. Compact retains a disclosure. Successful, failed and stopped
+turns follow the native collapse timing preference. The default folds activity
+at completion. The final answer and terminal error render outside the fold.
+Manual reopening, Verbose mode and native handling of interleaved user input
+continue through the chat renderer, including when it displays saved history.
+
 `process_output.py` drains both child pipes through selectors, caps individual
 lines at 1 MiB and decodes split UTF-8 only at line boundaries. Invalid/oversized
 events stop the owned child with normal cleanup and an explicit error. The UI
@@ -402,20 +443,32 @@ without settlement discards its provisional display. Neither display events nor
 progress metadata create session records or change native execution.
 
 The same plugin observes step, tool, approval and turn events in both compositions.
+The live line pairs an observed search, file or source with the native phase.
+Checkpoints record changes between source routes, source reads after a change,
+retrieval feedback, and durable compactions or compaction failures. The shared
+research prompt requests brief public updates at meaningful changes alongside
+existing tool calls. Those updates use normal assistant text and preserve native
+transcript ownership. The checkpoint projection retains the latest 16 entries
+for the current turn in memory. Its display bound does not alter execution or
+retrieval feedback.
 Terminal progress is emitted over stdout, separately from the approval socket.
 An authenticated native web GET route exposes in-memory per-agent snapshots;
-it never resumes or mounts a saved agent. The existing model-settings client
+it never resumes or mounts a saved agent. The task-progress client
 shows progress for the currently selected native web chat and polls every 500 ms,
 aborting polling on selection changes. Counts, phases and last-activity timestamps
-come from native events. There is no progress percentage or synthetic event while
-a provider waits silently. The approval observer delegates the original decision
+come from native events. The UI can show an explicitly reported prefill percentage.
+The current OpenAI-compatible transport shows the waiting phase until the
+provider emits an event. The approval observer delegates the original decision
 unchanged; terminal permission controls retain their private transport.
 Web progress uses the native full-width `conversation.input.dock` above the
 composer, with the same side clearance and maximum width as the message card.
-Its counters wrap independently of the native toolbar. Ended turns show the
-observed turn duration instead of an increasing last-activity age. Settings/model
-controls use the native model-text collapse variables; full status and switching
-instructions remain in the model popover. Both popovers use opaque theme backgrounds
+Its counters wrap independently of the native toolbar. The row opens a native
+HTML dialog for diagnostics and JSON export. Ended turns show the
+observed turn duration. Running turns show time since the last activity. Chat
+timers use days, hours, minutes and seconds as needed. Performance details keep
+millisecond precision, and the JSON snapshot carries the original timings.
+Settings/model controls use the native model-text collapse variables. The model
+popover includes full status and switching instructions. Both popovers use opaque theme backgrounds
 and support Escape without submitting the composer draft. Chat settings resets
 its loading state before reopening and restores focus to its toolbar button.
 

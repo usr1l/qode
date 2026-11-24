@@ -11,6 +11,8 @@ import math
 import os
 from pathlib import Path
 
+from .terminal_ui import duration_ms_text
+
 SCHEMA = 'qode.diagnostics'
 VERSION = 1
 MAX_NUMBER = 2 ** 53 - 1
@@ -77,20 +79,19 @@ def validate_snapshot(value):
 def format_diagnostics(value):
     """Compact terminal Details text; unknown provider values remain unknown."""
     data = validate_snapshot(value)
-    seconds = lambda number: f'{number / 1000:.3f}s'
     count = lambda number: 'unknown' if number is None else f'{number:,}'
     first = data['first_visible_output_ms']
     tokens, tools, approvals, compact = (data[key] for key in ('tokens', 'tools', 'approvals', 'compaction'))
-    lines = [f"Duration {seconds(data['duration_ms'])} | Model requests {data['model_requests']}"
-             f" | First visible output {'unavailable' if first is None else seconds(first)}",
+    lines = [f"Duration {duration_ms_text(data['duration_ms'])} | Model requests {data['model_requests']}"
+             f" | First visible output {'unavailable' if first is None else duration_ms_text(first)}",
              'Reported tokens: input ' + count(tokens['input_tokens']) + ', output ' + count(tokens['output_tokens'])
              + ', cache read ' + count(tokens['cached_input_tokens']) + ', cache write ' + count(tokens['cache_write_tokens'])
              + ', reasoning ' + count(tokens['reasoning_tokens'])
              + f" ({tokens['reported_requests']}/{data['model_requests']} requests reported)",
              f"Tools {tools['completed']} completed, {tools['failed']} failed, {tools['active']} active"
              f" | Approvals {approvals['count']} | Compactions {compact['count']}, failures {compact['failures']}",
-             f"Busy time: model {seconds(data['model_busy_ms'])}, tools {seconds(tools['busy_ms'])},"
-             f" approvals {seconds(approvals['busy_ms'])}, compaction {seconds(compact['busy_ms'])} (overlap retained)",
+             f"Busy time: model {duration_ms_text(data['model_busy_ms'])}, tools {duration_ms_text(tools['busy_ms'])},"
+             f" approvals {duration_ms_text(approvals['busy_ms'])}, compaction {duration_ms_text(compact['busy_ms'])} (overlap retained)",
              'Model intervals can include server waiting and processing; their separate times are unavailable. '
              'Backend prefill/decode and screen painting are not measured.']
     if compact['count']:

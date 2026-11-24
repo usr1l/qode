@@ -1,23 +1,14 @@
 """Read-only skill requirements and native registry inspection, with temporary state."""
 import json
 import importlib.util
-import http.server
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 import shutil
 import subprocess
-import re
-import signal
-import socket
-import sys
 import tempfile
-import threading
-import time
 import types
 import unittest
-import urllib.error
-import urllib.request
 from unittest.mock import Mock, patch
 
 from local_harness.config import RuntimeConfig
@@ -211,7 +202,7 @@ class SkillPreflightTests(unittest.TestCase):
         self.assertEqual(json.loads(run.call_args.kwargs['input'])['dshHome'], str(self.root / 'state/deepseek'))
 
     @unittest.skipUnless(shutil.which('node'), 'Node is unavailable')
-    def test_native_plugin_service_and_authenticated_route_contract(self):
+    def test_native_skill_inspection_service(self):
         completed = subprocess.run(['node', str(ROOT / 'tests/test_skill_preflight.mjs')],
             capture_output=True, text=True, timeout=20)
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
@@ -254,95 +245,6 @@ class NativeSkillPreflightTests(unittest.TestCase):
             self.assertFalse((root / 'state/deepseek/sessions').exists())
             self.assertNotIn('Run helper', json.dumps(result))
 
-    @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires isolated Chrome')
-    def test_native_authenticated_web_panel_inspects_without_a_model_request(self):
-        from local_harness.browser import executable, runtime_directory
-        from local_harness.config import save_settings
-        from local_harness.executables import linux_node
-        from measure_efficiency import browser_driver
-        requests = []
-        class Provider(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *_args):
-                pass
-            def do_POST(self):
-                requests.append(self.path)
-                self.send_response(500)
-                self.end_headers()
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Provider)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            bundle = root / '.agents/skills/preflight-fixture'
-            bundle.mkdir(parents=True)
-            (bundle / 'SKILL.md').write_text('---\nname: preflight-fixture\ndescription: Controlled preflight\n'
-                'metadata:\n  qode_preflight:\n    version: 1\n    executables: []\n'
-                '    files: [helper.sh]\n    tools: [read]\n    capabilities: []\n---\nRun helper.sh.\n')
-            (bundle / 'helper.sh').write_text('touch MUST_NOT_EXIST\n')
-            config = RuntimeConfig(executable=default_deepseek_executable(), state_dir=str(root / 'state'),
-                model='fixture', endpoint=f'http://127.0.0.1:{server.server_port}/v1')
-            save_settings(config, root / 'config.json')
-            with socket.socket() as connection:
-                connection.bind(('127.0.0.1', 0))
-                port = connection.getsockname()[1]
-            environment = {**os.environ, 'PYTHONPATH': str(ROOT / 'tests') + os.pathsep + str(ROOT),
-                           'HOME': str(root), 'DSH_AGENTS_HOME': str(root / 'empty-user-skills')}
-            with (root / 'native-web.log').open('w') as log:
-                child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--web-worker',
-                    str(root / 'config.json'), str(port)], env=environment, cwd=root, stdout=log, stderr=log)
-                try:
-                    url = None
-                    deadline = time.monotonic() + 30
-                    while time.monotonic() < deadline and child.poll() is None:
-                        found = re.search(r'http://127.0.0.1:\d+/\?token=\S+', (root / 'native-web.log').read_text())
-                        if found:
-                            url = found.group(0)
-                            break
-                        time.sleep(.1)
-                    self.assertIsNotNone(url, (root / 'native-web.log').read_text()[-2000:])
-                    for action in ('check', 'list'):
-                        address = url.split('/?')[0] + '/api/qode/skills/' + action
-                        unauthorized = urllib.request.Request(address, method='POST', data=b'{}',
-                                                             headers={'Content-Type': 'application/json'})
-                        with self.assertRaises(urllib.error.HTTPError) as denied:
-                            urllib.request.urlopen(unauthorized, timeout=5)
-                        self.assertIn(denied.exception.code, (401, 403))
-                    completed = browser_driver([linux_node(), str(ROOT / 'tests/skill_preflight_ui.mjs')], {
-                        'url': url, 'package': str(runtime_directory() / 'package.json'),
-                        'executable': executable(), 'profile': str(root / 'viewer'), 'workspace': str(root),
-                    }, timeout=50)
-                    self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
-                    self.assertEqual(requests, [])
-                    self.assertFalse(list(root.rglob('MUST_NOT_EXIST')))
-                finally:
-                    if child.poll() is None:
-                        child.send_signal(signal.SIGTERM)
-                    try:
-                        child.wait(timeout=15)
-                    except subprocess.TimeoutExpired:
-                        child.kill()
-                        child.wait()
-                        self.fail('Owned native web fixture failed graceful shutdown.')
-
-
-def web_worker(path, port):
-    from local_harness.deepseek_launch import launch, launch_patch
-    from test_deepseek import fixture_manager
-    config = RuntimeConfig.from_env(path)
-    def overlay(*args, **kwargs):
-        rows = launch_patch(*args, **kwargs)
-        if not any(entry.get('id') == 'qode-skill-preflight' for row in rows for entry in row.get('insert', [])):
-            rows.append({'insert': [{'id': 'qode-skill-preflight',
-                'name': str(ROOT / 'scripts/deepseek_runtime/skill-preflight/index.mjs'),
-                'config': {'web': True, 'python': sys.executable, 'helper': str(ROOT / 'scripts/skill_preflight.py')}}]})
-        return rows
-    with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(config)), \
-            patch('local_harness.deepseek_launch.launch_patch', side_effect=overlay):
-        return launch(config, web=True, port=int(port), no_open=True)
-
 
 if __name__ == '__main__':
-    if len(sys.argv) == 4 and sys.argv[1] == '--web-worker':
-        sys.exit(web_worker(sys.argv[2], sys.argv[3]))
     unittest.main()

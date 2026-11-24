@@ -5,11 +5,13 @@ import {contextPolicy, contextSnapshot, observeContextOperation} from '../script
 const settings = {context_tokens: 131072, effective_context_tokens: 131072,
   loaded_context_tokens: 262144, max_output_tokens: 2048};
 assert.deepEqual(contextPolicy(settings), {messageBudget: 129024, headroom: 1024,
-  threshold: 104857.6, retain: 20643, summaryMaximum: 2048});
+  threshold: 104857.6, retain: 20643});
 const snapshot = contextSnapshot({totalTokens: 1200, surfaceTokens: 1100}, settings);
 assert.equal(snapshot.measurement_basis, 'native-estimate');
 assert.equal(snapshot.envelope_tokens, 100);
 assert.equal(snapshot.trigger_tokens, 104857);
+assert.equal(snapshot.summary_budget_mode, 'available-context');
+assert.equal(snapshot.summary_max_tokens, null);
 assert.match(snapshot.accounting, /unvalidated/);
 assert.equal(contextSnapshot({}, settings).total_tokens, null);
 
@@ -47,4 +49,4 @@ assert.throws(() => assertIdleBoundary(withEvents(pending)), /pending/);
 assert.throws(() => assertIdleBoundary(withEvents([{type: 'turn/start'}])), /unfinished/);
 assertIdleBoundary(withEvents([...pending.slice(0, 2),
   {type: 'tool/result', data: {message: {toolCallId: 'pending'}}}, pending[2]]));
-console.log('Context lifecycle, unchanged policy and safe idle boundary checks passed.');
+console.log('Context lifecycle, summary budget and safe idle boundary checks passed.');
