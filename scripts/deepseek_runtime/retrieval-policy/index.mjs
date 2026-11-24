@@ -33,6 +33,8 @@ export async function apply(ctx, config) {
     const observation = state.observeLocal(retrieval) ?? (key ? state.observe(key, result) : undefined);
     const content = decision.content ?? result.content;
     if (!observation || !Array.isArray(content)) return decision;
+    try { ctx.get('qodeDiagnostics')?.researchObservation(exec.agent, observation); }
+    catch { /* Presentation cannot change a native tool outcome. */ }
     return {...decision, content: [...content, {type: 'text', text: researchFeedback(observation)}]};
   }, {prepend: true});
 }

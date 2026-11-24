@@ -180,6 +180,12 @@ class NativeResearchSkillTests(unittest.TestCase):
             run_web(self.fixture, False, prompt='Gather the local evidence and reply DISCOVERY_DONE.')
         else:
             self.fixture.run_turn(legacy_default=False)
+            progress = [event for event in self.fixture.events if event.get('type') == 'qode_progress']
+            self.assertTrue(any(event.get('action', '').startswith('Reading ') for event in progress))
+            notes = [checkpoint['text'] for checkpoint in progress[-1]['checkpoints']
+                     if checkpoint['kind'] == 'repeated']
+            self.assertIn('This local retrieval returned the same evidence as before.', notes)
+            self.assertIn('Two local retrievals in this same scope returned no evidence.', notes)
         self.assertEqual(len(self.fixture.requests), 11)
         results = [message['content'] for message in self.fixture.requests[-1]['messages']
                    if message['role'] == 'tool']

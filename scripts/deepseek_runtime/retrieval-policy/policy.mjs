@@ -51,6 +51,16 @@ function record(scope, selector, evidence, empty) {
   return {key: digest([scope, selector]), scope: digest(scope), evidence: digest(evidence), empty};
 }
 
+function localSearchInvocation(commandText) {
+  const invocation = typeof commandText === 'string' && search.exec(commandText.trim());
+  if (!invocation) return;
+  const [, , command, flags, expression, , filter] = invocation;
+  if ((command === 'rg' && flags === '-rn') || expression[1] === '-' || filter?.[1] === '-') return;
+  return invocation;
+}
+
+export const localSearchTarget = command => localSearchInvocation(command)?.[5];
+
 export function localRetrieval(name, args, result, workingDirectory) {
   if (!args || result.isError) return;
   const value = result.value;
@@ -68,10 +78,9 @@ export function localRetrieval(name, args, result, workingDirectory) {
       || value.timedOut || value.aborted || value.stopped || value.signal || value.sandbox?.denied
       || value.stdout?.truncated !== false || value.stderr?.truncated !== false || value.stderr.text !== ''
       || ![0, 1].includes(value.exitCode) || typeof value.stdout?.text !== 'string') return;
-  const invocation = search.exec(args.command.trim());
+  const invocation = localSearchInvocation(args.command);
   if (!invocation) return;
   const [, cd, command, flags, expression, target, filter, limit] = invocation;
-  if ((command === 'rg' && flags === '-rn') || expression[1] === '-' || filter?.[1] === '-') return;
   const scope = [name, value.cwd, cd, command, flags, target, limit];
   return record(scope, [expression, filter], value.stdout.text, value.stdout.text === '');
 }

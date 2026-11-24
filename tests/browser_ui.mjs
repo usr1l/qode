@@ -131,7 +131,7 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll('[data-chat-group-part="reasoning"]')]
       .some(el => !el.closest('[data-step-process], [hidden]') && el.getBoundingClientRect().height > 0
         && el.innerText.includes('I will verify the source.')));
-    assert.match(live.progress, /Model requests 1/);
+    assert.doesNotMatch(live.progress, /Model requests 1/);
     const layout = await page.evaluate(() => {
       const card = document.querySelector('[data-composer-card]');
       const progress = document.querySelector('[data-qode-task-progress]');
@@ -149,7 +149,7 @@ try {
   } finally { await fetch(config.progressControl); }
   await page.waitForFunction(() => document.body.innerText.includes('DELAYED_BROWSER_SUFFIX'), {timeout: 10000});
   await page.waitForSelector('[data-qode-task-progress="completed"]');
-  assert.match(await page.$eval('[data-qode-task-progress]', element => element.innerText), /Duration (?:\d+d )?(?:\d+h )?(?:\d+m )?\d+s\b/);
+  assert.match(await page.$eval('[data-qode-task-progress]', element => element.innerText), /Turn complete/);
   assert.doesNotMatch(await page.$eval('[data-qode-task-progress]', element => element.innerText), /Last activity/);
   console.log('Native web: partial reply and per-chat progress visible before completion.');
   await page.type('[contenteditable="true"]', 'QODE_RETRIEVAL_LOOP_FIXTURE');

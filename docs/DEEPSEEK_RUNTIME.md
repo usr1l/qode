@@ -443,13 +443,22 @@ without settlement discards its provisional display. Neither display events nor
 progress metadata create session records or change native execution.
 
 The same plugin observes step, tool, approval and turn events in both compositions.
+The live line pairs an observed search, file or source with the native phase.
+Checkpoints record changes between source routes, source reads after a change,
+retrieval feedback, and durable compactions or compaction failures. The shared
+research prompt requests brief public updates at meaningful changes alongside
+existing tool calls. Those updates use normal assistant text and preserve native
+transcript ownership. The checkpoint projection retains the latest 16 entries
+for the current turn in memory. Its display bound does not alter execution or
+retrieval feedback.
 Terminal progress is emitted over stdout, separately from the approval socket.
 An authenticated native web GET route exposes in-memory per-agent snapshots;
 it never resumes or mounts a saved agent. The task-progress client
 shows progress for the currently selected native web chat and polls every 500 ms,
 aborting polling on selection changes. Counts, phases and last-activity timestamps
-come from native events. There is no progress percentage or synthetic event while
-a provider waits silently. The approval observer delegates the original decision
+come from native events. The UI can show an explicitly reported prefill percentage.
+The current OpenAI-compatible transport shows the waiting phase until the
+provider emits an event. The approval observer delegates the original decision
 unchanged; terminal permission controls retain their private transport.
 Web progress uses the native full-width `conversation.input.dock` above the
 composer, with the same side clearance and maximum width as the message card.

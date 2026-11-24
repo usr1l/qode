@@ -67,15 +67,25 @@ class PlainTerminal:
         self.say(value)
 
     def progress(self, value):
+        from .terminal_task_progress import live_progress_label
+        label = live_progress_label(value)
         if self._live_started and not self._live_done:
             self._pending_progress = value
-        elif self._last_progress_label != value['label']:
-            self._last_progress_label = value['label']
-            self.status(value['label'])
+        elif self._last_progress_label != label:
+            self._last_progress_label = label
+            self.status(label)
+
+    def checkpoint(self, label, text):
+        line = f'{label} · {text}'
+        if self._live_started and not self._live_done:
+            self._pending_checkpoints.append(line)
+        else:
+            self.say(line)
 
     def start_stream(self):
         self._live_text, self._live_started, self._live_done = '', False, False
         self._pending_progress = None
+        self._pending_checkpoints = []
         self._live_truncated = False
 
     def stream_text(self, text):
@@ -102,6 +112,9 @@ class PlainTerminal:
             self._live_truncated = False
         if interrupted and self._live_started:
             self.say('[Response interrupted]')
+        for line in self._pending_checkpoints:
+            self.say(line)
+        self._pending_checkpoints.clear()
         if self._pending_progress is not None:
             value, self._pending_progress = self._pending_progress, None
             self.progress(value)
@@ -166,7 +179,7 @@ class PlainTerminal:
 class TerminalTurn:
     """Present native events without executing or interpreting their content."""
 
-    def __init__(self, session_id=None, view=None):
+    def __init__(self, session_id=None, view=None, *, checkpoint_cursors=None):
         self.view = view or PlainTerminal()
         self.session_id = session_id
         self.final = False
@@ -176,6 +189,7 @@ class TerminalTurn:
         self.stream_finished = False
         self.stream_interrupted = False
         self.progress_seen = False
+        self.checkpoint_cursors = checkpoint_cursors if checkpoint_cursors is not None else {}
         self.tool_calls = {}
         self.started = time.monotonic()
         self.finished = False
@@ -232,6 +246,24 @@ class TerminalTurn:
             self.view.finish_stream(committed=False)
             self.stream_id = None
 
+    def _progress(self, event):
+        from .terminal_task_progress import CHECKPOINT_LABELS, progress_snapshot
+        self._identity(event)
+        progress = progress_snapshot(event)
+        self.progress_seen = True
+        if progress['phase'] in ('completed', 'failed', 'interrupted', 'blocked', 'limited', 'stopped'):
+            self.outcome = progress['phase']
+        self.view.progress(progress)
+        native_turn = progress.get('turn_id')
+        turn = ('native', native_turn) if native_turn is not None else ('started', progress['started_at'])
+        identity = (self.session_id, turn)
+        cursor = self.checkpoint_cursors.get(identity, -1)
+        for checkpoint in progress.get('checkpoints', ()):
+            if checkpoint['id'] > cursor:
+                self.view.checkpoint(CHECKPOINT_LABELS[checkpoint['kind']], checkpoint['text'])
+                cursor = checkpoint['id']
+                self.checkpoint_cursors[identity] = cursor
+
     def output(self, channel, line):
         if channel == "stderr":
             if line.strip():
@@ -250,13 +282,7 @@ class TerminalTurn:
             self._identity(event)
             self.diagnostics = validate_snapshot(event.get('snapshot'))
         elif kind == 'qode_progress':
-            from .terminal_task_progress import progress_snapshot
-            self._identity(event)
-            self.progress_seen = True
-            progress = progress_snapshot(event)
-            if progress['phase'] in ('completed', 'failed', 'interrupted', 'blocked', 'limited', 'stopped'):
-                self.outcome = progress['phase']
-            self.view.progress(progress)
+            self._progress(event)
         elif kind == 'qode_stream':
             self._stream(event)
         elif kind == "session":
@@ -414,6 +440,7 @@ def _chat_loop(config, ask, view, initial_command=None):
     pending_preset = None
     permission_snapshot = None
     last_diagnostics = None
+    checkpoint_cursors = {}
     while True:
         try:
             if initial_command is not None:
@@ -635,7 +662,7 @@ def _chat_loop(config, ask, view, initial_command=None):
             else:
                 say("Unknown command or arguments. Type /help.")
             continue
-        turn = TerminalTurn(session_id, view)
+        turn = TerminalTurn(session_id, view, checkpoint_cursors=checkpoint_cursors)
         def control_event(event, cancelled):
             nonlocal permission_snapshot
             if event['type'] == 'permissions':

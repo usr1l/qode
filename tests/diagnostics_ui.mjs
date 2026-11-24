@@ -120,15 +120,16 @@ try {
         model_busy_ms: 3600000, tools: {...snapshot.tools, busy_ms: 60000}})});
     return request.continue();
   });
-  await page.waitForFunction(() => document.querySelector('.qode-task-details')?.innerText.includes('Duration 1d 2h 3m 4s'));
+  await page.waitForSelector('[data-qode-task-progress="completed"]');
   await page.click(trigger);
   await page.waitForFunction(() => {
     const text = document.querySelector('dialog[open]')?.innerText || '';
-    return ['1d 2h 3m 4.056s elapsed', 'First output 56ms', 'Model 1h 0m 0s', 'Tools 1m 0s'].every(s => text.includes(s));
+    return ['Duration 1d 2h 3m 4s', '1d 2h 3m 4.056s elapsed', 'First output 56ms', 'Model 1h 0m 0s', 'Tools 1m 0s']
+      .every(s => text.includes(s));
   });
-  await page.keyboard.press('Escape');
   phase = 'waiting';
-  await page.waitForFunction(() => /Last activity 6m \d+s ago/.test(document.querySelector('.qode-task-details')?.innerText));
+  await page.waitForFunction(() => /Last activity 6m \d+s ago/.test(document.querySelector('dialog[open]')?.innerText));
+  await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
   assert(!JSON.stringify(snapshot).includes('PRIVATE'));
   process.stdout.write(JSON.stringify({snapshot, compaction}));

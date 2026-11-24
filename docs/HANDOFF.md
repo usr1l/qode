@@ -2,6 +2,17 @@
 
 Updated 2026-11-25. Verify Git and live service state before relying on observations.
 
+## Research activity and checkpoints, 2026-11-25
+
+The shared progress observer projects the current source action and short
+checkpoints from native tool events, retrieval observations and compaction
+outcomes. Terminal and Standard web show the activity in one line and keep their
+native tool details. The model can send a short public update in the same
+response as its next tool call. Waiting stays visible while the current provider
+transport is silent. Controlled headless, Standard Chromium and terminal
+fixtures exercised the current action, plain and fullscreen checkpoints,
+session isolation and settled display. These tests used simulated providers.
+
 ## Local research retrieval feedback, 2026-11-25
 
 Native reads, grep and glob share the existing per-turn retrieval advisory.

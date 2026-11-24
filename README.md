@@ -343,7 +343,7 @@ collapse timing, finishing a turn folds those rows under **Activity** and leaves
 the final answer or error visible below it. Select **Activity** to review the steps.
 Terminal font sizes follow your terminal application's settings.
 Messages and their speaker labels share one gutter. One status row combines the
-current phase, elapsed time and request/tool counts. Tool activity shows what is
+current phase and research action. Tool activity shows what is
 being searched, read or run, with full arguments under F2. After each task, a
 footer records `Worked for 5m 32s`, or identifies an interrupted/failed outcome
 with its elapsed time. The timer includes startup, approvals, tool work and cleanup.
@@ -354,11 +354,13 @@ conversation, and Ctrl+End returns to the latest output.
 Assistant text appears live as it arrives, including in `qode --plain`. The terminal
 updates one message and settles it against DeepSeek's committed response. Progress
 in both interfaces reports model waits, reasoning activity, response streaming,
-tool execution and approval waits, with request/tool counts and time since the
-last native event. Reasoning text is not added to the terminal display. Initial
-model processing can still show a wait until the provider emits an event.
-In the web app, progress sits above the message box and wraps at smaller widths;
-ended turns show their duration. Across web and terminal chat, elapsed time
+tool execution and approval waits. Research checkpoints show changes in source
+approach, reopened sources after a change, repeated retrieval results, and
+compaction outcomes. The model can also give a short public update alongside
+its next tool call. Initial model processing shows a wait until the provider
+emits an event. In the web app, checkpoints appear with the current activity and
+**Performance details** shows request counts and elapsed time.
+Across web and terminal chat, elapsed time
 expands from seconds to minutes, hours and days as needed. Chat settings and
 model details stay in the toolbar, with compact controls when space is limited.
 Open the model details for the full status and loading instructions. Escape closes either popover while
