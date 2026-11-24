@@ -1,7 +1,7 @@
 // Native tools, persistence and step admission retain execution ownership.
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
-import {RetrievalFeedback, retrievalKey, researchFeedback} from './policy.mjs';
+import {localRetrieval, RetrievalFeedback, retrievalKey, researchFeedback} from './policy.mjs';
 import {applyWebImageProjection} from './web-images.mjs';
 import {applyScoreboardProjection} from './scoreboards.mjs';
 import {applyScoreboardSourceProjection} from './scoreboard-sources.mjs';
@@ -25,10 +25,12 @@ export async function apply(ctx, config) {
   });
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const state = states.get(exec.agent);
-    const key = state && retrievalKey(exec.name, exec.arguments);
     const decision = await next();
-    if (!key || decision.kind !== 'accept' || Object.hasOwn(decision, 'value')) return decision;
-    const observation = state.observe(key, result);
+    if (!state || decision.kind !== 'accept' || Object.hasOwn(decision, 'value')) return decision;
+    const cwd = ['grep', 'glob'].includes(exec.name) ? ctx.get('workingDirectory')?.get(exec.agent.session) : undefined;
+    const retrieval = localRetrieval(exec.name, exec.arguments, result, cwd);
+    const key = retrieval ? null : retrievalKey(exec.name, exec.arguments);
+    const observation = state.observeLocal(retrieval) ?? (key ? state.observe(key, result) : undefined);
     const content = decision.content ?? result.content;
     if (!observation || !Array.isArray(content)) return decision;
     return {...decision, content: [...content, {type: 'text', text: researchFeedback(observation)}]};

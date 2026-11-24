@@ -55,7 +55,7 @@ assert.throws(() => resolveToolPolicy({tool_catalog: 'unknown'}), /Unknown/);
 assert.throws(() => resolveToolPolicy({tool_loading: 'unknown'}), /Unknown/);
 console.log('Tool discovery catalog and search checks passed');
 
-const {RetrievalFeedback, retrievalKey, retrievalFailed} = await import('../scripts/deepseek_runtime/retrieval-policy/policy.mjs');
+const {localRetrieval, RetrievalFeedback, retrievalKey, retrievalFailed} = await import('../scripts/deepseek_runtime/retrieval-policy/policy.mjs');
 assert.equal(retrievalKey('bash', {command: 'python3 -m unittest'}), null);
 assert.equal(retrievalKey('bash', null), null);
 assert.equal(retrievalKey('bash', {command: 'printf "curl https://example.test"'}), null);
@@ -87,3 +87,32 @@ const a = {url: 'https://example.test/a'}, b = {url: 'https://example.test/b'};
 assert.equal(feedback.observe('search A', {value: {sources: [a, b]}}), undefined);
 assert.match(feedback.observe('search B', {value: {sources: [b, a]}}), /same set of source URLs/);
 assert.equal(feedback.observe('search C', {value: {sources: [b]}}), undefined);
+
+const localFeedback = new RetrievalFeedback();
+const bashResult = (stdout, exitCode = 0) => ({value: {kind: 'foreground', cwd: '/workspace', exitCode,
+  stdout: {text: stdout, truncated: false}, stderr: {text: '', truncated: false}}});
+const shell = (command, result = bashResult('')) => localRetrieval('bash', {command}, result);
+const command = 'cd /workspace && grep -n "rover" reports/page-0040.txt';
+const pipe = ' | head -30';
+assert.equal(localFeedback.observeLocal(shell(command + pipe)), undefined);
+assert.equal(localFeedback.observeLocal(shell(command + ' | head -20')), undefined);
+assert.equal(localFeedback.observeLocal(shell(command.replace('0040', '0037') + pipe)), undefined);
+assert.equal(localFeedback.observeLocal(shell(command, bashResult('', 1))), undefined);
+assert.match(localFeedback.observeLocal(shell(command, bashResult('', 1))), /same local retrieval/);
+assert.match(localFeedback.observeLocal(shell(command + pipe)), /same local retrieval/);
+assert.equal(localFeedback.observeLocal(shell(command + pipe, bashResult('new evidence'))), undefined);
+assert.match(localFeedback.observeLocal(shell(command + pipe, bashResult('new evidence'))), /same evidence/);
+assert(shell('rg -n "rover" reports/*.txt | grep -i "time\\|elapsed" | head -n 20'));
+for (const unrelated of [command + ' > edited.txt', command + '; touch edited.txt', command + ' | tee edited.txt',
+  'grep -n "$(touch edited.txt)" reports/page-0040.txt', 'rg --pre edit -n "rover" reports/page-0040.txt']) {
+  assert.equal(shell(unrelated), undefined);
+}
+assert.equal(shell(command, {value: {...bashResult('').value, sandbox: {denied: true}}}), undefined);
+assert.equal(shell(command, {value: {...bashResult('').value, stderr: {text: 'cannot read', truncated: false}}}), undefined);
+const nativeSearch = (pattern, path, cwd = '/workspace') => localRetrieval('grep', {pattern, path},
+  {value: {matches: []}}, cwd);
+assert.equal(localFeedback.observeLocal(nativeSearch('first', 'a.txt')), undefined);
+assert.equal(localFeedback.observeLocal(nativeSearch('second', 'a.txt', '/other')), undefined);
+assert.equal(localFeedback.observeLocal(nativeSearch('first', 'b.txt')), undefined);
+assert.match(localFeedback.observeLocal(nativeSearch('second', 'b.txt')), /same scope/);
+assert.equal(localRetrieval('edit', {}, {value: {path: 'a.txt', lines: []}}), undefined);

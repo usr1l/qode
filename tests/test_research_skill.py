@@ -162,6 +162,49 @@ class NativeResearchSkillTests(unittest.TestCase):
         self.assertTrue(any(body in (m.get('content') or '') for m in second['messages'] if m['role'] == 'tool'))
         self.assertFalse(any(self.body in (m.get('content') or '') for m in second['messages']))
 
+    def exercise_local_feedback(self, *, web):
+        path = self.root / 'local-evidence.txt'
+        path.write_text('first evidence\nsecond evidence\n')
+        read = {'file_path': str(path), 'offset': 1, 'limit': 1}
+        search = {'path': str(path), 'pattern': 'missing'}
+        command = f'cd {self.root} && grep -n "missing" local-evidence.txt'
+        bash = {'command': command + ' | head -30', 'description': 'Find the missing evidence'}
+        bare = {**bash, 'command': command}
+        self.fixture.responses = [
+            [('load_tools', {'groups': ['coding']})],
+            [('read', read)], [('read', {**read, 'offset': 2})], [('read', read)],
+            [('grep', search)], [('grep', {**search, 'pattern': 'also missing'})],
+            [('bash', bash)], [('bash', bash)], [('bash', bare)], [('bash', bare)],
+        ]
+        if web:
+            run_web(self.fixture, False, prompt='Gather the local evidence and reply DISCOVERY_DONE.')
+        else:
+            self.fixture.run_turn(legacy_default=False)
+        self.assertEqual(len(self.fixture.requests), 11)
+        results = [message['content'] for message in self.fixture.requests[-1]['messages']
+                   if message['role'] == 'tool']
+        self.assertEqual(len(results), 10)
+        marker = '[Qode research feedback]'
+        for index, expected in [(1, 'first evidence'), (2, 'second evidence'),
+                                (4, 'No matches found'), (6, '(no output)'), (8, '[exit code: 1]')]:
+            self.assertIn(expected, results[index])
+            self.assertNotIn(marker, results[index])
+        self.assertTrue(results[3].startswith(results[1]))
+        self.assertIn('same evidence as before', results[3])
+        self.assertTrue(results[5].startswith(results[4]))
+        self.assertIn('same scope returned no evidence', results[5])
+        self.assertTrue(results[7].startswith(results[6]))
+        self.assertIn('same local retrieval again returned no evidence', results[7])
+        self.assertTrue(results[9].startswith(results[8]))
+        self.assertIn('same local retrieval again returned no evidence', results[9])
+
+    def test_headless_advises_on_local_retrieval_without_stopping_tools(self):
+        self.exercise_local_feedback(web=False)
+
+    @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires isolated native web browser')
+    def test_standard_web_advises_on_local_retrieval_without_stopping_tools(self):
+        self.exercise_local_feedback(web=True)
+
     @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires isolated native web browser')
     def test_standard_web_explicit_skill_reaches_the_first_model_request(self):
         run_web(self.fixture, False, prompt='/research Compare these sources and reply DISCOVERY_DONE.')

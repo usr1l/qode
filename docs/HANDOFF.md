@@ -2,6 +2,20 @@
 
 Updated 2026-11-25. Verify Git and live service state before relying on observations.
 
+## Local research retrieval feedback, 2026-11-25
+
+Native reads, grep and glob share the existing per-turn retrieval advisory.
+The Bash classifier recognizes the foreground grep and rg search forms seen in
+the Apollo synthesis, with an optional directory change, grep filter and head
+limit. It compares completed results and preserves different directories, paths
+and ranges as separate scopes. Tool execution and permission checks remain native.
+
+Offline inspection of the Apollo journal identified 31 applicable Bash searches
+and three feedback points based on the rendered results. Controlled native
+headless and Standard web sessions verified repeated reads, scoped empty grep
+results, and both piped and direct Bash searches. Model behavior with the new
+advisory still needs a live comparison.
+
 ## Clock refresh and prompt cache, 2026-11-25
 
 The pinned adapter checks native clock provenance before projecting the reading.

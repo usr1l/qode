@@ -31,6 +31,51 @@ export function retrievalFailed(result) {
     || /^<[^]*?<title>\s*(?:Access Denied|[45]\d\d[^<]*|30[1278] Found)\s*<\/title>/i.test(text.slice(0,1500));
 }
 
+// Recognize the observed foreground search forms only. This is an advisory
+// classifier, and never parses arbitrary shell, executes commands or grants access.
+const file = String.raw`[\w./][\w./*+-]*`;
+const directory = String.raw`[\w./][\w./+-]*`;
+const pattern = String.raw`(?:"(?:[\w .,:;?^|()\[\]{}*+/=-]|\\\|)+"|'[^'\r\n]+')`;
+const search = new RegExp(
+  String.raw`^(?:cd[ \t]+(${directory})[ \t]*&&[ \t]*)?` +
+  String.raw`(grep|rg)[ \t]+(-[iln]+|-rn)[ \t]+(${pattern})[ \t]+(${file})` +
+  String.raw`(?:[ \t]*\|[ \t]*grep[ \t]+-i[ \t]+(${pattern}))?` +
+  String.raw`(?:[ \t]*\|[ \t]*head[ \t]+-(?:n[ \t]+)?([1-9]\d*))?$`
+);
+
+function digest(value) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+function record(scope, selector, evidence, empty) {
+  return {key: digest([scope, selector]), scope: digest(scope), evidence: digest(evidence), empty};
+}
+
+export function localRetrieval(name, args, result, workingDirectory) {
+  if (!args || result.isError) return;
+  const value = result.value;
+  if (name === 'read' && typeof value?.path === 'string' && Array.isArray(value.lines)) {
+    const range = [name, value.path, args.offset ?? null, args.limit ?? null];
+    return record(range, null, value, value.lines.length === 0);
+  }
+  if (name === 'grep' || name === 'glob') {
+    const entries = name === 'grep' ? value?.matches : value?.paths;
+    if (!workingDirectory || !Array.isArray(entries)) return;
+    const scope = [name, workingDirectory, args.path ?? null, args.include ?? null];
+    return record(scope, args.pattern, entries, entries.length === 0);
+  }
+  if (name !== 'bash' || typeof args.command !== 'string' || value?.kind !== 'foreground' || !value.cwd
+      || value.timedOut || value.aborted || value.stopped || value.signal || value.sandbox?.denied
+      || value.stdout?.truncated !== false || value.stderr?.truncated !== false || value.stderr.text !== ''
+      || ![0, 1].includes(value.exitCode) || typeof value.stdout?.text !== 'string') return;
+  const invocation = search.exec(args.command.trim());
+  if (!invocation) return;
+  const [, cd, command, flags, expression, target, filter, limit] = invocation;
+  if ((command === 'rg' && flags === '-rn') || expression[1] === '-' || filter?.[1] === '-') return;
+  const scope = [name, value.cwd, cd, command, flags, target, limit];
+  return record(scope, [expression, filter], value.stdout.text, value.stdout.text === '');
+}
+
 const RECENT_RESULTS = 64;
 
 function searchSourceSet(result) {
@@ -44,6 +89,27 @@ function searchSourceSet(result) {
 export class RetrievalFeedback {
   recent = new Map();
   previousFailed = false;
+  previousLocal;
+
+  remember(key, entry) {
+    this.recent.delete(key);
+    this.recent.set(key, entry);
+    if (this.recent.size > RECENT_RESULTS) this.recent.delete(this.recent.keys().next().value);
+  }
+
+  observeLocal(current) {
+    const previous = this.previousLocal;
+    this.previousLocal = current;
+    if (!current) return;
+    this.previousFailed = false;
+    const prior = this.recent.get(current.key);
+    this.remember(current.key, current);
+    if (current.empty && prior?.empty) return 'The same local retrieval again returned no evidence.';
+    if (current.empty && previous?.empty && current.scope === previous.scope)
+      return 'Two local retrievals in this same scope returned no evidence.';
+    if (!current.empty && prior?.evidence === current.evidence)
+      return 'This local retrieval returned the same evidence as before.';
+  }
 
   observe(key, result) {
     const prior = this.recent.get(key);
@@ -52,9 +118,7 @@ export class RetrievalFeedback {
     const sourcesRepeated = sources && [...this.recent.values()].some(entry => entry.sources === sources);
     const previousFailed = this.previousFailed;
     this.previousFailed = failed;
-    this.recent.delete(key);
-    this.recent.set(key, {failed, sources});
-    if (this.recent.size > RECENT_RESULTS) this.recent.delete(this.recent.keys().next().value);
+    this.remember(key, {failed, sources});
 
     if (failed && prior?.failed) return 'This same retrieval failed again.';
     if (failed && previousFailed) return 'The last two retrievals failed or yielded empty results.';
