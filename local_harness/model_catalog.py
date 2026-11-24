@@ -1,11 +1,19 @@
 """Per-launch harness catalog from the shared, read-only LM Studio inventory."""
 
+from hashlib import sha256
+import re
 import shlex
 
 from .models import ModelError, validate_model_key
 from .model_display import inventory_label, ordered_models
 from .model_profiles import settings_for_model
 from .shared_model import provider_reasoning, reasoning_capabilities
+
+
+# This exact Qwen template excludes tool-response envelopes from its latest
+# user-query boundary. Other templates retain native clock messages as-is.
+_CLOCK_CONTEXT_TEMPLATE_SHA256 = 'a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715'
+MANAGED_INSTANCE_ID = re.compile(r'qode-load-[0-9a-f]{32}')
 
 
 class HarnessModelCatalog:
@@ -20,6 +28,7 @@ class HarnessModelCatalog:
         self.bindings = {}
         self.selected = config.model
         self.config = config
+        self.clock_context_model = None
         for row in ordered_models(inventory["models"]):
             name = inventory_label(row).name
             instances = row["instances"]
@@ -42,6 +51,29 @@ class HarnessModelCatalog:
         if self.selected not in self.bindings:
             self._add(self.selected, self.selected + " [unavailable]", None,
                       config.context_tokens, ["text"], loaded=False)
+
+    def bind_clock_context(self, snapshots):
+        """Bind clock projection to a verified, generation-unique loaded route."""
+        if not isinstance(snapshots, list) or len(snapshots) != 1 or not isinstance(snapshots[0], dict):
+            return
+        info = snapshots[0].get('info')
+        config = snapshots[0].get('config')
+        if not isinstance(info, dict) or not isinstance(config, dict):
+            return
+        identifier = info.get('identifier')
+        if identifier != self.selected or not MANAGED_INSTANCE_ID.fullmatch(identifier):
+            return
+        binding = self.bindings[identifier]
+        key = info.get('modelKey') or info.get('path')
+        if not binding['loaded'] or not isinstance(key, str) or self.config.model_aliases.get(key, key) != binding['key']:
+            return
+        prompt = config.get('promptTemplate')
+        if not isinstance(prompt, dict) or prompt.get('type') != 'jinja':
+            return
+        jinja = prompt.get('jinjaPromptTemplate')
+        template = jinja.get('template') if isinstance(jinja, dict) else None
+        if isinstance(template, str) and sha256(template.encode()).hexdigest() == _CLOCK_CONTEXT_TEMPLATE_SHA256:
+            self.clock_context_model = identifier
 
     def _add(self, identifier, name, key, context, modalities, *, loaded, choice_name=None, reasoning=None):
         validate_model_key(identifier)

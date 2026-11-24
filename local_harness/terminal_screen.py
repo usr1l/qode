@@ -551,6 +551,9 @@ class TerminalScreen:
     def activity(self, value, *, detail=False):
         self._on_ui(lambda: self._append(str(value), detail, 'activity'))
 
+    def checkpoint(self, label, text):
+        self._on_ui(lambda: self._append(text, label=label))
+
     def turn_finished(self, outcome, elapsed):
         from .terminal_status import worked_text
         self._on_ui(lambda: self._append(worked_text(outcome, elapsed), kind='timing'))

@@ -33,16 +33,47 @@ try {
   await page.type('[contenteditable="true"]', 'Read evidence.txt, then reply DIAGNOSTIC_DONE.');
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-qode-task-progress="completed"]', {timeout: 20000});
-  await page.waitForSelector('.qode-performance-details summary');
+  assert.equal(await page.$('[data-qode-skill-preflight]'), null);
+  const trigger = '[data-qode-task-progress] .qode-performance-trigger';
+  const panel = 'dialog.qode-performance-details';
+  const cardTop = () => page.$eval('[data-composer-card]', el => el.getBoundingClientRect().top);
+  assert.equal(await page.$eval(panel, el => el.open), false);
+  const topBefore = await cardTop();
   const ready = page.waitForResponse(response => response.url().includes('/api/qode/diagnostics?') && response.status() === 200);
-  await page.click('.qode-performance-details summary');
+  await page.focus(trigger);
+  await page.keyboard.press('Enter');
   const response = await ready, snapshot = await response.json();
   assert.equal(snapshot.schema, 'qode.diagnostics'); assert.equal(snapshot.version, 1);
   assert.equal(snapshot.coverage.relay, 'available');
   const unauthenticated = await fetch(response.url());
   assert([401, 403].includes(unauthenticated.status));
-  await page.waitForFunction(() => document.querySelector('.qode-performance-details').textContent.includes('input 23'));
-  assert.equal(await page.$eval('.qode-performance-details button', button => button.textContent), 'Export numerical snapshot');
+  await page.waitForFunction(() => document.querySelector('dialog[open]')?.innerText.includes('Input 23'));
+  assert.equal(await cardTop(), topBefore, 'Opening diagnostics moved the composer');
+  const originalViewport = page.viewport();
+  for (const viewport of [originalViewport, {width: 390, height: 760}]) {
+    await page.setViewport(viewport);
+    assert(await page.$eval(panel, el => {
+      const rect = el.getBoundingClientRect(), close = el.querySelector('header button').getBoundingClientRect();
+      return el.matches(':modal') && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0
+        && rect.bottom <= innerHeight && el.scrollWidth <= el.clientWidth
+        && el.contains(document.elementFromPoint(close.x + close.width / 2, close.y + close.height / 2));
+    }), 'Diagnostics dialog must be visible and fit at ' + viewport.width + 'px');
+  }
+  await page.setViewport(originalViewport);
+  const cdp = await page.createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', {behavior: 'allow', downloadPath: config.profile, eventsEnabled: true});
+  const saved = new Promise(resolve => cdp.on('Browser.downloadProgress', event => {
+    if (event.state === 'completed') resolve();
+  }));
+  await page.click(panel + ' footer button');
+  await saved;
+  assert.deepEqual(JSON.parse(fs.readFileSync(config.profile + '/qode-diagnostics-v1.json', 'utf8')), snapshot);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(panel, {hidden: true});
+  assert(await page.$eval(trigger, el => el === document.activeElement), 'Escape should return focus to the trigger');
+  await page.click(trigger);
+  await page.click(panel + ' header button');
+  await page.waitForSelector(panel, {hidden: true});
   process.stderr.write('Controlled web diagnostics and authentication passed.\n');
   const api = response.url();
   // Native commands run on the existing idle Standard preset, with no model
@@ -71,6 +102,34 @@ try {
   assert(compaction.compaction.after_tokens < compaction.compaction.before_tokens);
   assert.equal(compaction.compaction.measurement_basis, 'native-estimate');
   process.stderr.write('Controlled Standard web /compact committed durable context reduction.\n');
+
+  // Exercise long timers without waiting for a multi-day turn.
+  const duration = 93784056;
+  let phase = 'completed';
+  await page.setRequestInterception(true);
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/qode/task-progress') {
+      const last = Date.now() - 383000;
+      return request.respond({contentType: 'application/json', body: JSON.stringify({
+        phase, label: phase, started_at: last - duration, last_activity_at: last,
+        step: 1, requests: 1, tools_completed: 0, tools_failed: 0})});
+    }
+    if (path === '/api/qode/diagnostics') return request.respond({contentType: 'application/json',
+      body: JSON.stringify({...snapshot, duration_ms: duration, first_visible_output_ms: 56,
+        model_busy_ms: 3600000, tools: {...snapshot.tools, busy_ms: 60000}})});
+    return request.continue();
+  });
+  await page.waitForSelector('[data-qode-task-progress="completed"]');
+  await page.click(trigger);
+  await page.waitForFunction(() => {
+    const text = document.querySelector('dialog[open]')?.innerText || '';
+    return ['Duration 1d 2h 3m 4s', '1d 2h 3m 4.056s elapsed', 'First output 56ms', 'Model 1h 0m 0s', 'Tools 1m 0s']
+      .every(s => text.includes(s));
+  });
+  phase = 'waiting';
+  await page.waitForFunction(() => /Last activity 6m \d+s ago/.test(document.querySelector('dialog[open]')?.innerText));
+  await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
   assert(!JSON.stringify(snapshot).includes('PRIVATE'));
   process.stdout.write(JSON.stringify({snapshot, compaction}));

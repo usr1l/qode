@@ -2,6 +2,8 @@
 
 from contextlib import closing
 import http.client
+import hashlib
+import hmac
 import http.server
 import json
 from dataclasses import replace
@@ -361,6 +363,33 @@ class ExternalRelayTests(unittest.TestCase):
         self.assertEqual(self.request('/v1/chat/completions', b'{"model":"instance","max_tokens":4096}')[0], 400)
         self.assertEqual(self.received, [])
         self.assertEqual(list((Path(self.config.state_dir) / 'inference-requests').glob('*.json')), [])
+
+    def test_large_compaction_reservation_is_authenticated_scoped_and_one_use(self):
+        maximum, window, inputs = 20000, 32768, 12768
+        def signed(window=window, inputs=inputs, nonce='1' * 32):
+            request = json.dumps({'model': 'instance', 'max_tokens': maximum, 'stream': True,
+                                  'messages': [{'role': 'user', 'content': 'Native summary fixture'}]})
+            msg = '\n'.join(map(str, ('instance', window, inputs, nonce, request)))
+            proof = hmac.new(self.relay.compaction.key, msg.encode(), hashlib.sha256).hexdigest()
+            return dict(context_tokens=window, estimated_input_tokens=inputs, nonce=nonce, request=request, proof=proof)
+        def post(**extras):
+            body = dict(model='instance', max_tokens=maximum, temperature=.1)
+            body.update(extras)
+            return self.request('/v1/chat/completions', json.dumps(body).encode())[0]
+        valid = signed()
+        for invalid in ({}, {**valid, 'proof': '0' * 64}, {**valid, 'estimated_input_tokens': 3},
+                        {**valid, 'request': valid['request'].replace('Native summary fixture', 'other prompt')},
+                        signed(window=65536, inputs=45536), signed(inputs=12767)):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(post(_qode_compaction=invalid), 400)
+        self.assertEqual(post(), 400)
+        self.assertEqual(self.received, [])
+        self.assertEqual(post(_qode_compaction=valid), 200)
+        forwarded = json.loads(self.received[-1][1])
+        self.assertEqual(forwarded['max_tokens'], maximum)
+        self.assertNotIn('_qode_compaction', forwarded)
+        self.assertEqual(post(_qode_compaction=valid), 400)
+        self.assertEqual(len(self.received), 1)
 
     def test_thinking_budget_rechecks_live_capability_and_room_for_answer(self):
         config = self.backend.models[0]['loaded_instances'][0]['config']

@@ -47,7 +47,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
                 self.send_response(200); self.end_headers()
                 self.wfile.write(b'<html><title>Access Denied</title></html>' if self.path.startswith('/fail')
                                  else b'HEAD_MARKER\n' + b'large result line\n' * 2000 + b'\nTAIL_MARKER'
-                                 if self.path.startswith('/large') else b'Useful controlled page text.')
+                                 if self.path.startswith('/large') else ('Verified source ' + self.path + '.').encode())
             def do_POST(self):
                 request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 owner.requests.append(request)
@@ -189,50 +189,55 @@ class NativeToolDiscoveryTests(unittest.TestCase):
 
         self.assertIn('<compacted-summary>', json.dumps(self.requests[-1]['messages']))
 
-    def test_failed_retrievals_stop_before_fourth_request_and_followup_resets(self):
+    def test_failed_retrievals_allow_an_answer_and_followup_resets_feedback(self):
         endpoint = self.config.endpoint.removesuffix('/v1')
         self.responses = [[('bash', {'description': 'Read a controlled failed retrieval',
                                    'command': f'curl -s {endpoint}/fail-{i}'})] for i in range(4)]
         self.responses.insert(0, [('search_tools', {'query': 'bash'})])
-        session = self.run_turn(expected_code=1)
-        self.assertEqual(len(self.requests), 4)
-        self.assertEqual(len(self.fetches), 3)
-        self.assertIn('QODE_RETRIEVAL_STOP', json.dumps(self.events) + str(self.errors))
+        session = self.run_turn()
+        self.assertEqual(len(self.requests), 6)
+        self.assertEqual(len(self.fetches), 4)
+        self.assertIn('The last two retrievals failed', json.dumps(self.requests[-1]['messages']))
+        previous = json.dumps(self.requests[-1]['messages']).count('[Qode research feedback]')
         self.responses = [[('bash', {'description': 'Try the controlled source on follow-up',
                                    'command': f'curl -s {endpoint}/fail-0'})]]
         self.run_turn(session, prompt='Continue with a new approach.')
-        self.assertEqual(len(self.requests), 6)
-        self.assertEqual(len(self.fetches), 4)
+        self.assertEqual(len(self.requests), 8)
+        self.assertEqual(len(self.fetches), 5)
+        self.assertEqual(json.dumps(self.requests[-1]['messages']).count('[Qode research feedback]'), previous)
 
-    def test_distinct_retrievals_cannot_extend_a_turn_indefinitely(self):
+    def test_fourteen_distinct_retrievals_can_complete_in_one_turn(self):
         endpoint = self.config.endpoint.removesuffix('/v1')
         self.responses = [[('bash', {'description': 'Read another controlled source',
                                    'command': f'curl -s {endpoint}/page-{i}'})] for i in range(14)]
         self.responses.insert(0, [('load_tools', {'groups': ['coding']})])
-        self.run_turn(expected_code=1)
-        self.assertEqual(len(self.requests), 14)
-        self.assertEqual(len(self.fetches), 12)
-        self.assertIn('limit of 12', str(self.errors))
+        self.run_turn()
+        self.assertEqual(len(self.requests), 16)
+        self.assertEqual(self.fetches, [f'/page-{i}' for i in range(14)])
+        results = [message['content'] for message in self.requests[-1]['messages'] if message['role'] == 'tool']
+        for i in range(14):
+            self.assertTrue(any(f'Verified source /page-{i}.' in result for result in results))
+        self.assertNotIn('[Qode research feedback]', json.dumps(self.requests[-1]['messages']))
 
-    def test_ptc_nested_retrievals_share_the_turn_budget(self):
+    def test_ptc_nested_retrievals_can_retry(self):
         self.ptc = True
         endpoint = self.config.endpoint.removesuffix('/v1')
         command = json.dumps(f'curl -s {endpoint}/large')
         self.responses = [[('run_code', {'description': 'Read a controlled source through PTC',
             'code': f'return await tools.bash({{description: "Read a controlled source", command: {command}}});'})]] * 4
-        self.run_turn(expected_code=1)
-        self.assertEqual(len(self.requests), 3)
-        self.assertEqual(len(self.fetches), 2)
-        self.assertIn('same retrieval', str(self.errors))
+        self.run_turn()
+        self.assertEqual(len(self.requests), 5)
+        self.assertEqual(len(self.fetches), 4)
 
-    def test_repeated_retrieval_is_denied_and_large_result_stays_recoverable(self):
+    def test_repeated_retrieval_is_flagged_and_large_result_stays_recoverable(self):
         endpoint = self.config.endpoint.removesuffix('/v1')
         self.responses = [[('bash', {'description': 'Read a controlled large result',
                                    'command': f'curl -s {endpoint}/large'})]] * 4
         self.responses.insert(0, [('load_tools', {'groups': ['coding']})])
-        self.run_turn(expected_code=1)
-        self.assertEqual(len(self.requests), 4)
-        self.assertEqual(len(self.fetches), 2)
+        self.run_turn()
+        self.assertEqual(len(self.requests), 6)
+        self.assertEqual(len(self.fetches), 4)
+        self.assertIn('This retrieval already ran successfully', json.dumps(self.requests[-1]['messages']))
         result = next(m['content'] for m in reversed(self.requests[2]['messages']) if m['role'] == 'tool')
         self.assertLess(len(result), 12000)
         self.assertIn('HEAD_MARKER', result)

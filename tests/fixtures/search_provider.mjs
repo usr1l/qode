@@ -13,6 +13,9 @@ export function apply(ctx) {
           + '<link>https://example.test/schedule</link><description>SEARCH_SOURCE_FIXTURE</description>'
           + '</item></channel></rss>'}, truncated: false};
       }
+      if (url.hostname === 'example.test' && /^\/records\/\d+$/.test(url.pathname))
+        return {url: request.url, statusCode: 200, body: {kind: 'text',
+          content: 'Verified record ' + url.pathname.split('/').at(-1) + '.'}, truncated: false};
       if (request.url === 'https://example.test/schedule')
         return {url: request.url, statusCode: 200, body: {kind: 'html', content:
           '<h1>PAGE SOURCE FIXTURE</h1><p>Controlled schedule</p><script>SECRET_SCRIPT</script>'}, truncated: false};

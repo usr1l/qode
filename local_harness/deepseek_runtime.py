@@ -1,4 +1,4 @@
-"""Version-scoped private patches for request timing, clocks and thread budgets.
+"""Version-scoped private patches for timing, thread budgets and native chat.
 
 Upstream 0.2.1-rc.5's pi-ai adapter has a mandatory idle watchdog and OpenAI's
 SDK interprets timeout=0 as immediate cancellation. These narrow patches make
@@ -11,10 +11,17 @@ pi-ai's request payload callback.
 """
 
 import json
+import os
 from pathlib import Path
 
 from .executables import DEEPSEEK_VERSION, deepseek_install_directory
 from .state import atomic_write
+
+
+def bundled_skill_directory():
+    """Use the native host override or Qode's shipped, lowest-priority skill root."""
+    return os.environ.get('DSH_BUNDLED_SKILL_DIR',
+                          str(Path(__file__).resolve().parents[1] / 'scripts/deepseek_runtime/skills'))
 
 
 def runtime_root(executable):
@@ -31,7 +38,46 @@ def patch_runtime(executable, *, apply=True):
     version = json.loads((root / "@deepseek-ai/dsh/package.json").read_text()).get("version")
     if version != DEEPSEEK_VERSION:
         raise ValueError(f"DeepSeek {version} needs adapter verification; tested release is {DEEPSEEK_VERSION}")
+    chat = root / "@deepseek-ai/dsh-client-ui-chat"
+    metadata = json.loads((chat / "package.json").read_text())
+    if (metadata.get("name"), metadata.get("version")) != ("@deepseek-ai/dsh-client-ui-chat", DEEPSEEK_VERSION):
+        raise ValueError("DeepSeek chat renderer needs adapter verification")
     replacements = {
+        "@deepseek-ai/dsh-client-ui-chat/lib/client.js": [
+            # The native live and completed labels share these localized number/unit fragments.
+            ('const hours = Math.floor(total / 3600);',
+             'const days = Math.floor(total / 86400);\n\t\t\tconst hours = Math.floor(total / 3600) % 24;'),
+            ('if (hours > 0) parts.push({',
+             'if (days > 0) parts.push({ text: String(days), numeric: true }, '
+             '{ text: t("duration.dayUnit"), numeric: false });\n\t\t\tif (total >= 3600) parts.push({'),
+            ('"duration.hourUnit": "h ",', '"duration.dayUnit": "d ",\n\t\t\t"duration.hourUnit": "h ",'),
+            ('"duration.hourUnit": "小时",', '"duration.dayUnit": "天",\n\t\t\t"duration.hourUnit": "小时",'),
+            ('if (s < 60) return t("duration.compactSeconds", { seconds: Math.round(s * 10) / 10 });\n'
+             '\t\t\tconst whole = Math.round(s);\n\t\t\treturn t("duration.compactMinutes", {\n'
+             '\t\t\t\tminutes: Math.floor(whole / 60),\n\t\t\t\tseconds: whole % 60\n\t\t\t});',
+             'if (s < 60) return t("duration.compactSeconds", { seconds: Math.floor(ms / 100) / 10 });\n'
+             '\t\t\treturn formatRunDuration(ms, t).map((part) => part.text).join("");'),
+            # The native node seat and group seat both decide whether an ended
+            # turn may fold. Its answer and terminal error already sit outside
+            # the process boundary. Retain the live and interleaved-input guards.
+            ('const reason = location.turn.end?.data.reason.kind;\n\t\t\t'
+             'return location.turn.status === "open" || reason === "aborted" || reason === "interrupted" || reason === "error";',
+             'return location.turn.status === "open";'),
+            ('const reason = turnLocation?.end?.data.reason.kind;\n\t\t\t'
+             'const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true '
+             '|| reason === "aborted" || reason === "interrupted" || reason === "error";',
+             'const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true;'),
+            # Flush preceding tool rows before emitting the existing keyed
+            # reasoning seat. Both live updates and history use this projector.
+            ('if (reasoning(node)) pending.push({\n\t\t\t\t\t\t\tkind: "node",\n'
+             '\t\t\t\t\t\t\tkey,\n\t\t\t\t\t\t\tgroupPart: "reasoning"\n\t\t\t\t\t\t});',
+             'if (reasoning(node)) {\n\t\t\t\t\t\t\tflush(true);\n'
+             '\t\t\t\t\t\t\temit(key, { kind: "node", key, groupPart: "reasoning" });\n\t\t\t\t\t\t}'),
+            ('const { expanded, toggle } = useDisclosure();',
+             'const { expanded: toggled, toggle } = useDisclosure();\n\t\t\t'
+             'const showReasoning = usePresentation((policy) => policy.mode !== "compact");\n\t\t\t'
+             'const expanded = showReasoning !== toggled;'),
+        ],
         "@deepseek-ai/dsh-time-context/lib/index.js": [
             ('function renderText(now, turn, step, previous, formatter, timeZone, browserContext) {',
              'function renderText(now, turn, step, previous, formatter, timeZone, browserContext, qodeClock = false) {'),
@@ -72,6 +118,20 @@ def patch_runtime(executable, *, apply=True):
         "@deepseek-ai/dsh-llm-pi-ai/lib/index.js": [
             ('streamIdleTimeoutMs: z.number().min(Number.MIN_VALUE)', 'streamIdleTimeoutMs: z.number().min(0)'),
             ('streamIdleTimeoutMs <= 0', 'streamIdleTimeoutMs < 0'),
+            ('function appendSharedHistory(message, options, messages, toolNames, onReplayDegrade) {',
+             '''function appendSharedHistory(message, options, messages, toolNames, onReplayDegrade) {
+    // Keep each trusted clock reading visible without making it a new user query.
+    if (message.role === "user" && message.source?.kind === "time-context" && message.source.form === "snapshot"
+        && options.provider === "qode-local" && process.env.QODE_CLOCK_CONTEXT_MODEL
+        && options.model === process.env.QODE_CLOCK_CONTEXT_MODEL
+        && message.content.length > 0 && message.content.every(block => block.type === "text")) {
+        messages.push({
+            role: "user",
+            content: "<tool_response>\\nHost clock snapshot:\\n" + flattenText(message) + "\\n</tool_response>",
+            timestamp: 0
+        });
+        return true;
+    }'''),
             ('headers: requestHeaders(profile.headers)', '''...options.provider === 'qode-local' && model.api === 'openai-completions'
                         && process.env.QODE_THREAD_CONTEXT === '1'
                         ? {onPayload: (payload, model) => {

@@ -5,6 +5,7 @@ from pathlib import Path
 import queue
 import re
 import socket
+import sys
 import tempfile
 import threading
 
@@ -48,9 +49,13 @@ def permission_state(value):
 
 
 def control_overlay(operation='turn', **settings):
-    plugin = Path(__file__).resolve().parents[1] / 'scripts/deepseek_runtime/terminal-control/index.mjs'
-    rows = [{'insert': [{'id': 'qode-terminal-control', 'name': str(plugin),
+    scripts = Path(__file__).resolve().parents[1] / 'scripts'
+    runtime = scripts / 'deepseek_runtime'
+    rows = [{'insert': [{'id': 'qode-terminal-control', 'name': str(runtime / 'terminal-control/index.mjs'),
                          'config': {'operation': operation, **settings}}]}]
+    if operation in ('skill-list', 'skill-check'):
+        rows.insert(0, {'insert': [{'id': 'qode-skill-preflight', 'name': str(runtime / 'skill-preflight/index.mjs'),
+                                    'config': {'python': sys.executable, 'helper': str(scripts / 'skill_preflight.py')}}]})
     if operation == 'turn':
         rows.append({'id': 'headless-runner', 'inject': ['headlessStartup', 'qodeTerminalControl']})
     else:
@@ -350,9 +355,10 @@ def native_control_request(config, *, workspace, session_id, operation='context'
             rows.extend(control_overlay(operation, **settings))
             atomic_write(patch, json.dumps(rows))
             args = [node, str(Path(executable).resolve()), '--profile', 'headless', '--patch', str(patch)]
-            code = run_child(args, runtime_environment(home, runtime, node), output=receive,
-                             workspace=workspace, control=control,
-                             timeout=None if operation == 'compact' else 20)
+            with relay.compaction.channel() as fd:
+                code = run_child(args, runtime_environment(home, runtime, node), output=receive,
+                                 workspace=workspace, control=control, compaction_fd=fd,
+                                 timeout=None if operation == 'compact' else 20)
         if code == 130:
             raise KeyboardInterrupt
         if code == 143:

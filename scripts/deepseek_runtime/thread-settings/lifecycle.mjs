@@ -6,8 +6,7 @@ export function contextPolicy(settings) {
   const headroom = Math.min(1024, Math.floor(messageBudget / 8));
   return {messageBudget, headroom,
     threshold: Math.min(settings.effective_context_tokens * .8, messageBudget - headroom),
-    retain: Math.floor(messageBudget * .16),
-    summaryMaximum: Math.min(settings.max_output_tokens, 2048, Math.max(1, Math.floor(messageBudget / 4)))};
+    retain: Math.floor(messageBudget * .16)};
 }
 
 export function contextSnapshot(measurement, settings, lastCompaction = null) {
@@ -24,7 +23,7 @@ export function contextSnapshot(measurement, settings, lastCompaction = null) {
     concurrent_context_basis: 'Full context per active chat is unverified; configured slots do not prove active requests.',
     max_output_tokens: settings.max_output_tokens,
     trigger_tokens: Math.floor(policy.threshold), headroom_tokens: policy.headroom,
-    retained_tokens: policy.retain, summary_max_tokens: policy.summaryMaximum,
+    retained_tokens: policy.retain, summary_max_tokens: null, summary_budget_mode: 'available-context',
     last_compaction: lastCompaction};
 }
 

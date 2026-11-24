@@ -46,6 +46,10 @@ def command_matches(text):
                  if any(name.startswith(text) for name in (command.name, *command.aliases)))
 
 
+class UnknownCommand(ValueError):
+    """A slash token outside the terminal command registry."""
+
+
 def parse_command(text):
     parts = text.split(maxsplit=1)
     name = parts[0] if parts else ''
@@ -53,7 +57,7 @@ def parse_command(text):
     command = next((command for command in COMMANDS
                     if name in (command.name, *command.aliases)), None)
     if command is None:
-        raise ValueError('Unknown command. Type /help for available commands.')
+        raise UnknownCommand('Unknown command. Type /help for available commands.')
     if bool(argument) != bool(command.argument):
         raise ValueError('Usage: ' + command.usage)
     return command.name, argument

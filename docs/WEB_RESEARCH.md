@@ -43,11 +43,24 @@ with titles capped at 240 characters and snippets at 1,600. HTML markup is remov
 from snippets. Parser workers have a five-second resource timeout and are joined on
 shutdown. This is not a model-generation deadline.
 
-The existing retrieval budget also applies: three consecutive failed/empty
-retrievals, a third repeated call, or more than 12 attempts stops the turn with an
-explanation. Native search query arrays are normalized for repeated-call
-detection; a multi-query call counts as one attempt. These are loop heuristics,
-not network restrictions or a guarantee of research completeness.
+Qode identifies repeated retrievals, consecutive failures and searches that
+return the same set of source URLs. The native tool result carries a short
+observation when these occur. The model can choose another source, continue
+investigating a material gap, or present its findings. Retrieval counts do not
+end a turn. User cancellation and native permissions still apply.
+
+The bundled research skill advertises when source verification, conflicting
+accounts or a long investigation warrant loading it. Its description also tells
+the agent how to handle an excerpt that already answers the question. Once
+loaded, the skill guides the agent to preserve source locators, qualifiers
+and unresolved differences and to deliver requested data and citations in
+the final message. A user can load it explicitly with `/research`. After
+compaction the native catalog permits the agent to reload it as needed.
+For a PDF with separated table columns, the skill includes an optional
+page-layout reader for local files. It uses an installed pypdf with layout
+extraction and takes a one-based physical page number. Image-only pages need
+inspection of the original scan.
+See the [research skill](../scripts/deepseek_runtime/skills/research/SKILL.md).
 
 Native provider settings remain a separate integration boundary. DeepSeek's
 bundled credential-dependent search providers remain installed; the Qode default

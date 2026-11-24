@@ -30,6 +30,11 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(snapshot['duration_ms'], 50)
         self.assertEqual(snapshot['tools']['busy_ms'], 30)
         self.assertIn('overlap retained', format_diagnostics(snapshot))
+        long_turn = dict(snapshot, duration_ms=93784056.75, model_busy_ms=3599999.9, first_visible_output_ms=42)
+        timings = format_diagnostics(long_turn)
+        self.assertIn('Duration 1d 2h 3m 4.056s', timings)
+        self.assertIn('First visible output 42ms', timings)
+        self.assertIn('model 59m 59.999s', timings)
         self.assertNotIn('prefill', snapshot)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'metrics.json'

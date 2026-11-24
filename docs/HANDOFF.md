@@ -1,6 +1,166 @@
 # Qode: current handoff
 
-Updated 2026-11-14. Verify Git and live service state before relying on observations.
+Updated 2026-11-25. Verify Git and live service state before relying on observations.
+
+## Research activity and checkpoints, 2026-11-25
+
+The shared progress observer projects the current source action and short
+checkpoints from native tool events, retrieval observations and compaction
+outcomes. Terminal and Standard web show the activity in one line and keep their
+native tool details. The model can send a short public update in the same
+response as its next tool call. Waiting stays visible while the current provider
+transport is silent. Controlled headless, Standard Chromium and terminal
+fixtures exercised the current action, plain and fullscreen checkpoints,
+session isolation and settled display. These tests used simulated providers.
+
+## Local research retrieval feedback, 2026-11-25
+
+Native reads, grep and glob share the existing per-turn retrieval advisory.
+The Bash classifier recognizes the foreground grep and rg search forms seen in
+the Apollo synthesis, with an optional directory change, grep filter and head
+limit. It compares completed results and preserves different directories, paths
+and ranges as separate scopes. Tool execution and permission checks remain native.
+
+Offline inspection of the Apollo journal identified 31 applicable Bash searches
+and three feedback points based on the rendered results. Controlled native
+headless and Standard web sessions verified repeated reads, scoped empty grep
+results, and both piped and direct Bash searches. Model behavior with the new
+advisory still needs a live comparison.
+
+## Clock refresh and prompt cache, 2026-11-25
+
+The pinned adapter checks native clock provenance before projecting the reading.
+The launch catalog enables the projection for an exact Qwen Jinja template and
+its verified Qode-managed instance. The clock still publishes fresh readings
+on its native cadence, and unknown or replaced instances keep the standard
+projection. In an offline render of 25 captured requests, the old rendering
+rewrote six prefixes and the candidate preserved all 24 transitions. Controlled
+native provider tests verified a refresh after a read, ordinary user text that
+resembled a clock, an alternate template, timezone rollover and DST. An isolated
+web test retained the browser timezone. Default discovery ran 623 tests with 146
+opt-in skips and zero failures. Physical cache retention and speed with the
+changed adapter await a live comparison.
+
+## Research skill selection candidate, 2026-11-25
+
+The shared prompt distinguishes direct answers from sufficient supplied evidence
+and verification across documents or installments. It recommends the skill when
+the current native catalog offers it and the instructions are absent. The catalog
+description names local files and staged sources. Native discovery, overrides
+and permission checks still own loading. Seven controlled headless and Standard
+web tests passed, including a denied model invocation, a genuine compaction at
+12K, and reloading after the fixture raises the window to leave room for the new
+skill body. A separate controlled turn completed fourteen distinct retrievals.
+Real-model selection and answer quality remain to be measured.
+
+## Research evidence candidate with dynamic compaction, 2026-11-24
+
+The research skill checks whether supplied evidence is already sufficient.
+It ties findings to the original passage, number, units, qualifiers and
+physical PDF page. Its optional layout reader keeps labels and values together
+when PDF text extraction splits columns. The isolated candidate extends the
+dynamic compaction branch. Live research quality and efficiency require a
+matched comparison against the existing skill.
+
+## Automatic maintenance output and recoverable checkpoints, 2026-11-24
+
+Native automatic and manual compaction now budget output from the selected
+request and effective loaded/chat context, independently of the reply limit.
+A private, one-use relay envelope authenticates each maintenance request.
+An incomplete, over-window or nonshrinking summary can produce an indexed
+source checkpoint. Reopening can retrieve the original records through the
+native read tool. Failed persistence leaves the original native history intact.
+Default discovery ran 617 tests with 144 opt-in skips and zero failures. Seven
+controlled native checks passed, including repeated compactions at 8K, 128K and
+256K. A Standard web session admitted a 28,214-token maintenance request with
+a 4,096-token chat reply limit. These checks used a controlled model provider.
+The follow-up verified that an empty response recovers through the same archive
+path. A second summary deliberately omitted the original locator. After a fresh
+native process reopened the chat, native glob found the archive, excluded an
+interrupted write, and native read returned the original evidence. All 11
+thread-runtime tests passed using the installed runtime and a controlled provider.
+The previous per-chat summary allowance below describes the preceding revision.
+
+## Per-chat compaction summary allowance, 2026-11-24
+
+A compaction summary can now use the chat's maximum output, bounded by one
+quarter of the message budget. The previous fixed ceiling of 2,048 tokens cut
+off a native 256K research checkpoint in a chat allowing 4,096 output tokens.
+A controlled native provider verified a 4,096-token request, rejection of a
+length-limited summary, and a subsequent successful checkpoint from the original
+history. A second native test verified automatic compaction at a 512-token chat
+limit. Default test discovery passed 613 tests with 141 opt-in skips.
+
+## Native research skill and retrieval feedback, 2026-11-24
+
+The terminal and Standard web surface the research skill through the native
+registry. Ordinary prompts can discover it on demand. A leading `/research`
+loads it on the first request. User and project overrides continue to apply.
+The shared retrieval plugin gives feedback on failures and repeated evidence
+while leaving the decision to continue with the model.
+
+Controlled native sessions verified both activation paths, work beyond the
+former retrieval limit, and a reload from the registry after compaction.
+These checks exercised the runtime with simulated model responses. Default
+discovery ran 613 tests, with 141 opt-in skips and zero failures. The Node
+model service checks, Python compilation and shell syntax checks passed. Physical
+Distill trials use a separate benchmark workspace and track accuracy, source
+exposure, calls after sufficient evidence, and cost.
+
+## Chat duration display, 2026-11-18
+
+Turn timers and last-activity readings in web and terminal chat now include
+minutes, hours and days as needed. Performance details show millisecond
+precision. The numerical export retains the source timings. The version-guarded
+native chat renderer also displays days in live and saved turn labels.
+
+Default discovery passed 513 tests with 92 opt-in skips. Isolated native
+terminal and Chrome diagnostics passed, including a browser fixture that
+displayed a simulated multi-day turn and a six-minute wait. Both localized
+native formatters passed a day-boundary check. The running managed web server
+serves the updated client bundles.
+
+## Skill prerequisite panel removal, 2026-11-18
+
+Removed the Advanced skill prerequisites panel and its two web routes. The
+panel could read an existing evaluation report on request. Benchmarks never
+consumed the panel's results. The CLI retains filesystem and session-scoped
+checks. Only explicit session skill commands load the prerequisite checker.
+The agent continues to discover and invoke skills through the native registry.
+
+Default discovery passed 513 tests with 92 opt-in skips. Isolated CLI tests
+covered filesystem discovery and session list/check. Authenticated Chrome
+verified the panel was absent, and both former routes returned 404 on a fresh
+server. The running managed server serves the updated client on refresh. Its
+existing route registrations expire on the next server restart.
+
+## Web activity, reasoning and final output, 2026-11-18
+
+The private 0.2.1-rc.5 chat renderer now applies the native completion fold to
+failed and stopped turns as well as successful turns. Reasoning has a separate
+row between tool groups. The final answer or terminal error stays visible when
+Activity is closed. The adapter checks the chat package identity and version.
+
+Default discovery passed 513 tests with 93 opt-in skips. An authenticated Chrome
+fixture with a controlled provider verified live reasoning, automatic folding
+on success and failure, manual reopening and the saved failure after reload.
+The tested client bundle was applied to the private runtime. An authenticated
+read of the running managed server's advertised JavaScript confirmed that it
+serves the updated renderer.
+
+## Web performance details, 2026-11-18
+
+The task-progress web client renders one composer-aligned row with a Performance
+details button. The button opens a modal dialog with the live readings and JSON
+export. Diagnostics polling runs while the dialog is open. The web presentation
+plugin owns the shared composer button styles.
+
+Default discovery passed 512 tests with 93 opt-in skips. Two authenticated Chrome
+fixtures passed with controlled providers. They exercised the composer in both
+themes, the modal at desktop and phone widths, keyboard focus restoration, and
+the exported JSON against the authenticated snapshot. An additional browser
+check covered missing usage, a diagnostics error, backdrop dismissal, draft
+retention, and progress row placement. These checks used isolated sessions.
 
 ## Context/concurrency controls and final finite measurements, 2026-11-14
 

@@ -3,7 +3,6 @@ import {spawn} from 'node:child_process';
 import {listObservation} from './catalog.mjs';
 
 export const inject = ['skills', 'tools'];
-const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,250}$/.test(value);
 const validName = value => typeof value === 'string' && value.length <= 256 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 const validReport = value => value === undefined || typeof value === 'string' && value.length > 0
   && value.length <= 4096 && !/[\x00-\x1f\x7f-\x9f]/.test(value);
@@ -99,25 +98,4 @@ export function apply(ctx, config) {
   };
   ctx.provide('qodeSkillPreflight', {check, list});
   ctx.on('dispose', () => bridge.close());
-  if (config.web) ctx.inject(['connection', 'agents'], web => {
-    for (const action of ['check', 'list']) web.effect(() => web.connection.fetch.register({path: '/api/qode/skills/' + action, methods: ['POST'], requestBody: 'buffered',
-      async fetch(request) {
-        const response = (body, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store'}});
-        try {
-          if (!request.headers.get('content-type')?.startsWith('application/json'))
-            return response({error: 'Send a JSON skill inspection request.'}, 415);
-          const body = await request.text();
-          if (Buffer.byteLength(body) > 8192) return response({error: 'Request too large.'}, 413);
-          const input = JSON.parse(body);
-          const fields = action === 'list' ? ['session_id'] : ['name', 'session_id', 'report_path'];
-          if (!input || typeof input !== 'object' || Object.keys(input).some(key => !fields.includes(key))
-              || !validId(input.session_id) || action === 'check' && (!validName(input.name) || !validReport(input.report_path)))
-            return response({error: 'Choose a native conversation, skill name and optional evaluator report.'}, 400);
-          const agent = web.agents.get(input.session_id);
-          if (!agent) return response({error: 'Open this conversation before inspecting its skill scope.'}, 409);
-          return response(action === 'list' ? await list({agent, signal: request.signal})
-            : await check(input.name, {agent, signal: request.signal, reportPath: input.report_path}));
-        } catch (error) { return response({error: String(error?.message || error).slice(0, 2000)}, 400); }
-      }}));
-  });
 }

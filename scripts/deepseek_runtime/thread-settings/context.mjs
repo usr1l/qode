@@ -1,6 +1,7 @@
 // Keep policy per request. Native DeepSeek owns every surface replacement.
 import {streamWithReasoningBudget} from './reasoning.mjs';
 import {contextPolicy} from './lifecycle.mjs';
+import {configureSummarizer} from './compaction.mjs';
 
 export const COMPACTED = 'QODE_CONTEXT_COMPACTED';
 export const EXCEEDED = 'QODE_CONTEXT_LIMIT';
@@ -42,7 +43,7 @@ export function effectiveSettings(saved, overrides, model) {
     native_reasoning_effort: reasoningSelection(settings, model)};
 }
 
-export function compactionView(engine, settings, route) {
+export function compactionView(engine, settings, route, maintenance) {
   const view = Object.create(engine);
   const source = engine.ctx;
   const llm = Object.create(source.llm);
@@ -55,7 +56,7 @@ export function compactionView(engine, settings, route) {
     ...session.requestHeader(), config: {...session.requestHeader()?.config, ...route,
       maxTokens: settings.max_output_tokens, temperature: settings.temperature},
   });
-  const {headroom, retain, summaryMaximum} = contextPolicy(settings);
+  const {headroom, retain} = contextPolicy(settings);
   // Service views are also the native Cordis extension convention. Never mutate
   // the shared service, provider metadata, agent identity, or native Session.
   Object.defineProperties(view, {
@@ -66,11 +67,12 @@ export function compactionView(engine, settings, route) {
     config: {configurable: true, writable: true, value: {
       ...engine.config, modelPolicies: [], headroomTokens: headroom,
       retainTokens: retain, retainRatio: undefined,
-      maxTokens: summaryMaximum,
+      maxTokens: settings.effective_context_tokens - 1,
       summarizationProvider: route.provider, summarizationModel: route.model,
       compactionRetries: 1,
     }},
   });
+  configureSummarizer(view, engine, settings, route, maintenance);
   return view;
 }
 
@@ -78,7 +80,7 @@ export function failure(code, message) {
   return {type: 'finish', reason: {kind: 'error', failure: {code, message}}};
 }
 
-export function createContextGuard({getAgent, getSnapshot, getEngine, compact, isAgentRequest,
+export function createContextGuard({getAgent, getSnapshot, getEngine, compact, isAgentRequest, maintenance,
     observe = (_agent, _trigger, _view, _signal, operation) => operation()}) {
   const retries = new WeakMap();
   const grants = new WeakMap();
@@ -87,9 +89,9 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
   async function reduce(agent, settings, options, signal, trigger) {
     signal?.throwIfAborted();
     const engine = getEngine(agent);
-    const view = compactionView(engine, settings, options);
+    const view = compactionView(engine, settings, options, maintenance);
     const generation = agent.session.surface.replaceGeneration;
-    try { await observe(agent, trigger, view, signal, () => compact.call(view, agent, trigger, signal)); }
+    try { await observe(agent, trigger, view, signal, () => view.runCompaction(() => compact.call(view, agent, trigger, signal), signal)); }
     catch (error) {
       if (signal?.aborted || agent.session.surface.replaceGeneration <= generation) throw error;
       // The native transaction can commit useful progress before a later
@@ -137,7 +139,7 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
       try { changed = await reduce(agent, settings, options, options.signal, 'pressure'); }
       catch (error) {
         if (options.signal?.aborted) throw error;
-        yield failure(EXCEEDED, 'Chat context could not be compacted: ' + String(error.message || error));
+        yield failure(EXCEEDED, 'Chat context could not be compacted. The original history is intact. Resume this session after resolving the error: ' + String(error.message || error));
         return;
       }
       if (changed) {

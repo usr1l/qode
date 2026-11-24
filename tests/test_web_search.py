@@ -88,12 +88,12 @@ class NativeWebSearchTests(unittest.TestCase):
         self.assertNotIn('SECRET_SCRIPT', json.dumps(f.requests[2]['messages']))
         self.assertFalse((Path(f.config.state_dir)/'browser').exists())
 
-    def test_failed_searches_stop_with_evidence_and_no_browser_fallback(self):
+    def test_failed_searches_return_feedback_without_ending_turn_or_starting_browser(self):
         f = self.fixture
         f.responses = [[('web_search', {'queries': ['FAIL_SEARCH_FIXTURE ' + str(index)]})] for index in range(4)]
         with patch('test_tool_discovery.launch_patch', side_effect=self.overlay):
-            f.run_turn(expected_code=1)
-        self.assertEqual(len(f.requests), 3)
+            f.run_turn()
+        self.assertEqual(len(f.requests), 5)
         self.assertIn('HTTP 429', json.dumps(f.requests[-1]['messages']))
-        self.assertIn('QODE_RETRIEVAL_STOP', str(f.errors))
+        self.assertIn('The last two retrievals failed', json.dumps(f.requests[-1]['messages']))
         self.assertFalse((Path(f.config.state_dir)/'browser').exists())
