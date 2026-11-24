@@ -2,6 +2,15 @@
 
 Updated 2026-11-24. Verify Git and live service state before relying on observations.
 
+## Research evidence candidate with dynamic compaction, 2026-11-24
+
+The research skill checks whether supplied evidence is already sufficient.
+It ties findings to the original passage, number, units, qualifiers and
+physical PDF page. Its optional layout reader keeps labels and values together
+when PDF text extraction splits columns. The isolated candidate extends the
+dynamic compaction branch. Live research quality and efficiency require a
+matched comparison against the existing skill.
+
 ## Automatic maintenance output and recoverable checkpoints, 2026-11-24
 
 Native automatic and manual compaction now budget output from the selected

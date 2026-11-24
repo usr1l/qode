@@ -1,6 +1,6 @@
 ---
 name: research
-description: Investigate questions that need source discovery, comparison, resolution of conflicting evidence, or synthesis across documents or turns. Simple lookups can use the supplied evidence or a direct fetch.
+description: Use for checking claims against original records, resolving conflicting accounts, or carrying sourced findings across documents and turns. If the supplied passage already answers the question, answer directly in the requested form. When verification requires a missing record, obtain that record.
 ---
 
 # Research
@@ -13,10 +13,12 @@ For a lookup, go directly to the record most likely to settle it. For a broad qu
 
 Use search results to locate originals. Read the relevant passage, table, map or dated release. If a result misses, use what you learned to change the query or route. A publisher's index can resolve a broken link. A different edition can explain an apparent contradiction. Articles repeating the same original share one source.
 
+In a table or timeline, pair the value with the label, unit and qualifiers on its row. Copied PDF text can separate the labels from their column of numbers. For a local PDF, run `python3 scripts/pdf_page.py FILE PAGE` from this skill's directory to inspect the page layout when pypdf is available. If columns are still ambiguous, consult the page image or leave the value unresolved. Keep the physical PDF page distinct from its printed page number. Carry the verified association and its locator into the checkpoint.
+
 After a result, ask what material question remains and what another retrieval could establish. Continue when you have a promising route. If further work is unlikely to change the answer, give the supported findings and identify any material gap. A failed search alone establishes little about whether an event occurred.
 
 ## Carry evidence forward
 
-During extended work, keep a compact checkpoint in the existing research plan or conversation. Pair each important finding with its source and page, section or table. Keep the date, units and distinguishing terms when they affect interpretation. Record unresolved disagreements and the next productive lead. On resuming, use that checkpoint and reopen a source when a missing detail affects the answer.
+During extended work, keep the question and requested deliverable in the existing plan or conversation. For each finding worth carrying forward, pair the value or claim with its source and a page, section or table that can be reopened. Preserve units, dates and qualifiers that change the meaning. When sources disagree, identify which version supports each value and what would resolve the difference. After compaction, reopen the relevant passage if a missing detail would change the answer.
 
-Compare like measures, check calculations, and distinguish source statements from your inferences. Link each material claim to its supporting source in the format the user requested. For an exact output format, put the answer and any requested citation inside that format.
+Before sending, compare each requested result with the sentence or row that supports it. Check the subject, units, numerical scale and qualifiers, including whether a figure was measured or estimated. Use like units in calculations and verify that the cited page supports the specific result. Scope a missing value to the records actually checked. If the request requires JSON alone, send the bare object or array as the entire final message, with the citations inside it. Writing an intermediate file does not deliver its contents to the user.

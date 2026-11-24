@@ -49,12 +49,17 @@ observation when these occur. The model can choose another source, continue
 investigating a material gap, or present its findings. Retrieval counts do not
 end a turn. User cancellation and native permissions still apply.
 
-The bundled research skill gives the model a method for finding original
-sources, resolving disagreements and deciding when the evidence answers the
-question. On long tasks it asks the model to preserve findings with source
-locators and open questions across compactions. The agent can select it from
-the native catalog, or the user can request it with `/research`. After
-compaction the native catalog permits the agent to reload the method if needed.
+The bundled research skill advertises when source verification, conflicting
+accounts or a long investigation warrant loading it. Its description also tells
+the agent how to handle an excerpt that already answers the question. Once
+loaded, the skill guides the agent to preserve source locators, qualifiers
+and unresolved differences and to deliver requested data and citations in
+the final message. A user can load it explicitly with `/research`. After
+compaction the native catalog permits the agent to reload it as needed.
+For a PDF with separated table columns, the skill includes an optional
+page-layout reader for local files. It uses an installed pypdf with layout
+extraction and takes a one-based physical page number. Image-only pages need
+inspection of the original scan.
 See the [research skill](../scripts/deepseek_runtime/skills/research/SKILL.md).
 
 Native provider settings remain a separate integration boundary. DeepSeek's

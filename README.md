@@ -246,7 +246,9 @@ The terminal and web agent can choose the bundled research skill when a question
 needs source discovery, comparison or synthesis. Use `/research` followed by
 your question to request the method explicitly. Repeated or failed retrievals
 give the model feedback. It can change sources, continue searching or answer
-with the supported findings. See the [research skill](scripts/deepseek_runtime/skills/research/SKILL.md).
+with the supported findings. The skill includes a local PDF page reader for
+preserving table layout when pypdf is available. See the
+[research skill](scripts/deepseek_runtime/skills/research/SKILL.md).
 
 Large tool results use DeepSeek's private spill files with a native preview capped at
 2,048 estimated tokens. The model receives the file location for targeted reading;
