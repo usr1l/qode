@@ -281,11 +281,35 @@ triggering while retaining the native compaction implementation and history form
 Native manual compaction delegates through the same scoped conversation policy,
 using the current loaded model and preserving native maintenance, cancellation
 and history ownership. A scoped marker prevents recursive delegation.
-Both paths budget the checkpoint response using the chat's maximum output
-and one quarter of its remaining message budget, whichever is smaller, with
-a one-token minimum. Provider reasoning and visible checkpoint text share this
-output allowance. Native compaction rejects a length-limited response before
-replacing the selected history.
+Both paths compute the checkpoint allowance when DSH assembles the selected
+history and its maintenance instruction. Qode prices these messages with the
+native meter and adds the current measured envelope overhead for the tool
+schemas. The allowance is the positive difference between the effective chat
+window and that estimated input. The effective window is the smaller of the
+chat setting and the verified loaded instance context. The installed LM Studio
+model descriptor supplies a context window without a separate output ceiling.
+The provider's reported token use is authoritative after generation. Generation
+can stop naturally sooner, and reasoning shares the output allowance.
+
+Only a native compaction call can send this reservation. Its local relay
+issues an ephemeral key through an inherited pipe. The private adapter
+authenticates the exact request, window and input estimate. The relay verifies
+the model and physical capacity, consumes the nonce once, and forwards the
+signed request body without the local envelope. Ordinary replies retain their
+existing sampling controls and output validation.
+
+If the selected input fills the window, the provider reports context overflow,
+or the summary ends at its output limit or has no text, Qode writes the
+selected user, assistant-visible and tool content to a native private source
+file. A completed summary that fails DSH's shrink check gets one attempt using
+this same archival method. Files under the native home's `compaction-sources`
+directory use DSH's session-scoped names and 0600 permissions. Each numbered
+record has a line range in the index. A continuation can use the native read
+or grep tool under the session's existing permissions. The file and directory
+entries are synced before DSH commits the locator. Partial model output never
+becomes the checkpoint. DSH still owns shrink validation, atomic replacement,
+cancellation and replay. Transport and storage failures preserve the original
+history for a later attempt in the same session.
 
 The per-chat settings plugin snapshots reasoning with the other generation
 settings. LM Studio capabilities come from the exact loaded descriptor. The

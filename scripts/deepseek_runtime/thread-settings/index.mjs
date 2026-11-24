@@ -2,6 +2,7 @@
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
+import {initializeCompactionChannel, sourceStorage} from './compaction.mjs';
 import {compactionView, createContextGuard, effectiveSettings} from './context.mjs';
 import {reasoningPayload, reasoningPayloadKey} from './reasoning.mjs';
 import {contextSnapshot, observeContextOperation} from './lifecycle.mjs';
@@ -64,6 +65,9 @@ export function bridgeClient(config) {
 
 export async function apply(ctx, config) {
   const require = createRequire(config.runtimePackage ?? process.env.QODE_DSH_PACKAGE);
+  initializeCompactionChannel();
+  const {saveTextFile} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-spill-local')));
+  const maintenance = sourceStorage(process.env.DSH_HOME, saveTextFile);
   const {BasicCompactionEngine} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-compaction-basic')));
   const {isAgentLoopRequest} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
   const bridge = bridgeClient(config);
@@ -111,7 +115,7 @@ export async function apply(ctx, config) {
   });
   const guard = createContextGuard({getAgent: id => ctx.agents.get(id),
     getSnapshot: agent => snapshots.get(agent), getEngine: engineOf,
-    compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest, observe});
+    compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest, observe, maintenance});
   const preferences = (agent, signal) => {
     if (!turnPreferences.has(agent)) {
       const pending = initialize(agent.session, signal).then(() =>
@@ -142,10 +146,10 @@ export async function apply(ctx, config) {
       const record = await bridge.call({action: 'read', session_id: agent.session.id}, signal);
       const current = await ctx.qodeSharedModel.refresh();
       const settings = effectiveSettings(record.settings, config.overrides ?? {}, current.model);
-      const view = compactionView(engine, settings, {provider: 'qode-local', model: current.model.id});
+      const view = compactionView(engine, settings, {provider: 'qode-local', model: current.model.id}, maintenance);
       Object.defineProperty(view, 'qodeThreadScoped', {value: true, configurable: true});
       return observe(agent, 'manual', view, signal,
-        () => BasicCompactionEngine.prototype.compactNow.call(view, agent, signal, sourceCommandId));
+        () => view.runCompaction(() => BasicCompactionEngine.prototype.compactNow.call(view, agent, signal, sourceCommandId), signal));
     },
   });
   const {CommandDefinitionId} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-commands/brand')));

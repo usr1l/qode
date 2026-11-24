@@ -38,17 +38,33 @@ class NativeThreadSettingsTests(unittest.TestCase):
         requests = self.requests
         self.response_text = 'Remember MARKER_NATIVE. Previous work remains available in history.'
         self.finish_reason = 'stop'
+        self.next_read = None
+        self.next_http_error = None
         owner = self
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
             def do_POST(self):
                 data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 requests.append(data)
+                if owner.next_http_error:
+                    status, code = owner.next_http_error
+                    owner.next_http_error = None
+                    self.send_response(status)
+                    self.send_header('Content-Type', 'application/json')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'error': {'message': code, 'code': code}}).encode())
+                    return
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream')
                 self.end_headers()
-                content = owner.response_text
-                for delta, finish in [({'role': 'assistant', 'content': content}, None), ({}, owner.finish_reason)]:
+                delta = {'role': 'assistant', 'content': owner.response_text}
+                reason = owner.finish_reason
+                if owner.next_read:
+                    delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'recall_archive',
+                        'type': 'function', 'function': {'name': 'read', 'arguments': json.dumps(owner.next_read)}}]}
+                    owner.next_read = None
+                    reason = 'tool_calls'
+                for delta, finish in [(delta, None), ({}, reason)]:
                     event = {'id': 'thread-test', 'object': 'chat.completion.chunk', 'created': 1,
                              'model': data['model'], 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
                     self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
@@ -180,11 +196,60 @@ sys.exit(code)
         self.assertLess(len(json.dumps(self.requests[-1]['messages'])), previous_size)
         self.assertIn('<compacted-summary>', json.dumps(self.requests[-1]['messages']))
 
-    def test_native_manual_compaction_uses_chat_cap_and_current_model(self):
+    def compact_with_control(self, session):
+        from local_harness.terminal_control import native_control_request
+        with patch('local_harness.model_relay.ModelManager', return_value=self.manager):
+            return native_control_request(self.config, workspace=str(ROOT),
+                                          session_id=session, operation='compact')
+
+    def test_confirmed_summary_overflow_archives_before_reopen(self):
+        self.assertEqual(self.run_turn('SOURCE_OVERFLOW ' + 'data ' * 2200), 0)
+        session = next(iter(self.session_ids()))
+        self.next_http_error = (400, 'context_length_exceeded')
+        self.assertTrue(self.compact_with_control(session)['result']['last_compaction']['durable_progress'])
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(self.run_turn('Continue after the source overflow.', session), 0)
+        self.assertIn('checkpoint-sources.jsonl', json.dumps(self.requests[-1]['messages']))
+
+    def test_nonshrinking_summary_uses_original_once_and_preserves_transport_failure(self):
+        self.assertEqual(self.run_turn('INITIAL_SOURCE ' + 'data ' * 2200), 0)
+        session = next(iter(self.session_ids()))
+        for expected_requests in (2, 3):
+            self.next_http_error = (503, 'provider_unavailable')
+            with self.assertRaisesRegex((ValueError, RuntimeError), 'compaction|Compaction|summary'):
+                self.compact_with_control(session)
+            self.assertEqual(len(self.requests), expected_requests)
+            self.assertIn('INITIAL_SOURCE', json.dumps(self.requests[-1]['messages']))
+        self.assertFalse(list((Path(self.config.state_dir) / 'deepseek/compaction-sources').rglob('*.jsonl')))
+        self.response_text = 'EXCESS_SUMMARY ' * 2400
+        status = self.compact_with_control(session)['result']['last_compaction']
+        self.assertTrue(status['durable_progress'])
+        self.assertEqual(len(self.requests), 4)
+        self.assertIn('INITIAL_SOURCE', json.dumps(self.requests[-1]['messages']))
+        self.response_text = 'Ready.'
+        self.assertEqual(self.run_turn('Continue the preserved task.', session), 0)
+        self.assertNotIn('EXCESS_SUMMARY', json.dumps(self.requests[-1]['messages']))
+
+    def test_unavailable_archive_keeps_original_until_an_explicit_retry(self):
+        self.assertEqual(self.run_turn('ORIGINAL_BEFORE_STORAGE_ERROR ' + 'data ' * 1800), 0)
+        session = next(iter(self.session_ids()))
+        root = Path(self.config.state_dir) / 'deepseek/compaction-sources'
+        root.write_text('Unavailable directory in this isolated test.')
+        self.finish_reason = 'length'
+        with self.assertRaisesRegex((ValueError, RuntimeError), 'compaction|Compaction|summary'):
+            self.compact_with_control(session)
+        self.assertEqual(len(self.requests), 2)
+        root.unlink()
+        result = self.compact_with_control(session)['result']['last_compaction']
+        self.assertTrue(result['durable_progress'])
+        self.assertEqual(len(self.requests), 3)
+        self.assertIn('ORIGINAL_BEFORE_STORAGE_ERROR', json.dumps(self.requests[-1]['messages']))
+
+    def test_native_manual_compaction_uses_available_context_and_recovers_sources(self):
         self.assertEqual(self.run_turn('Remember MARKER_NATIVE. ' + 'details ' * 4500), 0)
         session = next(iter(self.session_ids()))
         record = view_thread(self.config, session)
-        save_thread(self.config, session, {'context_tokens': 24576, 'max_output_tokens': 4096,
+        save_thread(self.config, session, {'context_tokens': 32768, 'max_output_tokens': 384,
                                           'temperature': .3}, record['revision'])
         self.manager.backend.models[0]['loaded_instances'] = []
         self.manager.backend.models[1]['loaded_instances'] = [instance('replacement-instance')]
@@ -193,21 +258,37 @@ sys.exit(code)
                 {'id': 'headless-startup', 'disabled': True}, {'id': 'headless-runner', 'disabled': True},
                 {'insert': [{'id': 'fixture-manual', 'name': str(ROOT / 'tests/fixtures/thread_manual.mjs'),
                              'config': {'sessionId': session}}]}]
+        self.response_text = 'INCOMPLETE_CHECKPOINT'
+        self.finish_reason = 'length'
         with patch('local_harness.deepseek_launch.launch_patch', side_effect=manual_overlay):
-            self.response_text = 'INCOMPLETE_CHECKPOINT'
-            self.finish_reason = 'length'
-            self.assertNotEqual(self.run_turn('Fixture executes the native command.', session), 0)
-            self.assertEqual(self.requests[-1]['max_tokens'], 4096)
-            self.response_text = 'Completed checkpoint with MARKER_NATIVE.'
-            self.finish_reason = 'stop'
-            self.assertEqual(self.run_turn('Not submitted; fixture executes the native command.', session), 0)
-        self.assertEqual(self.requests[-1]['model'], 'replacement-instance')
-        self.assertEqual(self.requests[-1]['max_tokens'], 4096)
-        retry_messages = json.dumps(self.requests[-1]['messages'])
-        self.assertIn('Remember MARKER_NATIVE. details details', retry_messages)
-        self.assertNotIn('INCOMPLETE_CHECKPOINT', retry_messages)
-        self.assertEqual(self.run_turn('What marker remains?', session), 0)
-        self.assertIn('<compacted-summary>', json.dumps(self.requests[-1]['messages']))
+            self.assertEqual(self.run_turn('Fixture executes the native command.', session), 0)
+        self.assertEqual(len(self.requests), 2)
+        summary = self.requests[-1]
+        self.assertEqual(summary['model'], 'replacement-instance')
+        self.assertGreater(summary['max_tokens'], 16384)
+        self.assertLess(summary['max_tokens'], 32768)
+        self.assertNotIn('_qode_compaction', summary)
+
+        archives = list((Path(self.config.state_dir) / 'deepseek/compaction-sources').rglob('*.jsonl'))
+        self.assertEqual(len(archives), 1)
+        self.response_text = 'Resumed.'
+        self.finish_reason = 'stop'
+        self.next_read = {'file_path': str(archives[0]), 'offset': 1, 'limit': 2}
+        self.assertEqual(self.run_turn('Check the original source lines for the earlier marker.', session), 0)
+        returned = [m.get('content', '') for m in self.requests[-1]['messages'] if m['role'] == 'tool']
+        self.assertTrue(any('MARKER_NATIVE' in str(x) for x in returned), returned)
+
+        self.assertEqual(self.requests[-1]['max_tokens'], 384)
+        replay = json.dumps(self.requests[-1]['messages'])
+        self.assertIn('<compacted-summary>', replay)
+        self.assertNotIn('INCOMPLETE_CHECKPOINT', replay)
+        self.assertEqual(archives[0].stat().st_mode & 0o777, 0o600)
+        self.assertIn(str(archives[0]), replay)
+        rows = [json.loads(line) for line in archives[0].read_text().splitlines()]
+        restored = json.loads(''.join(row[1] for row in rows if isinstance(row, list) and row[0] == 1))
+        self.assertIn('Remember MARKER_NATIVE. ' + 'details ' * 4500,
+                      [block.get('text') for block in restored['content']])
+
 
 
 if __name__ == '__main__':

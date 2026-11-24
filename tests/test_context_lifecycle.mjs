@@ -5,17 +5,13 @@ import {contextPolicy, contextSnapshot, observeContextOperation} from '../script
 const settings = {context_tokens: 131072, effective_context_tokens: 131072,
   loaded_context_tokens: 262144, max_output_tokens: 2048};
 assert.deepEqual(contextPolicy(settings), {messageBudget: 129024, headroom: 1024,
-  threshold: 104857.6, retain: 20643, summaryMaximum: 2048});
-for (const [context, output, expected] of [
-  [262144, 4096, 4096], [32768, 384, 384], [8192, 4096, 1024], [4097, 4096, 1],
-]) {
-  const view = contextSnapshot({}, {...settings, effective_context_tokens: context, max_output_tokens: output});
-  assert.equal(view.summary_max_tokens, expected);
-}
+  threshold: 104857.6, retain: 20643});
 const snapshot = contextSnapshot({totalTokens: 1200, surfaceTokens: 1100}, settings);
 assert.equal(snapshot.measurement_basis, 'native-estimate');
 assert.equal(snapshot.envelope_tokens, 100);
 assert.equal(snapshot.trigger_tokens, 104857);
+assert.equal(snapshot.summary_budget_mode, 'available-context');
+assert.equal(snapshot.summary_max_tokens, null);
 assert.match(snapshot.accounting, /unvalidated/);
 assert.equal(contextSnapshot({}, settings).total_tokens, null);
 

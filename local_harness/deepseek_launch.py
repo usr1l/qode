@@ -111,13 +111,18 @@ def runtime_environment(home, runtime, node):
             'PATH': str(Path(node).parent) + os.pathsep + os.environ.get('PATH', '')}
 
 
-def run_child(arguments, environment, *, output=None, workspace=None, control=None, timeout=None):
+def run_child(arguments, environment, *, output=None, workspace=None, control=None, timeout=None, compaction_fd=None):
     """Own a child process group, forward interruption, and wait before relay cleanup."""
     pipes = {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
              "stderr": subprocess.PIPE} if output is not None else {}
+    environment = dict(environment)
+    environment.pop('QODE_COMPACTION_FD', None)
     if control is not None:
         environment = {**environment, 'QODE_TERMINAL_CONTROL_FD': str(control.child.fileno())}
         pipes['pass_fds'] = (control.child.fileno(),)
+    if compaction_fd is not None:
+        environment = {**environment, 'QODE_COMPACTION_FD': str(compaction_fd)}
+        pipes['pass_fds'] = (*pipes.get('pass_fds', ()), compaction_fd)
     try:
         child = subprocess.Popen(arguments, env=environment, cwd=workspace, start_new_session=True, **pipes)
     except BaseException:
@@ -277,6 +282,7 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
                     options['output'] = web_output
                 if workspace is not None:
                     options['workspace'] = workspace
-                return run_child(args, env, **options)
+                with relay.compaction.channel() as fd:
+                    return run_child(args, env, compaction_fd=fd, **options)
         finally:
             relay.close()

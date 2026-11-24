@@ -43,8 +43,9 @@ class DeepSeekTests(unittest.TestCase):
                 selected = replace(selected, model='fixture')
                 catalog = HarnessModelCatalog(selected, fixture_manager(selected).inventory(selected.model))
                 from unittest.mock import Mock
-                return Mock(endpoint='http://127.0.0.1:123/v1', catalog=catalog)
-            def child(args, env):
+                from local_harness.compaction_relay import CompactionRelay
+                return Mock(endpoint='http://127.0.0.1:123/v1', catalog=catalog, compaction=CompactionRelay())
+            def child(args, env, *, compaction_fd):
                 rows = json.loads(Path(args[args.index('--patch') + 1]).read_text())
                 selected = next(row for row in rows if row['id'] == 'agent-default-model')
                 self.assertEqual(selected['config']['model'], 'fixture')
@@ -103,7 +104,7 @@ class DeepSeekTests(unittest.TestCase):
     def test_transient_patch_is_private_and_removed_after_child_failure(self):
         with tempfile.TemporaryDirectory() as d:
             c=RuntimeConfig(state_dir=d)
-            def child(args,env):
+            def child(args,env, *, compaction_fd):
                 p=Path(args[args.index('--patch')+1]);self.assertEqual(p.stat().st_mode & 0o777,0o600)
                 self.assertEqual(env['DSH_HOME'],str(Path(d)/'deepseek'))
                 self.assertEqual(env['DSH_TELEMETRY_DISABLED'],'1')

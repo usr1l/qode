@@ -355,9 +355,10 @@ def native_control_request(config, *, workspace, session_id, operation='context'
             rows.extend(control_overlay(operation, **settings))
             atomic_write(patch, json.dumps(rows))
             args = [node, str(Path(executable).resolve()), '--profile', 'headless', '--patch', str(patch)]
-            code = run_child(args, runtime_environment(home, runtime, node), output=receive,
-                             workspace=workspace, control=control,
-                             timeout=None if operation == 'compact' else 20)
+            with relay.compaction.channel() as fd:
+                code = run_child(args, runtime_environment(home, runtime, node), output=receive,
+                                 workspace=workspace, control=control, compaction_fd=fd,
+                                 timeout=None if operation == 'compact' else 20)
         if code == 130:
             raise KeyboardInterrupt
         if code == 143:

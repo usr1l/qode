@@ -292,9 +292,12 @@ search output.
 The context budget includes input and reserved output. DeepSeek estimates usage
 and compacts older history when needed; an oversized newest message fails visibly.
 The effective budget cannot exceed the loaded model's physical context capacity.
-Compaction summaries use the chat's maximum output, capped at one quarter of
-the space left after reserving that output. A summary that hits its limit leaves
-the original history available for another attempt.
+For a compaction summary, Qode subtracts the estimated size of the selected
+history, instructions and tools from the available chat context. Ordinary
+replies keep the output limit you selected. When a summary is cut short or the
+model rejects its size, the checkpoint can point to a private, indexed copy of
+the original source messages. The agent can read those records after reopening
+the chat. If the source cannot be saved, the original history remains available.
 Use `/context` to inspect usage estimates and policy, and `/compact` to explicitly
 compact older native history while idle. `/tools-reset` clears discovered tool
 groups while preserving discovery and explicit task catalogs. Active turns,

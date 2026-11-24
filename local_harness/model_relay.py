@@ -5,6 +5,7 @@ import math
 import threading
 from dataclasses import replace
 
+from .compaction_relay import CompactionRelay
 from .coordination import model_access
 from .http_relay import LocalHTTPRelay
 from .inference_state import InferenceReservation, reconcile_idle_inference
@@ -17,7 +18,7 @@ from .shared_model import shared_model_state, provider_models
 from .state import prepare_state_directory
 
 
-def _request_settings(payload, defaults, context, *, reasoning=None):
+def _request_settings(payload, defaults, context, *, reasoning=None, compaction_maximum=None):
     """Respect explicit per-thread values; defaults serve callers that omit them."""
     caps = ('max_tokens', 'max_completion_tokens', 'max_output_tokens')
     present = [key for key in caps if key in payload]
@@ -28,7 +29,7 @@ def _request_settings(payload, defaults, context, *, reasoning=None):
         present = ['max_tokens']
     for key in present:
         maximum = payload[key]
-        if type(maximum) is not int or not 1 <= maximum <= MAX_OUTPUT_TOKENS or maximum >= context:
+        if type(maximum) is not int or not 1 <= maximum <= (compaction_maximum or MAX_OUTPUT_TOKENS) or maximum >= context:
             raise ValueError('Output tokens must be a positive integer below loaded context capacity and at most 16384')
     if 'thinking_budget_tokens' in payload:
         budget = payload['thinking_budget_tokens']
@@ -46,6 +47,7 @@ class ModelRelay(LocalHTTPRelay):
     def __init__(self, config, *, models=None, transform=None):
         prepare_state_directory(config.state_dir)
         self.config = config
+        self.compaction = CompactionRelay()
         self._readiness_lock = threading.Lock()
         self.models = models if models is not None else ModelManager(config)
         self._owns_models = models is None
@@ -81,7 +83,9 @@ class ModelRelay(LocalHTTPRelay):
                 context = actual.get('contextLength')
                 if type(context) is not int or context != current['contextWindow']:
                     raise ValueError('Loaded model context capacity changed. Refresh before sending again.')
-            return _request_settings(payload, current['settings'], context, reasoning=current['reasoning'])
+            reserved = self.compaction.take(payload, context)
+            return _request_settings(payload, current['settings'], context, reasoning=current['reasoning'],
+                                     compaction_maximum=reserved)
 
         key = os.environ.get("QODE_MODEL_API_KEY")
         headers = {"Authorization": "Bearer " + key} if key else None
