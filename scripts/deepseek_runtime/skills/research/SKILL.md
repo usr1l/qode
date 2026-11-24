@@ -11,7 +11,7 @@ Identify what the user needs to know, which sources or dates matter, and the req
 
 For a lookup, go directly to the record most likely to settle it. For a broad question, break it into distinct claims or comparisons. Start with the uncertainty most likely to change the conclusion.
 
-Use search results to locate originals. Read the relevant passage, table, map or dated release. If a result misses, use what you learned to change the query or route. A publisher's index can resolve a broken link. A different edition can explain an apparent contradiction. Articles repeating the same original share one source.
+Use a supplied source index to locate records and their exact file paths or URLs. Use search results to locate missing originals. Read the relevant passage, table, map or dated release. If a result misses, use what you learned to change the query or route. A publisher's index can resolve a broken link. A different edition can explain an apparent contradiction. Articles repeating the same original share one source.
 
 In a table or timeline, pair the value with the label, unit and qualifiers on its row. Copied PDF text can separate the labels from their column of numbers. For a local PDF, run `python3 scripts/pdf_page.py FILE PAGE` from this skill's directory to inspect the page layout when pypdf is available. If columns are still ambiguous, consult the page image or leave the value unresolved. Keep the physical PDF page distinct from its printed page number. Carry the verified association and its locator into the checkpoint.
 
