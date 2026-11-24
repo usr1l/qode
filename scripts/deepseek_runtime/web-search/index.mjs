@@ -53,7 +53,9 @@ export function apply(ctx, config) {
       return parse(result.body.content, Math.min(request.maxResults ?? 10, 20), signal);
     }});
   ctx.systemPrompt.section({name: 'qode-web-research', order: 89,
-    text: 'For ordinary internet research, current facts, schedules and news, start with web_search and its queries array. '
+    text: 'Answer directly from a sufficient supplied passage, and load research with the skill tool to verify and cite '
+      + 'claims across documents or installments if the current native catalog offers it and its instructions are absent. '
+      + 'For ordinary internet research, current facts, schedules and news, start with web_search and its queries array. '
       + 'Use web_fetch to read promising source URLs, then cite those URLs. Include the relevant date and location/timezone for time-sensitive questions. '
       + 'Search and fetch return text without opening browser tabs. Use the interactive browser only when the task needs clicks, forms, sign-in, screenshots or JavaScript that web_fetch cannot read. '
       + 'Do not use browser search, shell scraping or guessed API routes as the default research method. '

@@ -242,8 +242,9 @@ and pages that need JavaScript. Search feeds can fail or return limited results;
 Qode reports that without automatically switching providers or opening a browser.
 See [web research](docs/WEB_RESEARCH.md) for the provider, limits and verification.
 
-The terminal and web agent can choose the bundled research skill when a question
-needs source discovery, comparison or synthesis. Use `/research` followed by
+The terminal and Standard web agent can choose the research skill from the
+native catalog to verify claims across documents or source installments. It can
+answer directly from a sufficient supplied passage. Use `/research` followed by
 your question to request the method explicitly. Repeated or failed retrievals
 give the model feedback. It can change sources, continue searching or answer
 with the supported findings. The skill includes a local PDF page reader for

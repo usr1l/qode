@@ -1,6 +1,18 @@
 # Qode: current handoff
 
-Updated 2026-11-24. Verify Git and live service state before relying on observations.
+Updated 2026-11-25. Verify Git and live service state before relying on observations.
+
+## Research skill selection candidate, 2026-11-25
+
+The shared prompt distinguishes direct answers from sufficient supplied evidence
+and verification across documents or installments. It recommends the skill when
+the current native catalog offers it and the instructions are absent. The catalog
+description names local files and staged sources. Native discovery, overrides
+and permission checks still own loading. Seven controlled headless and Standard
+web tests passed, including a denied model invocation, a genuine compaction at
+12K, and reloading after the fixture raises the window to leave room for the new
+skill body. A separate controlled turn completed fourteen distinct retrievals.
+Real-model selection and answer quality remain to be measured.
 
 ## Research evidence candidate with dynamic compaction, 2026-11-24
 

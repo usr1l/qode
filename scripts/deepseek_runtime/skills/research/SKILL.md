@@ -1,6 +1,6 @@
 ---
 name: research
-description: Use for checking claims against original records, resolving conflicting accounts, or carrying sourced findings across documents and turns. If the supplied passage already answers the question, answer directly in the requested form. When verification requires a missing record, obtain that record.
+description: Verify and cite claims across documents or source installments, including supplied local files. Resolve conflicts and recheck findings after compaction. Answer directly from a sufficient supplied passage.
 ---
 
 # Research

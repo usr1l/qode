@@ -16,6 +16,9 @@ from test_web_images import run_web
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSET = ROOT / 'scripts/deepseek_runtime/skills/research/SKILL.md'
+LOCAL_VERIFICATION = 'verify and cite claims across documents or installments'
+DIRECT_ANSWER = 'Answer directly from a sufficient supplied passage'
+INVOCATION_CONDITION = 'if the current native catalog offers it and its instructions are absent'
 
 
 @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'requires the private native runtime')
@@ -38,15 +41,18 @@ class NativeResearchSkillTests(unittest.TestCase):
         first = len(self.fixture.requests)
         if load:
             self.fixture.responses = [[('skill', {'name': 'research'})]]
+        errors = []
         def capture(channel, line):
             if channel == 'stdout':
                 event = json.loads(line)
                 if event.get('type') == 'session':
                     self.session = event['sessionId']
+            elif channel == 'stderr':
+                errors.append(line)
         with patch('local_harness.model_relay.ModelManager', return_value=self.fixture.manager):
             code = launch(self.fixture.config, web=False, prompt=prompt, json_events=True,
                           output=capture, workspace=str(self.workspace), session_id=session)
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, errors[-10:])
         return self.fixture.requests[first:]
 
     def test_catalog_then_on_demand_model_invocation(self):
@@ -55,14 +61,18 @@ class NativeResearchSkillTests(unittest.TestCase):
         self.assertEqual(entry['source'], 'bundled')
         self.assertEqual(entry['invocation'], {'modelInvocable': True, 'userInvocable': True})
         self.assertEqual(listing['coverage']['model_requests'], 0)
-        plain, = self.turn('Say hello.')
+        plain, = self.turn('The report gives a departure time of 14:00 UTC. What time is departure?')
         plain_text = '\n'.join(m['content'] or '' for m in plain['messages'])
         self.assertIn('<available_skills>', plain_text)
         self.assertIn('- `research`: ' + entry['description'][:40], plain_text)
+        self.assertIn(DIRECT_ANSWER, plain_text)
         self.assertNotIn(self.body, plain_text)
-        first, second = self.turn('Use the research skill to compare the supplied sources.', load=True)
+        first, second = self.turn('Compare the figures in the supplied reports and cite their original pages.', load=True)
         self.assertIn('skill', self.fixture.names(first))
-        self.assertNotIn(self.body, '\n'.join(m['content'] or '' for m in first['messages']))
+        first_text = '\n'.join(m['content'] or '' for m in first['messages'])
+        self.assertIn(LOCAL_VERIFICATION, first_text)
+        self.assertIn(INVOCATION_CONDITION, first_text)
+        self.assertNotIn(self.body, first_text)
         result, = [m['content'] for m in second['messages'] if m['role'] == 'tool']
         self.assertIn(self.body, result)
         self.assertEqual(self.fixture.fetches, [])
@@ -91,6 +101,12 @@ class NativeResearchSkillTests(unittest.TestCase):
         self.assertFalse(user_invocable_filesystem_skill(self.fixture.config, 'research', workspace=self.workspace))
         first, = self.turn(prompt)
         self.assertFalse(any(body in m['content'] or self.body in m['content'] for m in first['messages']))
+        self.assertFalse(any('- `research`:' in m['content'] for m in first['messages']))
+        first, second = self.turn('Compare figures across the supplied reports.', load=True)
+        self.assertFalse(any('- `research`:' in m['content'] for m in first['messages']))
+        results = [m['content'] for m in second['messages'] if m['role'] == 'tool']
+        self.assertTrue(any('not available for model invocation' in result for result in results))
+        self.assertFalse(any(body in result or self.body in result for result in results))
 
     def test_interactive_terminal_routes_a_leading_skill_gesture_to_native(self):
         answers = iter(['/research Compare these sources.', '/exit'])
@@ -131,6 +147,10 @@ class NativeResearchSkillTests(unittest.TestCase):
         first, = self.turn('Continue the existing task.', session=session)
         self.assertTrue(any('research' in (m.get('content') or '') and '<available_skills>' in (m.get('content') or '')
                             for m in first['messages'] if m['role'] == 'user'))
+        # The small test window triggered a replacement. Give the reload of the
+        # new skill body room without initiating another compaction.
+        compacted_record = view_thread(self.fixture.config, session)
+        save_thread(self.fixture.config, session, record['settings'], compacted_record['revision'])
         bundle = self.workspace.parent / '.agents/skills/research'
         bundle.mkdir(parents=True)
         description = 'Current project-specific research procedure.'
@@ -153,10 +173,14 @@ class NativeResearchSkillTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires isolated native web browser')
     def test_standard_web_model_tool_loads_skill_on_demand(self):
         self.fixture.responses = [[('skill', {'name': 'research'})]]
-        run_web(self.fixture, False, prompt='Use the research skill and reply DISCOVERY_DONE.')
+        run_web(self.fixture, False, prompt='Compare the figures in the supplied reports and cite their original pages.')
         first, second = self.fixture.requests
         self.assertIn('skill', self.fixture.names(first))
-        self.assertFalse(any(self.body in (m.get('content') or '') for m in first['messages']))
+        first_text = '\n'.join(m['content'] or '' for m in first['messages'])
+        self.assertIn(LOCAL_VERIFICATION, first_text)
+        self.assertIn(DIRECT_ANSWER, first_text)
+        self.assertIn(INVOCATION_CONDITION, first_text)
+        self.assertNotIn(self.body, first_text)
         result, = [m['content'] for m in second['messages'] if m['role'] == 'tool']
         self.assertIn(self.body, result)
 
