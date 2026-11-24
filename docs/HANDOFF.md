@@ -2,6 +2,14 @@
 
 Updated 2026-11-24. Verify Git and live service state before relying on observations.
 
+## Research skill evaluation candidate, 2026-11-24
+
+The native catalog description now distinguishes answerable excerpts from
+claims requiring another record. The method asks the model to carry units,
+version-specific evidence and unresolved differences through a checkpoint and
+check the final response against the requested form. This version is a test
+candidate. Answer quality and cost require separate physical-model comparisons.
+
 ## Per-chat compaction summary allowance, 2026-11-24
 
 A compaction summary can now use the chat's maximum output, bounded by one

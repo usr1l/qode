@@ -1,6 +1,6 @@
 ---
 name: research
-description: Investigate questions that need source discovery, comparison, resolution of conflicting evidence, or synthesis across documents or turns. Simple lookups can use the supplied evidence or a direct fetch.
+description: Use for checking claims against original records, resolving conflicting accounts, or carrying sourced findings across documents and turns. If the supplied passage already answers the question, answer directly in the requested form. When verification requires a missing record, obtain that record.
 ---
 
 # Research
@@ -17,6 +17,6 @@ After a result, ask what material question remains and what another retrieval co
 
 ## Carry evidence forward
 
-During extended work, keep a compact checkpoint in the existing research plan or conversation. Pair each important finding with its source and page, section or table. Keep the date, units and distinguishing terms when they affect interpretation. Record unresolved disagreements and the next productive lead. On resuming, use that checkpoint and reopen a source when a missing detail affects the answer.
+During extended work, keep the question and requested deliverable in the existing plan or conversation. For each finding worth carrying forward, pair the value or claim with its source and a page, section or table that can be reopened. Preserve units, dates and qualifiers that change the meaning. When sources disagree, identify which version supports each value and what would resolve the difference. After compaction, reopen the relevant passage if a missing detail would change the answer.
 
-Compare like measures, check calculations, and distinguish source statements from your inferences. Link each material claim to its supporting source in the format the user requested. For an exact output format, put the answer and any requested citation inside that format.
+Before sending, compare the answer itself with the user's request. Check that each requested value and citation appears there, that calculations use like units, and that the source supports any additional description. Scope a missing value to the records actually checked. If the request requires JSON alone, send the bare object or array as the entire final message, with the citations inside it. Writing an intermediate file does not deliver its contents to the user.
