@@ -252,7 +252,9 @@ your question to request the method explicitly. Qode advises when a completed re
 returns unchanged content for the same source and range, including equivalent
 bounded shell reads. The model may also see up to three recorded unread search
 locations. The model can follow a relevant lead, choose another method or answer
-with the supported findings. The skill includes a local PDF page reader for
+with the supported findings. The skill directs multi-document work from a
+targeted search to the original passage, then checks the requested citation
+fields and output structure before sending. It includes a local PDF page reader for
 preserving table layout when pypdf is available. See the
 [research skill](scripts/deepseek_runtime/skills/research/SKILL.md).
 

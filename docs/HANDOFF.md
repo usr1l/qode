@@ -2,6 +2,16 @@
 
 Updated 2026-11-25. Verify Git and live service state before relying on observations.
 
+## Research source and output verification, 2026-11-25
+
+The research skill pairs targeted native searches with bounded reads of the
+original passage. Its final check covers the requested citation fields, value
+types, missing values and output order. Controlled native headless tests verified
+explicit skill delivery, existing override precedence and retrieval feedback.
+The live Apollo continuation produced useful scalar facts but submitted every
+field as an uncited string. An explicit-skill comparison is prepared from the
+sealed acquisition checkpoint.
+
 ## Research activity and checkpoints, 2026-11-25
 
 The shared progress observer projects the current source action and short
