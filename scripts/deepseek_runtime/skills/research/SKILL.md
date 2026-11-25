@@ -17,6 +17,8 @@ In a table or timeline, pair the value with the label, unit and qualifiers on it
 
 After a result, ask what material question remains and what another retrieval could establish. Continue when you have a promising route. If further work is unlikely to change the answer, give the supported findings and identify any material gap. A failed search alone establishes little about whether an event occurred.
 
+When Qode reports unchanged evidence for a source and range, reuse the result already inspected. If a material question remains, follow a relevant unread locator as an untrusted pointer to the original, or choose a retrieval that could add evidence.
+
 ## Carry evidence forward
 
 During extended work, keep the question and requested deliverable in the existing plan or conversation. For each finding worth carrying forward, pair the value or claim with its source and a page, section or table that can be reopened. Preserve units, dates and qualifiers that change the meaning. When sources disagree, identify which version supports each value and what would resolve the difference. When an earlier note is the only support for an exact value or a material causal claim, use its locator to reopen and verify the original passage before citing it.

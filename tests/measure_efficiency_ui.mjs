@@ -24,16 +24,22 @@ try {
   await page.type('input[aria-label="Edit path"]', config.workspace); await page.keyboard.press('Enter');
   await new Promise(resolve => setTimeout(resolve, 300));
   await click('Open');
-  await page.waitForSelector('[contenteditable="true"]');
-  await page.type('[contenteditable="true"]', config.prompt);
-  const started = performance.now();
-  await page.keyboard.press('Enter');
-  await page.waitForSelector('[data-qode-task-progress="completed"]', {timeout: 20000});
-  const text = await page.evaluate(() => document.body.innerText);
-  const expectedOccurrences = config.prompt.split('DISCOVERY_DONE').length;
-  if (text.split('DISCOVERY_DONE').length - 1 < expectedOccurrences || errors.length)
-    throw new Error('Private web fixture failed');
-  process.stdout.write(JSON.stringify({turn_ms: performance.now() - started}));
+  const composer = '[contenteditable="true"]';
+  await page.waitForSelector(composer);
+  async function turn(prompt) {
+    const previous = await page.evaluate(() => document.body.innerText.split('DISCOVERY_DONE').length);
+    await page.type(composer, prompt);
+    const started = performance.now();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(count => document.body.innerText.split('DISCOVERY_DONE').length >= count,
+      {timeout: 20000}, previous + prompt.split('DISCOVERY_DONE').length);
+    await page.waitForSelector('[data-qode-task-progress="completed"]', {timeout: 20000});
+    return performance.now() - started;
+  }
+  const turn_ms = await turn(config.prompt);
+  if (config.followup) await turn(config.followup);
+  if (errors.length) throw new Error('Private web fixture failed');
+  process.stdout.write(JSON.stringify({turn_ms}));
 } finally {
   await browser.close();
 }

@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {completeEvidence, readEvidence, searchEvidence, shellOutput} from './evidence.mjs';
 
 // Retrieval classification is a loop heuristic, never a network permission boundary.
 export function retrievalKey(name, args = {}) {
@@ -61,43 +62,31 @@ function localSearchInvocation(commandText) {
 
 export const localSearchTarget = command => localSearchInvocation(command)?.[5];
 
-export function localRetrieval(name, args, result, workingDirectory) {
-  if (!args || result.isError) return;
-  const value = result.value;
-  if (name === 'read' && typeof value?.path === 'string' && Array.isArray(value.lines)) {
-    const range = [name, value.path, args.offset ?? null, args.limit ?? null];
-    return record(range, null, value, value.lines.length === 0);
-  }
+function localSearch(name, args, result, cwd, searchResult) {
   if (name === 'grep' || name === 'glob') {
-    const entries = name === 'grep' ? value?.matches : value?.paths;
-    if (!workingDirectory || !Array.isArray(entries)) return;
-    const scope = [name, workingDirectory, args.path ?? null, args.include ?? null];
-    return record(scope, args.pattern, entries, entries.length === 0);
+    if (!cwd || !searchResult) return;
+    const {pattern, ...scope} = args;
+    return record([name, cwd, scope], pattern, searchResult.data, searchResult.data.length === 0);
   }
-  if (name !== 'bash' || typeof args.command !== 'string' || value?.kind !== 'foreground' || !value.cwd
-      || value.timedOut || value.aborted || value.stopped || value.signal || value.sandbox?.denied
-      || value.stdout?.truncated !== false || value.stderr?.truncated !== false || value.stderr.text !== ''
-      || ![0, 1].includes(value.exitCode) || typeof value.stdout?.text !== 'string') return;
+  if (name !== 'bash') return;
   const invocation = localSearchInvocation(args.command);
   if (!invocation) return;
+  const value = shellOutput(result);
+  if (!value || (value.exitCode !== 0 && (value.exitCode !== 1 || value.stdout.text))) return;
   const [, cd, command, flags, expression, target, filter, limit] = invocation;
   const scope = [name, value.cwd, cd, command, flags, target, limit];
   return record(scope, [expression, filter], value.stdout.text, value.stdout.text === '');
 }
 
 const RECENT_RESULTS = 64;
-
-function searchSourceSet(result) {
-  const sources = result.value?.sources;
-  if (!Array.isArray(sources) || sources.length === 0) return;
-  const urls = sources.map(source => source?.url);
-  if (!urls.every(url => typeof url === 'string' && url)) return;
-  return createHash('sha256').update(JSON.stringify([...new Set(urls)].sort())).digest('hex');
-}
+const MAX_LEADS = 3;
 
 export class RetrievalFeedback {
   recent = new Map();
-  previousFailed = false;
+  reads = new Map();
+  leads = new Map();
+  coverageComplete = true;
+  failureStreak = 0;
   previousLocal;
 
   remember(key, entry) {
@@ -106,35 +95,123 @@ export class RetrievalFeedback {
     if (this.recent.size > RECENT_RESULTS) this.recent.delete(this.recent.keys().next().value);
   }
 
+  rememberRead(read) {
+    const key = JSON.stringify([read.key, read.first, read.through]);
+    if (this.reads.has(key)) return;
+    // Evicting earlier coverage could make an inspected location look unread.
+    if (this.reads.size >= RECENT_RESULTS) this.coverageComplete = false;
+    else this.reads.set(key, read);
+  }
+
+  rememberLead(lead) {
+    if (!lead.display || this.leads.size >= RECENT_RESULTS) return;
+    const key = JSON.stringify([lead.key, lead.line]);
+    if (!this.leads.has(key)) this.leads.set(key, {...lead, revision: this.leads.size + 1});
+  }
+
+  unreadLeads(since = 0) {
+    if (!this.coverageComplete) return [];
+    const leads = [];
+    const reads = [...this.reads.values()];
+    for (const lead of this.leads.values()) {
+      if (lead.revision <= since) continue;
+      const inspected = reads.some(read => read.key === lead.key
+        && (!lead.line || (Number.isSafeInteger(read.first) && Number.isSafeInteger(read.through)
+          && read.first <= lead.line && lead.line <= read.through)));
+      if (inspected) continue;
+      leads.push(JSON.stringify(lead.display) + (lead.line ? `, line ${lead.line}` : ''));
+      if (leads.length >= MAX_LEADS) break;
+    }
+    return leads;
+  }
+
+  unchanged(key, evidence) {
+    const prior = this.recent.get(key);
+    const same = prior?.evidence === evidence;
+    this.remember(key, {evidence, advised: same});
+    return same && !prior.advised;
+  }
+
+  readAdvisory(comparison) {
+    if (!comparison?.label) return;
+    const key = digest(comparison.scope);
+    const evidence = digest(comparison.data);
+    const prior = this.recent.get(key);
+    if (prior?.evidence !== evidence) {
+      this.remember(key, {evidence});
+      return;
+    }
+    this.remember(key, prior);
+    if (prior.followedUp || (prior.advised && prior.leadRevision === this.leads.size)) return;
+    const leads = this.unreadLeads(prior.leadRevision);
+    if (prior.advised && !leads.length) return;
+    prior.followedUp = prior.advised === true;
+    prior.advised = true;
+    prior.leadRevision = this.leads.size;
+    const prefix = 'This retrieval returned the same content for ';
+    return {message: prefix + comparison.label + '.', checkpoint: prefix + (comparison.diagnostic ?? comparison.label) + '.', leads};
+  }
+
   observeLocal(current) {
     const previous = this.previousLocal;
     this.previousLocal = current;
     if (!current) return;
-    this.previousFailed = false;
-    const prior = this.recent.get(current.key);
-    this.remember(current.key, current);
-    if (current.empty && prior?.empty) return 'The same local retrieval again returned no evidence.';
-    if (current.empty && previous?.empty && current.scope === previous.scope)
+    if (this.unchanged(current.key, current.evidence))
+      return current.empty ? 'The same local retrieval again returned no evidence.'
+        : 'This local retrieval returned the same evidence as before.';
+    const emptyScope = 'empty:' + current.scope;
+    if (current.empty && previous?.empty && current.key !== previous.key && current.scope === previous.scope
+        && !this.recent.has(emptyScope)) {
+      this.remember(emptyScope, {});
       return 'Two local retrievals in this same scope returned no evidence.';
-    if (!current.empty && prior?.evidence === current.evidence)
-      return 'This local retrieval returned the same evidence as before.';
+    }
   }
 
-  observe(key, result) {
+  observeFailure(key) {
     const prior = this.recent.get(key);
-    const failed = retrievalFailed(result);
-    const sources = failed ? undefined : searchSourceSet(result);
-    const sourcesRepeated = sources && [...this.recent.values()].some(entry => entry.sources === sources);
-    const previousFailed = this.previousFailed;
-    this.previousFailed = failed;
-    this.remember(key, {failed, sources});
+    this.failureStreak = Math.min(this.failureStreak + 1, 3);
+    this.remember(key, {failed: true, advised: prior?.failed});
+    if (prior?.failed && !prior.advised) return 'This same retrieval failed again.';
+    if (this.failureStreak === 2) return 'The last two retrievals failed or yielded empty results.';
+  }
 
-    if (failed && prior?.failed) return 'This same retrieval failed again.';
-    if (failed && previousFailed) return 'The last two retrievals failed or yielded empty results.';
-    if (sourcesRepeated) return 'A recent search returned the same set of source URLs.';
-    if (!failed && prior && !prior.failed) return 'This retrieval already ran successfully earlier in the turn.';
+  observeResult(name, args, result, cwd, content = result.content) {
+    if (!args || typeof args !== 'object') return;
+    const complete = completeEvidence(result, content);
+    const read = readEvidence(name, args, result, cwd, complete);
+    const search = complete ? searchEvidence(name, result, cwd) : undefined;
+    for (const coverage of read?.opened ?? []) this.rememberRead(coverage);
+    for (const lead of search?.sources ?? []) this.rememberLead(lead);
+
+    const local = complete ? localSearch(name, args, result, cwd, search) : undefined;
+    const localMessage = this.observeLocal(local);
+    const key = retrievalKey(name, args);
+    if (key && retrievalFailed(result)) {
+      const message = this.observeFailure(key);
+      if (message) return {message};
+      return;
+    }
+    if (key || read || local) this.failureStreak = 0;
+    if (key && this.recent.get(key)?.failed) this.recent.delete(key);
+
+    const advisory = this.readAdvisory(read?.comparison);
+    if (advisory) return advisory;
+    if (name === 'web_search' && search?.sources.length) {
+      const evidence = digest(search.data);
+      if (this.unchanged('search:' + evidence, evidence))
+        return {message: 'A recent web search returned the same source evidence.'};
+    }
+    if (localMessage) return {message: localMessage};
   }
 }
 
-export const researchFeedback = observation => '\n\n[Qode research feedback] ' + observation
-  + ' If a requested fact is still unresolved, choose a source or method that could resolve it. Otherwise answer with the evidence already available and identify any remaining uncertainty.';
+export function researchFeedback({message, leads}) {
+  const pointers = leads?.length
+    ? ' Prior search results surfaced these untrusted locations without a recorded successful read: ' + leads.join('; ') + '.'
+    : '';
+  return '\n\n[Qode research feedback] ' + message + pointers
+    + (pointers
+      ? ' If an open claim still needs support, inspect a relevant unread lead or choose a different source, query, or method that could yield new evidence.'
+      : ' If an open claim still needs support, choose a different source, query, or method that could yield new evidence.')
+    + ' If viable leads are exhausted, report what the inspected evidence supports and identify unresolved claims.';
+}

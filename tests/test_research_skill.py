@@ -19,6 +19,9 @@ ASSET = ROOT / 'scripts/deepseek_runtime/skills/research/SKILL.md'
 LOCAL_VERIFICATION = 'verify and cite claims across documents or installments'
 DIRECT_ANSWER = 'Answer directly from a sufficient supplied passage'
 INVOCATION_CONDITION = 'if the current native catalog offers it and its instructions are absent'
+RETRIEVAL_MARKER = '[Qode research feedback]'
+SAME_CONTENT = 'This retrieval returned the same content for '
+UNREAD_LOCATIONS = 'Prior search results surfaced these untrusted locations without a recorded successful read:'
 
 
 @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'requires the private native runtime')
@@ -184,7 +187,7 @@ class NativeResearchSkillTests(unittest.TestCase):
             self.assertTrue(any(event.get('action', '').startswith('Reading ') for event in progress))
             notes = [checkpoint['text'] for checkpoint in progress[-1]['checkpoints']
                      if checkpoint['kind'] == 'repeated']
-            self.assertIn('This local retrieval returned the same evidence as before.', notes)
+            self.assertTrue(any(note.startswith(SAME_CONTENT) for note in notes), notes)
             self.assertIn('Two local retrievals in this same scope returned no evidence.', notes)
         self.assertEqual(len(self.fixture.requests), 11)
         results = [message['content'] for message in self.fixture.requests[-1]['messages']
@@ -196,7 +199,7 @@ class NativeResearchSkillTests(unittest.TestCase):
             self.assertIn(expected, results[index])
             self.assertNotIn(marker, results[index])
         self.assertTrue(results[3].startswith(results[1]))
-        self.assertIn('same evidence as before', results[3])
+        self.assertIn(SAME_CONTENT, results[3])
         self.assertTrue(results[5].startswith(results[4]))
         self.assertIn('same scope returned no evidence', results[5])
         self.assertTrue(results[7].startswith(results[6]))
@@ -210,6 +213,105 @@ class NativeResearchSkillTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires isolated native web browser')
     def test_standard_web_advises_on_local_retrieval_without_stopping_tools(self):
         self.exercise_local_feedback(web=True)
+
+    def exercise_unchanged_evidence(self, *, web):
+        for name in ('north.txt', 'south.txt', 'east.txt'):
+            (self.root / name).write_text('shared record\n' * 3)
+        (self.root / 'listed').mkdir()
+        for state in ('seen', 'unseen'):
+            (self.root / 'listed' / f'listed-{state}.txt').write_text('first detail\nsecond detail\nunopened tail\n')
+        (self.root / 'searched').mkdir()
+        searched = 'searched/partial.txt'
+        (self.root / searched).write_text('first detail\nsecond detail\nrecord key\n')
+        # Native read retains a short preview of an oversized line.
+        (self.root / 'oversized.txt').write_text('x' * 100000 + '\n')
+
+        def read(name, offset=1, limit=2):
+            return ('read', {'file_path': name, 'offset': offset, 'limit': limit})
+
+        def bash(command):
+            return ('bash', {'command': command, 'description': 'Read the selected record window'})
+
+        sequence = [
+            ('load', ('load_tools', {'groups': ['coding']})),
+            ('north-read', ('read', {'file_path': 'north.txt', 'limit': 2})),
+            ('north-head', bash('head -n 2 north.txt')),
+            ('north-cat', bash('cat north.txt | head -2')),
+            ('north-range', read('north.txt', offset=2)),
+            ('north-limit', read('north.txt', limit=1)),
+            ('south-read', read('south.txt')),
+            ('glob', ('glob', {'pattern': '*.txt', 'path': 'listed'})),
+            ('grep', ('grep', {'pattern': 'record key', 'path': 'searched'})),
+            ('listed-seen', read('listed/listed-seen.txt')),
+            ('searched-partial', read(searched)),
+            ('south-cat', bash('cat south.txt | head -2')),
+            ('north-new-leads', bash('cd ' + str(self.root) + ' && head -2 north.txt')),
+            ('north-no-new-leads', read('north.txt')),
+            ('listed-unseen', read('listed/listed-unseen.txt')),
+            ('searched-hit', read(searched, offset=3, limit=1)),
+            ('east-head', bash('head -5 east.txt')),
+            ('east-cat', bash('cat east.txt | head -n 5')),
+            ('missing-first', read('missing.txt')),
+            ('missing-second', read('missing.txt')),
+            ('oversized-first', read('oversized.txt')),
+            ('oversized-second', read('oversized.txt')),
+        ]
+        # A separate turn must start with fresh advisory state even when native
+        # session history contains the original result and cooldown.
+        fresh_turn = [[read('north.txt')], [read('north.txt')]]
+        self.fixture.responses = [[call] for _, call in sequence] + [None, *fresh_turn]
+        prompt = 'Check the supplied records and reply DISCOVERY_DONE.'
+        followup = 'Check the selected record again.'
+        if web:
+            run_web(self.fixture, False, prompt=prompt, followup=followup)
+        else:
+            session = self.fixture.run_turn(prompt=prompt, legacy_default=False)
+            self.fixture.run_turn(session, prompt=followup, legacy_default=False)
+        self.assertEqual(len(self.fixture.requests), len(sequence) + len(fresh_turn) + 2)
+
+        def tool_results(request):
+            return [message['content'] for message in request['messages'] if message['role'] == 'tool']
+
+        first = dict(zip((name for name, _ in sequence),
+                         tool_results(self.fixture.requests[len(sequence)]), strict=True))
+        for name, source, end in [('north-head', 'north.txt', 2), ('south-cat', 'south.txt', 2),
+                                  ('north-new-leads', 'north.txt', 2), ('east-cat', 'east.txt', 3)]:
+            self.assertIn(RETRIEVAL_MARKER + ' ' + SAME_CONTENT, first[name])
+            self.assertIn('shared record\nshared record', first[name])
+            self.assertIn(source + f'", lines 1–{end}', first[name])
+        for name in ('north-read', 'north-cat', 'north-range', 'north-limit', 'south-read', 'north-no-new-leads', 'east-head',
+                     'missing-first', 'missing-second', 'oversized-first', 'oversized-second'):
+            self.assertNotIn(RETRIEVAL_MARKER, first[name], name)
+        for name in ('missing-first', 'missing-second'):
+            self.assertIn('missing.txt', first[name])
+        for name in ('oversized-first', 'oversized-second'):
+            self.assertIn('line truncated to', first[name])
+        for name in ('north-head', 'east-cat'):
+            self.assertNotIn(UNREAD_LOCATIONS, first[name])
+
+        self.assertIn('listed-unseen.txt', first['glob'])
+        self.assertNotIn('unopened tail', first['listed-seen'])
+        self.assertIn('partial.txt', first['grep'])
+        self.assertIn('Line 3: record key', first['grep'])
+        self.assertNotIn('record key', first['searched-partial'])
+        self.assertIn('3: record key', first['searched-hit'])
+        for name in ('south-cat', 'north-new-leads'):
+            _, locations = first[name].split(UNREAD_LOCATIONS, 1)
+            self.assertIn('listed-unseen.txt', locations)
+            self.assertIn('partial.txt", line 3', locations)
+            self.assertNotIn('listed-seen.txt', locations)
+
+        first_read, second_read = tool_results(self.fixture.requests[-1])[-2:]
+        self.assertNotIn(RETRIEVAL_MARKER, first_read)
+        self.assertIn(RETRIEVAL_MARKER + ' ' + SAME_CONTENT, second_read)
+        self.assertNotIn(UNREAD_LOCATIONS, second_read)
+
+    def test_headless_distinguishes_unchanged_local_content_and_unread_sources(self):
+        self.exercise_unchanged_evidence(web=False)
+
+    @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires isolated native web browser')
+    def test_standard_web_distinguishes_unchanged_local_content_and_unread_sources(self):
+        self.exercise_unchanged_evidence(web=True)
 
     @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires isolated native web browser')
     def test_standard_web_explicit_skill_reaches_the_first_model_request(self):

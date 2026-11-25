@@ -248,11 +248,11 @@ See [web research](docs/WEB_RESEARCH.md) for the provider, limits and verificati
 The terminal and Standard web agent can choose the research skill from the
 native catalog to verify claims across documents or source installments. It can
 answer directly from a sufficient supplied passage. Use `/research` followed by
-your question to request the method explicitly. Repeated or failed web retrievals
-give the model feedback. Local reads and searches also give feedback when the same
-request returns unchanged evidence or when searches within the same scope keep
-returning empty results. The model can change sources, continue searching or
-answer with the supported findings. The skill includes a local PDF page reader for
+your question to request the method explicitly. Qode advises when a completed read
+returns unchanged content for the same source and range, including equivalent
+bounded shell reads. The model may also see up to three recorded unread search
+locations. The model can follow a relevant lead, choose another method or answer
+with the supported findings. The skill includes a local PDF page reader for
 preserving table layout when pypdf is available. See the
 [research skill](scripts/deepseek_runtime/skills/research/SKILL.md).
 

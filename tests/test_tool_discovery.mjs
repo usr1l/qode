@@ -55,7 +55,7 @@ assert.throws(() => resolveToolPolicy({tool_catalog: 'unknown'}), /Unknown/);
 assert.throws(() => resolveToolPolicy({tool_loading: 'unknown'}), /Unknown/);
 console.log('Tool discovery catalog and search checks passed');
 
-const {localRetrieval, RetrievalFeedback, retrievalKey, retrievalFailed} = await import('../scripts/deepseek_runtime/retrieval-policy/policy.mjs');
+const {RetrievalFeedback, retrievalKey, retrievalFailed, researchFeedback} = await import('../scripts/deepseek_runtime/retrieval-policy/policy.mjs');
 assert.equal(retrievalKey('bash', {command: 'python3 -m unittest'}), null);
 assert.equal(retrievalKey('bash', null), null);
 assert.equal(retrievalKey('bash', {command: 'printf "curl https://example.test"'}), null);
@@ -75,44 +75,139 @@ assert(retrievalFailed({value: {sources: []}, content: []}));
 assert(!retrievalFailed({value: {sources: [], content: 'A search summary.'}, content: []}));
 assert(retrievalFailed({content: [{type: 'text', text: '<html><title>Access Denied</title></html>'}]}));
 assert(!retrievalFailed({content: [{type: 'text', text: 'Documentation explaining Access Denied and 404 errors.'}]}));
-const feedback = new RetrievalFeedback(), bad = {isError: true}, good = {isError: false};
-for (let index = 0; index < 100; index++) assert.equal(feedback.observe(String(index), good), undefined);
-assert.match(feedback.observe('99', good), /already ran/);
-assert.equal(feedback.observe('one', bad), undefined);
-assert.match(feedback.observe('two', bad), /last two/);
-assert.match(feedback.observe('one', bad), /failed again/);
-assert.equal(feedback.observe('one', good), undefined);
-assert.equal(feedback.observe('new-failure', bad), undefined);
-const a = {url: 'https://example.test/a'}, b = {url: 'https://example.test/b'};
-assert.equal(feedback.observe('search A', {value: {sources: [a, b]}}), undefined);
-assert.match(feedback.observe('search B', {value: {sources: [b, a]}}), /same set of source URLs/);
-assert.equal(feedback.observe('search C', {value: {sources: [b]}}), undefined);
 
-const localFeedback = new RetrievalFeedback();
-const bashResult = (stdout, exitCode = 0) => ({value: {kind: 'foreground', cwd: '/workspace', exitCode,
-  stdout: {text: stdout, truncated: false}, stderr: {text: '', truncated: false}}});
-const shell = (command, result = bashResult('')) => localRetrieval('bash', {command}, result);
-const command = 'cd /workspace && grep -n "rover" reports/page-0040.txt';
+const text = text => [{type: 'text', text}];
+const observe = (feedback, cwd = '/workspace') => (name, args, result, content) =>
+  feedback.observeResult(name, args, result, cwd, content);
+const policy = new RetrievalFeedback();
+const call = observe(policy);
+const bad = {isError: true, content: text('Failed')};
+const good = {content: text('OK')};
+const fetch = (target, result) => call('web_fetch', {url: 'https://example.test/' + target}, result)?.message;
+assert.equal(fetch('one', bad), undefined);
+assert.match(fetch('two', bad), /last two/);
+assert.match(fetch('one', bad), /failed again/);
+assert.equal(fetch('one', bad), undefined);
+assert.equal(fetch('one', good), undefined);
+assert.equal(fetch('one', good), undefined);
+assert.equal(fetch('new-failure', bad), undefined);
+
+const searchResult = sources => ({value: {sources, truncated: false}, content: text('Structured web results')});
+const a = {url: 'https://example.test/a', snippet: 'A datum'};
+const b = {url: 'https://example.test/b'};
+assert.equal(call('web_search', {query: 'A'}, searchResult([a, b])), undefined);
+assert.match(call('web_search', {query: 'B'}, searchResult([b, a])).message, /same source evidence/);
+assert.equal(call('web_search', {query: 'B'}, searchResult([b, a])), undefined);
+assert.equal(call('web_search', {query: 'C'}, searchResult([{...a, snippet: 'A new datum'}, b])), undefined);
+
+const bashResult = (stdout, exitCode = 0, options = {}) => ({
+  value: {kind: 'foreground', cwd: '/workspace', exitCode, stdout: {text: stdout, truncated: false},
+    stderr: {text: '', truncated: false}, ...options}, content: text(stdout || '(no output)'),
+});
+const shell = (command, result, feedback = call) => feedback('bash', {command}, result ?? bashResult(''));
+const command = 'cd /workspace && grep -n "marker" notes/record.txt';
 const pipe = ' | head -30';
-assert.equal(localFeedback.observeLocal(shell(command + pipe)), undefined);
-assert.equal(localFeedback.observeLocal(shell(command + ' | head -20')), undefined);
-assert.equal(localFeedback.observeLocal(shell(command.replace('0040', '0037') + pipe)), undefined);
-assert.equal(localFeedback.observeLocal(shell(command, bashResult('', 1))), undefined);
-assert.match(localFeedback.observeLocal(shell(command, bashResult('', 1))), /same local retrieval/);
-assert.match(localFeedback.observeLocal(shell(command + pipe)), /same local retrieval/);
-assert.equal(localFeedback.observeLocal(shell(command + pipe, bashResult('new evidence'))), undefined);
-assert.match(localFeedback.observeLocal(shell(command + pipe, bashResult('new evidence'))), /same evidence/);
-assert(shell('rg -n "rover" reports/*.txt | grep -i "time\\|elapsed" | head -n 20'));
-for (const unrelated of [command + ' > edited.txt', command + '; touch edited.txt', command + ' | tee edited.txt',
-  'grep -n "$(touch edited.txt)" reports/page-0040.txt', 'rg --pre edit -n "rover" reports/page-0040.txt']) {
-  assert.equal(shell(unrelated), undefined);
+assert.equal(shell(command + pipe), undefined);
+assert.equal(shell(command + ' | head -20'), undefined);
+assert.equal(shell(command.replace('record', 'other') + pipe), undefined);
+assert.equal(shell(command, bashResult('', 1)), undefined);
+assert.match(shell(command, bashResult('', 1)).message, /same local retrieval/);
+assert.match(shell(command + pipe).message, /same local retrieval/);
+assert.equal(shell(command + pipe), undefined);
+assert.equal(shell(command + pipe, bashResult('new evidence')), undefined);
+assert.match(shell(command + pipe, bashResult('new evidence')).message, /same evidence/);
+assert.equal(shell(command, bashResult('', 1, {sandbox: {denied: true}})), undefined);
+assert.equal(shell(command, bashResult('', 1, {stderr: {text: 'cannot read', truncated: false}})), undefined);
+const nativeSearch = (matches, pattern = 'key', path = '.') => [
+  'grep', {pattern, path}, {value: {matches}, content: text('Structured grep results')},
+];
+assert.equal(call(...nativeSearch([], 'first', 'a.txt')), undefined);
+assert.equal(observe(policy, '/other')(...nativeSearch([], 'second', 'a.txt')), undefined);
+assert.equal(call(...nativeSearch([], 'first', 'b.txt')), undefined);
+assert.match(call(...nativeSearch([], 'second', 'b.txt')).message, /same scope/);
+
+const read = (path, offset, limit, lines, totalLines = offset + lines.length - 1) => ['read',
+  {file_path: path, offset, limit}, {value: {path: '/workspace/' + path, offset, totalLines,
+    lines: lines.map((line, i) => ({number: offset + i, text: line}))}, content: text(lines.join('\n'))}];
+const data = new RetrievalFeedback();
+const get = observe(data);
+const letters = bashResult('a\nb\n');
+assert.equal(get(...read('record.txt', 1, 2, ['a', 'b'], 3)), undefined);
+assert.equal(shell('head -2 other.txt', letters, get), undefined);
+assert.match(shell('cd /workspace && cat -- ./record.txt | head -n 2', letters, get).message, /record\.txt", lines 1–2/);
+assert.equal(shell('head -n2 -- "record.txt"', letters, get), undefined);
+assert.equal(get(...read('record.txt', 2, 2, ['b', 'c'])), undefined);
+assert.equal(get(...read('record.txt', 1, 2, ['a', 'B'], 3)), undefined);
+assert.equal(get(...read('record.txt', 1, 4, ['a', 'B', 'c'])), undefined);
+const wide = shell('head -5 record.txt', bashResult('a\nB\nc'), get);
+assert.equal(wide, undefined);
+const eof = shell('cat record.txt | head -5', bashResult('a\nB\nc\n'), get);
+assert.match(eof.message, /record\.txt", lines 1–3\.$/);
+for (const command of ['head -2 *.txt', 'head -2 record.txt other.txt', 'cat record.txt | sed -n "1,2p"',
+  'cat record.txt | head -2 | tail -1', 'head -2 "$FILE"', 'head -2 record.txt > other.txt',
+  'head -2 ../record.txt', 'cd relative && head -2 record.txt', 'cd /workspace/../elsewhere && head -2 record.txt',
+  'head -2 record.txt; touch extra.txt', 'head -2 record.txt\n', 'head -2 record.txt\u00a0',
+  'grep -n "$(touch extra.txt)" notes/record.txt']) {
+  assert.equal(shell(command, letters, get), undefined);
+  assert.equal(shell(command, letters, get), undefined);
 }
-assert.equal(shell(command, {value: {...bashResult('').value, sandbox: {denied: true}}}), undefined);
-assert.equal(shell(command, {value: {...bashResult('').value, stderr: {text: 'cannot read', truncated: false}}}), undefined);
-const nativeSearch = (pattern, path, cwd = '/workspace') => localRetrieval('grep', {pattern, path},
-  {value: {matches: []}}, cwd);
-assert.equal(localFeedback.observeLocal(nativeSearch('first', 'a.txt')), undefined);
-assert.equal(localFeedback.observeLocal(nativeSearch('second', 'a.txt', '/other')), undefined);
-assert.equal(localFeedback.observeLocal(nativeSearch('first', 'b.txt')), undefined);
-assert.match(localFeedback.observeLocal(nativeSearch('second', 'b.txt')), /same scope/);
-assert.equal(localRetrieval('edit', {}, {value: {path: 'a.txt', lines: []}}), undefined);
+
+const [name, args, value] = read('bad.txt', 1, 1, ['a ... (line truncated to 1 chars)'], 5);
+for (const result of [value, {...value, isError: true}, {...value, meta: {truncated: true}},
+  {...value, content: text('(Output capped. Showing lines 1-1. Use offset=2 to continue.)\n</content>')}]) {
+  assert.equal(get(name, args, result), undefined);
+  assert.equal(get(name, args, result), undefined);
+}
+assert.equal(get(...read('projected.txt', 1, 2, ['a', 'b']), text('Spilled preview')), undefined);
+assert.equal(get(...read('projected.txt', 1, 2, ['a', 'b'])), undefined);
+assert.equal(shell('head -2 clipped.txt', bashResult('a\n', 0, {stdout: {text: 'a\n', truncated: true}}), get), undefined);
+assert.equal(shell('head -2 clipped.txt', bashResult('a\n', 1), get), undefined);
+assert.equal(shell('head -2 clipped.txt', bashResult('a\n'), get), undefined);
+
+const repeat = () => get(...read('record.txt', 1, 2, ['a', 'b'], 3));
+assert.equal(repeat(), undefined);
+assert.deepEqual(repeat().leads, []);
+assert.equal(repeat(), undefined);
+get(...read('lead.txt', 1, 2, ['a', 'b'], 3));
+get(...nativeSearch([{path: 'lead.txt', lineNumber: 3, line: 'c'},
+  {path: 'lead.txt', lineNumber: 1, line: 'a'},
+  {path: 'untrusted\npath.txt', lineNumber: 17, line: 'ignored'}]));
+get(...read('lead.txt', 3, 1, ['c ... (line truncated to 1 chars)'], 3));
+assert.deepEqual(repeat().leads, ['"lead.txt", line 3']);
+get(...nativeSearch([{path: 'new.txt', lineNumber: 17, line: 'new lead'}]));
+assert.equal(repeat(), undefined);
+get(...read('lead.txt', 3, 1, ['c']));
+const open = get(...read('unrelated.txt', 1, 1, ['different']));
+assert.equal(open, undefined);
+assert.deepEqual(get(...read('unrelated.txt', 1, 1, ['different'])).leads, ['"new.txt", line 17']);
+
+const link = 'https://example.test/report?key=secret#private';
+const webRead = (url, body, statusCode = 200, truncated = false) =>
+  ['web_fetch', {url}, {value: {url, statusCode, truncated, body: {kind: 'text', content: body}}, content: text(body)}];
+const page = webRead(link, 'first value');
+assert.equal(get(...page), undefined);
+const webAdvice = get(...page);
+assert(researchFeedback(webAdvice).includes('?key=secret#private'));
+assert.match(webAdvice.checkpoint, /example\.test\/report", full response/);
+assert(!webAdvice.checkpoint.includes('secret') && !webAdvice.checkpoint.includes('private'));
+assert.equal(get(...webRead(link.replace('secret', 'another'), 'first value')), undefined);
+assert.equal(get(...webRead(link, 'other value')), undefined);
+for (const incomplete of [webRead(link, 'partial', 206), webRead(link, 'preview', 200, true)]) {
+  assert.equal(get(...incomplete), undefined);
+  assert.equal(get(...incomplete), undefined);
+}
+const webLeads = new RetrievalFeedback();
+const webCall = observe(webLeads);
+webCall('web_search', {query: 'reference'}, searchResult([a, b]));
+webCall(...webRead(a.url, 'read material'));
+webCall(...read('first.txt', 1, 1, ['material']));
+assert.deepEqual(webCall(...read('first.txt', 1, 1, ['material'])).leads, ['"https://example.test/b"']);
+
+const cleanTurn = new RetrievalFeedback();
+assert.equal(observe(cleanTurn)(...read('record.txt', 1, 2, ['a', 'b'])), undefined);
+assert.deepEqual(observe(cleanTurn)(...read('record.txt', 1, 2, ['a', 'b'])).leads, []);
+for (let i = 0; i < 150; i++) {
+  assert.equal(observe(cleanTurn)(...read('distinct.txt', i + 1, 1, ['fresh ' + i], 150)), undefined);
+}
+assert(cleanTurn.recent.size <= 64 && cleanTurn.reads.size <= 64 && cleanTurn.leads.size <= 64);
+console.log('Retrieval scope, lead coverage, cooldown and projection checks passed');

@@ -43,10 +43,18 @@ with titles capped at 240 characters and snippets at 1,600. HTML markup is remov
 from snippets. Parser workers have a five-second resource timeout and are joined on
 shutdown. This is not a model-generation deadline.
 
-Qode identifies repeated retrievals, consecutive failures and searches that
-return the same set of source URLs. The native tool result carries a short
-observation when these occur. The model can choose another source, continue
-investigating a material gap, or present its findings. Retrieval counts do not
+Qode compares successful reads with trustworthy output for the same source and
+requested range. The advisory reports the observed lines or full response.
+Native file reads and bounded single-file `head` or `cat … | head` calls can
+match across syntax. Search comparisons include returned evidence as well as
+source identities. Separate hints cover consecutive failures and scoped empty
+searches.
+
+An unchanged read may include up to three untrusted locators from structured
+search results in the current turn. An exact grep line stays eligible until a
+trustworthy read covers it. Qode can give one follow-up for newly surfaced unread
+locators during an otherwise unchanged repeat. The model chooses whether to
+follow a lead, change method or present its findings. Retrieval counts do not
 end a turn. User cancellation and native permissions still apply.
 
 The bundled research skill advertises when source verification, conflicting

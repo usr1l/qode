@@ -13,19 +13,21 @@ transport is silent. Controlled headless, Standard Chromium and terminal
 fixtures exercised the current action, plain and fullscreen checkpoints,
 session isolation and settled display. These tests used simulated providers.
 
-## Local research retrieval feedback, 2026-11-25
+## Research retrieval feedback, 2026-11-25
 
-Native reads, grep and glob share the existing per-turn retrieval advisory.
-The Bash classifier recognizes the foreground grep and rg search forms seen in
-the Apollo synthesis, with an optional directory change, grep filter and head
-limit. It compares completed results and preserves different directories, paths
-and ranges as separate scopes. Tool execution and permission checks remain native.
+The shared per-turn policy compares native reads, supported bounded shell reads
+and full web fetches by source, range and content. It reports the observed
+range, skips clipped comparisons and keeps URL query strings and fragments out
+of progress checkpoints. Structured search results can supply a bounded list of
+untrusted unread locations. Exact grep locations require observed line coverage
+before a read clears them. Repeats can offer one follow-up if new unread
+locations appear. Tool execution, permissions and spill storage remain native.
 
-Offline inspection of the Apollo journal identified 31 applicable Bash searches
-and three feedback points based on the rendered results. Controlled native
-headless and Standard web sessions verified repeated reads, scoped empty grep
-results, and both piped and direct Bash searches. Model behavior with the new
-advisory still needs a live comparison.
+Controlled native headless and Standard Chromium fixtures verified delivery,
+cross-syntax equivalence, range-specific leads, one follow-up for new leads, and
+turn reset. The offline Apollo shell replay emitted one advisory for repeated
+identical content. No structured locators were available from its shell grep
+output. A matched real-model comparison awaits the running baseline.
 
 ## Clock refresh and prompt cache, 2026-11-25
 

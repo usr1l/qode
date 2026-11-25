@@ -62,9 +62,8 @@ def overlay(root, baseline):
                 assert code.count(line) == 1
                 code = code.replace(line, '')
             (target / 'index.mjs').write_text(code)
-            shutil.copy(original / 'policy.mjs', target / 'policy.mjs')
-            shutil.copy(original / 'scoreboards.mjs', target / 'scoreboards.mjs')
-            shutil.copy(original / 'scoreboard-sources.mjs', target / 'scoreboard-sources.mjs')
+            for file_name in ('policy.mjs', 'evidence.mjs', 'scoreboards.mjs', 'scoreboard-sources.mjs'):
+                shutil.copy(original / file_name, target / file_name)
             for entry in entries:
                 for plugin in entry.get('insert', []):
                     if plugin['id'] == 'qode-retrieval-policy':
@@ -83,7 +82,7 @@ def web_worker(config_path, port, baseline):
         return launch(config, web=True, port=int(port), no_open=True)
 
 
-def run_web(fixture, baseline, *, prompt=PROMPT, time_zone=None):
+def run_web(fixture, baseline, *, prompt=PROMPT, time_zone=None, followup=None):
     from local_harness.browser import executable, runtime_directory
     from measure_efficiency import browser_driver
     with socket.socket() as sock:
@@ -107,7 +106,8 @@ def run_web(fixture, baseline, *, prompt=PROMPT, time_zone=None):
                 raise RuntimeError('Private web fixture did not start')
             options = {'url': url, 'package': str(runtime_directory() / 'package.json'),
                        'executable': executable(), 'profile': str(fixture.root / 'viewer'),
-                       'workspace': str(fixture.root), 'prompt': prompt, 'timeZone': time_zone}
+                       'workspace': str(fixture.root), 'prompt': prompt, 'timeZone': time_zone,
+                       'followup': followup}
             result = browser_driver([linux_node(), str(ROOT / 'tests/measure_efficiency_ui.mjs')], options)
             if result.returncode:
                 raise RuntimeError('Private web fixture failed: ' + result.stderr[-1500:])

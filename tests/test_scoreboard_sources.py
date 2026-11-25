@@ -59,7 +59,7 @@ def overlay(root, baseline, mode):
                 assert code.count(line)==1
                 code=code.replace(line,'')
             (target/'index.mjs').write_text(code)
-            for name in ('policy.mjs','web-images.mjs','scoreboards.mjs'):
+            for name in ('policy.mjs','evidence.mjs','web-images.mjs','scoreboards.mjs'):
                 shutil.copy(source/name,target/name)
             for entry in entries:
                 for plugin in entry.get('insert',[]):

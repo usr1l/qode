@@ -229,7 +229,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.assertEqual(len(self.requests), 5)
         self.assertEqual(len(self.fetches), 4)
 
-    def test_repeated_retrieval_is_flagged_and_large_result_stays_recoverable(self):
+    def test_spilled_shell_result_stays_recoverable_without_a_repeat_advisory(self):
         endpoint = self.config.endpoint.removesuffix('/v1')
         self.responses = [[('bash', {'description': 'Read a controlled large result',
                                    'command': f'curl -s {endpoint}/large'})]] * 4
@@ -237,7 +237,7 @@ class NativeToolDiscoveryTests(unittest.TestCase):
         self.run_turn()
         self.assertEqual(len(self.requests), 6)
         self.assertEqual(len(self.fetches), 4)
-        self.assertIn('This retrieval already ran successfully', json.dumps(self.requests[-1]['messages']))
+        self.assertNotIn('[Qode research feedback]', json.dumps(self.requests[-1]['messages']))
         result = next(m['content'] for m in reversed(self.requests[2]['messages']) if m['role'] == 'tool')
         self.assertLess(len(result), 12000)
         self.assertIn('HEAD_MARKER', result)
