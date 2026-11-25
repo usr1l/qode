@@ -9,8 +9,12 @@ original passage. Its final check covers the requested citation fields, value
 types, missing values and output order. Controlled native headless tests verified
 explicit skill delivery, existing override precedence and retrieval feedback.
 The live Apollo continuation produced useful scalar facts but submitted every
-field as an uncited string. An explicit-skill comparison is prepared from the
-sealed acquisition checkpoint.
+field as an uncited string. The explicit-skill trial from the sealed acquisition
+checkpoint reopened original passages. It initially guessed a source path and
+used broad searches that missed exact event rows. The skill now points to the
+supplied index, the publisher's event labels and the adjacent table rows. A
+controlled headless test verified that the latest wording reaches the model.
+The active trial retains the previous tested skill text.
 
 ## Research activity and checkpoints, 2026-11-25
 
