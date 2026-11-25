@@ -20,7 +20,11 @@ controlled headless test verified delivery. The focused check retrieved all
 three supporting passages. Restoring the full output requirements fixed the
 JSON format and unit string, while two event fields still used interval
 durations. The skill now distinguishes the requested clock timestamp from an
-interval and directs the model to the original event row.
+interval and directs the model to the original event row. The coached follow-up
+passed strict formatting and scored two of three value-and-citation matches.
+Its remaining deployment field still used an interval. Controlled native
+headless and Standard web checks verified delivery of the final skill text.
+The focused score does not establish a strict-format pass on the full task.
 
 ## Research activity and checkpoints, 2026-11-25
 
