@@ -12,9 +12,12 @@ The live Apollo continuation produced useful scalar facts but submitted every
 field as an uncited string. The explicit-skill trial from the sealed acquisition
 checkpoint reopened original passages. It initially guessed a source path and
 used broad searches that missed exact event rows. The skill now points to the
-supplied index, the publisher's event labels and the adjacent table rows. A
-controlled headless test verified that the latest wording reaches the model.
-The active trial retains the previous tested skill text.
+supplied index, the publisher's event labels and the adjacent table rows. The
+trial improved source-supported raw values from seven to nine of fifteen. Both
+full answers failed strict formatting. The skill now shows a separate object
+per result and calls out duplicate keys and per-result citation checks. A
+controlled headless test verified delivery of the latest wording. A focused
+three-field check evaluates it separately from the full synthesis.
 
 ## Research activity and checkpoints, 2026-11-25
 
