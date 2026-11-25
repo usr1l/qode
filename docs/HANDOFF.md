@@ -16,8 +16,11 @@ supplied index, the publisher's event labels and the adjacent table rows. The
 trial improved source-supported raw values from seven to nine of fifteen. Both
 full answers failed strict formatting. The skill now shows a separate object
 per result and calls out duplicate keys and per-result citation checks. A
-controlled headless test verified delivery of the latest wording. A focused
-three-field check evaluates it separately from the full synthesis.
+controlled headless test verified delivery. The focused check retrieved all
+three supporting passages. Restoring the full output requirements fixed the
+JSON format and unit string, while two event fields still used interval
+durations. The skill now distinguishes the requested clock timestamp from an
+interval and directs the model to the original event row.
 
 ## Research activity and checkpoints, 2026-11-25
 
