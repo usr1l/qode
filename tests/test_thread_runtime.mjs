@@ -1,4 +1,6 @@
+import './test_checkpoint_retrieval.mjs';
 import assert from 'node:assert/strict';
+import './test_checkpoint_records.mjs';
 import {COMPACTED, EXCEEDED, compactionView, createContextGuard, effectiveSettings} from '../scripts/deepseek_runtime/thread-settings/context.mjs';
 import {reasoningPayload, streamWithReasoningBudget} from '../scripts/deepseek_runtime/thread-settings/reasoning.mjs';
 

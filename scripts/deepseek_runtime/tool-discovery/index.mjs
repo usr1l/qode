@@ -2,16 +2,19 @@
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {availableGroups, discoveryText, GROUPS, GROUP_NAMES, LOADER, SEARCHER, resolveToolPolicy, selectCatalog} from './catalog.mjs';
+import {directChat} from '../thread-settings/lifecycle.mjs';
+import {checkpointReadCatalog} from './checkpoint-read.mjs';
 import {searchCatalog} from './search.mjs';
 import {assertIdleBoundary} from '../idle-boundary.mjs';
 
-export const inject = ['tools', 'systemPrompt', 'sessionProjections', 'qodeThreadSettings', 'sessions'];
+export const inject = ['tools', 'systemPrompt', 'sessionProjections', 'qodeThreadSettings', 'qodeSharedModel', 'sessions'];
 const RECORD = 'plugin:qode/tool-selection';
 const PROJECTION = 'qodeToolSelection';
 
 export async function apply(ctx, config = {}) {
   const require = createRequire(config.runtimePackage ?? process.env.QODE_DSH_PACKAGE);
   const {defineTool} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-tools')));
+  const withCheckpointRead = checkpointReadCatalog(ctx, defineTool);
   const {appendPluginRecord, pluginRecordOf} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session')));
   const projectionRequire = createRequire(require.resolve('@deepseek-ai/dsh-session-projection'));
   const {z} = await import(pathToFileURL(projectionRequire.resolve('zod')));
@@ -129,16 +132,13 @@ export async function apply(ctx, config = {}) {
         message: found.groups.length ? result.message : 'Already available in the current request. Native permissions still apply.'};
     }});
   ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
-    const assembly = await next();
+    const collected = await next();
     const agent = context.agent;
     // PTC exposes a transport instead of direct tools. Other presets can supply
     // complete prompts and alternate dispatchers; leave their composition intact.
-    const preset = agent && ctx.get('agentPresets')?.composedPreset(agent.ctx);
-    if (!agent || assembly.variables.provider !== 'qode-local'
-        || agent.session.header.origin === 'subagent' || agent.session.header.parentSession !== undefined
-        || preset !== undefined && preset !== 'standard' || assembly.tools.some(tool => tool.name === 'run_code')) {
-      return fullCatalog(assembly, agent);
-    }
+    const supported = collected.variables.provider === 'qode-local' && directChat(ctx, agent, collected.tools);
+    const assembly = await withCheckpointRead(collected, agent, supported);
+    if (!supported) return fullCatalog(assembly, agent);
     // Preserve an existing custom tool with the same name instead of shadowing it.
     if (!registrations.has(agent) && assembly.tools.some(tool => ownedNames.has(tool.name))) return assembly;
     const preferences = await ctx.qodeThreadSettings.preferences(agent, context.signal);

@@ -3,9 +3,10 @@ import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {initializeCompactionChannel, sourceStorage} from './compaction.mjs';
+import {addCheckpointRecall, hasCheckpoint} from './checkpoint-retrieval.mjs';
 import {compactionView, createContextGuard, effectiveSettings} from './context.mjs';
 import {reasoningPayload, reasoningPayloadKey} from './reasoning.mjs';
-import {contextSnapshot, observeContextOperation} from './lifecycle.mjs';
+import {contextSnapshot, directChat, observeContextOperation, usesDistillCheckpoints} from './lifecycle.mjs';
 import {assertIdleBoundary} from '../idle-boundary.mjs';
 
 export const inject = ['qodeSharedModel', 'llm', 'agents', 'sessions', 'tokenMeter', 'commands'];
@@ -69,7 +70,7 @@ export async function apply(ctx, config) {
   const {saveTextFile, sessionDir} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-spill-local')));
   const maintenance = sourceStorage(process.env.DSH_HOME, saveTextFile, sessionDir);
   const {BasicCompactionEngine} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-compaction-basic')));
-  const {isAgentLoopRequest} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
+  const {createUserMessage, isAgentLoopRequest} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
   const bridge = bridgeClient(config);
   ctx.effect(() => {
     globalThis[reasoningPayloadKey] = reasoningPayload;
@@ -108,6 +109,8 @@ export async function apply(ctx, config) {
     if (!(engine instanceof BasicCompactionEngine)) throw new Error('Native basic compaction is required for Chat context limits.');
     return engine;
   };
+  const chatSettings = (agent, saved, model) =>
+    effectiveSettings(saved, config.overrides ?? {}, model, directChat(ctx, agent));
   const observe = (agent, trigger, view, signal, operation) => observeContextOperation({
     agent, trigger, signal, operation, measure: () => view.ctx.tokenMeter.measure(agent.session),
     notify: event => ctx.get('qodeDiagnostics')?.contextEvent(agent, event),
@@ -137,7 +140,7 @@ export async function apply(ctx, config) {
       await initialize(agent.session, signal);
       const record = await bridge.call({action: 'read', session_id: agent.session.id}, signal);
       const current = await ctx.qodeSharedModel.refresh();
-      const settings = effectiveSettings(record.settings, config.overrides ?? {}, current.model);
+      const settings = chatSettings(agent, record.settings, current.model);
       return contextSnapshot(ctx.tokenMeter.measure(agent.session), settings, latestCompaction.get(agent));
     },
     async compactNow(engine, agent, signal, sourceCommandId) {
@@ -145,7 +148,7 @@ export async function apply(ctx, config) {
       await initialize(agent.session, signal);
       const record = await bridge.call({action: 'read', session_id: agent.session.id}, signal);
       const current = await ctx.qodeSharedModel.refresh();
-      const settings = effectiveSettings(record.settings, config.overrides ?? {}, current.model);
+      const settings = chatSettings(agent, record.settings, current.model);
       const view = compactionView(engine, settings, {provider: 'qode-local', model: current.model.id}, maintenance);
       Object.defineProperty(view, 'qodeThreadScoped', {value: true, configurable: true});
       return observe(agent, 'manual', view, signal,
@@ -171,7 +174,7 @@ export async function apply(ctx, config) {
     let snapshot = snapshots.get(agent);
     if (!snapshot || snapshot.turn !== turn) {
       const saved = await preferences(agent, signal);
-      const settings = effectiveSettings(saved, config.overrides ?? {}, current.model);
+      const settings = chatSettings(agent, saved, current.model);
       snapshot = {turn, settings, route: {provider: 'qode-local', model: current.model.id}};
       snapshots.set(agent, snapshot);
       guard.clear(agent);
@@ -185,6 +188,19 @@ export async function apply(ctx, config) {
     const {native_reasoning_effort, max_output_tokens, temperature} = snapshot.settings;
     return {...base, model: current.model.id, maxTokens: max_output_tokens, temperature,
       ...(native_reasoning_effort === undefined ? {} : {reasoningEffort: native_reasoning_effort})};
+  }, {prepend: true});
+  ctx.on('agent/pre-step', async ({agent, signal}, next) => {
+    const decision = await next();
+    const provider = agent.session.requestHeader()?.config.provider ?? agent.options.provider;
+    if (decision.kind !== 'enter' || provider !== 'qode-local'
+        || !decision.messages.some(message => message.source.kind === 'user') || !hasCheckpoint(agent.session))
+      return decision;
+    if (!directChat(ctx, agent)) return decision;
+    const {model} = await ctx.qodeSharedModel.refresh();
+    if (!usesDistillCheckpoints(model)) return decision;
+    const settings = chatSettings(agent, await preferences(agent, signal), model);
+    const messages = addCheckpointRecall(agent.session, decision.messages, ctx.tokenMeter, settings, createUserMessage);
+    return messages === decision.messages ? decision : {...decision, messages};
   }, {prepend: true});
   ctx.on('llm/stream', guard.stream, {prepend: true});
   ctx.on('agent/request-error', guard.requestError, {prepend: true});

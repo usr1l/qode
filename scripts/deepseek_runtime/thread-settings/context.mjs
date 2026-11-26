@@ -1,6 +1,6 @@
 // Keep policy per request. Native DeepSeek owns every surface replacement.
 import {streamWithReasoningBudget} from './reasoning.mjs';
-import {contextPolicy} from './lifecycle.mjs';
+import {contextPolicy, usesDistillCheckpoints} from './lifecycle.mjs';
 import {configureSummarizer} from './compaction.mjs';
 
 export const COMPACTED = 'QODE_CONTEXT_COMPACTED';
@@ -23,7 +23,7 @@ export function reasoningSelection(settings, model) {
   return effort === 'auto' ? undefined : option.native_effort;
 }
 
-export function effectiveSettings(saved, overrides, model) {
+export function effectiveSettings(saved, overrides, model, direct = true) {
   const settings = {...saved, ...overrides};
   if (overrides.reasoning_effort !== undefined && !budgetEfforts.includes(overrides.reasoning_effort))
     delete settings.reasoning_budget_tokens;
@@ -39,6 +39,7 @@ export function effectiveSettings(saved, overrides, model) {
   if (settings.max_output_tokens >= context)
     throw new Error('Chat output limit must be below the loaded model context. Change Chat settings.');
   return {...settings, effective_context_tokens: context, loaded_context_tokens: model.contextWindow,
+    distill_checkpoints: direct && usesDistillCheckpoints(model),
     loaded_parallel_predictions: model.capacity?.configured_parallel_predictions ?? null,
     native_reasoning_effort: reasoningSelection(settings, model)};
 }

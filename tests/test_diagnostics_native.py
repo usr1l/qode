@@ -25,7 +25,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def web_worker(config_path, port):
     config = RuntimeConfig.from_env(config_path)
-    with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(config)):
+    manager = fixture_manager(config)
+    manager.backend.models[0]['key'] = 'qwen3.8-9b-distill'
+    with patch('local_harness.model_relay.ModelManager', return_value=manager):
         return launch(config, web=True, port=int(port), no_open=True)
 
 
@@ -35,7 +37,7 @@ class NativeDiagnosticsTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        (self.root / 'evidence.txt').write_text('PRIVATE_DIAGNOSTIC_EVIDENCE')
+        (self.root / 'evidence.txt').write_text('PRIVATE_DIAGNOSTIC_EVIDENCE. Beryl remittance reference ORCHID-73.')
         self.requests = []
         owner = self
         class Provider(http.server.BaseHTTPRequestHandler):
@@ -133,7 +135,12 @@ class NativeDiagnosticsTests(unittest.TestCase):
                 self.assertEqual(compact['compaction']['measurement_basis'], 'native-estimate')
                 self.assertTrue(compact['compaction']['durable_progress'])
                 self.assertLess(compact['compaction']['after_tokens'], compact['compaction']['before_tokens'])
-                self.assertEqual(len(self.requests), 5)
+                self.assertEqual(len(self.requests), 6)
+                self.assertIn('Write a short checkpoint', self.requests[-2]['messages'][-1]['content'])
+                resumed = self.requests[-1]
+                self.assertIn('checkpoint_read', [tool['function']['name'] for tool in resumed['tools']])
+                self.assertTrue(any(all(word in str(m.get('content')) for word in ('ORCHID-73', 'msg:', 'file_path', 'evidence.txt'))
+                                    for m in resumed['messages']))
             finally:
                 if process.poll() is None: process.send_signal(signal.SIGTERM)
                 try: process.wait(timeout=20)

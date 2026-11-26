@@ -313,6 +313,19 @@ queued work and pending tool calls block changes. Automatic expiry stays off.
 Context counts remain estimated; backend tokenizer/template accounting has not
 been validated for production admission.
 
+With the loaded `qwen3.8-9b-distill` model, terminal and Standard web checkpoints
+can carry a rolling summary plus exact quotations from earlier messages.
+Qode verifies each quotation against its source and can retain both versions of
+a corrected statement. For example, after a deadline moves from June 12 to
+June 19, the checkpoint can preserve the original instruction alongside the
+correction. The summary still uses the available chat context.
+
+After reopening the conversation, a question mentioning a source such as
+`msg:17`, a filename or a distinctive topic can bring a short original passage
+into the reply context. The model can also use `checkpoint_read` to search the
+conversation's compacted public text or page through a specific message.
+[Checkpoint comparison and evaluation instructions](docs/benchmarks/checkpoint-retention.md)
+
 A smaller chat budget does not reduce the model's allocated memory, and a larger
 budget does not allocate more. Native token estimates are not exact tokenizer counts.
 

@@ -296,6 +296,27 @@ model descriptor supplies a context window without a separate output ceiling.
 The provider's reported token use is authoritative after generation. Generation
 can stop naturally sooner, and reasoning shares the output allowance.
 
+For the loaded model key `qwen3.8-9b-distill`, ordinary terminal and Standard
+web conversations use a checkpoint instruction that asks for the active goal,
+constraints, decisions, reasons, corrections and unresolved work. The appended
+instruction includes source IDs for the selected public messages. Qode accepts
+an exact record only when its quoted text occurs in an eligible original.
+Records carry the speaker or tool role. A successful native file read can also
+supply its linked path and line range. A correction can cite the exact earlier
+statement. Verification covers the wording and provenance. Choosing the right
+field, unit or conclusion still depends on the model.
+
+The maintenance prompt can abbreviate an older successful read, grep or glob
+when a later call repeats the same arguments and text. It keeps the later result
+in full and prices the projected input before reserving generation tokens.
+For later questions, Qode follows committed native compaction replacements to
+the original public messages. Exact message IDs, unambiguous filenames and
+unique keyword matches can supply a short attributed passage when the chat
+has room. The native tool `checkpoint_read` also accepts a literal query or a
+message reference and UTF-16 offset. Its results stay scoped to the invoking
+conversation. A new computation or an external file change requires its own
+evidence. [Comparison protocol](benchmarks/checkpoint-retention.md)
+
 Only a native compaction call can send this reservation. Its local relay
 issues an ephemeral key through an inherited pipe. The private adapter
 authenticates the exact request, window and input estimate. The relay verifies

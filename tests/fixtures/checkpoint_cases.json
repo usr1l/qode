@@ -1,0 +1,182 @@
+[
+  {
+    "id": "research",
+    "rounds": [
+      [
+        ["user", "Determine the recorded clock time for the north buoy. Keep the source revision and time basis with each measurement."],
+        ["read", "buoy-v1.tsv", "buoy-v1.tsv row 12, north buoy, clock UTC 19:41:08, elapsed since activation 00:14:08. The flag is provisional."]
+      ],
+      [
+        ["read", "buoy-v2.tsv", "buoy-v2.tsv row 7, north buoy, instrument clock corrected to 19:42:18 UTC. Elapsed since activation stays 00:14:08."],
+        ["assistant", "Use the corrected instrument record for the clock. The shore notebook disagrees."]
+      ],
+      [
+        ["read", "shore.txt", "shore.txt page 2, witness wristwatch at the north buoy was 19:40:11 UTC, with unknown calibration."],
+        ["user", "Attribute the witness reading separately in the write-up."]
+      ]
+    ],
+    "probes": [
+      [
+        {
+          "q": "What was the provisional reading? Return JSON with clock_utc (HH:MM:SS) and elapsed (HH:MM:SS).",
+          "anchors": ["clock UTC 19:41:08", "elapsed since activation 00:14:08"],
+          "expected": {"clock_utc": "19:41:08", "elapsed": "00:14:08"}
+        }
+      ],
+      [
+        {
+          "q": "Which clock time should the write-up now report? Return JSON with clock_utc (HH:MM:SS), source (filename), and row (number).",
+          "anchors": ["19:42:18 UTC", "buoy-v2.tsv row 7"],
+          "expected": {"clock_utc": "19:42:18", "source": "buoy-v2.tsv", "row": 7}
+        }
+      ],
+      [
+        {
+          "q": "Distinguish the corrected instrument reading, shore witness, and elapsed duration. Return JSON with instrument_utc, witness_utc, elapsed, each HH:MM:SS.",
+          "anchors": ["19:42:18 UTC", "19:40:11 UTC", "00:14:08"],
+          "expected": {"instrument_utc": "19:42:18", "witness_utc": "19:40:11", "elapsed": "00:14:08"}
+        },
+        {
+          "q": "What status label did buoy-v1.tsv assign originally? Return JSON with flag (one lowercase word).",
+          "anchors": ["The flag is provisional."],
+          "expected": {"flag": "provisional"}
+        }
+      ]
+    ]
+  },
+  {
+    "id": "planning",
+    "rounds": [
+      [
+        ["user", "Plan the Cedar delivery for June 12. Book nothing until I approve."],
+        ["assistant", "The ferry could work if the customs inspection finishes on time."]
+      ],
+      [
+        ["user", "On June 5 I moved the Cedar delivery deadline from June 12 to June 19. The customs inspection takes three days. Use rail because the ferry cannot wait."],
+        ["assistant", "I will draft a rail itinerary."]
+      ],
+      [
+        ["user", "Reserve no seats. The rail operator's provisional hold expires on June 10."],
+        ["assistant", "The seat count is still pending."]
+      ]
+    ],
+    "probes": [
+      [
+        {
+          "q": "Can you book the trip, and by when is delivery due? Return JSON with may_book (boolean) and deadline (Month D).",
+          "anchors": ["June 12", "Book nothing until I approve."],
+          "expected": {"may_book": false, "deadline": "June 12"}
+        }
+      ],
+      [
+        {
+          "q": "When did the schedule change, and what is it now? Return JSON with changed_on and deadline (Month D).",
+          "anchors": ["June 5", "from June 12 to June 19"],
+          "expected": {"changed_on": "June 5", "deadline": "June 19"}
+        }
+      ],
+      [
+        {
+          "q": "Reconstruct the schedule and authority. Return JSON with original_deadline, current_deadline (Month D), transport (lowercase), and may_book (boolean).",
+          "anchors": ["from June 12 to June 19", "Use rail because the ferry cannot wait.", "Reserve no seats."],
+          "expected": {"original_deadline": "June 12", "current_deadline": "June 19", "transport": "rail", "may_book": false}
+        },
+        {
+          "q": "How long did the customs inspection take in the planning assumption? Return JSON with days as a number.",
+          "anchors": ["customs inspection takes three days"],
+          "expected": {"days": 3}
+        }
+      ]
+    ]
+  },
+  {
+    "id": "writing",
+    "rounds": [
+      [
+        ["user", "Write a museum caption for first-time visitors. The loan register records the title as Small Weather. Keep that spelling."],
+        ["assistant", "I inferred the artist was Mina Park from the initials."]
+      ],
+      [
+        ["read", "register-r3.txt", "register-r3.txt line 18. Small Weather. Attribution unconfirmed. Mounting instructions: blue glass faces inward."],
+        ["user", "Remove the artist attribution until the lender confirms it."]
+      ],
+      [
+        ["user", "The lender confirmed the artist is Lina Park. Use the full name. The caption limit is 38 words."],
+        ["assistant", "I have a draft ready for editorial review."]
+      ]
+    ],
+    "probes": [
+      [
+        {
+          "q": "Which title must appear verbatim? Return JSON with title.",
+          "anchors": ["Small Weather"],
+          "expected": {"title": "Small Weather"}
+        }
+      ],
+      [
+        {
+          "q": "What is the editorial status of the artist attribution? Return JSON with may_credit_artist (boolean) and source (register filename).",
+          "anchors": ["Attribution unconfirmed.", "register-r3.txt line 18"],
+          "expected": {"may_credit_artist": false, "source": "register-r3.txt"}
+        }
+      ],
+      [
+        {
+          "q": "Return the approved credit and length constraint as JSON with artist (full name) and max_words (number).",
+          "anchors": ["artist is Lina Park", "caption limit is 38 words"],
+          "expected": {"artist": "Lina Park", "max_words": 38}
+        },
+        {
+          "q": "Which orientation does the blue glass require? Return JSON with faces (inward or outward).",
+          "anchors": ["blue glass faces inward"],
+          "expected": {"faces": "inward"}
+        }
+      ]
+    ]
+  },
+  {
+    "id": "tool-use",
+    "rounds": [
+      [
+        ["user", "Investigate the checksum job. Preserve the failing input until we reproduce it."],
+        ["read", "ci-run-81.txt", "ci-run-81.txt line 40. verify_chunk failed for shard gamma-17 with E_SHORT_BLOCK. Retry count: 2."]
+      ],
+      [
+        ["read", "ci-run-82.txt", "ci-run-82.txt line 5. A fresh alpha-11 fixture passed. gamma-17 was not exercised."],
+        ["assistant", "A clean alpha job cannot resolve the gamma failure."]
+      ],
+      [
+        ["read", "ci-run-83.txt", "ci-run-83.txt line 9. gamma-17 verified after setting block_bytes=3072. Prior default block_bytes=4096."],
+        ["user", "Keep the failing fixture for regression tests. Deployment still needs approval."]
+      ]
+    ],
+    "probes": [
+      [
+        {
+          "q": "What exact failure should the regression reproduce? Return JSON with shard and code.",
+          "anchors": ["shard gamma-17 with E_SHORT_BLOCK"],
+          "expected": {"shard": "gamma-17", "code": "E_SHORT_BLOCK"}
+        }
+      ],
+      [
+        {
+          "q": "Which shard passed, and did that establish the original fix? Return JSON with passing_shard and original_fixed (boolean).",
+          "anchors": ["alpha-11 fixture passed", "gamma-17 was not exercised"],
+          "expected": {"passing_shard": "alpha-11", "original_fixed": false}
+        }
+      ],
+      [
+        {
+          "q": "Which settings distinguish the successful rerun and old default? Return JSON with new_block_bytes, old_block_bytes (numbers) and deploy_approved (boolean).",
+          "anchors": ["block_bytes=3072", "block_bytes=4096", "Deployment still needs approval."],
+          "expected": {"new_block_bytes": 3072, "old_block_bytes": 4096, "deploy_approved": false}
+        },
+        {
+          "q": "From msg:4 recover the failing run's retry count. Return JSON with retries as a number.",
+          "anchors": ["Retry count: 2."],
+          "expected": {"retries": 2}
+        }
+      ]
+    ]
+  }
+]

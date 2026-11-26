@@ -1,6 +1,16 @@
 // Numerical observations only. Native sessions own summaries and replacements.
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
+export const usesDistillCheckpoints = model => model?.key === 'qwen3.8-9b-distill';
+
+// Qode's direct-tool compositions share the same history and catalog policy.
+export function directChat(ctx, agent, tools = agent?.session.requestHeader()?.tools ?? []) {
+  if (!agent || agent.session.header.origin === 'subagent' || agent.session.header.parentSession !== undefined)
+    return false;
+  const preset = ctx.get('agentPresets')?.composedPreset(agent.ctx);
+  return (preset === undefined || preset === 'standard') && !tools.some(tool => tool.name === 'run_code');
+}
+
 export function contextPolicy(settings) {
   const messageBudget = settings.effective_context_tokens - settings.max_output_tokens;
   const headroom = Math.min(1024, Math.floor(messageBudget / 8));

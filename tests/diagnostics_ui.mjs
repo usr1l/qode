@@ -103,6 +103,13 @@ try {
   assert.equal(compaction.compaction.measurement_basis, 'native-estimate');
   process.stderr.write('Controlled Standard web /compact committed durable context reduction.\n');
 
+  const previousReplies = await page.evaluate(() => document.body.innerText.split('DIAGNOSTIC_DONE').length);
+  await page.type('[contenteditable="true"]', 'In evidence.txt, what was the beryl remittance reference?');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(n => document.body.innerText.split('DIAGNOSTIC_DONE').length > n,
+    {timeout: 15000}, previousReplies);
+  await page.waitForSelector('[data-qode-task-progress="completed"]', {timeout: 15000});
+
   // Exercise long timers without waiting for a multi-day turn.
   const duration = 93784056;
   let phase = 'completed';

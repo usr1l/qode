@@ -4,6 +4,9 @@ import {createHmac, randomBytes} from 'node:crypto';
 import {closeSync, readFileSync} from 'node:fs';
 import {link, open, opendir, unlink} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
+import {checkpointInstruction, checkpointReadHint, checkpointSources, checkpointSummary, priorCheckpointRecords} from './checkpoint.mjs';
+import {compactedSequences} from './checkpoint-retrieval.mjs';
+import {compactRepeatedObservations} from './checkpoint-observations.mjs';
 
 const active = new AsyncLocalStorage();
 let launchKey;
@@ -82,7 +85,9 @@ function sourceArchive(messages) {
     if (!visible.length) continue;
     const sequence = index.length + 1, start = lines.length + 1;
     const source = {role: message.role, content: visible};
+    if (typeof message.source?.kind === 'string') source.sourceKind = message.source.kind;
     if (message.toolCallId !== undefined) source.toolCallId = message.toolCallId;
+    if (message.role === 'tool' && typeof message.isError === 'boolean') source.isError = message.isError;
     const encoded = JSON.stringify(source);
     // Offsets refer to native read's 1-based lines. Concatenation decodes the
     // original public message exactly, including newlines and Unicode.
@@ -91,8 +96,9 @@ function sourceArchive(messages) {
     const sample = visible.find(b => b.type === 'text')?.text?.replace(/\s+/g, ' ').trim() ?? '';
     const excerpt = sample.length <= 136 ? sample : sample.slice(0, 80) + ' … ' + sample.slice(-50);
     const row = {sequence, role: message.role, start, end: lines.length, excerpt};
+    if (source.sourceKind) row.sourceKind = source.sourceKind;
     index.push(row);
-    if (message.role === 'user' && (!message.source || message.source.kind === 'user')) {
+    if (message.role === 'user' && message.source?.kind === 'user') {
       const request = sample.length <= 640 ? sample : sample.slice(0, 256) + ' … ' + sample.slice(-350);
       userRows.push({...row, excerpt: request});
     }
@@ -136,6 +142,13 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
   view.ctx.llm.stream = function(options) {
     if (!operation || options.purpose !== 'compaction' || options.model !== route.model || options.provider !== route.provider)
       return engine.ctx.llm.stream(options);
+    if (operation.sources) {
+      const messages = options.messages.slice();
+      messages[messages.length - 1] = {role: 'user', content: [
+        {type: 'text', text: checkpointInstruction(operation.sources)},
+      ]};
+      options = {...options, messages};
+    }
     const meter = view.ctx.tokenMeter;
     const measurement = meter.measure(operation.agent.session);
     const envelope = Math.max(0, measurement.totalTokens - measurement.surfaceTokens);
@@ -161,17 +174,33 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
   };
   view.summarize = async function(input, agent, signal) {
     operation = {agent};
-    const archive = () => {
+    let generationInput = input;
+    const inherited = settings.distill_checkpoints
+      ? priorCheckpointRecords(input.messages, agent.session, compactedSequences(agent.session)) : [];
+    if (settings.distill_checkpoints) {
+      operation.sources = checkpointSources(agent.session, input.messages);
+      generationInput = {...input, messages: compactRepeatedObservations(input.messages)};
+    }
+    const archive = async () => {
       archiveAttempted = true;
-      return recoveryCheckpoint(input, agent, route, maintenance, signal);
+      const result = await recoveryCheckpoint(input, agent, route, maintenance, signal);
+      // The recovery must still shrink if the inherited ledger itself is too
+      // large. Its prior frames are among the archived originals.
+      if (settings.distill_checkpoints) result.summary[0].text += '\n' + checkpointReadHint;
+      return result;
     };
     try {
       if (useArchive) return await archive();
-      const result = await engine.summarize.call(view, input, agent, signal);
+      const result = await engine.summarize.call(view, generationInput, agent, signal);
       // A later model summary can omit an earlier archive path. Reattach the
       // stable directory from private storage before native sizing and commit.
       const location = await maintenance.archiveLocation(agent.session.id);
-      const summary = location ? [...result.summary, {type: 'text', text: archiveHint(location)}] : result.summary;
+      const summary = operation.sources ? checkpointSummary(result.summary, operation.sources, inherited) : [...result.summary];
+      if (location) {
+        const hint = {type: 'text', text: archiveHint(location)};
+        if (operation.sources) summary.unshift(hint); // Keep the exact record block next to the native closing tag.
+        else summary.push(hint);
+      }
       return {...result, summary, maxTokens: operation.maximum};
     } catch (error) {
       const incomplete = ['MAX_TOKENS', 'CONTEXT_WINDOW_EXCEEDED', 'EMPTY_RESPONSE'].includes(error.code)

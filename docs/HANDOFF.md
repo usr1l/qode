@@ -1,6 +1,27 @@
 # Qode: current handoff
 
-Updated 2026-11-25. Verify Git and live service state before relying on observations.
+Updated 2026-11-26. Verify Git and live service state before relying on observations.
+
+## Distill checkpoint retention, 2026-11-26
+
+On `feat/distill-checkpoint-retention`, ordinary headless and Standard web
+sessions use the available-context compaction budget for the canonical
+`qwen3.8-9b-distill` key. The runtime validates exact quotes against eligible
+native messages. A later checkpoint can carry a verified correction and its
+predecessor even when the model omits both from its new narrative. Failure
+recovery can still produce an archive-only checkpoint.
+
+A controlled headless session preserved a June 12 to June 19 correction across
+two native compactions and a process restart. Its first resumed request received
+an omitted receipt from the original message. A separate native tool call paged
+to the same receipt. The compactor abbreviated an earlier duplicate read and
+kept the later result. Standard web recovered the contents and filename of an
+earlier read on a new question after `/compact`.
+
+The simulated comparison completed 24 checkpoint generations, 32 artifact
+audits and 64 continuations across four domains. Those runs exercised the
+protocol. Accuracy and latency on real Distill remain unmeasured.
+[Benchmark and usage](benchmarks/checkpoint-retention.md)
 
 ## Research activity and checkpoints, 2026-11-25
 

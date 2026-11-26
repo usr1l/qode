@@ -57,7 +57,8 @@ class NativeThreadSettingsTests(unittest.TestCase):
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream')
                 self.end_headers()
-                delta = {'role': 'assistant', 'content': owner.response_text}
+                reply = owner.response_text(data) if callable(owner.response_text) else owner.response_text
+                delta = {'role': 'assistant', 'content': reply}
                 reason = owner.finish_reason
                 if owner.tool_calls:
                     name, arguments = owner.tool_calls.pop(0)
