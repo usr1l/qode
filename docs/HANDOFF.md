@@ -2,6 +2,14 @@
 
 Updated 2026-11-29. Verify Git and live service state before relying on observations.
 
+## Distill compaction and evaluation, 2026-11-29
+
+Direct Distill headless and Standard web chats retain a rolling narrative, verified source quotations and native original-message references. The model can select a short source or a range of physical lines and identify the earlier passage that a correction replaces. The host can retain a bounded, attributed user requirement or explicit correction that the model missed. Earlier versions remain in the native journal. The host's packing step prices the complete replacement, including the archive hint when present, against the selected messages. The generation allowance still uses the space left in the logical window. [Record compiler](../scripts/deepseek_runtime/thread-settings/checkpoint.mjs) [Native pricing](../scripts/deepseek_runtime/thread-settings/checkpoint-frame.mjs)
+
+Older, successful read, grep and glob results can be abbreviated when a verified later result covers them. A narrow successful checksum-manifest operation can also be abbreviated. Ordinary direct Distill requests as well as compaction use a projection of the original observations. Current-turn output, unresolved failures and unverified results remain available in full. [Projection](../scripts/deepseek_runtime/thread-settings/checkpoint-observations.mjs) [Controlled native tests](../tests/test_checkpoint_masking_native.py)
+
+At revision `a609527`, the physical four-domain reserve comparison recovered complete typed answers on 4/8 checkpoint-only questions for the candidate and 0/8 for baseline. With retrieval the counts were 5/8 and 0/8. Neither arm earned strict raw JSON credit on first attempts. A separate scripted native trial verified two automatic, shrinking model-generated checkpoints, archive-only fallback and fresh-process continuation. The benchmark guide gives the grading basis, source receipts and separate masking and boundary results. [Verified measurements](benchmarks/checkpoint-retention.md#verified-measurements)
+
 ## Literal checkpoint search pages, 2026-11-29
 
 Literal filename and wording searches return up to three original messages
@@ -40,7 +48,7 @@ earlier read on a new question after `/compact`.
 
 The simulated comparison completed 24 checkpoint generations, 32 artifact
 audits and 64 continuations across four domains. Those runs exercised the
-protocol. Accuracy and latency on real Distill remain unmeasured.
+protocol. The November 29 measurements above cover physical Distill continuation and selected compaction timings.
 [Benchmark and usage](benchmarks/checkpoint-retention.md)
 
 ## Research activity and checkpoints, 2026-11-25

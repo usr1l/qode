@@ -318,7 +318,11 @@ can carry a rolling summary plus exact quotations from earlier messages.
 Qode verifies each quotation against its source and can retain both versions of
 a corrected statement. For example, after a deadline moves from June 12 to
 June 19, the checkpoint can preserve the original instruction alongside the
-correction. The summary still uses the available chat context.
+correction. Distill can select a whole short original, specific lines or an
+exact quotation. Qode also preserves explicit user constraints and corrections
+that fit its source checks. The journal timestamp records when the conversation
+entry was written. Measurements retain the clock, units and qualifiers in the
+source text. The summary still uses the available chat context.
 
 After reopening the conversation, a question mentioning a source such as
 `msg:17`, a filename or a distinctive topic can bring a short original passage
@@ -326,7 +330,16 @@ into the reply context. The model can also use `checkpoint_read` to search the
 conversation's compacted public text or page through a specific message. A
 literal search for a filename or wording returns up to three matching
 originals, oldest first. Repeat the same query with its returned
-`next_offset` to read the next versions.
+`next_offset` to read the next versions. An optional local CPU embedding worker
+can retrieve an original for a paraphrased question when wording gives no
+unique match.
+
+After a later user turn, Qode can abbreviate an older duplicate result, a file
+range covered by a wider verified read, or a successful checksum manifest
+pinned to an immutable Git object. The original stays available by message
+ID. Current-turn results, unresolved failures and the latest read remain
+available in full. Changing an earlier passage can require the model to
+process a previously cached prefix again.
 
 During a multi-stage task, Qode records brief, source-linked checkpoints for
 explicit changes in direction. For example, “We abandoned the mirror crawler
