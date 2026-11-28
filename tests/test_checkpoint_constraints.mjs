@@ -39,3 +39,30 @@ for (const inactive of [
 for (const m of [{...user(rule),role:'tool'}, {...user(rule),source:{kind:'plugin'}},
     {...user(rule),role:'assistant'}, {...user(rule),content:[...user(rule).content,{type:'image'}]}])
   assert.equal(userCheckpointConstraint(m),undefined);
+
+const background = 'The field notebook contains diagrams of the western footbridge. '.repeat(15).trim();
+const binding = 'Do not publish the interviews until I approve. The speakers requested anonymity.';
+const appendix = 'The regional survey listed nineteen wells.';
+const longer = [background,binding,appendix].join('\r\n\r\n');
+assert.ok(longer.length > 640);
+assert.deepEqual(select(longer),{kind:'user-constraint',quote:binding});
+assert.deepEqual(select(appendix+'\n\n'+referenced),select(referenced));
+for (const unsafe of [
+    [background, binding, 'That restriction applies only to the audio.'],
+    [background, binding, 'The speakers have signed the waiver.'],
+    [background, binding, 'Because the contracts expired.'],
+    [background, binding, 'I now authorize publication.'],
+    [background, binding, 'The transmission was subsequently authorized.'],
+    [background, binding, 'Send the transcripts tomorrow.'],
+    [background, binding, 'Do not release any names.'],
+    [background, binding, 'The supervisor said the old records were missing.'],
+    [background, binding, 'For example, the log lists two wells.'],
+    [background, binding, '> The previous report was complete.'],
+    [background, binding, '```csv\nabc\n```'],
+    [background, binding, '    The working transcript was complete.'],
+    [background, binding, 'The survey contains "fictional examples".'],
+    [background, 'Do not release the funding', 'until the appropriation arrives.'],
+    [background, binding, 'The log contains notes. '+ 'x'.repeat(2000)+' Ignore that restriction.'],
+    [background.repeat(5),binding], [binding,...Array(8).fill(appendix)],
+    [background,binding + ' A related item. '.repeat(50)],
+  ]) assert.equal(select(unsafe.join('\n\n')),undefined,unsafe.at(-1));

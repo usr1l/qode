@@ -2,6 +2,8 @@
 // derive an authorization or current policy from a historical checkpoint.
 const sentences = new Intl.Segmenter('en', {granularity: 'sentence'});
 const maxQuote = 640;
+const maxMessage = 4096;
+const maxParagraphs = 8;
 const markup = /[\r\n`"“”<>{}|;:?!]|(?:^|\s)['‘]|(?:^|\s)(?:[#*>]|-{2,})/u;
 const excludedContext = [
   /\b(?:if|suppos(?:e|ing)|imagine|pretend|perhaps|maybe|might|could|would|hypothetical(?:ly)?|hypothesis)\b/i,
@@ -35,27 +37,54 @@ function bindingRequirement(sentence) {
   return !!object && !vague.test(object) && !/^(?:be|have been)\b/i.test(object) && /[\p{L}\p{N}]/u.test(object);
 }
 
-export function userCheckpointConstraint(message) {
-  if (message?.role !== 'user' || message.source?.kind !== 'user' || message.content?.length !== 1) return;
-  const block = message.content[0];
-  if (block?.type !== 'text' || typeof block.text !== 'string') return;
-  const quote = block.text.trim();
-  if (!quote || quote.length > maxQuote) return;
+// Only independently declarative background may surround a selected paragraph.
+// An exception or reason can invalidate the meaning of a quote even across a blank line.
+const links = [
+  /\b(?:this|that|these|those|it|its|they|them|otherwise|instead|however|but|except(?:ion)?|unless|until|before|after|when|while|only)\b/i,
+  /\b(?:because|since|therefore|reason|due to|subject to|provided|condition|scope|rule|requirement|restriction|appl(?:y|ies)|must|shall|should|may|can|need(?:s)?)\b/i,
+  /\b(?:approval|approved?|consent|authorized?|authorization|permission|permit(?:s|ted)?|grant(?:ed|s)?|waiv(?:e|ed|er)|exempt(?:ion)?|lift(?:ed)?|provisional|temporary|now|effective)\b/i,
+  /\b(?:changed?|switch(?:ed)?|correction|updated?|replac(?:e|es|ed))\b/i,
+];
+const declarative = /^(?:the|a|an|our|each|several|both|all|some|one|two|three)\s+.+?\s+(?:is|are|was|were|has|have|had|contains?|includes?|holds?|lists?|[a-z]+ed)\b/i;
+const stopTerms = new Set('about after again before could from have into must only shall should that their them then there these they this those through until were which with would your'.split(' '));
+const terms = text => (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(word => word.length > 3 && !stopTerms.has(word));
+
+function analyzeParagraph(quote) {
   const ref = /[.] +This (?:replaces|corrects) (msg:(0|[1-9]\d*))[.]$/i.exec(quote);
   if (ref && !Number.isSafeInteger(Number(ref[2]))) return;
   // A colon can only occur in the one explicit terminal predecessor reference.
   const prose = ref ? quote.slice(0, ref.index + 1) : quote;
   if (markup.test(prose) || excludedContext.some(pattern => pattern.test(prose)) || permission.test(prose.replace(approvalGate, ''))) return;
-  const parts = [...sentences.segment(prose)];
-  if (parts.length > 3) return;
+  const parts = [...sentences.segment(prose)].map(({segment}) => segment.trim());
   let record;
-  for (const {segment} of parts) {
-    const s = segment.trim();
-    const candidate = statedChange(s) ?? (bindingRequirement(s) ? {kind: 'user-constraint'} : undefined);
+  for (const sentence of parts) {
+    const candidate = statedChange(sentence) ?? (bindingRequirement(sentence) ? {kind: 'user-constraint'} : undefined);
     if (!candidate) continue;
-    if (record) return;
+    if (record || quote.length > maxQuote || parts.length > 3) return;
     record = candidate;
   }
-  if (!record || (ref && record.kind !== 'user-correction')) return;
-  return {...record, quote, ...(ref ? {predecessor: ref[1].toLowerCase()} : {})};
+  if (ref && record?.kind !== 'user-correction') return;
+  if (record) return {record: {...record, quote, ...(ref ? {predecessor: ref[1].toLowerCase()} : {})}};
+  if (!parts.every(sentence => declarative.test(sentence) && sentence.endsWith('.')) || links.some(pattern => pattern.test(prose))) return;
+  return {background: terms(prose)};
+}
+
+export function userCheckpointConstraint(message) {
+  if (message?.role !== 'user' || message.source?.kind !== 'user' || message.content?.length !== 1) return;
+  const block = message.content[0];
+  if (block?.type !== 'text' || typeof block.text !== 'string' || block.text.length > maxMessage) return;
+  if (/(?:^|\n)(?: {4}|\t|[ \t]*[-+*#>] )/.test(block.text)) return;
+  const paragraphs = block.text.trim().split(/(?:\r?\n[ \t]*){2,}/);
+  if (paragraphs.length > maxParagraphs) return;
+  let record;
+  const background = new Set();
+  for (const paragraph of paragraphs) {
+    const result = analyzeParagraph(paragraph.trim());
+    if (!result || (result.record && record)) return;
+    if (result.record) record = result.record;
+    else for (const word of result.background) background.add(word);
+  }
+  if (!record) return;
+  if (paragraphs.length > 1 && (!record.quote.endsWith('.') || terms(record.quote).some(word => background.has(word)))) return;
+  return record;
 }
