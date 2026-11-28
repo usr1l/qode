@@ -91,7 +91,9 @@ const session = {inheritedEventCount:1, surface:{nodes:[checkpoint2,tail],replac
   eventAt:seq => events[seq], deriveMessages:() => applied,
   deriveEventMessage:event => event.seq === redacted ? {...event.data.message,content:content('redacted')} :
     (event.type === 'user/message' ? event.data : event.data?.message)};
+events[date].time = Date.UTC(2030, 5, 4, 20, 15);
 const read = args => readCheckpointSources(session,args);
+assert.match(read({ref:'msg:' + date}), /"recordedAtUtc":"2030-06-04T20:15:00.000Z"/);
 assert.ok(hasCheckpoint(session));
 assert.match(read({ref:'msg:' + date}), /June 12/);
 assert.match(read({ref:'msg:' + newer}), /June 19/);

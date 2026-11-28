@@ -27,13 +27,22 @@ export function checkpointOriginalMessage(event, session, projected) {
   if (content.length) return {...message, content};
 }
 
+// This clock dates the conversation entry. Event data may describe another
+// date, timezone or duration with a different meaning.
+export function journalTime(event) {
+  if (!Number.isSafeInteger(event?.time)) return;
+  const stamp = new Date(event.time);
+  if (Number.isFinite(stamp.getTime())) return stamp.toISOString();
+}
+
 export function checkpointOriginal(event, session) {
   const message = checkpointOriginalMessage(event, session);
   if (!message) return;
   const text = message.content.filter(block => block.type === 'text').map(block => block.text).join('\n');
   if (!text.trim()) return;
   const locator = session && checkpointReadLocator(event, session);
-  return {seq: event.seq, role: message.role, text,
+  const recordedAtUtc = journalTime(event);
+  return {seq: event.seq, role: message.role, text, ...(recordedAtUtc && {recordedAtUtc}),
     ...(message.role === 'tool' && message.isError === true ? {isError: true} : {}),
     ...(locator ? {locator} : {})};
 }
