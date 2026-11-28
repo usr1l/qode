@@ -261,15 +261,16 @@ export async function compareCases(cases, {generate, baselineInstruction, estima
         const startedAt = Date.now();
         const reply = await generate(wire(messages), allowance);
         const endedAt = Date.now();
-        let checkpoint, error, uncappedEstimate, admittedEstimate, packing;
+        let checkpoint, error, uncappedEstimate, admittedEstimate, packing, selection;
         try {
           if (reply.finish !== 'stop' || !reply.text.trim()) throw Error('incomplete generation');
           const blocks = [block(reply.text)];
           const summary = arm === 'baseline' ? blocks : checkpointSummary(blocks, sources,
             priorCheckpointRecords(input, session, eligible), {boundaries: arm !== 'candidate-no-boundaries',
               inheritedBoundaries: priorBoundaries(input, session, eligible),
-              earlierSource: id => earlierCheckpointSource(session, eligible, id),
-              maxFrameTokens: frameBudget, priceFrame, onPacking: details => { packing = details; }});
+              earlierIds: eligible, earlierSource: id => earlierCheckpointSource(session, eligible, id),
+              maxFrameTokens: frameBudget, priceFrame, onPacking: details => { packing = details; },
+              onSelection: details => { selection = details; }});
           const size = priceFrame(summary);
           uncappedEstimate = packing?.tokensBefore ?? size;
           if (size > frameBudget) throw Error('serialized checkpoint exceeds the common budget');
@@ -280,7 +281,7 @@ export async function compareCases(cases, {generate, baselineInstruction, estima
           visible_prefix_sha256: digest(wire(messages.slice(0, -1))),
           prompt_sha256: digest(wire(messages)), provider_calls: 1, input_estimate: inputTokens,
           max_tokens: allowance, checkpoint_uncapped_estimate: uncappedEstimate ?? packing?.tokensBefore ?? null,
-          checkpoint_estimate: admittedEstimate ?? null, packing: packing ?? null,
+          checkpoint_estimate: admittedEstimate ?? null, packing: packing ?? null, selection: selection ?? null,
           checkpoint_budget: frameBudget, configured_checkpoint_budget: budget, shadowed_route_estimate: shadowedEstimate,
           started_at_ms:startedAt, ended_at_ms:endedAt, checkpoint: checkpoint?.content, raw_output: reply.text,
           finish: reply.finish, error, response_model: reply.responseModel, usage: reply.usage, wall_ms: performance.now() - started});

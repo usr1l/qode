@@ -127,12 +127,14 @@ assert.ok(baseFrame.checkpoint[0].text.endsWith('\n\n<compacted-summary>'));
 assert.ok(baseFrame.checkpoint[0].text.length > 150);
 assert.deepEqual(baseFrame.checkpoint[0], fitted.checkpoint[0]);
 assert.equal(baseFrame.packing, null);
+assert.equal(baseFrame.selection, null);
 assert.equal(baseFrame.checkpoint_uncapped_estimate, baseFrame.checkpoint_estimate);
 assert.ok(fitted.checkpoint_uncapped_estimate > fitted.checkpoint_budget);
 assert.equal(fitted.packing.tokensBefore, fitted.checkpoint_uncapped_estimate);
 assert.equal(fitted.packing.tokensAfter, fitted.checkpoint_estimate);
 assert.equal(fitted.packing.recordsBefore, 2);
 assert.equal(fitted.packing.recordsAfter, 1);
+assert.deepEqual(fitted.selection, {modelSelected:2, modelAdmitted:1, hostSelected:0, hostAdmitted:0});
 assert.equal(fitted.checkpoint_estimate, estimate({role:'user',content:fitted.checkpoint}));
 assert.ok(fitted.checkpoint_estimate <= fitted.checkpoint_budget);
 
@@ -149,6 +151,20 @@ assert.equal(tiny[0].max_tokens, tiny[1].max_tokens);
 assert.ok(tiny.every(r => r.checkpoint_budget === Math.min(...tiny.map(x => x.shadowed_route_estimate - 1))));
 assert.ok(tiny.every(r => r.checkpoint_budget < r.configured_checkpoint_budget && r.error && !r.checkpoint));
 assert.equal(shortSpan.at(-1).omitted_probes_per_arm_and_mode, 0);
+
+// The scripted model selects the tool's source alone. Independent host
+// assistance may add the explicit user approval condition and never the
+// neutral user observation. Record the two causes separately in the ledger.
+const attribution = [];
+const approval = 'Plan the Cedar delivery for June 12. Book nothing until I approve.';
+await compareCases([{id:'selection', rounds:[[['user',approval], ['read','journal.txt','Row 1: amber 7.'],
+    ['user','The catalog cover is green.']]], probes:[[]]}], {
+  baselineInstruction, estimate, limits, generate:async () => ({text:'KEEP msg:4\nContinue planning.',finish:'stop'}),
+  record:r => attribution.push(r)});
+const selected = attribution.find(r => r.arm === 'candidate');
+assert.deepEqual(selected.selection, {modelSelected:1, modelAdmitted:1, hostSelected:1, hostAdmitted:1});
+const evidence = selected.checkpoint.find(b => b.text.startsWith('Source quotations')).text.split('\n').slice(1).map(line => JSON.parse(line));
+assert.deepEqual(evidence.map(r => r.id), ['msg:1','msg:4']);
 
 const failed = [];
 await compareCases([cases[0]], {baselineInstruction, estimate, limits, record: r => failed.push(r),
