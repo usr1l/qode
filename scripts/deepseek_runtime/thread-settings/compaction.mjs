@@ -8,6 +8,7 @@ import {earlierCheckpointSource, checkpointInstruction, checkpointReadHint, chec
 import {priorBoundaries} from './checkpoint-boundaries.mjs';
 import {compactedSequences} from './checkpoint-retrieval.mjs';
 import {compactRepeatedObservations} from './checkpoint-observations.mjs';
+import {completeNativeFrame, shadowedRouteTokens} from './checkpoint-frame.mjs';
 
 const active = new AsyncLocalStorage();
 let launchKey;
@@ -179,6 +180,7 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
     const eligible = settings.distill_checkpoints && compactedSequences(agent.session);
     const inherited = eligible ? priorCheckpointRecords(input.messages, agent.session, eligible) : [];
     if (settings.distill_checkpoints) {
+      operation.shadowedTokens = shadowedRouteTokens(view.ctx.tokenMeter, agent.session, input.messages);
       operation.sources = checkpointSources(agent.session, input.messages);
       generationInput = {...input, messages: compactRepeatedObservations(input.messages, agent.session)};
     }
@@ -196,16 +198,19 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
       // A later model summary can omit an earlier archive path. Reattach the
       // stable directory from private storage before native sizing and commit.
       const location = await maintenance.archiveLocation(agent.session.id);
+      const archivePrefix = location ? [{type: 'text', text: archiveHint(location)}] : [];
+      const pricing = operation.shadowedTokens === undefined ? {} : {
+        maxFrameTokens: operation.shadowedTokens - 1,
+        priceFrame: blocks => view.ctx.tokenMeter.estimateMessage({role: 'user',
+          content: completeNativeFrame([...archivePrefix, ...blocks])}),
+      };
       const summary = operation.sources ? checkpointSummary(result.summary, operation.sources, inherited, {
-        inheritedBoundaries: priorBoundaries(input.messages, agent.session, eligible),
+        ...pricing, inheritedBoundaries: priorBoundaries(input.messages, agent.session, eligible),
         earlierSource: id => earlierCheckpointSource(agent.session, eligible, id),
       }) : [...result.summary];
-      if (location) {
-        const hint = {type: 'text', text: archiveHint(location)};
-        if (operation.sources) summary.unshift(hint); // Keep the exact record block next to the native closing tag.
-        else summary.push(hint);
-      }
-      return {...result, summary, maxTokens: operation.maximum};
+      // Keep the exact record block next to the closing tag, as priced above.
+      return {...result, summary: operation.sources ? [...archivePrefix, ...summary] : [...summary, ...archivePrefix],
+        maxTokens: operation.maximum};
     } catch (error) {
       const incomplete = ['MAX_TOKENS', 'CONTEXT_WINDOW_EXCEEDED', 'EMPTY_RESPONSE'].includes(error.code)
         || error.message === 'summarization produced no text summary content';

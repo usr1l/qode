@@ -1,5 +1,6 @@
 import './test_checkpoint_retrieval.mjs';
 import assert from 'node:assert/strict';
+import './test_checkpoint_frame.mjs';
 import './test_checkpoint_boundaries.mjs';
 import './test_checkpoint_records.mjs';
 import {COMPACTED, EXCEEDED, compactionView, createContextGuard, effectiveSettings} from '../scripts/deepseek_runtime/thread-settings/context.mjs';
