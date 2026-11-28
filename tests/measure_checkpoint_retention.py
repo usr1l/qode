@@ -12,6 +12,7 @@ from local_harness.deepseek_runtime import runtime_root
 from local_harness.executables import DEEPSEEK_VERSION, default_deepseek_executable, linux_node
 from local_harness.harnesses import executable_version
 from local_harness.model_relay import ModelRelay
+from local_harness.model_transport import SERVICE_DIR
 
 
 def physical_identity(relay):
@@ -81,6 +82,8 @@ def main():
             if identity['identifier'] != model['id']:
                 parser.error('The loaded model changed while preparing the trial.')
             settings = {'physical_identity': identity, 'runtime_package': str(package), 'endpoint': relay.endpoint, 'model': model['id'],
+                        'tokenizer': {'script': str(SERVICE_DIR / 'capacity-tokenizer.mjs'),
+                                      'packagePath': str(SERVICE_DIR / 'package.json'), 'endpoint': config.endpoint},
                         'model_key': model['key'], 'comparison': args.comparison, 'case_id': args.case,
                         'observationFixtures': args.observation_fixtures, 'candidateMasking': args.candidate_masking,
                         'output': str(args.output.resolve()), 'repeats': 2 if args.replay else 1,

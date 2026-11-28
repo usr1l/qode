@@ -1,5 +1,6 @@
 // Matched request-level experiment. Model I/O is injected for offline tests.
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {readFileSync, openSync, writeSync, closeSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {request as httpRequest} from 'node:http';
@@ -211,7 +212,7 @@ async function answerWithLookup(initial, {generate, answerBudget, tool, session,
   return {reply, requests, reads};
 }
 
-export async function compareCases(cases, {generate, baselineInstruction, estimate, limits, record,
+export async function compareCases(cases, {generate, baselineInstruction, estimate, limits, record, physicalFrameTokens,
     repeats = 1, distractors = 32, candidateMasking = false, comparison = 'baseline', observationFixtures = false}) {
   const {window, checkpoint: budget, answer: answerBudget} = limits;
   const priceFrame = blocks => estimate(checkpointFrame(blocks));
@@ -261,19 +262,31 @@ export async function compareCases(cases, {generate, baselineInstruction, estima
         const startedAt = Date.now();
         const reply = await generate(wire(messages), allowance);
         const endedAt = Date.now();
-        let checkpoint, error, uncappedEstimate, admittedEstimate, packing, selection;
+        let checkpoint, error, uncappedEstimate, admittedEstimate, physicalTokens, packing, selection;
         try {
           if (reply.finish !== 'stop' || !reply.text.trim()) throw Error('incomplete generation');
           const blocks = [block(reply.text)];
-          const summary = arm === 'baseline' ? blocks : checkpointSummary(blocks, sources,
+          const render = price => arm === 'baseline' ? blocks : checkpointSummary(blocks, sources,
             priorCheckpointRecords(input, session, eligible), {boundaries: arm !== 'candidate-no-boundaries',
               inheritedBoundaries: priorBoundaries(input, session, eligible),
               earlierIds: eligible, earlierSource: id => earlierCheckpointSource(session, eligible, id),
-              maxFrameTokens: frameBudget, priceFrame, onPacking: details => { packing = details; },
+              maxFrameTokens: frameBudget, priceFrame: price, onPacking: details => { packing = details; },
               onSelection: details => { selection = details; }});
+          let summary = render(priceFrame);
+          uncappedEstimate = packing?.tokensBefore ?? priceFrame(summary);
+          if (physicalFrameTokens) {
+            const count = blocks => physicalFrameTokens(wire([checkpointFrame(blocks)]));
+            physicalTokens = count(summary);
+            // Repack only when the real tokenizer rejects the estimated frame.
+            // This never calls the language model or changes its generation cap.
+            if (physicalTokens > frameBudget && arm !== 'baseline') {
+              summary = render(blocks => Math.max(priceFrame(blocks), count(blocks)));
+              physicalTokens = count(summary);
+            }
+          }
           const size = priceFrame(summary);
-          uncappedEstimate = packing?.tokensBefore ?? size;
-          if (size > frameBudget) throw Error('serialized checkpoint exceeds the common budget');
+          if (size > frameBudget || physicalTokens > frameBudget)
+            throw Error('serialized checkpoint exceeds the common budget');
           admittedEstimate = size;
           checkpoint = checkpointFrame(summary);
         } catch (e) { error = e.message; }
@@ -282,7 +295,7 @@ export async function compareCases(cases, {generate, baselineInstruction, estima
           prompt_sha256: digest(wire(messages)), provider_calls: 1, input_estimate: inputTokens,
           max_tokens: allowance, checkpoint_uncapped_estimate: uncappedEstimate ?? packing?.tokensBefore ?? null,
           checkpoint_estimate: admittedEstimate ?? null, packing: packing ?? null, selection: selection ?? null,
-          checkpoint_budget: frameBudget, configured_checkpoint_budget: budget, shadowed_route_estimate: shadowedEstimate,
+          checkpoint_budget: frameBudget, configured_checkpoint_budget: budget, physical_frame_tokens: physicalTokens, shadowed_route_estimate: shadowedEstimate,
           started_at_ms:startedAt, ended_at_ms:endedAt, checkpoint: checkpoint?.content, raw_output: reply.text,
           finish: reply.finish, error, response_model: reply.responseModel, usage: reply.usage, wall_ms: performance.now() - started});
         if (error) failed = true;
@@ -415,7 +428,24 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       fixture_sha256: digest(cases), suite_sha256:digest(suite), case_id: config.case_id ?? null,
       comparison:config.comparison, observation_fixtures:config.observationFixtures, candidate_masking: config.candidateMasking === true, repeats: config.repeats, baseline_sha256: digest(deps.baselineInstruction),
       temperature: 0.1, reasoning_effort: 'none', checkpoint_frame: 'full native preamble and tags', estimate_basis: 'native initial heuristic'});
-    await compareCases(cases, {...config, ...deps, record, generate});
+    const counts = new Map();
+    const physicalFrameTokens = config.tokenizer && (messages => {
+      const hash = digest(messages);
+      if (!counts.has(hash)) {
+        const identity = config.physical_identity;
+        const input = JSON.stringify({model_instance_id: identity.identifier,
+          instance_reference: identity.instance_reference, messages});
+        const {script, packagePath, endpoint} = config.tokenizer;
+        const raw = execFileSync(process.execPath, [script, packagePath, endpoint],
+          {input, encoding:'utf8', timeout:30000, maxBuffer:65536});
+        const result = JSON.parse(raw);
+        if (result.model_instance_id !== identity.identifier || result.instance_reference !== identity.instance_reference
+            || !Number.isSafeInteger(result.tokens) || result.tokens < 1) throw Error('Unverified physical tokenizer count');
+        counts.set(hash, result.tokens);
+      }
+      return counts.get(hash);
+    });
+    await compareCases(cases, {...config, ...deps, record, generate, physicalFrameTokens});
     record({phase: 'scores', physical_identity_status: 'awaiting-postcheck', planned_probes_per_arm_and_mode_per_repeat: cases.reduce((n, f) =>
       n + f.probes.flat().length, 0), groups: [...scores.values()]});
   } catch (error) {

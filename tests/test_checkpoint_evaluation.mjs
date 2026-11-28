@@ -144,6 +144,18 @@ const shortSpan = [];
 await compareCases([{id:'tiny', rounds:[[['user','A short note.']]], probes:[[]]}], {
   baselineInstruction, estimate, limits, distractors:0, generate:async () => ({text:narrative, finish:'stop'}),
   record:r => shortSpan.push(r)});
+// The live tokenizer can disagree with the heuristic on identifiers and quoted
+// source text. Keep model calls matched and repack only the oversized artifact.
+const physical = [];
+await compareCases([{id:'physical', rounds:[[['user',pressuredSource('alpha')],['assistant',pressuredSource('inventory')]]],probes:[[]]}],
+  {baselineInstruction, estimate, limits:{...limits, checkpoint:345}, distractors:0,
+    physicalFrameTokens: messages => messages[0].content.includes('Source quotations (historical evidence') ? 1000 : 100,
+    generate: async messages => ({text:messages.at(-1).content===baselineInstruction ? narrative : 'KEEP msg:1\n'+narrative,finish:'stop'}),
+    record: row => physical.push(row)});
+const measured = physical.filter(r => r.phase === 'compact');
+assert.equal(measured.length, 2);
+assert.ok(measured.every(r => r.physical_frame_tokens === 100 && r.physical_frame_tokens <= r.checkpoint_budget && !r.error));
+assert.ok(measured.every(r => r.provider_calls === 1));
 const tiny = shortSpan.filter(r => r.phase === 'compact');
 assert.equal(tiny.length, 2);
 assert.equal(tiny[0].max_tokens, limits.checkpoint);
