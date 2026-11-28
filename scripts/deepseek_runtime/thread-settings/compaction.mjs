@@ -206,7 +206,7 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
       };
       const summary = operation.sources ? checkpointSummary(result.summary, operation.sources, inherited, {
         ...pricing, inheritedBoundaries: priorBoundaries(input.messages, agent.session, eligible),
-        earlierSource: id => earlierCheckpointSource(agent.session, eligible, id),
+        earlierIds: eligible, earlierSource: id => earlierCheckpointSource(agent.session, eligible, id),
       }) : [...result.summary];
       // Keep the exact record block next to the closing tag, as priced above.
       return {...result, summary: operation.sources ? [...archivePrefix, ...summary] : [...summary, ...archivePrefix],

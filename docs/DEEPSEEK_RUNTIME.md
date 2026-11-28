@@ -307,13 +307,26 @@ Line numbers start at one and include tool wrappers. A selector can add
 `replaces msg:3` with an optional earlier line range. Qode can resolve that
 predecessor from a unique verified record, a selected original or a reachable
 compacted original. For multiple earlier fields the selector can specify the
-range. The original `EVIDENCE` quotation syntax also works for a substring
-within a long line. Qode accepts an exact record only when its quoted text
+range. `KEEP msg:8 "literal passage"` and the original `EVIDENCE` syntax also
+select an exact substring within a long line. Qode accepts an exact record only when its quoted text
 occurs in an eligible original.
 Records carry the speaker or tool role. A successful native file read can also
 supply its linked path and line range. A correction can cite the exact earlier
 statement. Verification covers the wording and provenance. Choosing the right
 field, unit or conclusion still depends on the model.
+
+A bounded fallback can retain up to three direct user constraints or explicit
+user corrections from the latest 64 eligible user messages. It quotes the
+original wording and stated reason. Approval gates qualify. Bare permission
+grants, tool text, quoted examples and hypothetical instructions do not.
+Implicit correction links require one earlier user source with matching topic
+and literal former value in the same sentence. Checking that match stops at
+256 sources or 256 KiB of text; uncertainty leaves the correction unlinked.
+Explicit references also require an eligible original and matching former value.
+The `retention` field identifies automatically retained user evidence. A budgeted
+frame prioritizes current host-selected constraints and up to three recent
+retained user records before unrelated observations. Matched evaluations can
+report distinct model and host selections and how many of each fit the frame.
 
 If the full verified checkpoint would exceed the selected region's native price,
 Qode packs it before DSH's shrink check. It prices the complete frame, including

@@ -16,6 +16,10 @@ class CheckpointPolicyTests(unittest.TestCase):
         subprocess.run([linux_node(), str(Path(__file__).with_name('test_checkpoint_evaluation.mjs'))],
                        capture_output=True, check=True, timeout=15)
 
+    def test_checkpoint_user_record_selection(self):
+        subprocess.run([linux_node(), str(Path(__file__).with_name('test_checkpoint_user_records.mjs'))],
+                       capture_output=True, check=True, timeout=15)
+
     def test_complete_checkpoint_budget(self):
         subprocess.run([linux_node(), str(Path(__file__).with_name('test_checkpoint_packing.mjs'))],
                        capture_output=True, check=True, timeout=15)
