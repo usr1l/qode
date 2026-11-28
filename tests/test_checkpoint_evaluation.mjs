@@ -66,6 +66,32 @@ await compareCases([cases[0]], {baselineInstruction, estimate, limits, candidate
   generate: async () => ({text:narrative, finish:'stop'}), record: r => masked.push(r)});
 assert.notEqual(masked[0].visible_prefix_sha256, masked[1].visible_prefix_sha256);
 
+const ablationSuite = [{id:'ablation', rounds:[[ ['user','We abandoned the guestbook because its pages were missing.'] ]],
+  probes:[[ {q:'Why was the guestbook ruled out? Return JSON with reason.', expected:{reason:'missing pages'}} ]]}];
+for (const comparison of ['masking', 'boundaries']) {
+  const evidence = [];
+  await compareCases(ablationSuite, {baselineInstruction, estimate, limits, comparison,
+    observationFixtures:true, candidateMasking:true, record:r => evidence.push(r),
+    generate:async () => ({text:narrative, finish:'stop'})});
+  const generations = evidence.filter(r => r.phase === 'compact');
+  assert.equal(generations.length, 2);
+  assert.equal(generations[0].original_chunk_sha256, generations[1].original_chunk_sha256);
+  assert.equal(generations[0].max_tokens, generations[1].max_tokens);
+  const candidate = generations.find(r => r.arm === 'candidate');
+  assert.ok(candidate.masked_observations.some(o => o.replacement.includes('manifest check')));
+  assert.ok(candidate.masked_observations.some(o => o.replacement.includes('rows recur unchanged')));
+  assert.ok(candidate.checkpoint.some(b => b.text.startsWith('Recorded task boundaries')));
+  const control = generations.find(r => r !== candidate);
+  if (comparison === 'masking') assert.equal(control.masked_observations.length, 0);
+  else {
+    assert.deepEqual(control.masked_observations, candidate.masked_observations);
+    assert.ok(!control.checkpoint.some(b => b.text.startsWith('Recorded task boundaries')));
+  }
+  for (const receipt of evidence.filter(r => r.phase === 'answer')) {
+    assert.ok(receipt.requests.every(r => r.started_at_ms > 0 && r.ended_at_ms >= r.started_at_ms));
+  }
+}
+
 const failed = [];
 await compareCases([cases[0]], {baselineInstruction, estimate, limits, record: r => failed.push(r),
   generate: async () => ({text: 'x'.repeat(4096), finish: 'stop'})});
@@ -76,4 +102,9 @@ assert.equal(score('{"may_book":0}', {may_book:false}).exact, false);
 assert.equal(score('{"new":"June 12","old":"June 19"}', {new:'June 19', old:'June 12'}).exact, false);
 assert.equal(score('{"clock_utc":"00:14:08","elapsed":"19:41:08"}',
   {clock_utc:'19:41:08', elapsed:'00:14:08'}).exact, false);
+const fenced = score('```json\n{"year":1993}\n```', {year:1993});
+assert.equal(fenced.exact, false);
+assert.equal(fenced.semantic.all_fields_correct, true);
+assert.equal(score('```json\n{"year":1992,"year":1993}\n```',{year:1993}).semantic.all_fields_correct, false);
+assert.equal(score('Possibly 1992.\n```json\n{"year":1993}\n```',{year:1993}).semantic.all_fields_correct, false);
 console.log('Blinded generation, matched budgets, rolling checkpoints, bounded lookup, cache receipts and grading passed.');

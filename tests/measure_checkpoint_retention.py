@@ -45,6 +45,11 @@ def main():
     parser.add_argument('--checkpoint-tokens', type=int, default=2048)
     parser.add_argument('--answer-tokens', type=int, default=384)
     parser.add_argument('--fixtures', type=Path, help='alternate held-out suite in the fixture JSON format')
+    parser.add_argument('--case', help='run one case ID from the selected suite')
+    parser.add_argument('--comparison', choices=['baseline', 'masking', 'boundaries'], default='baseline',
+                        help='select the paired control for the production candidate')
+    parser.add_argument('--observation-fixtures', action='store_true',
+                        help='include native covered reads and an independent historical checksum')
     parser.add_argument('--candidate-masking', action='store_true',
                         help='measure the complete candidate including repeated-read masking')
     parser.add_argument('--replay', action='store_true', help='repeat each resume from identical initial input')
@@ -53,6 +58,8 @@ def main():
         parser.error('Choose a new ledger in an existing directory.')
     if not all(0 < limit < args.window and limit <= 16384 for limit in (args.checkpoint_tokens, args.answer_tokens)):
         parser.error('Output limits must be 1..16384 and smaller than the logical window.')
+    if args.comparison == 'masking' and not args.candidate_masking:
+        parser.error('--comparison masking requires --candidate-masking')
     config = RuntimeConfig.from_env()
     executable = default_deepseek_executable() if config.executable == 'dsh' else config.executable
     resolved, _ = executable_version(executable)
@@ -74,7 +81,8 @@ def main():
             if identity['identifier'] != model['id']:
                 parser.error('The loaded model changed while preparing the trial.')
             settings = {'physical_identity': identity, 'runtime_package': str(package), 'endpoint': relay.endpoint, 'model': model['id'],
-                        'model_key': model['key'], 'candidateMasking': args.candidate_masking,
+                        'model_key': model['key'], 'comparison': args.comparison, 'case_id': args.case,
+                        'observationFixtures': args.observation_fixtures, 'candidateMasking': args.candidate_masking,
                         'output': str(args.output.resolve()), 'repeats': 2 if args.replay else 1,
                         'limits': {'window': args.window, 'checkpoint': args.checkpoint_tokens, 'answer': args.answer_tokens}}
             if args.fixtures:
