@@ -1,3 +1,4 @@
+import {projectObservationPayload} from './checkpoint-observations.mjs';
 import {compactionPayload} from './compaction.mjs';
 import {AsyncLocalStorage} from 'node:async_hooks';
 
@@ -12,20 +13,22 @@ export function reasoningPayload(payload, model) {
   if (!scope) return undefined;
   if (model.provider !== 'qode-local' || model.id !== scope.model || payload.model !== scope.model)
     throw new Error('The loaded model changed before the thinking budget could be applied.');
+  const projected = projectObservationPayload(payload, scope.observations);
+  if (scope.tokens === undefined) return projected === payload ? undefined : projected;
   if (payload.reasoning_effort !== 'medium' || !Number.isSafeInteger(payload.max_tokens)
       || scope.tokens >= payload.max_tokens)
     throw new Error('The model request cannot apply this thinking budget and still leave room for output.');
-  return {...payload, thinking_budget_tokens: scope.tokens};
+  return {...projected, thinking_budget_tokens: scope.tokens};
 }
 
-export async function* streamWithReasoningBudget(model, tokens, next) {
-  if (tokens === undefined && !budgets.getStore()) {
+export async function* streamWithReasoningBudget(model, tokens, next, observations) {
+  if (tokens === undefined && !observations?.size && !budgets.getStore()) {
     yield* next();
     return;
   }
   // Nested auxiliary requests may be created while an agent request is
   // streaming. An unbudgeted request must mask its caller's scope.
-  const scope = tokens === undefined ? undefined : {model, tokens};
+  const scope = tokens === undefined && !observations?.size ? undefined : {model, tokens, observations};
   const stream = budgets.run(scope, () => next()[Symbol.asyncIterator]());
   let done = false;
   try {

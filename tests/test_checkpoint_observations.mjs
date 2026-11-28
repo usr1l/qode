@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {compactRepeatedObservations} from '../scripts/deepseek_runtime/thread-settings/checkpoint-observations.mjs';
+import {activeObservations, compactRepeatedObservations, projectObservationPayload} from '../scripts/deepseek_runtime/thread-settings/checkpoint-observations.mjs';
 import {directChat} from '../scripts/deepseek_runtime/thread-settings/lifecycle.mjs';
 import {effectiveSettings} from '../scripts/deepseek_runtime/thread-settings/context.mjs';
 import {researchFeedback} from '../scripts/deepseek_runtime/retrieval-policy/policy.mjs';
@@ -107,3 +107,29 @@ for (const dubious of [
 const broken = nativeHistory([check,'Next']);
 broken.events[2].sourceEventSeqs = [0]; // message is not a native call receipt
 assert.equal(compactRepeatedObservations(broken.messages,broken.session),broken.messages);
+
+
+// A genuine completed turn fixes its substitutions. Tool call IDs and the
+// exact provider-visible body are checked again before changing the wire.
+const activeHistory=nativeHistory(['Inspect the range.',narrow,wide,check,'Continue.',narrow,wide]);
+activeHistory.session.deriveMessages=()=>activeHistory.messages;
+const changes=activeObservations(activeHistory.session);
+assert.equal(changes.size,2);
+assert.deepEqual([...changes.keys()].sort((a,b)=>a-b),[3,9]);
+const good={model:'dev',messages:[{role:'tool',tool_call_id:'unique',content:narrow.text},{role:'user',content:'Continue.'}]};
+const entry=changes.get(3);
+const unique=new Map([[3,{...entry,message:{...entry.message,toolCallId:'unique'}}]]);
+const projectedWire=projectObservationPayload(good,unique);
+assert.notEqual(projectedWire,good);
+assert.match(projectedWire.messages[0].content,/rows recur unchanged/i);
+assert.equal(projectedWire.messages[1],good.messages[1]);
+assert.equal(good.messages[0].content,narrow.text);
+for (const body of [[{...good.messages[0],content:'edited on the wire'}],[good.messages[0],good.messages[0]]]) {
+  const uncertain={messages:body};assert.equal(projectObservationPayload(uncertain,unique),uncertain);
+}
+const notARealTurn=nativeHistory([narrow,wide]);
+notARealTurn.session.deriveMessages=()=>[...notARealTurn.messages,{role:'user',source:{kind:'user'},content:[]}];
+assert.equal(activeObservations(notARealTurn.session).size,0);
+const witnesses=nativeHistory(['First.',narrow,'Second.',wide,'Third.']);
+witnesses.session.deriveMessages=()=>witnesses.messages;
+assert.equal(activeObservations(witnesses.session).size,0);

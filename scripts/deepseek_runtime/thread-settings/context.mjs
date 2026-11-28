@@ -1,3 +1,4 @@
+import {activeObservations} from './checkpoint-observations.mjs';
 // Keep policy per request. Native DeepSeek owns every surface replacement.
 import {streamWithReasoningBudget} from './reasoning.mjs';
 import {contextPolicy, usesDistillCheckpoints} from './lifecycle.mjs';
@@ -160,7 +161,8 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
       return;
     }
     let succeeded = false;
-    for await (const chunk of streamWithReasoningBudget(options.model, settings.reasoning_budget_tokens, next)) {
+    const aged = settings.distill_checkpoints ? activeObservations(agent.session) : undefined;
+    for await (const chunk of streamWithReasoningBudget(options.model, settings.reasoning_budget_tokens, next, aged)) {
       if (chunk.type === 'finish' && !['error', 'aborted'].includes(chunk.reason.kind)) succeeded = true;
       yield chunk;
     }

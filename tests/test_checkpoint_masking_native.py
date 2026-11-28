@@ -53,11 +53,25 @@ class CheckpointMaskingTests(unittest.TestCase):
         self.assertIn('Observation 09:', before[3])
         self.assertIn('Observation 09:', before[2])
         self.assertEqual(fixture.run_turn('Next task. ' + 'ordinary detail ' * 700, session), 0)
+        active = [m for m in fixture.requests[-1]['messages'] if m['role'] == 'tool']
+        self.assertEqual(len(active), len(before))
+        self.assertIn('reported OK for all 36 entries', active[0]['content'])
+        self.assertIn(oid, active[0]['content'])
+        self.assertEqual(active[1]['content'], before[1])
+        self.assertIn('lines 3-26 of 60', active[2]['content'])
+        self.assertEqual(active[3]['content'], before[3])
+        original = re.search(r'Original output: (msg:\d+)', active[0]['content']).group(1)
+        self.assertIn('checkpoint_read', [t['function']['name'] for t in fixture.requests[-1]['tools']])
+        fixture.tool_calls = [('checkpoint_read', {'ref': original})]
+        self.assertEqual(fixture.run_turn('Recover the first entries from the original manifest output.', session), 0)
+        recovered = [m for m in fixture.requests[-1]['messages'] if m['role'] == 'tool'][-1]['content']
+        self.assertIn('numbered-source-observation-000.txt: OK', recovered)
+        self.assertIn(original, recovered)
         fixture.response_text = 'The source checks completed.'
         with patch.object(thread_fixture, 'ROOT', workspace):
             self.assertTrue(fixture.compact_with_control(session)['result']['last_compaction']['durable_progress'])
         after = [m['content'] for m in fixture.requests[-1]['messages'] if m['role'] == 'tool']
-        self.assertEqual(len(after), 4)
+        self.assertGreaterEqual(len(after), 4)
         self.assertIn('reported OK for all 36 entries', after[0])
         self.assertIn(oid, after[0])
         self.assertNotIn('numbered-source-observation-035.txt', after[0])

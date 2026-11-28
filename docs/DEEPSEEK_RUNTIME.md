@@ -341,6 +341,15 @@ recovery still applies.
 The maintenance prompt can abbreviate an older successful read, grep or glob
 when a later call repeats the same arguments and text. It keeps the later result
 in full and prices the projected input before reserving generation tokens.
+Ordinary direct Distill requests abbreviate qualifying observations from a
+completed turn once a later direct user message enters the journal. Within
+that completed turn the newest witness remains in full. The projection also
+supports a read wholly covered by a later read with identical rows and a
+successful, content-addressed manifest check. The provider must receive the
+exact original text under a unique tool-call ID for substitution. The native
+journal retains each original, retrievable by its `msg:N` before compaction.
+The selected witnesses stay fixed through subsequent steps in the open turn.
+
 For later questions, Qode follows committed native compaction replacements to
 the original public messages. Exact message IDs, unambiguous filenames and
 unique keyword matches can supply a short attributed passage when the chat

@@ -1,4 +1,5 @@
-// Offer history reads only after this agent has compacted its own conversation.
+// Offer history reads when a currently eligible original can be recovered.
+import {activeObservations} from '../thread-settings/checkpoint-observations.mjs';
 import {visibleBoundary} from '../thread-settings/checkpoint-boundaries.mjs';
 import {hasCheckpoint, readCheckpointSources} from '../thread-settings/checkpoint-retrieval.mjs';
 import {usesDistillCheckpoints} from '../thread-settings/lifecycle.mjs';
@@ -34,7 +35,9 @@ export function checkpointReadCatalog(ctx, defineTool) {
 
   return async (assembly, agent, supported) => {
     const dispose = registrations.get(agent);
-    if (!supported || (!hasCheckpoint(agent.session) && !visibleBoundary(agent.session))
+    // DSH assembles tools before appending the pending user message. Exact
+    // lookup at execution time still requires a genuinely aged observation.
+    if (!supported || (!hasCheckpoint(agent.session) && !visibleBoundary(agent.session) && !activeObservations(agent.session, true).size)
         || !usesDistillCheckpoints((await ctx.qodeSharedModel.refresh()).model)) {
       if (!dispose) return assembly;
       dispose();

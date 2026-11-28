@@ -39,6 +39,7 @@ class NativeDiagnosticsTests(unittest.TestCase):
         self.root = Path(temporary.name)
         (self.root / 'evidence.txt').write_text('PRIVATE_DIAGNOSTIC_EVIDENCE. Beryl remittance reference ORCHID-73.')
         self.requests = []
+        self.read_arguments = {1: {'file_path': 'evidence.txt'}}
         owner = self
         class Provider(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
@@ -46,9 +47,9 @@ class NativeDiagnosticsTests(unittest.TestCase):
                 request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 owner.requests.append(request)
                 index = len(owner.requests)
-                tool = index == 1
-                delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'controlled-read',
-                    'type': 'function', 'function': {'name': 'read', 'arguments': json.dumps({'file_path': 'evidence.txt'})}}]} if tool else {
+                tool = owner.read_arguments.get(index)
+                delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': f'controlled-read-{index}',
+                    'type': 'function', 'function': {'name': 'read', 'arguments': json.dumps(tool)}}]} if tool else {
                     'role': 'assistant', 'reasoning_content': 'PRIVATE_REASONING', 'content': 'DIAGNOSTIC_DONE'}
                 self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
                 for data, finish in [(delta, None), ({}, 'tool_calls' if tool else 'stop')]:
@@ -106,6 +107,11 @@ class NativeDiagnosticsTests(unittest.TestCase):
     def test_native_web_diagnostics_require_auth_and_render_reported_usage(self):
         from local_harness.browser import executable, runtime_directory
         from measure_efficiency import browser_driver
+        # The second user turn reads overlapping windows. A subsequent ordinary
+        # Standard request must preserve the latest witness before /compact.
+        (self.root / 'inventory.txt').write_text(''.join(f'Inventory {n}: signed transfer confirmed.\n' for n in range(50)))
+        self.read_arguments.update({3: {'file_path': 'inventory.txt', 'offset': 3, 'limit': 24},
+                                    4: {'file_path': 'inventory.txt', 'offset': 1, 'limit': 45}})
         with socket.socket() as listener:
             listener.bind(('127.0.0.1', 0)); port = listener.getsockname()[1]
         env = {**os.environ, 'PYTHONPATH': str(ROOT / 'tests') + os.pathsep + str(ROOT)}
@@ -135,7 +141,14 @@ class NativeDiagnosticsTests(unittest.TestCase):
                 self.assertEqual(compact['compaction']['measurement_basis'], 'native-estimate')
                 self.assertTrue(compact['compaction']['durable_progress'])
                 self.assertLess(compact['compaction']['after_tokens'], compact['compaction']['before_tokens'])
-                self.assertEqual(len(self.requests), 6)
+                self.assertEqual(len(self.requests), 8)
+                current = [m['content'] for m in self.requests[4]['messages'] if m['role'] == 'tool']
+                aged = [m['content'] for m in self.requests[5]['messages'] if m['role'] == 'tool']
+                self.assertIn('Inventory 9:', current[-2])
+                self.assertIn('Inventory 9:', current[-1])
+                self.assertIn('All rows recur unchanged in msg:', aged[-2])
+                self.assertEqual(aged[-1], current[-1])
+                self.assertFalse(any('<compacted-summary>' in str(m['content']) for m in self.requests[5]['messages']))
                 self.assertIn('Write a short checkpoint', self.requests[-2]['messages'][-1]['content'])
                 resumed = self.requests[-1]
                 self.assertIn('checkpoint_read', [tool['function']['name'] for tool in resumed['tools']])

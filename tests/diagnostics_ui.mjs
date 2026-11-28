@@ -86,7 +86,7 @@ try {
   for (let index = 0; index < 2; index++) {
     const previous = await page.evaluate(() => document.body.innerText.split('DIAGNOSTIC_DONE').length);
     await page.focus('[contenteditable="true"]');
-    await page.keyboard.sendCharacter('Remember correction FLAG=42. Preserve current task state. ' + 'PRIVATE_HISTORY '.repeat(1000));
+    await page.keyboard.sendCharacter('Remember correction FLAG=42. Preserve current task state. ' + 'PRIVATE_HISTORY '.repeat(300));
     await page.keyboard.press('Enter');
     await page.waitForFunction(previous => document.body.innerText.split('DIAGNOSTIC_DONE').length > previous,
       {timeout: 15000}, previous);

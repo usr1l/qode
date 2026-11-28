@@ -1,4 +1,4 @@
-// Only the summarizer sees these substitutions. The native journal keeps the original messages.
+// Summarization and ordinary request projections leave the native journal intact.
 import {createHash} from 'node:crypto';
 import {isAbsolute} from 'node:path';
 import {researchFeedback} from '../retrieval-policy/policy.mjs';
@@ -8,14 +8,17 @@ const repeatedReadFeedback = researchFeedback('This local retrieval returned the
 const localReads = new Set(['read', 'grep', 'glob']);
 const digest = value => createHash('sha256').update(value).digest('hex');
 
-function toolResults(messages, session) {
+function toolResults(messages, session, userBoundaries) {
   const calls = new Map(), matched = new Map();
   const native = new Map();
   if (session) {
     const selected = new Set(messages);
     for (const seq of session.surface.nodes) {
       const event = session.eventAt(seq);
-      if (event?.type !== 'tool/result' || seq < (session.inheritedEventCount ?? 0)) continue;
+      if (seq < (session.inheritedEventCount ?? 0)) continue;
+      if (userBoundaries && event?.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === 'user'
+          && selected.has(event.data) && session.deriveEventMessage(event) === event.data) userBoundaries.add(event.data);
+      if (event?.type !== 'tool/result') continue;
       const message = event.data.message;
       if (selected.has(message) && session.deriveEventMessage(event) === message) native.set(message, event);
     }
@@ -87,13 +90,20 @@ function passedManifestCheck(message, event, call) {
     + ' entries. Manifest Git blob ' + command[1] + '. Original output: msg:' + event.seq + '.';
 }
 
-export function compactRepeatedObservations(messages, session) {
-  const matched = toolResults(messages, session);
+export function compactRepeatedObservations(messages, session, active, upcomingUser = false) {
+  const users = active && new Set();
+  const matched = toolResults(messages, session, users);
   const latest = new Map(), windows = new Map();
-  let projected, laterUser = false;
+  let projected, laterUser = upcomingUser;
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
-    if (message.role === 'user' && message.source?.kind === 'user') laterUser = true;
+    if (users ? users.has(message) : message.role === 'user' && message.source?.kind === 'user') {
+      laterUser = true;
+      // Use witnesses within one completed turn. Further tool steps cannot
+      // change earlier replacements and invalidate the cached request prefix.
+      if (users) { latest.clear(); windows.clear(); }
+    }
+    if (users && !laterUser) continue;
     const result = matched.get(message);
     if (!result) continue;
     const {call, event} = result;
@@ -132,9 +142,53 @@ export function compactRepeatedObservations(messages, session) {
       replacement = passedManifestCheck(message, event, call);
     }
     if (replacement && size >= 512 && replacement.length < size) {
-      projected ??= [...messages];
-      projected[i] = {...message, content: [{type: 'text', text: replacement}]};
+      if (active) active.set(event.seq, {message, replacement});
+      else {
+        projected ??= [...messages];
+        projected[i] = {...message, content: [{type: 'text', text: replacement}]};
+      }
     }
   }
   return projected ?? messages;
+}
+
+// The native adapter freezes requests before llm/stream. Match each approved
+// tool observation again at the existing private provider payload boundary.
+const activeViews = new WeakMap(), upcomingViews = new WeakMap();
+export function activeObservations(session, upcomingUser = false) {
+  if (typeof session?.deriveMessages !== 'function' || !session.surface?.nodes?.length) return new Map();
+  const nodes = session.surface.nodes, generation = session.surface.replaceGeneration;
+  // Additional steps in the open turn cannot change a completed turn's mask.
+  const last = upcomingUser ? nodes.at(-1) : nodes.findLast(seq => {
+    const e = session.eventAt(seq);
+    return e?.type === 'user/message' && e.surfaceOp === 'append' && e.data.source?.kind === 'user';
+  });
+  const cache = upcomingUser ? upcomingViews : activeViews;
+  const cached = cache.get(session);
+  if (cached?.last === last && cached.generation === generation) return cached.observations;
+  const observations = new Map();
+  compactRepeatedObservations(session.deriveMessages(), session, observations, upcomingUser);
+  cache.set(session, {last, generation, observations});
+  return observations;
+}
+
+export function projectObservationPayload(payload, observations) {
+  if (!observations?.size || !Array.isArray(payload.messages)) return payload;
+  const byId = new Map(), counts = new Map();
+  for (const {message, replacement} of observations.values()) {
+    const id = message.toolCallId;
+    byId.set(id, byId.has(id) ? null : {original:message.content.map(b => b.text).join(''), replacement});
+  }
+  for (const m of payload.messages) if (m.role === 'tool' && byId.has(m.tool_call_id)) {
+    counts.set(m.tool_call_id, (counts.get(m.tool_call_id) ?? 0) + 1);
+  }
+  let messages;
+  for (const [i, m] of payload.messages.entries()) {
+    if (m.role !== 'tool' || counts.get(m.tool_call_id) !== 1) continue;
+    const entry = byId.get(m.tool_call_id);
+    if (!entry || m.content !== entry.original) continue;
+    messages ??= [...payload.messages];
+    messages[i] = {...m,content:entry.replacement};
+  }
+  return messages ? {...payload,messages} : payload;
 }

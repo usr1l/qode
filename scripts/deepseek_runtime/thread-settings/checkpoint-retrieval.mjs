@@ -1,5 +1,6 @@
 // Follow only compaction replacements reachable from this session's active surface.
 // Tool rewrites, discarded branches and synthetic context are not original sources.
+import {activeObservations} from './checkpoint-observations.mjs';
 import {boundaryMarks, readBoundaries} from './checkpoint-boundaries.mjs';
 import {checkpointOriginal} from './checkpoint-original.mjs';
 import {priorCheckpointRecords} from './checkpoint.mjs';
@@ -192,7 +193,7 @@ export function readCheckpointSources(session, {ref, offset, query, boundary}) {
     const seq = Number(ref.slice(4));
     const event = session.eventAt(seq);
     const eligible = compactedSequences(session).has(seq)
-      || (session.surface.nodes.includes(seq) && boundaryMarks(session, event).length > 0);
+      || (session.surface.nodes.includes(seq) && (boundaryMarks(session, event).length > 0 || activeObservations(session).has(seq)));
     const original = eligible && checkpointOriginal(event, session);
     if (!original) return 'No compacted public text found for this message reference.';
     if (start >= original.text.length) return 'Offset is outside the recorded text.';
