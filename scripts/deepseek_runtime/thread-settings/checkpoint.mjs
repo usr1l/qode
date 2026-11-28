@@ -1,10 +1,12 @@
 // Select and verify quotations against immutable native messages. The model
 // owns the narrative and the choices of evidence, never the recorded wording.
+import {recentBoundaryBlock} from './checkpoint-boundaries.mjs';
 import {checkpointOriginalMessage} from './checkpoint-original.mjs';
 import {checkpointReadLocator} from './checkpoint-read-locator.mjs';
 
 const evidenceHeading = 'Source quotations (historical evidence, in conversation order):';
-export const checkpointReadHint = 'Use checkpoint_read to search earlier original messages by literal wording or read msg:N at a character offset.';
+const originalReadHint = 'Use checkpoint_read to search earlier original messages by literal wording or read msg:N at a character offset.';
+export const checkpointReadHint = originalReadHint + ' For an earlier decision or abandoned approach, search boundary by topic.';
 const refPattern = /^msg:(0|[1-9]\d*)$/;
 
 function parseId(id) {
@@ -102,7 +104,7 @@ export function priorCheckpointRecords(messages, session, eligibleSeqs) {
   return records;
 }
 
-export function checkpointSummary(summary, sources, inherited = []) {
+export function checkpointSummary(summary, sources, inherited = [], {boundaries = true} = {}) {
   const byId = new Map(sources.map(source => [source.id, source]));
   function verify(proposal) {
     const source = byId.get(proposal.id);
@@ -137,7 +139,9 @@ export function checkpointSummary(summary, sources, inherited = []) {
   const text = narrative.join('\n').trim();
   if (!text && !selectedEvidence)
     throw Object.assign(new Error('No checkpoint narrative or supported quotations.'), {code: 'EMPTY_RESPONSE'});
-  const result = [{type: 'text', text: [text, checkpointReadHint].filter(Boolean).join('\n')}];
+  const result = [{type: 'text', text: [text, boundaries ? checkpointReadHint : originalReadHint].filter(Boolean).join('\n')}];
+  const recent = boundaries && recentBoundaryBlock(sources);
+  if (recent) result.push(recent);
   if (records.size) {
     const ordered = [...records.values()].sort((a, b) => parseId(a.id) - parseId(b.id));
     const quotes = new Map();
@@ -148,7 +152,14 @@ export function checkpointSummary(summary, sources, inherited = []) {
     for (const record of ordered) {
       if (!record.replaces) continue;
       const earlier = quotes.get(record.replaces);
-      if (!earlier?.has(record.previousQuote)) {
+      if (earlier?.has(record.previousQuote)) continue;
+      // A later model may quote just part of the earlier verified passage.
+      // Keep its full field context only when the shorter quote identifies
+      // one record at the same source, including after the original leaves the surface.
+      const matches = earlier && record.previousQuote?.trim()
+        ? [...earlier].filter(quote => quote.includes(record.previousQuote)) : [];
+      if (matches.length === 1) record.previousQuote = matches[0];
+      else {
         delete record.replaces;
         delete record.previousQuote;
       }

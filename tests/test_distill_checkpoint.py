@@ -1,4 +1,5 @@
 """Controlled headless compaction, tool lookup and a fresh-process continuation."""
+import json
 import os
 from pathlib import Path
 import re
@@ -49,7 +50,7 @@ class DistillContinuationTests(unittest.TestCase):
             source_ids.append(match[1])
             if len(source_ids) == 1:
                 return f'Plan for June 12.\nEVIDENCE {source_ids[0]} "{old}"'
-            return f'Plan for June 19.\nEVIDENCE {match[1]} replaces {source_ids[0]} "{new}" | "{old}"'
+            return f'Plan for June 19.\nEVIDENCE {match[1]} replaces {source_ids[0]} "{new}" | "June 12"'
 
         f.response_text = summary
         self.assertTrue(f.compact_with_control(session)['result']['last_compaction']['durable_progress'])
@@ -72,6 +73,7 @@ class DistillContinuationTests(unittest.TestCase):
         self.assertIn(old, checkpoint)
         self.assertIn(new, checkpoint)
         self.assertIn('replaces', checkpoint)
+        self.assertIn('"previousQuote":' + json.dumps(old), checkpoint)
         self.assertNotIn('ORCHID-73', checkpoint)
         self.assertTrue(any('ORCHID-73' in str(m['content']) and source_ids[0] in str(m['content'])
                             for m in messages))
@@ -86,3 +88,30 @@ class DistillContinuationTests(unittest.TestCase):
         replacement['loaded_instances'] = [instance('replacement-instance')]
         self.assertEqual(f.run_turn('Continue with the current plan.', session), 0)
         self.assertNotIn('checkpoint_read', [t['function']['name'] for t in f.requests[-1]['tools']])
+
+    def test_task_boundary_saved_before_pressure_and_retrievable_after_compaction(self):
+        f = thread_fixture.NativeThreadSettingsTests('runTest')
+        f.setUp()
+        self.addCleanup(f.doCleanups)
+        f.manager.backend.models[0]['key'] = 'qwen3.8-9b-distill'
+        old = 'We abandoned the mirror crawler because it lost redirects.'
+        new = 'We reinstated the crawler after a redirect repair.'
+        f.response_text = old
+        self.assertEqual(f.run_turn('Investigate the crawler. ' + 'inventory ' * 1500), 0)
+        session, = f.session_ids()
+        f.tool_calls = [('checkpoint_read', {'boundary': 'mirror crawler'})]
+        f.response_text = 'Recorded.'
+        self.assertEqual(f.run_turn('Why did we stop that attempt?', session), 0)
+        self.assertIn(old, next(m['content'] for m in f.requests[-1]['messages'] if m['role'] == 'tool'))
+        reader = Path(__file__).with_name('fixtures') / 'checkpoint_boundaries.mjs'
+        runtime = Path(f.config.executable).absolute().parents[1]
+        journal = Path(f.config.state_dir) / 'deepseek/sessions'
+        rows = json.loads(subprocess.check_output([linux_node(), str(reader), str(runtime), str(journal), session]))
+        self.assertTrue(any(mark['quote'] == old for row in rows for mark in row['marks']))
+        self.assertEqual(f.run_turn('Decision: ' + new, session), 0)
+        f.response_text = 'Continue the inventory.'
+        self.assertTrue(f.compact_with_control(session)['result']['last_compaction']['durable_progress'])
+        f.tool_calls = [('checkpoint_read', {'boundary':'crawler'})]
+        self.assertEqual(f.run_turn('Recover both changes of approach.', session), 0)
+        results = [m['content'] for m in f.requests[-1]['messages'] if m['role'] == 'tool']
+        self.assertTrue(any(old in text and new in text for text in results))

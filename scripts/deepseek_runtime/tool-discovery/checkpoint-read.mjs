@@ -1,14 +1,16 @@
 // Offer history reads only after this agent has compacted its own conversation.
+import {visibleBoundary} from '../thread-settings/checkpoint-boundaries.mjs';
 import {hasCheckpoint, readCheckpointSources} from '../thread-settings/checkpoint-retrieval.mjs';
 import {usesDistillCheckpoints} from '../thread-settings/lifecycle.mjs';
 
 const name = 'checkpoint_read';
 export const checkpointReadSchema = {name,
-  description: 'Read original evidence from this conversation. Supply a literal query or a msg:N reference. For long messages use the returned next_offset.',
+  description: 'Read original evidence by literal query or msg:N. To recall why an approach ended or a decision changed, use boundary with a topic phrase, or * to list recent boundaries. Continue using next_offset.',
   parameters: {
+    boundary: {type: 'string', description: 'Topic phrase for task boundaries, or * for all. Newest first.'},
     query: {type: 'string', description: 'Literal text to find in earlier public messages.'},
     ref: {type: 'string', description: 'Exact source reference, such as msg:17.'},
-    offset: {type: 'integer', description: 'Character offset for continuing an exact source read.'},
+    offset: {type: 'integer', description: 'Character offset for an exact source, or result offset for a boundary search.'},
   }
 };
 
@@ -32,7 +34,7 @@ export function checkpointReadCatalog(ctx, defineTool) {
 
   return async (assembly, agent, supported) => {
     const dispose = registrations.get(agent);
-    if (!supported || !hasCheckpoint(agent.session)
+    if (!supported || (!hasCheckpoint(agent.session) && !visibleBoundary(agent.session))
         || !usesDistillCheckpoints((await ctx.qodeSharedModel.refresh()).model)) {
       if (!dispose) return assembly;
       dispose();

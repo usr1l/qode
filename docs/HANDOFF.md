@@ -1,6 +1,19 @@
 # Qode: current handoff
 
-Updated 2026-11-26. Verify Git and live service state before relying on observations.
+Updated 2026-11-29. Verify Git and live service state before relying on observations.
+
+## Task boundary checkpoints, 2026-11-29
+
+Distill's direct terminal and Standard web conversations record explicit
+decisions, investigation findings and attempt outcomes with native source
+locations before context pressure. Newer decisions can supersede old ones
+without erasing their reasons. Boundary lookup supports topic search, paging
+and source reads. A successful compaction can carry three recent boundaries.
+The local recognizer handles explicit English phrasing without an extra
+provider call. A controlled terminal test found a durable boundary before
+compaction and recovered both versions after resuming. Controlled Standard
+Chromium verified the durable source event and its quoted boundary after
+`/compact`. These checks used scripted providers.
 
 ## Distill checkpoint retention, 2026-11-26
 

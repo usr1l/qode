@@ -317,6 +317,28 @@ message reference and UTF-16 offset. Its results stay scoped to the invoking
 conversation. A new computation or an external file change requires its own
 evidence. [Comparison protocol](benchmarks/checkpoint-retention.md)
 
+In the same direct Distill compositions, a completed public user or assistant
+message with an explicit change of approach can publish a
+`plugin:qode/task-boundary` record in the native journal. Each entry carries
+its source event sequence, kind, UTF-16 character offset and a verbatim passage up to 480 characters. The offset and quotation
+are checked against the still-visible original before lookup, which also identifies the speaker. A decision,
+abandoned attempt, stated investigation result or attempt outcome can supply a
+boundary. A closely following, explicit reason can join the passage. Earlier
+versions remain in conversation order. The recorder skips tool output,
+inherited messages, code fences and quoted lines. Its English sentence
+patterns can miss implicit transitions. Eligible native source messages
+reconstruct the index when a journal lacks a boundary record.
+
+The latest three boundaries from a successfully compacted span may appear in
+its checkpoint. Earlier boundaries remain searchable through `checkpoint_read`
+with `boundary` set to a case-insensitive topic phrase or `*`. Pages contain
+up to three records, newest first. Pass the returned `next_offset` to read an
+older page. A `ref` lookup can open a source from an active boundary before
+compaction. The source directory, projection and boundary finder use local
+native state and the existing maintenance budget. They add no generation call.
+When a later correction quotes part of one previously verified field, Qode
+retains the full earlier field as the link. Ambiguous subquotes stay unlinked.
+
 Only a native compaction call can send this reservation. Its local relay
 issues an ephemeral key through an inherited pipe. The private adapter
 authenticates the exact request, window and input estimate. The relay verifies

@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {initializeCompactionChannel, sourceStorage} from './compaction.mjs';
+import {recordTaskBoundary} from './checkpoint-boundaries.mjs';
 import {addCheckpointRecall, hasCheckpoint} from './checkpoint-retrieval.mjs';
 import {compactionView, createContextGuard, effectiveSettings} from './context.mjs';
 import {reasoningPayload, reasoningPayloadKey} from './reasoning.mjs';
@@ -71,6 +72,15 @@ export async function apply(ctx, config) {
   const maintenance = sourceStorage(process.env.DSH_HOME, saveTextFile, sessionDir);
   const {BasicCompactionEngine} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-compaction-basic')));
   const {createUserMessage, isAgentLoopRequest} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
+  const {appendPluginRecord} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session')));
+  ctx.on('session/event', (session, event) => {
+    if (event.type !== 'user/message' && event.type !== 'assistant/message') return;
+    const agent = ctx.agents.get(session.id);
+    if (!agent || (agent.options.provider ?? session.requestHeader()?.config.provider) !== 'qode-local'
+        || !usesDistillCheckpoints(ctx.qodeSharedModel.current().model)
+        || !directChat(ctx, agent, session.requestHeader()?.tools ?? [])) return;
+    recordTaskBoundary(session, event, appendPluginRecord);
+  });
   const bridge = bridgeClient(config);
   ctx.effect(() => {
     globalThis[reasoningPayloadKey] = reasoningPayload;

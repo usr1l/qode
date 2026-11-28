@@ -133,3 +133,20 @@ const failed = {...tool('checksum mismatch'), isError: true};
 const failureCheckpoint = checkpointSummary([block('EVIDENCE msg:12 "checksum mismatch"')],
   [{id:'msg:12', message:failed}]);
 assert.equal(records(failureCheckpoint)[0].isError, true);
+
+// A verified full earlier quotation can anchor a shorter verbatim correction
+// on the next compaction. Multiple distinct matching fields are ambiguous.
+const plan = user('The original review date is June 12. The launch date is June 12.');
+const change = user('The review date is now June 19.');
+const initial = checkpointSummary([block('EVIDENCE msg:0 "The original review date is June 12."')], [{id:'msg:0',message:plan}]);
+const earlierSession = {eventAt:seq => seq === 0 ? event(0,plan) : undefined, deriveEventMessage:e => e.data};
+const verifiedPlan = priorCheckpointRecords([frame(initial)], earlierSession, new Set([0]));
+const update = [block('EVIDENCE msg:1 replaces msg:0 "The review date is now June 19." | "June 12"')];
+const revised = checkpointSummary(update,[{id:'msg:1',message:change}],verifiedPlan);
+assert.equal(records(revised).at(-1).previousQuote, 'The original review date is June 12.');
+const twoFields = checkpointSummary([block('EVIDENCE msg:0 "The original review date is June 12."\nEVIDENCE msg:0 "The launch date is June 12."')],
+  [{id:'msg:0',message:plan}]);
+const ambiguousPrior = priorCheckpointRecords([frame(twoFields)], earlierSession, new Set([0]));
+assert.ok(!records(checkpointSummary(update,[{id:'msg:1',message:change}],ambiguousPrior)).at(-1).replaces);
+const offBranch = priorCheckpointRecords([frame(initial)],earlierSession,new Set());
+assert.ok(!records(checkpointSummary(update,[{id:'msg:1',message:change}],offBranch)).at(-1).replaces);

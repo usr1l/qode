@@ -1,5 +1,6 @@
 // Follow only compaction replacements reachable from this session's active surface.
 // Tool rewrites, discarded branches and synthetic context are not original sources.
+import {boundaryMarks, readBoundaries} from './checkpoint-boundaries.mjs';
 import {checkpointOriginal} from './checkpoint-original.mjs';
 import {contextPolicy} from './lifecycle.mjs';
 
@@ -189,16 +190,20 @@ function* originalsAt(session, sequences) {
   }
 }
 
-export function readCheckpointSources(session, {ref, offset, query}) {
-  if ((ref === undefined) === (query === undefined))
-    throw new Error('Supply one message reference or one literal search query.');
+export function readCheckpointSources(session, {ref, offset, query, boundary}) {
+  if ([ref, query, boundary].filter(value => value !== undefined).length !== 1)
+    throw new Error('Supply exactly one source reference, literal query or task boundary topic.');
+  if (boundary !== undefined) return readBoundaries(session, compactedSequences(session), boundary, offset);
   if (ref !== undefined) {
     if (typeof ref !== 'string' || !/^msg:(0|[1-9]\d*)$/.test(ref)
         || !Number.isSafeInteger(Number(ref.slice(4)))) throw new Error('Expected a message reference such as msg:12.');
     const start = offset === undefined ? 0 : offset;
     if (!Number.isSafeInteger(start) || start < 0) throw new Error('Expected a nonnegative character offset.');
     const seq = Number(ref.slice(4));
-    const original = compactedSequences(session).has(seq) && checkpointOriginal(session.eventAt(seq), session);
+    const event = session.eventAt(seq);
+    const eligible = compactedSequences(session).has(seq)
+      || (session.surface.nodes.includes(seq) && boundaryMarks(session, event).length > 0);
+    const original = eligible && checkpointOriginal(event, session);
     if (!original) return 'No compacted public text found for this message reference.';
     if (start >= original.text.length) return 'Offset is outside the recorded text.';
     const passage = excerptAt(original.text, start);

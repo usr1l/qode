@@ -139,6 +139,15 @@ class NativeDiagnosticsTests(unittest.TestCase):
                 self.assertIn('Write a short checkpoint', self.requests[-2]['messages'][-1]['content'])
                 resumed = self.requests[-1]
                 self.assertIn('checkpoint_read', [tool['function']['name'] for tool in resumed['tools']])
+                self.assertTrue(any('Recorded task boundaries' in str(m.get('content'))
+                                    and 'scanner lost serial numbers' in str(m.get('content')) for m in resumed['messages']))
+                journal = Path(self.config.state_dir) / 'deepseek/sessions'
+                saved, = journal.rglob('session.v*.jsonl*')
+                boundary_reader = ROOT / 'tests/fixtures/checkpoint_boundaries.mjs'
+                runtime = Path(self.config.executable).absolute().parents[1]
+                marks = json.loads(subprocess.check_output([linux_node(), str(boundary_reader),
+                    str(runtime), str(journal), saved.parent.name]))
+                self.assertTrue(any('scanner lost serial numbers' in mark['quote'] for record in marks for mark in record['marks']))
                 self.assertTrue(any(all(word in str(m.get('content')) for word in ('ORCHID-73', 'msg:', 'file_path', 'evidence.txt'))
                                     for m in resumed['messages']))
             finally:

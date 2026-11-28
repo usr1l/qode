@@ -324,6 +324,15 @@ After reopening the conversation, a question mentioning a source such as
 `msg:17`, a filename or a distinctive topic can bring a short original passage
 into the reply context. The model can also use `checkpoint_read` to search the
 conversation's compacted public text or page through a specific message.
+
+During a multi-stage task, Qode records brief, source-linked checkpoints for
+explicit changes in direction. For example, “We abandoned the mirror crawler
+because it lost redirects” records the earlier attempt and its stated reason.
+A later reversal creates another record. To recover the history, the model can
+call `checkpoint_read` with `{"boundary":"mirror crawler"}` before or after
+compaction. The result includes the speaker, original message and passage.
+The recorder recognizes explicit English decision, investigation and attempt
+statements, including lines beginning with `Decision:` or `Finding:`.
 [Checkpoint comparison and evaluation instructions](docs/benchmarks/checkpoint-retention.md)
 
 A smaller chat budget does not reduce the model's allocated memory, and a larger
