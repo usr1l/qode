@@ -15,6 +15,18 @@ assert.deepEqual(lookup('Repeat buoy-v1.tsv.'), [2]);
 assert.deepEqual(lookup('Repeat buoy-v3.tsv.'), []);
 assert.deepEqual(selectCheckpointPassages([...buoy, {...buoy[0], seq:8}], 'Read buoy-v1.tsv.'), []);
 assert.deepEqual(lookup('What happened?'), []);
+
+const schemaSources = [
+  publicText(21, 'The garnet pressure reached 14 kPa.'),
+  publicText(22, 'Return JSON with fields reading, value, number and unit.')
+];
+const selectSchema = q => selectCheckpointPassages(schemaSources, q).map(hit => hit.seq);
+assert.deepEqual(selectSchema('What was the garnet pressure? Return JSON with fields reading, value, number and unit.'), [21]);
+assert.deepEqual(selectSchema('What was the garnet pressure?\nPlease reply in CSV.'), [21]);
+assert.deepEqual(selectSchema('What was the garnet pressure? Return JSON with msg:22.'), [22]);
+assert.deepEqual(lookup('What about the north buoy? Return JSON with timestamp and status.'), []);
+assert.deepEqual(lookup('What about the north buoy? Return JSON using rev B.'), [4]);
+
 assert.deepEqual(selectCheckpointPassages([publicText(0, 'same topic ' + 'xyz '.repeat(380) + ' same topic')],
   'The same topic?'), []);
 const located = selectCheckpointPassages([publicText(3, 'filler '.repeat(250) + 'yellow capacitor 47 nF.')],

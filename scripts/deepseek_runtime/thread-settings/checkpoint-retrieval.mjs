@@ -69,10 +69,22 @@ function messageReferences(question) {
   return [...refs];
 }
 
+// An output schema can share more words with a past formatting request than
+// with the evidence. Only separate an answer-format instruction after a full
+// question. Keep source references, versions and substantive clauses in scope.
+function topicalQuestion(question) {
+  const match = /^([\s\S]+?\?)\s+([^?!]+)$/u.exec(question.trim());
+  if (!match) return question;
+  const [, topic, tail] = match;
+  const presentation = /^(?:please\s+)?(?:return|respond|reply|answer|format(?: the answer)?)\s+(?:only\s+)?(?:(?:as|in|using)\s+)?(?:a\s+)?(?:json|csv|xml)\b/i;
+  const qualifier = /\b(?:from|according|before|after|except|instead|compare|ignore|revision|version|rev|where|using)\b/i;
+  return presentation.test(tail) && !qualifier.test(tail) ? topic : question;
+}
+
 export function selectCheckpointPassages(originals, question) {
   if (typeof question !== 'string' || !question.trim()) return [];
   const wanted = messageReferences(question);
-  const query = [...terms(question.replace(/\bmsg:\d+\b/gi, ' '))].slice(0, 32);
+  const query = [...terms(topicalQuestion(question).replace(/\bmsg:\d+\b/gi, ' '))].slice(0, 32);
   if (wanted.length) {
     const found = new Map();
     for (const source of originals) {
