@@ -323,7 +323,10 @@ correction. The summary still uses the available chat context.
 After reopening the conversation, a question mentioning a source such as
 `msg:17`, a filename or a distinctive topic can bring a short original passage
 into the reply context. The model can also use `checkpoint_read` to search the
-conversation's compacted public text or page through a specific message.
+conversation's compacted public text or page through a specific message. A
+literal search for a filename or wording returns up to three matching
+originals, oldest first. Repeat the same query with its returned
+`next_offset` to read the next versions.
 
 During a multi-stage task, Qode records brief, source-linked checkpoints for
 explicit changes in direction. For example, “We abandoned the mirror crawler

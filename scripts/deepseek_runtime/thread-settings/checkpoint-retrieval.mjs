@@ -212,17 +212,25 @@ export function readCheckpointSources(session, {ref, offset, query, boundary}) {
     const result = formatCheckpointPassages([{...original, start, text}]);
     return start + text.length < original.text.length ? result + '\nnext_offset: ' + (start + text.length) : result;
   }
-  if (offset !== undefined || typeof query !== 'string' || !query.trim() || query.length > 256)
-    throw new Error('Supply a literal query of 1 to 256 characters. Offset applies to message reads.');
+  if (typeof query !== 'string' || !query.trim() || query.length > 256)
+    throw new Error('Supply a literal query of 1 to 256 characters.');
+  const start = offset === undefined ? 0 : offset;
+  if (!Number.isSafeInteger(start) || start < 0) throw new Error('Expected a nonnegative search result offset.');
   const hits = [];
-  for (const source of originalsAt(session, compactedSequences(session))) {
+  let matched = 0;
+  // The lineage's internal traversal can change when a new checkpoint wraps
+  // an old one. Native sequence order keeps previously returned versions first.
+  const ordered = [...compactedSequences(session)].sort((a, b) => a - b);
+  for (const source of originalsAt(session, ordered)) {
     const {text, locator} = source;
     const index = text.indexOf(query);
     if (index < 0 && !locator?.file_path.includes(query)) continue;
-    if (hits.length === maxReferences) return formatCheckpointPassages(hits) + '\nMore sources match. Narrow the query.';
+    if (matched++ < start) continue;
+    if (hits.length === maxReferences) return formatCheckpointPassages(hits) + '\nnext_offset: ' + (start + hits.length);
     hits.push({...source, ...excerptAt(text, Math.max(0, index - 160))});
   }
-  return hits.length ? formatCheckpointPassages(hits) : 'No compacted public text matches this literal.';
+  if (hits.length) return formatCheckpointPassages(hits);
+  return matched ? 'No further matching sources at this result offset.' : 'No compacted public text matches this literal.';
 }
 
 export function addCheckpointRecall(session, messages, meter, settings, createUserMessage) {

@@ -110,7 +110,7 @@ assert.equal(decode(page).quote + decode(read({ref:'msg:' + result,offset:next})
   events[result].data.message.content[0].text);
 assert.match(read({ref:'msg:' + result, offset:40000}), /outside/);
 for (const invalid of [{}, {query:''}, {ref:'msg:01'}, {query:'q'.repeat(257)},
-  {ref:'../elsewhere'}, {ref:'msg:2',query:'x'}, {query:'x',offset:0}, {ref:'msg:2',offset:-1}])
+  {ref:'../elsewhere'}, {ref:'msg:2',query:'x'}, {query:'x',offset:-1}, {query:'x',offset:1.5}, {query:'x',offset:null}, {ref:'msg:2',offset:-1}])
   assert.throws(() => read(invalid));
 const makeMessage = record => ({role:'user',...record});
 const settings = {distill_checkpoints:true,effective_context_tokens:32768,max_output_tokens:1024};
@@ -156,3 +156,31 @@ assert.match(read({ref:'msg:' + result}), /No compacted public text/);
 
 const errorMessage = {seq:41, role:'tool', isError:true, text:'checksum mismatch'};
 assert.match(formatCheckpointPassages(selectCheckpointPassages([errorMessage], 'msg:41')), /"isError":true/);
+
+// Different versions share a path and a repeated literal. Paging across a
+// fresh session and another compaction must not repeat or hide a version.
+const versions = [];
+const version = n => linkedResult('read', {file_path:'status.log'},
+  'status line, status line, revision ' + n, n, 1);
+for (let n = 1; n <= 4; n++) versions.push(version(n));
+const before = replace([...versions], versions[0], versions.at(-1), 'initial-versions');
+const view = (checkpoint, generation) => ({...session, surface:{nodes:[checkpoint], replaceGeneration:generation}});
+const page1 = readCheckpointSources(view(before,1), {query:'status.log'});
+const pageRows = page => page.split('\n').filter(line => line.startsWith('{')).map(JSON.parse);
+const firstIds = pageRows(page1).map(row => row.source);
+assert.deepEqual(firstIds, versions.slice(0,3).map(seq => 'msg:' + seq));
+assert.match(page1, /next_offset: 3$/);
+assert.equal(readCheckpointSources(view(before,1),{query:'status.log',offset:0}), page1);
+const fourth = readCheckpointSources(view(before,1),{query:'status.log',offset:3});
+assert.deepEqual(pageRows(fourth).map(row => row.source), ['msg:' + versions[3]]);
+assert.doesNotMatch(fourth, /next_offset/);
+versions.push(version(5));
+const after = replace([before, versions[4]], before, versions[4], 'wrapped-versions');
+const reopened = view(after,2);
+for (const query of ['status.log', 'status line']) {
+  const second = readCheckpointSources(reopened,{query, offset:3});
+  const all = [...firstIds, ...pageRows(second).map(row => row.source)];
+  assert.deepEqual(all, versions.map(seq => 'msg:' + seq));
+  assert.doesNotMatch(second, /next_offset/);
+  assert.match(readCheckpointSources(reopened,{query,offset:5}), /No further matching sources/);
+}

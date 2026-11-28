@@ -8,9 +8,9 @@ export const checkpointReadSchema = {name,
   description: 'Read original evidence by literal query or msg:N. To recall why an approach ended or a decision changed, use boundary with a topic phrase, or * to list recent boundaries. Continue using next_offset.',
   parameters: {
     boundary: {type: 'string', description: 'Topic phrase for task boundaries, or * for all. Newest first.'},
-    query: {type: 'string', description: 'Literal text to find in earlier public messages.'},
+    query: {type: 'string', description: 'Literal wording or filename in compacted public messages. Oldest matches first.'},
     ref: {type: 'string', description: 'Exact source reference, such as msg:17.'},
-    offset: {type: 'integer', description: 'Character offset for an exact source, or result offset for a boundary search.'},
+    offset: {type: 'integer', description: 'UTF-16 character offset for ref. For query or boundary, the number of matching results already read.'},
   }
 };
 

@@ -313,7 +313,11 @@ For later questions, Qode follows committed native compaction replacements to
 the original public messages. Exact message IDs, unambiguous filenames and
 unique keyword matches can supply a short attributed passage when the chat
 has room. The native tool `checkpoint_read` also accepts a literal query or a
-message reference and UTF-16 offset. Its results stay scoped to the invoking
+message reference. A literal query searches message text and verified read
+filenames. It returns up to three matching originals in ascending native
+event order, one per message. A query's `next_offset` counts matching results.
+Pass it back with the same literal to read the next page. A `ref` offset counts
+UTF-16 units within that exact message. Results stay scoped to the invoking
 conversation. A new computation or an external file change requires its own
 evidence. [Comparison protocol](benchmarks/checkpoint-retention.md)
 

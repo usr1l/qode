@@ -2,6 +2,13 @@
 
 Updated 2026-11-29. Verify Git and live service state before relying on observations.
 
+## Literal checkpoint search pages, 2026-11-29
+
+Literal filename and wording searches return up to three original messages
+per page in native sequence order. A focused fixture recovered four versions
+sharing one filename, then continued at the same offset after a fifth version
+and another compaction, without repeating an earlier source.
+
 ## Task boundary checkpoints, 2026-11-29
 
 Distill's direct terminal and Standard web conversations record explicit
