@@ -256,7 +256,7 @@ export async function compareCases(cases, {generate, baselineInstruction, estima
         try {
           if (reply.finish !== 'stop' || !reply.text.trim()) throw Error('incomplete generation');
           const blocks = [block(reply.text)];
-          checkpoint = checkpointFrame(arm === 'candidate'
+          checkpoint = checkpointFrame(arm !== 'baseline'
             ? checkpointSummary(blocks, sources, priorCheckpointRecords(input, session, eligible),
                 {boundaries: arm !== 'candidate-no-boundaries'}) : blocks);
           if (estimate(checkpoint) > budget) throw Error('serialized checkpoint exceeds the common budget');

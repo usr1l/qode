@@ -66,26 +66,44 @@ await compareCases([cases[0]], {baselineInstruction, estimate, limits, candidate
   generate: async () => ({text:narrative, finish:'stop'}), record: r => masked.push(r)});
 assert.notEqual(masked[0].visible_prefix_sha256, masked[1].visible_prefix_sha256);
 
-const ablationSuite = [{id:'ablation', rounds:[[ ['user','We abandoned the guestbook because its pages were missing.'] ]],
-  probes:[[ {q:'Why was the guestbook ruled out? Return JSON with reason.', expected:{reason:'missing pages'}} ]]}];
+const abandoned = 'We abandoned the guestbook because its pages were missing.';
+const ablationSuite = [{id:'ablation', rounds:[[ ['user',abandoned] ], [ ['user','Leave the box closed.'] ]],
+  probes:[[],[ {q:'Why was the guestbook ruled out? Return JSON with reason.', expected:{reason:'missing pages'}} ]]}];
 for (const comparison of ['masking', 'boundaries']) {
   const evidence = [];
   await compareCases(ablationSuite, {baselineInstruction, estimate, limits, comparison,
     observationFixtures:true, candidateMasking:true, record:r => evidence.push(r),
-    generate:async () => ({text:narrative, finish:'stop'})});
+    generate:async messages => {
+      const currentSource = messages.at(-1).content.includes('msg:1 user "We abandoned');
+      const record = currentSource ? 'EVIDENCE msg:1 ' + JSON.stringify(abandoned) : 'EVIDENCE msg:1 "fabricated quote"';
+      return {text:narrative + '\n' + record, finish:'stop'};
+    }});
   const generations = evidence.filter(r => r.phase === 'compact');
-  assert.equal(generations.length, 2);
-  assert.equal(generations[0].original_chunk_sha256, generations[1].original_chunk_sha256);
-  assert.equal(generations[0].max_tokens, generations[1].max_tokens);
-  const candidate = generations.find(r => r.arm === 'candidate');
-  assert.ok(candidate.masked_observations.some(o => o.replacement.includes('manifest check')));
-  assert.ok(candidate.masked_observations.some(o => o.replacement.includes('rows recur unchanged')));
-  assert.ok(candidate.checkpoint.some(b => b.text.startsWith('Recorded task boundaries')));
-  const control = generations.find(r => r !== candidate);
-  if (comparison === 'masking') assert.equal(control.masked_observations.length, 0);
-  else {
-    assert.deepEqual(control.masked_observations, candidate.masked_observations);
-    assert.ok(!control.checkpoint.some(b => b.text.startsWith('Recorded task boundaries')));
+  assert.equal(generations.length, 4);
+  for (const round of [1, 2]) {
+    const pair = generations.filter(r => r.round === round);
+    assert.equal(pair[0].original_chunk_sha256, pair[1].original_chunk_sha256);
+    assert.equal(pair[0].max_tokens, pair[1].max_tokens);
+    const candidate = pair.find(r => r.arm === 'candidate');
+    const control = pair.find(r => r !== candidate);
+    assert.ok(candidate.masked_observations.some(o => o.replacement.includes('manifest check')));
+    assert.ok(candidate.masked_observations.some(o => o.replacement.includes('rows recur unchanged')));
+    if (round === 1) assert.ok(candidate.checkpoint.some(b => b.text.startsWith('Recorded task boundaries')));
+    for (const frame of [candidate.checkpoint, control.checkpoint]) {
+      const quotes = frame.find(b => b.text.startsWith('Source quotations'));
+      // Only the first round supplies a valid proposal. The second must keep
+      // its validated predecessor and reject a fabricated current proposal.
+      const records = quotes.text.split('\n').slice(1).map(row => JSON.parse(row));
+      assert.deepEqual(records, [{id:'msg:1', role:'user', quote:abandoned}]);
+      assert.ok(!frame.some(b => b.text.includes('EVIDENCE msg:') || b.text.includes('fabricated quote')));
+    }
+    if (comparison === 'masking') {
+      assert.equal(control.masked_observations.length, 0);
+      assert.deepEqual(control.checkpoint, candidate.checkpoint);
+    } else {
+      assert.deepEqual(control.masked_observations, candidate.masked_observations);
+      assert.ok(!control.checkpoint.some(b => b.text.startsWith('Recorded task boundaries')));
+    }
   }
   for (const receipt of evidence.filter(r => r.phase === 'answer')) {
     assert.ok(receipt.requests.every(r => r.started_at_ms > 0 && r.ended_at_ms >= r.started_at_ms));
