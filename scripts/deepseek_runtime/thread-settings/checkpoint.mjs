@@ -1,5 +1,6 @@
 // Select and verify quotations against immutable native messages. The model
 // owns the narrative and the choices of evidence, never the recorded wording.
+import {packCheckpoint, recordKey} from './checkpoint-packing.mjs';
 import {recentBoundaryBlock} from './checkpoint-boundaries.mjs';
 import {checkpointOriginalMessage, journalTime} from './checkpoint-original.mjs';
 import {checkpointReadLocator} from './checkpoint-read-locator.mjs';
@@ -168,7 +169,8 @@ export function priorCheckpointRecords(messages, session, eligibleSeqs) {
   return records;
 }
 
-export function checkpointSummary(summary, sources, inherited = [], {boundaries = true, inheritedBoundaries = [], earlierSource} = {}) {
+export function checkpointSummary(summary, sources, inherited = [], options = {}) {
+  const {boundaries = true, inheritedBoundaries = [], earlierSource} = options;
   const byId = new Map(sources.map(source => [source.id, source]));
   function verify(proposal) {
     const source = byId.get(proposal.id);
@@ -176,8 +178,10 @@ export function checkpointSummary(summary, sources, inherited = [], {boundaries 
     return validRecord(proposal, source.message, source.locator, source.recordedAtUtc);
   }
   const records = new Map();
-  function add(record) {
-    const key = JSON.stringify([record.id, record.quote]);
+  const selectedKeys = new Set();
+  function add(record, selected = false) {
+    const key = recordKey(record.id, record.quote);
+    if (selected) selectedKeys.add(key);
     if (!records.has(key) || record.previousQuote) records.set(key, record);
   }
   for (const record of inherited) add({...record});
@@ -216,7 +220,7 @@ export function checkpointSummary(summary, sources, inherited = [], {boundaries 
             selected.previousQuote = old.quote;
           }
         }
-        add(selected);
+        add(selected, true);
         selectedEvidence = true;
         continue;
       }
@@ -228,17 +232,15 @@ export function checkpointSummary(summary, sources, inherited = [], {boundaries 
         if (previous) add(previous);
       }
       selectedEvidence = true;
-      add(verified);
+      add(verified, true);
     }
   }
   const text = narrative.join('\n').trim();
   if (!text && !selectedEvidence)
     throw Object.assign(new Error('No checkpoint narrative or supported quotations.'), {code: 'EMPTY_RESPONSE'});
-  const result = [{type: 'text', text: [text, boundaries ? checkpointReadHint : originalReadHint].filter(Boolean).join('\n')}];
   const recent = boundaries && recentBoundaryBlock(sources, inheritedBoundaries);
-  if (recent) result.push(recent);
-  if (records.size) {
-    const ordered = [...records.values()].sort((a, b) => parseId(a.id) - parseId(b.id));
+  const ordered = [...records.values()].sort((a, b) => parseId(a.id) - parseId(b.id));
+  if (ordered.length) {
     const quotes = new Map();
     for (const {id, quote} of ordered) {
       if (!quotes.has(id)) quotes.set(id, new Set());
@@ -259,7 +261,7 @@ export function checkpointSummary(summary, sources, inherited = [], {boundaries 
         delete record.previousQuote;
       }
     }
-    result.push(recordsBlock(ordered));
   }
-  return result;
+  return packCheckpoint({text, hint:boundaries ? checkpointReadHint : originalReadHint, recent,
+    records:ordered, selectedKeys, renderRecords:recordsBlock}, options);
 }

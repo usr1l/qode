@@ -315,6 +315,16 @@ supply its linked path and line range. A correction can cite the exact earlier
 statement. Verification covers the wording and provenance. Choosing the right
 field, unit or conclusion still depends on the model.
 
+If the full verified checkpoint would exceed the selected region's native price,
+Qode packs it before DSH's shrink check. It prices the complete frame, including
+an existing archive locator. The model keeps its dynamic generation allowance.
+Packing preserves complete quotations and their linked predecessor records as
+a group. It gives the current selection order priority over older records and
+reserves space for the goal and latest decision reason when they fit. A shortened
+narrative ends at a complete sentence. Omitted source messages remain available
+through `checkpoint_read`. If even the frame and lookup hint cannot fit, native
+recovery still applies.
+
 The maintenance prompt can abbreviate an older successful read, grep or glob
 when a later call repeats the same arguments and text. It keeps the later result
 in full and prices the projected input before reserving generation tokens.
