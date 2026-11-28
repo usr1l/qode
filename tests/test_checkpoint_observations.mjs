@@ -39,3 +39,71 @@ assert.equal(supported({parentSession: 'parent'}, 'standard'), false);
 assert.equal(supported({origin: 'subagent'}, undefined), false);
 assert.equal(supported({}, 'custom'), false);
 assert.equal(supported({}, undefined, [{name: 'run_code'}]), false);
+
+// Real result/call event linkage, including duplicate provider call IDs.
+function nativeHistory(specs) {
+  const messages = [], events = [];
+  for (const spec of specs) {
+    if (typeof spec === 'string') {
+      const message = {role:'user', source:{kind:'user'}, content:[{type:'text', text:spec}]};
+      events.push({seq:events.length, type:'user/message', surfaceOp:'append', data:message});
+      messages.push(message);
+      continue;
+    }
+    const args = JSON.stringify(spec.args), id = 'reused-call-id';
+    const callBlock = {type:'tool-call', id, name:spec.name, arguments:args};
+    const assistant = {role:'assistant',source:{kind:'model'},content:[callBlock]};
+    events.push({seq:events.length,type:'assistant/message',surfaceOp:'append',data:{message:assistant}});
+    const seq = events.length;
+    const data = {turn:1,step:seq,callId:id,name:spec.name,arguments:args};
+    events.push({seq,type:'tool/call',data});
+    const tool = {role:'tool',source:{kind:'tool',callId:id},toolCallId:id,isError:!!spec.error,content:[{type:'text',text:spec.text}]};
+    events.push({seq:seq+1,type:'tool/result',surfaceOp:'append',sourceEventSeqs:[seq],data:{
+      turn:1,step:seq,message:tool,meta:spec.meta}});
+    messages.push(assistant,tool);
+  }
+  const session = {surface:{nodes:events.filter(e=>e.surfaceOp).map(e=>e.seq)},inheritedEventCount:0,
+    eventAt:i=>events[i],deriveEventMessage:e=>e.type==='user/message'?e.data:e.data.message};
+  return {messages,session,events};
+}
+const path = '/archive/report.txt', lines = Array.from({length:50},(_,i)=>({number:i+1,text:'Verified coordinate '+(i+1)}));
+function windowRead(offset, limit, rows = lines) {
+  const selected = rows.slice(offset - 1, offset + limit - 1), end = selected.at(-1).number;
+  const footer = end === rows.length ? '(End of file - total ' + end + ' lines)' :
+    '(Showing lines '+offset+'-'+end+' of '+rows.length+'. Use offset='+(end+1)+' to continue.)';
+  const text = '<path>'+path+'</path>\n<type>file</type>\n<content>\n'
+    + selected.map(row=>row.number+': '+row.text).join('\n')+'\n\n'+footer+'\n</content>';
+  return {name:'read',args:{file_path:path,offset,limit},text,meta:{path,lines:selected,totalLines:rows.length,offset}};
+}
+const narrow = windowRead(3,24), wide = windowRead(1,35);
+const run = (...specs) => {
+  const {messages,session} = nativeHistory(specs);
+  return compactRepeatedObservations(messages,session);
+};
+const covered = run(narrow,wide);
+assert.match(covered[1].content[0].text,/lines 3-26 of 50.*msg:5.*SHA-256 [a-f0-9]{64}.*msg:2/s);
+assert.equal(covered[3].content[0].text,wide.text);
+for (const later of [windowRead(4,35),windowRead(1,35,lines.map((row,i)=>i===3?{...row,text:'changed'}:row)),
+    {...wide,text:wide.text+'\nWarning: partial reply'}, {...wide,error:true}, {...wide,meta:undefined}]) {
+  assert.equal(run(narrow,later)[1].content[0].text,narrow.text);
+}
+const cycle = run(narrow,{...narrow,text:narrow.text.replace('coordinate 3','coordinate 300')},narrow);
+assert.equal(cycle[1].content[0].text,narrow.text);
+const object = '0909'.repeat(10);
+const command = 'set -o pipefail && git cat-file blob '+object+' | sha256sum --check -';
+const check = {name:'bash',args:{command},meta:{cwd:'/checkout'},text:
+  Array.from({length:30},(_,i)=>'source/processed-collection-'+i+'.txt: OK\n').join('')};
+assert.equal(run(check)[1].content[0].text,check.text);
+const stale = run(check,'Continue to the next task.')[1].content[0].text;
+assert.match(stale,/reported OK for all 30 entries/);
+assert.ok(stale.includes(object) && stale.includes('msg:2'));
+for (const dubious of [
+  {...check,args:{command:command+' && echo success'}},{...check,args:{command:command.replace(object,'HEAD')}},
+  {...check,args:{command:command.replace('set -o pipefail && ','')}},{...check,name:'web_fetch'}, {...check,error:true},
+  {...check,text:check.text+'[stderr]\nwarning\n'}, {...check,text:check.text+'[exit code: 1]\n'},
+  {...check,text:check.text+'[output truncated; full output: /tmp/F]\n'}, {...check,text:check.text+'last: FAILED\n'},
+  {...check,meta:{}},{...check,text:check.text+'[timed out]\n'}
+]) assert.equal(run(dubious,'Next')[1].content[0].text,dubious.text);
+const broken = nativeHistory([check,'Next']);
+broken.events[2].sourceEventSeqs = [0]; // message is not a native call receipt
+assert.equal(compactRepeatedObservations(broken.messages,broken.session),broken.messages);

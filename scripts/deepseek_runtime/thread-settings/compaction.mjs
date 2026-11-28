@@ -179,7 +179,7 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
       ? priorCheckpointRecords(input.messages, agent.session, compactedSequences(agent.session)) : [];
     if (settings.distill_checkpoints) {
       operation.sources = checkpointSources(agent.session, input.messages);
-      generationInput = {...input, messages: compactRepeatedObservations(input.messages)};
+      generationInput = {...input, messages: compactRepeatedObservations(input.messages, agent.session)};
     }
     const archive = async () => {
       archiveAttempted = true;
