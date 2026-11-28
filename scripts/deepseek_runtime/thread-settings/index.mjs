@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {initializeCompactionChannel, sourceStorage} from './compaction.mjs';
 import {recordTaskBoundary} from './checkpoint-boundaries.mjs';
 import {addCheckpointRecall, hasCheckpoint} from './checkpoint-retrieval.mjs';
+import {checkpointSemanticClient} from './checkpoint-semantic.mjs';
 import {compactionView, createContextGuard, effectiveSettings} from './context.mjs';
 import {reasoningPayload, reasoningPayloadKey} from './reasoning.mjs';
 import {contextSnapshot, directChat, observeContextOperation, usesDistillCheckpoints} from './lifecycle.mjs';
@@ -81,6 +82,7 @@ export async function apply(ctx, config) {
         || !directChat(ctx, agent, session.requestHeader()?.tools ?? [])) return;
     recordTaskBoundary(session, event, appendPluginRecord);
   });
+  const embed = checkpointSemanticClient(process.env.QODE_CHECKPOINT_EMBED_SOCKET);
   const bridge = bridgeClient(config);
   ctx.effect(() => {
     globalThis[reasoningPayloadKey] = reasoningPayload;
@@ -209,7 +211,8 @@ export async function apply(ctx, config) {
     const {model} = await ctx.qodeSharedModel.refresh();
     if (!usesDistillCheckpoints(model)) return decision;
     const settings = chatSettings(agent, await preferences(agent, signal), model);
-    const messages = addCheckpointRecall(agent.session, decision.messages, ctx.tokenMeter, settings, createUserMessage);
+    const messages = await addCheckpointRecall(agent.session, decision.messages, ctx.tokenMeter, settings,
+      createUserMessage, embed, signal);
     return messages === decision.messages ? decision : {...decision, messages};
   }, {prepend: true});
   ctx.on('llm/stream', guard.stream, {prepend: true});

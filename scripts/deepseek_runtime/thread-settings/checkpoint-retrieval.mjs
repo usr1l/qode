@@ -2,9 +2,12 @@
 // Tool rewrites, discarded branches and synthetic context are not original sources.
 import {boundaryMarks, readBoundaries} from './checkpoint-boundaries.mjs';
 import {checkpointOriginal} from './checkpoint-original.mjs';
+import {priorCheckpointRecords} from './checkpoint.mjs';
+import {semanticCheckpointPassages} from './checkpoint-semantic.mjs';
 import {contextPolicy} from './lifecycle.mjs';
 
-const passageChars = 640;
+import {excerptAt, passageWindows} from './checkpoint-passages.mjs';
+
 const maxReferences = 3;
 const topicalSearchChars = 4 * 1024 * 1024;
 const recallKind = 'qode-checkpoint-recall';
@@ -22,24 +25,11 @@ function terms(text) {
   return new Set(tokens);
 }
 
-function excerptAt(text, offset) {
-  // Public offsets count UTF-16 units, but a returned passage always contains whole characters.
-  const splitsCharacter = i => i > 0 && i < text.length && /[\uD800-\uDBFF]/.test(text[i - 1])
-    && /[\uDC00-\uDFFF]/.test(text[i]);
-  const start = splitsCharacter(offset) ? offset - 1 : offset;
-  let end = Math.min(text.length, start + passageChars);
-  if (splitsCharacter(end)) end--;
-  return {start, text: text.slice(start, end)};
-}
-
 function* windows(text, query) {
-  // Overlap keeps column headings and neighboring lines with the matching phrase.
-  for (let start = 0; start < text.length; start += passageChars - 160) {
-    const excerpt = excerptAt(text, start);
+  for (const excerpt of passageWindows(text)) {
     const found = terms(excerpt.text);
     const score = query.reduce((sum, term) => sum + Number(found.has(term)), 0);
     yield {...excerpt, score};
-    if (start + passageChars >= text.length) return;
   }
 }
 
@@ -233,7 +223,7 @@ export function readCheckpointSources(session, {ref, offset, query, boundary}) {
   return matched ? 'No further matching sources at this result offset.' : 'No compacted public text matches this literal.';
 }
 
-export function addCheckpointRecall(session, messages, meter, settings, createUserMessage) {
+export function addCheckpointRecall(session, messages, meter, settings, createUserMessage, embed, signal) {
   if (!settings.distill_checkpoints || !hasCheckpoint(session)) return messages;
   const last = messages.findLastIndex(message => message.source.kind === 'user');
   if (last < 0) return messages;
@@ -246,8 +236,31 @@ export function addCheckpointRecall(session, messages, meter, settings, createUs
   const compacted = compactedSequences(session);
   const refs = messageReferences(question);
   const seqs = refs.length ? refs.filter(seq => compacted.has(seq)) : [...compacted, ...session.surface.nodes];
-  const candidates = originalsAt(session, seqs);
-  const hits = selectCheckpointPassages(candidates, question).filter(hit => compacted.has(hit.seq));
+  const hits = selectCheckpointPassages(originalsAt(session, seqs), question);
+  const attach = matches => attachRecall(session, messages, meter, createUserMessage, last, remaining,
+    matches.filter(hit => compacted.has(hit.seq)));
+  if (hits.length || !embed) return attach(hits);
+
+  const cursor = session.seq;
+  const generation = session.surface.replaceGeneration;
+  return semanticCheckpointPassages(originalsAt(session, seqs), question, embed, signal, session).then(matches => {
+    if (signal?.aborted || cursor !== session.seq || generation !== session.surface.replaceGeneration) return messages;
+    const selected = matches[0];
+    if (!selected || !compacted.has(selected.seq)) return messages;
+    // Verified replacement links and newer corrections take precedence over similarity.
+    // Any subsequent active user instruction can narrow or revoke an older one.
+    const records = priorCheckpointRecords(session.deriveMessages(), session, compacted);
+    if (records.some(record => record.replaces === 'msg:' + selected.seq)) return messages;
+    for (const source of originalsAt(session, seqs)) {
+      if (source.seq <= selected.seq) continue;
+      if ((source.role === 'user' && !compacted.has(source.seq)) ||
+          /\b(?:correction|corrected|supersedes?|superseded|replaces?|replaced|revised|retracted|no longer|instead|rescheduled|postponed|changed from)\b/i.test(source.text)) return messages;
+    }
+    return attach(matches);
+  });
+}
+
+function attachRecall(session, messages, meter, createUserMessage, last, remaining, hits) {
   if (!hits.length) return messages;
   const supplied = new Set();
   for (const message of session.deriveMessages()) {

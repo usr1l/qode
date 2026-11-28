@@ -16,6 +16,10 @@ class CheckpointPolicyTests(unittest.TestCase):
         subprocess.run([linux_node(), str(Path(__file__).with_name('test_checkpoint_evaluation.mjs'))],
                        capture_output=True, check=True, timeout=15)
 
+    def test_optional_semantic_checkpoint_recall(self):
+        subprocess.run([linux_node(), str(Path(__file__).with_name('test_checkpoint_semantic.mjs'))],
+                       capture_output=True, check=True, timeout=15)
+
     def test_reproducible_observations_and_model_selection(self):
         subprocess.run([linux_node(), str(Path(__file__).with_name('test_checkpoint_observations.mjs'))],
                        capture_output=True, check=True, timeout=15)
