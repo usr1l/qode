@@ -7,7 +7,7 @@ const allQuestions = cases.flatMap(f => f.probes.flat().map(p => p.q));
 const baselineInstruction = 'Fixture baseline compact instruction.';
 const requests = [], rows = [];
 const narrative = 'Retain the task.';
-const limits = {checkpoint: 256, answer: 128, window: 16384};
+const limits = {checkpoint: 512, answer: 128, window: 16384};
 async function generate(messages, maximum, tools) {
   const last = messages.at(-1);
   requests.push({messages, maximum, tools});
@@ -110,11 +110,54 @@ for (const comparison of ['masking', 'boundaries']) {
   }
 }
 
+// Both policies price the full native wrapper. A compact selection directive
+// expands to whole originals, and only the candidate can fit these records.
+const pressuredSource = word => word + ': ' + ('historical detail '.repeat(30));
+const packed = [];
+await compareCases([{id:'pressure', rounds:[[['user',pressuredSource('alpha')], ['user',pressuredSource('bravo')], ['assistant',pressuredSource('inventory')]]],
+  probes:[[]]}], {baselineInstruction, estimate, limits:{...limits, checkpoint:345}, distractors:0,
+  generate:async messages => ({text:messages.at(-1).content===baselineInstruction
+    ? narrative : 'KEEP msg:1\nKEEP msg:2\n' + narrative, finish:'stop'}), record:r => packed.push(r)});
+const baseFrame = packed.find(r => r.arm === 'baseline');
+const fitted = packed.find(r => r.arm === 'candidate');
+assert.equal(baseFrame.max_tokens, fitted.max_tokens);
+assert.equal(baseFrame.original_chunk_sha256, fitted.original_chunk_sha256);
+assert.equal(baseFrame.visible_prefix_sha256, fitted.visible_prefix_sha256);
+assert.ok(baseFrame.checkpoint[0].text.endsWith('\n\n<compacted-summary>'));
+assert.ok(baseFrame.checkpoint[0].text.length > 150);
+assert.deepEqual(baseFrame.checkpoint[0], fitted.checkpoint[0]);
+assert.equal(baseFrame.packing, null);
+assert.equal(baseFrame.checkpoint_uncapped_estimate, baseFrame.checkpoint_estimate);
+assert.ok(fitted.checkpoint_uncapped_estimate > fitted.checkpoint_budget);
+assert.equal(fitted.packing.tokensBefore, fitted.checkpoint_uncapped_estimate);
+assert.equal(fitted.packing.tokensAfter, fitted.checkpoint_estimate);
+assert.equal(fitted.packing.recordsBefore, 2);
+assert.equal(fitted.packing.recordsAfter, 1);
+assert.equal(fitted.checkpoint_estimate, estimate({role:'user',content:fitted.checkpoint}));
+assert.ok(fitted.checkpoint_estimate <= fitted.checkpoint_budget);
+
+// When the selected region is small, the native shrink rule tightens the
+// common serialized cap while both generations retain their requested cap.
+const shortSpan = [];
+await compareCases([{id:'tiny', rounds:[[['user','A short note.']]], probes:[[]]}], {
+  baselineInstruction, estimate, limits, distractors:0, generate:async () => ({text:narrative, finish:'stop'}),
+  record:r => shortSpan.push(r)});
+const tiny = shortSpan.filter(r => r.phase === 'compact');
+assert.equal(tiny.length, 2);
+assert.equal(tiny[0].max_tokens, limits.checkpoint);
+assert.equal(tiny[0].max_tokens, tiny[1].max_tokens);
+assert.ok(tiny.every(r => r.checkpoint_budget === Math.min(...tiny.map(x => x.shadowed_route_estimate - 1))));
+assert.ok(tiny.every(r => r.checkpoint_budget < r.configured_checkpoint_budget && r.error && !r.checkpoint));
+assert.equal(shortSpan.at(-1).omitted_probes_per_arm_and_mode, 0);
+
 const failed = [];
 await compareCases([cases[0]], {baselineInstruction, estimate, limits, record: r => failed.push(r),
   generate: async () => ({text: 'x'.repeat(4096), finish: 'stop'})});
 assert.equal(failed.filter(r => r.phase === 'answer').length, 0);
-assert.equal(failed.filter(r => r.phase === 'compact' && r.error).length, 2);
+const failedBaseline = failed.find(r => r.arm === 'baseline');
+assert.equal(failedBaseline.error, 'serialized checkpoint exceeds the common budget');
+assert.ok(failedBaseline.checkpoint_uncapped_estimate > failedBaseline.checkpoint_budget);
+assert.equal(failedBaseline.checkpoint_estimate, null);
 assert.equal(failed.at(-1).omitted_probes_per_arm_and_mode, 4);
 assert.equal(score('{"may_book":0}', {may_book:false}).exact, false);
 assert.equal(score('{"new":"June 12","old":"June 19"}', {new:'June 19', old:'June 12'}).exact, false);

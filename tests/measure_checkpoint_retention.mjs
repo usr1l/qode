@@ -9,6 +9,7 @@ import {earlierCheckpointSource, checkpointSources, checkpointInstruction, check
   from '../scripts/deepseek_runtime/thread-settings/checkpoint.mjs';
 import {priorBoundaries} from '../scripts/deepseek_runtime/thread-settings/checkpoint-boundaries.mjs';
 import {compactRepeatedObservations} from '../scripts/deepseek_runtime/thread-settings/checkpoint-observations.mjs';
+import {completeNativeFrame} from '../scripts/deepseek_runtime/thread-settings/checkpoint-frame.mjs';
 import {checkpointOriginal} from '../scripts/deepseek_runtime/thread-settings/checkpoint-original.mjs';
 import {formatCheckpointPassages, selectCheckpointPassages, readCheckpointSources}
   from '../scripts/deepseek_runtime/thread-settings/checkpoint-retrieval.mjs';
@@ -162,7 +163,7 @@ function cacheCondition(usage) {
 
 function checkpointFrame(blocks) {
   return {role: 'user', source: {kind: 'compact-checkpoint'},
-    content: [block('<compacted-summary>'), ...blocks, block('</compacted-summary>')]};
+    content: completeNativeFrame(blocks)};
 }
 
 // Each resume gets a fresh projection of the checkpoint's shadowed prefix.
@@ -213,6 +214,7 @@ async function answerWithLookup(initial, {generate, answerBudget, tool, session,
 export async function compareCases(cases, {generate, baselineInstruction, estimate, limits, record,
     repeats = 1, distractors = 32, candidateMasking = false, comparison = 'baseline', observationFixtures = false}) {
   const {window, checkpoint: budget, answer: answerBudget} = limits;
+  const priceFrame = blocks => estimate(checkpointFrame(blocks));
   // A probe, grade or answer never appears in the rolling history.
   for (const [caseIndex, fixture] of cases.entries()) {
     const {events, chunks, boundaries} = fixtureHistory(fixture.rounds, distractors, observationFixtures);
@@ -238,7 +240,9 @@ export async function compareCases(cases, {generate, baselineInstruction, estima
         const instruction = arm === 'baseline' ? baselineInstruction
           : checkpointInstruction(sources, {boundaries: arm !== 'candidate-no-boundaries'});
         const messages = [...prefix, questionMessage(instruction)];
-        return {arm, input, sources, messages, omitted, inputTokens: messages.reduce((n, m) => n + estimate(m), 0)};
+        const shadowedEstimate = input.reduce((n, m) => n + estimate(m), 0);
+        return {arm, input, sources, messages, omitted, shadowedEstimate,
+          inputTokens: messages.reduce((n, m) => n + estimate(m), 0)};
       });
       if (i === 0 && !candidateMasking &&
           !isDeepStrictEqual(wire(plans[0].messages.slice(0, -1)), wire(plans[1].messages.slice(0, -1)))) {
@@ -246,28 +250,39 @@ export async function compareCases(cases, {generate, baselineInstruction, estima
       }
       // Reserve identical output for both requests under the same estimated window.
       const allowance = Math.min(budget, window - Math.max(...plans.map(p => p.inputTokens)));
+      // DSH requires the frame to be strictly smaller than the route it shadows.
+      // Price the original selected region before masking; use the same ceiling
+      // for both arms even when their earlier generated checkpoints differ.
+      const frameBudget = Math.min(budget, ...plans.map(p => p.shadowedEstimate - 1));
       if (allowance < 1) throw Error(fixture.id + ' round ' + (i + 1) + ' exceeds the matched input window');
       let failed = false;
-      for (const {arm, messages, input, sources, inputTokens, omitted} of plans) {
+      for (const {arm, messages, input, sources, inputTokens, omitted, shadowedEstimate} of plans) {
         const started = performance.now();
         const startedAt = Date.now();
         const reply = await generate(wire(messages), allowance);
         const endedAt = Date.now();
-        let checkpoint, error;
+        let checkpoint, error, uncappedEstimate, admittedEstimate, packing;
         try {
           if (reply.finish !== 'stop' || !reply.text.trim()) throw Error('incomplete generation');
           const blocks = [block(reply.text)];
-          checkpoint = checkpointFrame(arm !== 'baseline'
-            ? checkpointSummary(blocks, sources, priorCheckpointRecords(input, session, eligible),
-                {boundaries: arm !== 'candidate-no-boundaries', inheritedBoundaries: priorBoundaries(input, session, eligible),
-                  earlierSource: id => earlierCheckpointSource(session, eligible, id)}) : blocks);
-          if (estimate(checkpoint) > budget) throw Error('serialized checkpoint exceeds the common budget');
+          const summary = arm === 'baseline' ? blocks : checkpointSummary(blocks, sources,
+            priorCheckpointRecords(input, session, eligible), {boundaries: arm !== 'candidate-no-boundaries',
+              inheritedBoundaries: priorBoundaries(input, session, eligible),
+              earlierSource: id => earlierCheckpointSource(session, eligible, id),
+              maxFrameTokens: frameBudget, priceFrame, onPacking: details => { packing = details; }});
+          const size = priceFrame(summary);
+          uncappedEstimate = packing?.tokensBefore ?? size;
+          if (size > frameBudget) throw Error('serialized checkpoint exceeds the common budget');
+          admittedEstimate = size;
+          checkpoint = checkpointFrame(summary);
         } catch (e) { error = e.message; }
         record({phase: 'compact', case: fixture.id, round: i + 1, arm, original_chunk_sha256: digest(chunk), masked_observations: omitted,
           visible_prefix_sha256: digest(wire(messages.slice(0, -1))),
           prompt_sha256: digest(wire(messages)), provider_calls: 1, input_estimate: inputTokens,
-          max_tokens: allowance, checkpoint_estimate: checkpoint ? estimate(checkpoint) : null,
-          checkpoint_budget: budget, started_at_ms:startedAt, ended_at_ms:endedAt, checkpoint: checkpoint?.content, raw_output: reply.text,
+          max_tokens: allowance, checkpoint_uncapped_estimate: uncappedEstimate ?? packing?.tokensBefore ?? null,
+          checkpoint_estimate: admittedEstimate ?? null, packing: packing ?? null,
+          checkpoint_budget: frameBudget, configured_checkpoint_budget: budget, shadowed_route_estimate: shadowedEstimate,
+          started_at_ms:startedAt, ended_at_ms:endedAt, checkpoint: checkpoint?.content, raw_output: reply.text,
           finish: reply.finish, error, response_model: reply.responseModel, usage: reply.usage, wall_ms: performance.now() - started});
         if (error) failed = true;
         else states.set(arm, checkpoint);
@@ -398,7 +413,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     record({phase: 'start', model: config.model, model_key: config.model_key, physical_identity: config.physical_identity, limits: config.limits,
       fixture_sha256: digest(cases), suite_sha256:digest(suite), case_id: config.case_id ?? null,
       comparison:config.comparison, observation_fixtures:config.observationFixtures, candidate_masking: config.candidateMasking === true, repeats: config.repeats, baseline_sha256: digest(deps.baselineInstruction),
-      temperature: 0.1, reasoning_effort: 'none', estimate_basis: 'native initial heuristic'});
+      temperature: 0.1, reasoning_effort: 'none', checkpoint_frame: 'full native preamble and tags', estimate_basis: 'native initial heuristic'});
     await compareCases(cases, {...config, ...deps, record, generate});
     record({phase: 'scores', physical_identity_status: 'awaiting-postcheck', planned_probes_per_arm_and_mode_per_repeat: cases.reduce((n, f) =>
       n + f.probes.flat().length, 0), groups: [...scores.values()]});
