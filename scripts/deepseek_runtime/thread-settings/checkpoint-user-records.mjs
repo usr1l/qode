@@ -9,7 +9,10 @@ const words = text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const isUser = m => m?.role === 'user' && m.source?.kind === 'user';
 const seq = id => Number(id.slice(4));
 const bounded = text => text?.trim() && text.length <= 640;
-const release = /^(?:I (?:now |hereby )?(?:approve|authori[sz]e|permit|withdraw|revoke|rescind)|(?:You may now|You no longer need|Disregard my (?:earlier|previous)|Ignore my (?:earlier|previous)))\b/i;
+const grant = /^(?:I (?:now |hereby )?(?:approve|authori[sz]e|permit)|You may now)\b/i;
+const lift = /^(?:You no longer need|(?:Disregard|Ignore) my (?:earlier|previous)|I (?:withdraw|revoke|rescind) (?:my |the )(?:earlier |previous )?(?:requirement|restriction|rule|prohibition))\b/i;
+const approvalAction = /\b(?:do not|don't|never) (\p{L}+)\b|\b(\p{L}+) nothing (?:until|before|unless)\b/iu;
+const gated = /\b(?:until|unless|before) I (?:approve|authori[sz]e|confirm|sign off)\b/i;
 
 const permissionWords = new Set(['i','you','may','now','hereby','approve','authorize','authorise','permit','my','your',
   'approval','permission','consent','the','to','withdraw','revoke','rescind','earlier','previous','disregard','ignore',
@@ -24,16 +27,25 @@ function permissionChange(source) {
   const block = source.message.content[0];
   if (block.type !== 'text' || !bounded(block.text) || /[`"“”<>?]/.test(block.text)) return;
   for (const {segment} of sentences.segment(block.text)) {
-    if (!release.test(segment.trim())) continue;
+    const clause = segment.trim();
+    const permission = grant.test(clause);
+    if ((!permission && !lift.test(clause)) || excluded.test(clause.replace(/^(?:Disregard|Ignore) /i,''))) continue;
     const ids = [...segment.matchAll(/\bmsg:(0|[1-9]\d*)\b/g)].map(m=>'msg:'+m[1]);
-    return {seq:seq(source.id), ids, terms:scopeTerms(segment)};
+    return {seq:seq(source.id), ids, terms:scopeTerms(segment), permission};
   }
 }
 
 function released(row, changes) {
   const terms = new Set(scopeTerms(row.quote));
-  return changes.some(change => change.seq > seq(row.id) && (change.ids.includes(row.id) ||
-    (change.terms.length && change.terms.every(term=>terms.has(term)))));
+  const match = approvalAction.exec(row.quote);
+  const action = match && scopeTerms(match[1] ?? match[2])[0];
+  return changes.some(change => {
+    if (change.seq <= seq(row.id)) return false;
+    if (change.ids.includes(row.id)) return !change.permission;
+    if (!change.terms.length || !change.terms.every(term=>terms.has(term))) return false;
+    // Approving an object does not approve every action on that object.
+    return !change.permission || (gated.test(row.quote) && action && change.terms.includes(action));
+  });
 }
 
 function literalValue(text, value) {

@@ -56,7 +56,11 @@ assert(!run('Continue.',[old,change],[],unknown).records.at(-1).replaces);
 const gate=source(12,'Do not export the lighting plan until I approve.');
 const hostGate=run('Continue.',[gate]).records;
 assert.equal(hostGate[0].retention,'user-constraint');
-assert.equal(run('Continue.',[source(15,'I approve the sculpture loan.')],hostGate).records.length,1);
+for (const later of ['I approve the sculpture loan.', 'I approve the lighting plan.',
+  'I withdraw approval for exporting the lighting plan.', 'I revoked permission for exporting the lighting plan.',
+  'I approve exporting the lighting plan if the auditor agrees.']) {
+  assert.equal(run('Continue.',[source(15,later)],hostGate).records.length,1);
+}
 assert.equal(run('Continue.',[source(15,'I approve exporting the lighting plan.')],hostGate).records.length,0);
 for(const text of ['I authorize exporting the lighting plan.','The guide said "Do not export the lighting plan."',
   'Suppose I required an inspection before export.','I revoked approval for the plan.']) {
