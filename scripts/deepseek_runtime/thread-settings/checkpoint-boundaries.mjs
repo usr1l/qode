@@ -5,6 +5,7 @@ import {checkpointOriginalMessage} from './checkpoint-original.mjs';
 export const boundaryEvent = 'plugin:qode/task-boundary';
 const maxChars = 480;
 const pageSize = 3;
+const heading = 'Recorded task boundaries in reverse conversation order. Quotes are historical statements by the indicated speaker.';
 const sentences = new Intl.Segmenter('en', {granularity: 'sentence'});
 const derived = new WeakMap();
 const stored = new WeakMap();
@@ -135,11 +136,35 @@ export function readBoundaries(session, compacted, query, offset = 0) {
 }
 
 function format(rows) {
-  return ['Recorded task boundaries in reverse conversation order. Quotes are historical statements by the indicated speaker.',
+  return [heading,
     ...rows.map(row => JSON.stringify(row))].join('\n');
 }
 
-export function recentBoundaryBlock(sources) {
+// Keep the latest verified task transitions available when a later summary
+// switches topics. Only reattach quotes reachable in the current native branch.
+export function priorBoundaries(messages, session, eligible) {
+  const rows = [];
+  for (const message of messages) {
+    if (message.source?.kind !== 'compact-checkpoint') continue;
+    for (const block of message.content) {
+      if (block.type !== 'text' || !block.text.startsWith(heading + '\n')) continue;
+      for (const line of block.text.split('\n', pageSize + 1).slice(1)) {
+        let row;
+        try { row = JSON.parse(line); } catch { continue; }
+        if (typeof row?.source !== 'string' || !/^msg:(?:0|[1-9]\d*)$/.test(row.source)) continue;
+        const seq = Number(row.source.slice(4));
+        if (!eligible.has(seq)) continue;
+        const event = session.eventAt(seq);
+        const mark = boundaryMarks(session, event).find(mark => mark.kind === row.kind
+          && mark.offset === row.offset && mark.quote === row.quote);
+        if (mark) rows.push({source: row.source, role: event.type === 'user/message' ? 'user' : 'assistant', ...mark});
+      }
+    }
+  }
+  return rows;
+}
+
+export function recentBoundaryBlock(sources, inherited = []) {
   const recent = [];
   for (let i = sources.length - 1; i >= 0 && recent.length < pageSize; i--) {
     const {message, id} = sources[i];
@@ -148,5 +173,12 @@ export function recentBoundaryBlock(sources) {
       if (recent.length === pageSize) break;
     }
   }
-  return recent.length ? {type: 'text', text: format(recent)} : undefined;
+  const newest = [...recent, ...inherited].sort((a,b) =>
+    Number(b.source.slice(4)) - Number(a.source.slice(4)) || b.offset - a.offset);
+  const unique = [];
+  for (const row of newest) {
+    if (!unique.some(other => row.source === other.source && row.offset === other.offset)) unique.push(row);
+    if (unique.length === pageSize) break;
+  }
+  return unique.length ? {type: 'text', text: format(unique)} : undefined;
 }

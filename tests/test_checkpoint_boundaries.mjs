@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {boundaryEvent, recordTaskBoundary, taskBoundaries} from '../scripts/deepseek_runtime/thread-settings/checkpoint-boundaries.mjs';
+import {boundaryEvent, priorBoundaries, recordTaskBoundary, taskBoundaries} from '../scripts/deepseek_runtime/thread-settings/checkpoint-boundaries.mjs';
 import {readCheckpointSources} from '../scripts/deepseek_runtime/thread-settings/checkpoint-retrieval.mjs';
 import {checkpointSummary} from '../scripts/deepseek_runtime/thread-settings/checkpoint.mjs';
 
@@ -47,6 +47,19 @@ for (const args of [{boundary:''}, {boundary:'*',query:'x'}, {boundary:'*',offse
 const sourceList = [{id:'msg:1',message:first},{id:'msg:2',message:second}];
 assert.match(checkpointSummary([block('Continue.')],sourceList)[1].text,/lost redirects/);
 assert.equal(checkpointSummary([block('Continue.')],sourceList,[],{boundaries:false}).length,1);
+
+const previous = {source:{kind:'compact-checkpoint'}, content:[block('<compacted-summary>'),
+  ...checkpointSummary([block('Continue.')], sourceList), block('</compacted-summary>')]};
+const carried = priorBoundaries([previous], session, new Set([1,2]));
+const afterSwitch = checkpointSummary([block('A new task.')], [], [], {inheritedBoundaries:carried});
+assert.match(afterSwitch[1].text,/lost redirects/);
+assert.match(afterSwitch[1].text,/fix passed/);
+assert.equal(afterSwitch[1].text, previous.content[2].text);
+assert.deepEqual(priorBoundaries([previous], session, new Set()), []);
+const forged = {...previous,content:previous.content.map(b => block(b.text.replaceAll('lost redirects','lost records')))};
+assert.ok(priorBoundaries([forged], session, new Set([1,2])).every(row => !row.quote.includes('lost records')));
+assert.deepEqual(priorBoundaries([{...previous,source:{kind:'user'}}], session, new Set([1,2])), []);
+
 
 // A new process replays recorded boundaries only if the source is still public
 // and reachable. A different replacement branch silently drops its anchors.

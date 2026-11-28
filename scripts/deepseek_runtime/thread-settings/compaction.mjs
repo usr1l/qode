@@ -4,7 +4,8 @@ import {createHmac, randomBytes} from 'node:crypto';
 import {closeSync, readFileSync} from 'node:fs';
 import {link, open, opendir, unlink} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
-import {checkpointInstruction, checkpointReadHint, checkpointSources, checkpointSummary, priorCheckpointRecords} from './checkpoint.mjs';
+import {earlierCheckpointSource, checkpointInstruction, checkpointReadHint, checkpointSources, checkpointSummary, priorCheckpointRecords} from './checkpoint.mjs';
+import {priorBoundaries} from './checkpoint-boundaries.mjs';
 import {compactedSequences} from './checkpoint-retrieval.mjs';
 import {compactRepeatedObservations} from './checkpoint-observations.mjs';
 
@@ -175,8 +176,8 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
   view.summarize = async function(input, agent, signal) {
     operation = {agent};
     let generationInput = input;
-    const inherited = settings.distill_checkpoints
-      ? priorCheckpointRecords(input.messages, agent.session, compactedSequences(agent.session)) : [];
+    const eligible = settings.distill_checkpoints && compactedSequences(agent.session);
+    const inherited = eligible ? priorCheckpointRecords(input.messages, agent.session, eligible) : [];
     if (settings.distill_checkpoints) {
       operation.sources = checkpointSources(agent.session, input.messages);
       generationInput = {...input, messages: compactRepeatedObservations(input.messages, agent.session)};
@@ -195,7 +196,10 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
       // A later model summary can omit an earlier archive path. Reattach the
       // stable directory from private storage before native sizing and commit.
       const location = await maintenance.archiveLocation(agent.session.id);
-      const summary = operation.sources ? checkpointSummary(result.summary, operation.sources, inherited) : [...result.summary];
+      const summary = operation.sources ? checkpointSummary(result.summary, operation.sources, inherited, {
+        inheritedBoundaries: priorBoundaries(input.messages, agent.session, eligible),
+        earlierSource: id => earlierCheckpointSource(agent.session, eligible, id),
+      }) : [...result.summary];
       if (location) {
         const hint = {type: 'text', text: archiveHint(location)};
         if (operation.sources) summary.unshift(hint); // Keep the exact record block next to the native closing tag.

@@ -5,8 +5,9 @@ import {createRequire} from 'node:module';
 import {request as httpRequest} from 'node:http';
 import {isDeepStrictEqual} from 'node:util';
 import {pathToFileURL} from 'node:url';
-import {checkpointSources, checkpointInstruction, checkpointSummary, priorCheckpointRecords}
+import {earlierCheckpointSource, checkpointSources, checkpointInstruction, checkpointSummary, priorCheckpointRecords}
   from '../scripts/deepseek_runtime/thread-settings/checkpoint.mjs';
+import {priorBoundaries} from '../scripts/deepseek_runtime/thread-settings/checkpoint-boundaries.mjs';
 import {compactRepeatedObservations} from '../scripts/deepseek_runtime/thread-settings/checkpoint-observations.mjs';
 import {checkpointOriginal} from '../scripts/deepseek_runtime/thread-settings/checkpoint-original.mjs';
 import {formatCheckpointPassages, selectCheckpointPassages, readCheckpointSources}
@@ -258,7 +259,8 @@ export async function compareCases(cases, {generate, baselineInstruction, estima
           const blocks = [block(reply.text)];
           checkpoint = checkpointFrame(arm !== 'baseline'
             ? checkpointSummary(blocks, sources, priorCheckpointRecords(input, session, eligible),
-                {boundaries: arm !== 'candidate-no-boundaries'}) : blocks);
+                {boundaries: arm !== 'candidate-no-boundaries', inheritedBoundaries: priorBoundaries(input, session, eligible),
+                  earlierSource: id => earlierCheckpointSource(session, eligible, id)}) : blocks);
           if (estimate(checkpoint) > budget) throw Error('serialized checkpoint exceeds the common budget');
         } catch (e) { error = e.message; }
         record({phase: 'compact', case: fixture.id, round: i + 1, arm, original_chunk_sha256: digest(chunk), masked_observations: omitted,
