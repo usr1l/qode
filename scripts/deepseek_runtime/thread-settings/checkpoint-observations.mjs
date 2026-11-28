@@ -165,7 +165,7 @@ export function activeObservations(session, upcomingUser = false) {
   });
   const cache = upcomingUser ? upcomingViews : activeViews;
   const cached = cache.get(session);
-  if (cached?.last === last && cached.generation === generation) return cached.observations;
+  if (cached && cached.last === last && cached.generation === generation) return cached.observations;
   const observations = new Map();
   compactRepeatedObservations(session.deriveMessages(), session, observations, upcomingUser);
   cache.set(session, {last, generation, observations});
