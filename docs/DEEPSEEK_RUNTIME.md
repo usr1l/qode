@@ -299,8 +299,17 @@ can stop naturally sooner, and reasoning shares the output allowance.
 For the loaded model key `qwen3.8-9b-distill`, ordinary terminal and Standard
 web conversations use a checkpoint instruction that asks for the active goal,
 constraints, decisions, reasons, corrections and unresolved work. The appended
-instruction includes source IDs for the selected public messages. Qode accepts
-an exact record only when its quoted text occurs in an eligible original.
+instruction includes source IDs and physical line counts for the selected public
+messages. Distill can select up to eight records before writing its narrative.
+`KEEP msg:8` selects a short original. `KEEP msg:8 LINES 2-4` selects one
+contiguous passage of up to 640 UTF-16 units within a public text block.
+Line numbers start at one and include tool wrappers. A selector can add
+`replaces msg:3` with an optional earlier line range. Qode can resolve that
+predecessor from a unique verified record, a selected original or a reachable
+compacted original. For multiple earlier fields the selector can specify the
+range. The original `EVIDENCE` quotation syntax also works for a substring
+within a long line. Qode accepts an exact record only when its quoted text
+occurs in an eligible original.
 Records carry the speaker or tool role. A successful native file read can also
 supply its linked path and line range. A correction can cite the exact earlier
 statement. Verification covers the wording and provenance. Choosing the right

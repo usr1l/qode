@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {checkpointInstruction, checkpointReadHint, checkpointSources, checkpointSummary, priorCheckpointRecords} from '../scripts/deepseek_runtime/thread-settings/checkpoint.mjs';
+import {checkpointInstruction, checkpointReadHint, checkpointSources, checkpointSummary, earlierCheckpointSource, priorCheckpointRecords} from '../scripts/deepseek_runtime/thread-settings/checkpoint.mjs';
 
 const block = text => ({type: 'text', text});
 const user = text => ({role: 'user', source: {kind: 'user'}, content: [block(text)]});
@@ -161,3 +161,61 @@ const ambiguousPrior = priorCheckpointRecords([frame(twoFields)], earlierSession
 assert.ok(!records(checkpointSummary(update,[{id:'msg:1',message:change}],ambiguousPrior)).at(-1).replaces);
 const offBranch = priorCheckpointRecords([frame(initial)],earlierSession,new Set());
 assert.ok(!records(checkpointSummary(update,[{id:'msg:1',message:change}],offBranch)).at(-1).replaces);
+
+// KEEP chooses records before narration. Only the host supplies the quote.
+const keep = (text, rows = sources, inherited = [], options) =>
+  checkpointSummary([block(text)], rows, inherited, options);
+assert.match(instruction, /First select the original sources/);
+assert.match(instruction, /Output the KEEP selection lines first/);
+const kept = keep('KEEP msg:2 LINES 1-2\n- KEEP msg:1 replaces msg:0\nKeep planning.');
+assert.deepEqual(records(kept), [
+  {id:'msg:0', role:'user', quote: original.content[0].text},
+  {id:'msg:1', role:'user', quote: corrected.content[0].text, replaces:'msg:0', previousQuote:original.content[0].text},
+  {id:'msg:2', role:'tool', quote:report.content[0].text, lines:[1,2]},
+]);
+assert(!kept[0].text.includes('KEEP'));
+assert.deepEqual(records(keep('KEEP msg:2 LINES 2-2',clockSources))[0],
+  {id:'msg:2',role:'tool',quote:'UTC 22:51Z | elapsed 00:14',lines:[2,2],recordedAtUtc:clockRecord.recordedAtUtc});
+assert.deepEqual(records(keep('KEEP msg:1',withLocator))[0].locator, locator);
+assert.equal(records(keep('KEEP msg:12',[{id:'msg:12',message:failed}]))[0].isError,true);
+// Ordinary prose citations never select records, even when the ID is valid.
+assert.equal(keep('Consider msg:1. No source selection.').length,1);
+for (const line of ['KEEP msg:9','KEEP msg:02','KEEP msg:2 LINES 0-2','KEEP msg:2 LINES 2-1',
+    'KEEP msg:2 LINES 1-3','KEEP msg:2 LINES 1-1 forged words','KEEP msg:4','KEEP msg:5']) {
+  assert.throws(()=>keep(line),/No checkpoint/);
+}
+const huge = 'x'.repeat(641);
+const multiple = user('first\r\nsecond\r\nthird');
+multiple.content.push({type:'thinking',thinking:'secret'}, block(huge+'\nlast'));
+const multi = [{id:'msg:0',message:multiple}];
+assert.deepEqual(records(keep('KEEP msg:0 LINES 1-2',multi))[0],
+  {id:'msg:0',role:'user',quote:'first\r\nsecond',lines:[1,2]});
+assert.equal(records(keep('KEEP msg:0 LINES 5-5',multi))[0].quote,'last');
+for (const line of ['KEEP msg:0','KEEP msg:0 LINES 3-4','KEEP msg:0 LINES 4-4','KEEP msg:0 LINES 2-40000000000000000000'])
+  assert.throws(()=>keep(line,multi),/No checkpoint/);
+assert.throws(()=>keep('KEEP msg:0',[{id:'msg:0',message:user(huge)}]),/No checkpoint/);
+const lots = Array.from({length:10},(_,i)=>({id:'msg:'+i,message:user('A source '+i)}));
+const many = keep(['KEEP msg:0','KEEP msg:0',...lots.map(s=>'KEEP '+s.id)].join('\n'),lots);
+assert.equal(records(many).length,8);
+
+// A compacted source omitted from the ledger can still supply an explicit old
+// field. Source eligibility and the active native projection apply at lookup.
+const earlierId = id => earlierCheckpointSource(session,new Set([0,3,5]),id);
+assert.equal(earlierId('msg:0').message,original);
+for (const id of ['msg:03','msg:3','msg:5','msg:1','msg:99']) assert.equal(earlierId(id),undefined);
+const later = [{id:'msg:1',message:change}];
+const current = keep('KEEP msg:1 replaces msg:0',later,[],{earlierSource:earlierId});
+assert.equal(records(current).at(-1).previousQuote,original.content[0].text);
+assert.equal(records(current)[0].id,'msg:0');
+assert.throws(()=>keep('KEEP msg:0',later,[],{earlierSource:earlierId}),/No checkpoint/);
+const threeCarries = [1,2,3].reduce(summary=>keep('Continue.',[],
+  priorCheckpointRecords([frame(summary)],session,new Set([0,1]))),kept);
+assert.equal(records(threeCarries).at(-1).previousQuote,original.content[0].text);
+assert.equal(records(keep('KEEP msg:1 replaces msg:0',later,verifiedPlan)).at(-1).previousQuote,verifiedPlan[0].quote);
+assert(!records(keep('KEEP msg:1 replaces msg:0',later,ambiguousPrior)).at(-1).replaces);
+assert(!records(keep('KEEP msg:1 replaces msg:0',later,offBranch)).at(-1).replaces);
+const withOldLines=keep('KEEP msg:1 replaces msg:0 LINES 1-1',later,[],{earlierSource:earlierId});
+assert.deepEqual(records(withOldLines)[0].lines,[1,1]);
+const priorWithLines=priorCheckpointRecords([frame(withOldLines)],session,new Set([0]));
+assert.equal(records(keep('KEEP msg:1 replaces msg:0 LINES 1-1',later,priorWithLines)).at(-1).previousQuote,original.content[0].text);
+assert(!records(keep('KEEP msg:1 replaces msg:2',later,[],{earlierSource(){assert.fail('forward ID');}}))[0].replaces);
