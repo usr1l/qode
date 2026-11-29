@@ -4,7 +4,7 @@ Updated 2026-11-29. Verify Git and live service state before relying on observat
 
 ## Distill checkpoint evidence follow-up, November 29
 
-When capacity permits, the Distill checkpoint retains a short original request that opened the span and short file readings with validated native locators. Selected records, correction chains and decision reasons take precedence. A continuation hint uses spare space after the evidence fits. On the eight previous regression questions the candidate answered six completely (29/31 fields). It answered all four independently written transfer questions completely (15/15 fields), compared with three for the previous production policy on the same physical instance. [Evaluation record](benchmarks/checkpoint-retention.md#verified-measurements)
+When capacity permits, the Distill checkpoint retains a short original request that opened the span and short file readings with validated native locators. Selected records, correction chains and decision reasons take precedence. A continuation hint uses spare space after the evidence fits. On the eight previous regression questions revised guidance distinguishing source evidence from assistant interpretation answered seven completely (30/31 fields). It answered all four independently written transfer questions completely (15/15 fields), compared with three for the previous production policy on the same physical instance. [Evaluation record](benchmarks/checkpoint-retention.md#verified-measurements)
 
 ## Distill continuation verification, resumed November 29
 
