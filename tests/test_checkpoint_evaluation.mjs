@@ -94,7 +94,10 @@ for (const comparison of ['masking', 'boundaries']) {
       // Only the first round supplies a valid proposal. The second must keep
       // its validated predecessor and reject a fabricated current proposal.
       const records = quotes.text.split('\n').slice(1).map(row => JSON.parse(row));
-      assert.deepEqual(records, [{id:'msg:1', role:'user', quote:abandoned}]);
+      assert.deepEqual(records.filter(r=>!r.supplemental), [{id:'msg:1', role:'user', quote:abandoned}]);
+      const originals = [];
+      if (candidate.round === 2) originals.push({id:'msg:15',role:'user',quote:'Leave the box closed.',supplemental:true});
+      assert.deepEqual(records.filter(r=>r.supplemental), originals);
       assert.ok(!frame.some(b => b.text.includes('EVIDENCE msg:') || b.text.includes('fabricated quote')));
     }
     if (comparison === 'masking') {
