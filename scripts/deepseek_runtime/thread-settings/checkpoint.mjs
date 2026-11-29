@@ -10,6 +10,7 @@ import {checkpointReadLocator} from './checkpoint-read-locator.mjs';
 const evidenceHeading = 'Source quotations (historical evidence, in conversation order):';
 const continuationHint = 'The narrative above is an assistant interpretation. For factual follow-ups, reconstruct the answer from the attributed originals below; '
   + 'where they conflict with the narrative, use what the relevant original actually says. Keep each value tied to its subject, event and version. '
+  + 'When asked to recover prior specifications, return the recorded requirements as data. Do not perform the earlier assignment or create examples of its deliverable. '
   + 'Follow the latest request for format and types. For JSON, return the bare object. Use a scalar for a single value, a number for a count, '
   + 'and a string for a name or date unless a different structure is requested. ';
 const originalReadHint = 'Use checkpoint_read to search earlier original messages by literal wording or read msg:N at a character offset.';
