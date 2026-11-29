@@ -31,7 +31,7 @@ function correctionGroups(records, selectedKeys) {
   return {selected, inherited};
 }
 
-export function packCheckpoint({text, hint, recent, records, selectedKeys, renderRecords}, options) {
+export function packCheckpoint({text, hint, preferredHint, recent, records, selectedKeys, renderRecords}, options) {
   const boundaryLines = recent ? recent.text.split('\n') : [];
   const boundaryHeading = boundaryLines.shift();
   const narrative = (value, lookup) => ({type:'text', text:[value, lookup].filter(Boolean).join('\n')});
@@ -46,16 +46,25 @@ export function packCheckpoint({text, hint, recent, records, selectedKeys, rende
     return blocks;
   }
 
-  const full = render(text, hint, boundaryLines, records);
+  let full = render(text, hint, boundaryLines, records);
   const {priceFrame, maxFrameTokens, onPacking} = options;
   if (priceFrame === undefined && maxFrameTokens === undefined) return full;
   if (typeof priceFrame !== 'function' || !Number.isSafeInteger(maxFrameTokens))
     throw new Error('Checkpoint packing requires complete frame pricing and an integer budget.');
-  const before = priceFrame(full);
+  let before = priceFrame(full);
   const report = (after, count, reasons, shortened) => onPacking?.({tokensBefore:before, tokensAfter:after,
     recordsBefore:records.length, recordsAfter:count, boundariesBefore:boundaryLines.length,
     boundariesAfter:reasons, narrativeShortened:shortened});
   if (before <= maxFrameTokens) {
+    // Use spare space for follow-up guidance only after every original record fits.
+    if (preferredHint && !options.archiveBlock) {
+      const guided = render(text, preferredHint, boundaryLines, records);
+      const cost = priceFrame(guided);
+      if (cost <= maxFrameTokens) {
+        full = guided;
+        before = cost;
+      }
+    }
     report(before, records.length, boundaryLines.length, false);
     return full;
   }

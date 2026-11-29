@@ -10,7 +10,7 @@ import {checkpointReadLocator} from './checkpoint-read-locator.mjs';
 const evidenceHeading = 'Source quotations (historical evidence, in conversation order):';
 const continuationHint = 'For a follow-up, use the source quotations for exact values and distinguish what each value describes. '
   + 'Follow the latest request for format and value types. If only JSON is requested, return the bare object without Markdown. ';
-const originalReadHint = continuationHint + 'Use checkpoint_read to search earlier original messages by literal wording or read msg:N at a character offset.';
+const originalReadHint = 'Use checkpoint_read to search earlier original messages by literal wording or read msg:N at a character offset.';
 export const checkpointReadHint = originalReadHint + ' For an earlier decision or abandoned approach, search boundary by topic.';
 const maxPassageChars = 640;
 const maxSelectors = 8;
@@ -308,7 +308,8 @@ export function checkpointSummary(summary, sources, inherited = [], options = {}
   const retainedUserKeys = ordered.toReversed().filter(row => row.retention).slice(0,3)
     .map(row => recordKey(row.id,row.quote));
   const prioritized = new Set([...hostKeys, ...retainedUserKeys, ...selectedKeys]);
-  const packed = packCheckpoint({text, hint:boundaries ? checkpointReadHint : originalReadHint, recent,
+  const hint = boundaries ? checkpointReadHint : originalReadHint;
+  const packed = packCheckpoint({text, hint, preferredHint:continuationHint + hint, recent,
     records:ordered, selectedKeys:prioritized, renderRecords:recordsBlock}, options);
   if (options.onSelection) {
     const tail = packed.at(-1).text;
