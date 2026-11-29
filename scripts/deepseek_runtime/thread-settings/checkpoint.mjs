@@ -8,8 +8,10 @@ import {checkpointOriginalMessage, journalTime} from './checkpoint-original.mjs'
 import {checkpointReadLocator} from './checkpoint-read-locator.mjs';
 
 const evidenceHeading = 'Source quotations (historical evidence, in conversation order):';
-const continuationHint = 'For a follow-up, use the source quotations for exact values and distinguish what each value describes. '
-  + 'Follow the latest request for format and value types. If only JSON is requested, return the bare object without Markdown. ';
+const continuationHint = 'The narrative above is an assistant interpretation. For factual follow-ups, reconstruct the answer from the attributed originals below; '
+  + 'where they conflict with the narrative, use what the relevant original actually says. Keep each value tied to its subject, event and version. '
+  + 'Follow the latest request for format and types. For JSON, return the bare object. Use a scalar for a single value, a number for a count, '
+  + 'and a string for a name or date unless a different structure is requested. ';
 const originalReadHint = 'Use checkpoint_read to search earlier original messages by literal wording or read msg:N at a character offset.';
 export const checkpointReadHint = originalReadHint + ' For an earlier decision or abandoned approach, search boundary by topic.';
 const maxPassageChars = 640;
