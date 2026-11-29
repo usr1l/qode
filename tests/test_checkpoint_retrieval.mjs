@@ -27,6 +27,40 @@ assert.deepEqual(selectSchema('What was the garnet pressure? Return JSON with ms
 assert.deepEqual(lookup('What about the north buoy? Return JSON with timestamp and status.'), []);
 assert.deepEqual(lookup('What about the north buoy? Return JSON using rev B.'), [4]);
 
+// Low lexical overlap may still name one exact object in an explicit request to
+// consult originals. The procedural tail itself supplies no search terms here.
+const plaque = publicText(11, 'x '.repeat(400) + 'The lacquered brass plaque bears H-379.');
+const consult = 'Which registration number was engraved around the rim of the lacquered brass plaque? ' +
+  'Please consult the earlier notes. Give only the value.';
+const phraseLookup = (texts, q = consult) => selectCheckpointPassages(texts, q);
+const [literal] = phraseLookup([plaque,publicText(12,'A separate cabinet was inspected.')]);
+assert.equal(literal.seq,11);
+assert.ok(literal.start > 0 && literal.text.length <= 640);
+assert.equal(literal.text,plaque.text.slice(literal.start,literal.start+literal.text.length));
+assert.match(literal.text,/lacquered brass plaque bears H-379/);
+assert.deepEqual(phraseLookup([plaque],consult.split('?')[0]+'?'),[]);
+for (const extra of [
+  publicText(12, 'The lacquered brass plaque bears H-612.'),
+  publicText(12, 'Version 2 has moved the brass plaque to an outbuilding.'),
+  publicText(12, 'Correction to the plaque. Use H-612.'),
+  publicText(12, 'Correction: use H-612.'),
+  publicText(12, 'The instruction in msg:11 was revised today.'),
+  publicText(12, 'Before rebuilding the brass plaque was stored in a case.')
+]) assert.deepEqual(phraseLookup([plaque,extra]),[]);
+assert.deepEqual(phraseLookup([{...plaque,text:plaque.text+' The lacquered brass plaque bears H-612.'}]),[]);
+assert.deepEqual(phraseLookup([{...plaque,locator:{file_path:'log.txt'}},
+  {...publicText(13,'Completely different output.'),locator:{file_path:'log.txt'}}]),[]);
+assert.deepEqual(phraseLookup([publicText(13,'This contains the correct response format.')],
+  'Which missing detail was documented in the correct response format? Check the original messages.'),[]);
+assert.deepEqual(phraseLookup([plaque],consult+' Compare with the later one.'),[]);
+assert.deepEqual(phraseLookup([plaque],consult.replace('around the rim of','somewhere other than on')),[]);
+assert.deepEqual(phraseLookup([{...plaque,text:plaque.text+'z '.repeat(500)+'Correction: see revised label.'}]),[]);
+assert.deepEqual(phraseLookup([plaque],consult.replace('notes','notes except revision two')),[]);
+assert.deepEqual(phraseLookup([plaque],consult.replace('brass plaque','brass plaque-v1')),[]);
+assert.deepEqual(phraseLookup([plaque],consult.replace('Which registration','Do not consult earlier sources. Which registration')),[]);
+assert.deepEqual(phraseLookup([plaque],consult.replace('lacquered','v2.tsv lacquered')),[]);
+
+
 assert.deepEqual(selectCheckpointPassages([publicText(0, 'same topic ' + 'xyz '.repeat(380) + ' same topic')],
   'The same topic?'), []);
 const located = selectCheckpointPassages([publicText(3, 'filler '.repeat(250) + 'yellow capacitor 47 nF.')],
@@ -184,3 +218,23 @@ for (const query of ['status.log', 'status line']) {
   assert.doesNotMatch(second, /next_offset/);
   assert.match(readCheckpointSources(reopened,{query,offset:5}), /No further matching sources/);
 }
+
+
+// The same attachment hook enforces native active visibility, remaining budget,
+// verified replacement links and the public projection for phrase matches.
+const phraseSeq = original('user',plaque.text);
+const predecessor = original('user','An unrelated response was filed.');
+const prior = replace([phraseSeq,predecessor], phraseSeq, predecessor, 'phrase-lineage');
+const phraseFrame=events[prior].data;
+const phraseView={...session, surface:{nodes:[prior],replaceGeneration:1},deriveMessages:()=>[phraseFrame]};
+const phraseQuestion=[makeMessage({source:{kind:'user'},content:content(consult)})];
+const recallPhrase=(view,room=meter)=>addCheckpointRecall(view,phraseQuestion,room,settings,makeMessage);
+assert.equal(decode(recallPhrase(phraseView)[0].content[0].text).source,'msg:'+phraseSeq);
+assert.equal(recallPhrase(phraseView,{...meter,measure:()=>({totalTokens:26000})}),phraseQuestion);
+assert.equal(recallPhrase({...phraseView,surface:{nodes:[prior,phraseSeq],replaceGeneration:2}}),phraseQuestion);
+assert.equal(recallPhrase({...phraseView,deriveEventMessage:e=>e.seq===phraseSeq?
+  {...e.data,content:content('[redacted]')}:session.deriveEventMessage(e)}),phraseQuestion);
+phraseFrame.content=[...content('<compacted-summary>'),...content('Source quotations (historical evidence, in conversation order):\n'+
+  JSON.stringify({id:'msg:'+predecessor,role:'user',quote:'An unrelated response was filed.',replaces:'msg:'+phraseSeq})),
+  ...content('</compacted-summary>')];
+assert.equal(recallPhrase(phraseView),phraseQuestion);

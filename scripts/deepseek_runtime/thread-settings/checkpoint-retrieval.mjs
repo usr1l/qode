@@ -3,6 +3,7 @@
 import {activeObservations} from './checkpoint-observations.mjs';
 import {boundaryMarks, readBoundaries} from './checkpoint-boundaries.mjs';
 import {checkpointOriginal} from './checkpoint-original.mjs';
+import {originalPhrasePassage, requestedOriginalPhrase} from './checkpoint-original-phrase.mjs';
 import {priorCheckpointRecords} from './checkpoint.mjs';
 import {semanticCheckpointPassages} from './checkpoint-semantic.mjs';
 import {contextPolicy} from './lifecycle.mjs';
@@ -108,12 +109,15 @@ export function selectCheckpointPassages(originals, question) {
     return [...new Map(hits.filter(Boolean).map(hit => [hit.seq, hit])).values()];
   }
   if (query.length < 2) return [];
+  const phrase = requestedOriginalPhrase(question);
+  const phraseSources = [];
   let scanned = 0, best, bestScore = 0, ambiguous = false;
   for (const source of originals) {
     const {seq, text} = source;
     scanned += text.length;
     // Only declare a unique topical match when the full eligible corpus was compared.
     if (scanned > topicalSearchChars) return [];
+    if (phrase) phraseSources.push(source);
     for (const hit of windows(text, query)) {
       if (hit.score < 2 || hit.score * 2 < query.length) continue;
       if (hit.score > bestScore) {
@@ -124,7 +128,8 @@ export function selectCheckpointPassages(originals, question) {
           (best.seq !== seq || hit.start >= best.start + best.text.length)) ambiguous = true;
     }
   }
-  return best && !ambiguous ? [best] : [];
+  if (best) return ambiguous ? [] : [best];
+  return phrase ? originalPhrasePassage(phraseSources, phrase) : [];
 }
 
 export function formatCheckpointPassages(hits) {
@@ -238,6 +243,8 @@ export function addCheckpointRecall(session, messages, meter, settings, createUs
   const refs = messageReferences(question);
   const seqs = refs.length ? refs.filter(seq => compacted.has(seq)) : [...compacted, ...session.surface.nodes];
   const hits = selectCheckpointPassages(originalsAt(session, seqs), question);
+  if (hits[0]?.matchedOriginalPhrase && priorCheckpointRecords(session.deriveMessages(), session, compacted)
+    .some(record => record.replaces === 'msg:' + hits[0].seq)) return messages;
   const attach = matches => attachRecall(session, messages, meter, createUserMessage, last, remaining,
     matches.filter(hit => compacted.has(hit.seq)));
   if (hits.length || !embed) return attach(hits);
