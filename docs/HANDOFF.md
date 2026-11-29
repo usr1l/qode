@@ -2,6 +2,12 @@
 
 Updated 2026-11-29. Verify Git and live service state before relying on observations.
 
+## Distill continuation verification, resumed November 29
+
+On matched original turns and a common 1,536-token checkpoint ceiling, Qode's verified frames answered 5/8 withheld questions completely, native baseline 2/8 and Distill's raw text 3/8. The production frames retained all four inspected decision reasons through the third round. The raw frames lost all four. All three arms used unchanged Distill weights. The local `resumed-01/matched/checkpoints.md` under the November 29 output directory contains all 36 actual checkpoint texts. [Benchmark evidence](benchmarks/checkpoint-retention.md#verified-measurements)
+
+A native test caught premature availability of `checkpoint_read` within the current tool-only step. A separate automatic-pressure run exhausted its second summary allowance and dropped verified dates from the resulting archive checkpoint. The runtime now retains validated evidence that fits alongside the archive path and can attach a uniquely described original on an explicit history request. The local `resumed-01/checks/final-combined/report.md` records five installed headless checks, the Standard Chromium test and exact offline replay of the 36 frames and 48 answer requests from the matched trial.
+
 ## Distill compaction and evaluation, 2026-11-29
 
 Direct Distill headless and Standard web chats retain a rolling narrative, verified source quotations and native original-message references. The model can select a short source or a range of physical lines and identify the earlier passage that a correction replaces. The host can retain a bounded, attributed user requirement or explicit correction that the model missed. Earlier versions remain in the native journal. The host's packing step prices the complete replacement, including the archive hint when present, against the selected messages. The generation allowance still uses the space left in the logical window. [Record compiler](../scripts/deepseek_runtime/thread-settings/checkpoint.mjs) [Native pricing](../scripts/deepseek_runtime/thread-settings/checkpoint-frame.mjs)

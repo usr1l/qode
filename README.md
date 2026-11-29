@@ -322,11 +322,15 @@ correction. Distill can select a whole short original, specific lines or an
 exact quotation. Qode also preserves explicit user constraints and corrections
 that fit its source checks. The journal timestamp records when the conversation
 entry was written. Measurements retain the clock, units and qualifiers in the
-source text. The summary still uses the available chat context.
+source text. The summary still uses the available chat context. When a
+generation exhausts that allowance, Qode archives the originals and carries
+verified quotations and decision reasons that fit beside the archive locator.
 
 After reopening the conversation, a question mentioning a source such as
 `msg:17`, a filename or a distinctive topic can bring a short original passage
-into the reply context. The model can also use `checkpoint_read` to search the
+into the reply context. For an explicit request to check the original
+conversation, a uniquely described phrase can also identify the passage.
+The model can use `checkpoint_read` to search the
 conversation's compacted public text or page through a specific message. A
 literal search for a filename or wording returns up to three matching
 originals, oldest first. Repeat the same query with its returned
