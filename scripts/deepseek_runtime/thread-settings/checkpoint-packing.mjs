@@ -31,11 +31,11 @@ function correctionGroups(records, selectedKeys) {
   return {selected, inherited};
 }
 
-export function packCheckpoint({text, hint, recent, records, selectedKeys, renderRecords}, options) {
+export function packCheckpoint({text, hint, preferredHint, recent, records, spare = [], selectedKeys, renderRecords}, options) {
   const boundaryLines = recent ? recent.text.split('\n') : [];
   const boundaryHeading = boundaryLines.shift();
   const narrative = (value, lookup) => ({type:'text', text:[value, lookup].filter(Boolean).join('\n')});
-  const positions = new Map(records.map((row, i) => [row, i]));
+  const positions = new Map([...records, ...spare].map(row => [row, Number(row.id.slice(4))]));
   function render(value, lookup, reasons, rows) {
     // The recovery writer has already included the archive path and lookup hint.
     // This block must survive even when every optional quotation is omitted.
@@ -46,16 +46,38 @@ export function packCheckpoint({text, hint, recent, records, selectedKeys, rende
     return blocks;
   }
 
-  const full = render(text, hint, boundaryLines, records);
+  let full = render(text, hint, boundaryLines, records);
   const {priceFrame, maxFrameTokens, onPacking} = options;
   if (priceFrame === undefined && maxFrameTokens === undefined) return full;
   if (typeof priceFrame !== 'function' || !Number.isSafeInteger(maxFrameTokens))
     throw new Error('Checkpoint packing requires complete frame pricing and an integer budget.');
-  const before = priceFrame(full);
+  let before = priceFrame(full);
   const report = (after, count, reasons, shortened) => onPacking?.({tokensBefore:before, tokensAfter:after,
     recordsBefore:records.length, recordsAfter:count, boundariesBefore:boundaryLines.length,
     boundariesAfter:reasons, narrativeShortened:shortened});
   if (before <= maxFrameTokens) {
+    // Additional originals are expendable. Never displace a selected quotation,
+    // a decision, a correction chain or the narrative to retain them.
+    let admitted = records;
+    for (const row of spare) {
+      const next = [...admitted, row].sort((a,b) => Number(a.id.slice(4)) - Number(b.id.slice(4)));
+      const blocks = render(text, hint, boundaryLines, next);
+      const cost = priceFrame(blocks);
+      if (cost <= maxFrameTokens) {
+        admitted = next;
+        full = blocks;
+        before = cost;
+      }
+    }
+    // Use remaining space for follow-up guidance only after original evidence.
+    if (preferredHint && !options.archiveBlock) {
+      const guided = render(text, preferredHint, boundaryLines, admitted);
+      const cost = priceFrame(guided);
+      if (cost <= maxFrameTokens) {
+        full = guided;
+        before = cost;
+      }
+    }
     report(before, records.length, boundaryLines.length, false);
     return full;
   }

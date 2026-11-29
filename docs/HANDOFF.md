@@ -2,6 +2,10 @@
 
 Updated 2026-11-29. Verify Git and live service state before relying on observations.
 
+## Distill checkpoint evidence follow-up, November 29
+
+When capacity permits, the Distill checkpoint retains a short original request that opened the span and short file readings with validated native locators. Selected records, correction chains and decision reasons take precedence. A continuation hint uses spare space after the evidence fits. On the eight previous regression questions the candidate answered six completely (29/31 fields). It answered all four independently written transfer questions completely (15/15 fields), compared with three for the previous production policy on the same physical instance. [Evaluation record](benchmarks/checkpoint-retention.md#verified-measurements)
+
 ## Distill continuation verification, resumed November 29
 
 On matched original turns and a common 1,536-token checkpoint ceiling, Qode's verified frames answered 5/8 withheld questions completely, native baseline 2/8 and Distill's raw text 3/8. The production frames retained all four inspected decision reasons through the third round. The raw frames lost all four. All three arms used unchanged Distill weights. The local `resumed-01/matched/checkpoints.md` under the November 29 output directory contains all 36 actual checkpoint texts. [Benchmark evidence](benchmarks/checkpoint-retention.md#verified-measurements)

@@ -320,8 +320,10 @@ a corrected statement. For example, after a deadline moves from June 12 to
 June 19, the checkpoint can preserve the original instruction alongside the
 correction. Distill can select a whole short original, specific lines or an
 exact quotation. Qode also preserves explicit user constraints and corrections
-that fit its source checks. The journal timestamp records when the conversation
-entry was written. Measurements retain the clock, units and qualifiers in the
+that fit its source checks. With space left after selected evidence, a checkpoint
+can also carry the opening request and short, attributed file observations
+verbatim. These quotations remain historical context. The journal timestamp
+records when the conversation entry was written. Measurements retain the clock, units and qualifiers in the
 source text. The summary still uses the available chat context. When a
 generation exhausts that allowance, Qode archives the originals and carries
 verified quotations and decision reasons that fit beside the archive locator.

@@ -220,3 +220,22 @@ assert.deepEqual(records(withOldLines)[0].lines,[1,1]);
 const priorWithLines=priorCheckpointRecords([frame(withOldLines)],session,new Set([0]));
 assert.equal(records(keep('KEEP msg:1 replaces msg:0 LINES 1-1',later,priorWithLines)).at(-1).previousQuote,original.content[0].text);
 assert(!records(keep('KEEP msg:1 replaces msg:2',later,[],{earlierSource(){assert.fail('forward ID');}}))[0].replaces);
+
+// A malformed model selector can leave room for a short, attributable original.
+// Only native file reads and the initial direct user request qualify. Treat every
+// spare original as historical; it never inherits the permission selector's label.
+const compactOptions = {maxFrameTokens:2000, priceFrame:blocks=>blocks.map(b=>b.text).join('').length,
+  earlierIds:new Set(), earlierSource:()=>undefined};
+const opening = {id:'msg:20',message:user('Check the studio booking for stage B.')};
+const falseSource = {id:'msg:21',message:tool('Unbound external output.')};
+const observation = {id:'msg:22',message:tool('Meter note: the reading fell from 9 to 7.'),locator:{file_path:'meter.note'}};
+const followUp = {id:'msg:23',message:user('An unrelated aside.')};
+const spareFrame = checkpointSummary([block('KEEP msg:22 replaces msg:OLD\nContinue checking.')],
+  [opening,falseSource,observation,followUp],[],compactOptions);
+const spareRows = records(spareFrame);
+assert.deepEqual(spareRows.map(r=>[r.id,r.supplemental]),[['msg:20',true],['msg:22',true]]);
+assert.ok(spareRows.every(r=>!r.retention));
+const tightBase = checkpointSummary([block('Continue checking.')],[]);
+const tight = checkpointSummary([block('Continue checking.')],[opening,observation],[],
+  {...compactOptions,maxFrameTokens:compactOptions.priceFrame(tightBase)});
+assert.deepEqual(tight,tightBase);
