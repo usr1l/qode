@@ -50,7 +50,10 @@ class DistillContinuationTests(unittest.TestCase):
         self.assertEqual(f.run_turn(original), 0)
         tool_results = [m['content'] for m in f.requests[-1]['messages'] if m['role'] == 'tool']
         self.assertEqual(sum('Inventory row' in text for text in tool_results), 2)
-        self.assertNotIn('checkpoint_read', [t['function']['name'] for t in f.requests[-1]['tools']])
+        # Assembly also runs between tool calls. The two reads are current-turn
+        # witnesses until a new user message arrives.
+        for request in f.requests:
+            self.assertNotIn('checkpoint_read', [t['function']['name'] for t in request['tools']])
         session, = f.session_ids()
         source_ids = []
 

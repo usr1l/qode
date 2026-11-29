@@ -131,13 +131,20 @@ export async function apply(ctx, config = {}) {
       return {...result, matches: found.matches,
         message: found.groups.length ? result.message : 'Already available in the current request. Native permissions still apply.'};
     }});
+  // DSH claims incoming messages before assembling each step, including steps
+  // that only continue a tool call. Age observations only for a real user input.
+  const incomingUsers = new WeakSet();
+  ctx.on('agent/inbox/claimed', ({agent, message}) => {
+    if (message.source?.kind === 'user') incomingUsers.add(agent);
+  });
   ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
-    const collected = await next();
     const agent = context.agent;
+    const incomingUser = incomingUsers.delete(agent);
+    const collected = await next();
     // PTC exposes a transport instead of direct tools. Other presets can supply
     // complete prompts and alternate dispatchers; leave their composition intact.
     const supported = collected.variables.provider === 'qode-local' && directChat(ctx, agent, collected.tools);
-    const assembly = await withCheckpointRead(collected, agent, supported);
+    const assembly = await withCheckpointRead(collected, agent, supported, incomingUser);
     if (!supported) return fullCatalog(assembly, agent);
     // Preserve an existing custom tool with the same name instead of shadowing it.
     if (!registrations.has(agent) && assembly.tools.some(tool => ownedNames.has(tool.name))) return assembly;

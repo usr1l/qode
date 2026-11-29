@@ -33,11 +33,9 @@ export function checkpointReadCatalog(ctx, defineTool) {
       return readCheckpointSources(agent.session, args);
     }});
 
-  return async (assembly, agent, supported) => {
+  return async (assembly, agent, supported, incomingUser) => {
     const dispose = registrations.get(agent);
-    // DSH assembles tools before appending the pending user message. Exact
-    // lookup at execution time still requires a genuinely aged observation.
-    if (!supported || (!hasCheckpoint(agent.session) && !visibleBoundary(agent.session) && !activeObservations(agent.session, true).size)
+    if (!supported || (!hasCheckpoint(agent.session) && !visibleBoundary(agent.session) && !activeObservations(agent.session, incomingUser).size)
         || !usesDistillCheckpoints((await ctx.qodeSharedModel.refresh()).model)) {
       if (!dispose) return assembly;
       dispose();
