@@ -62,3 +62,23 @@ assert(narrativePacked.some(b=>b.text.includes('delay opening until')));
 assert(narrativePacked[0].text.startsWith(goal+'\n'));
 assert.throws(()=>ask(goal,[],[],bounded(80)), /No room for checkpoint framing/);
 assert.throws(()=>ask(goal,[],[],{priceFrame:estimate}), /integer budget/);
+
+// Keep the recovery writer's full source locator even when optional records stop fitting.
+// Partial model text or selectors cannot contribute anything to an archive-only checkpoint.
+const archiveBlock = block('Source-backed checkpoint. Read /private/idx/checkpoint-sources.jsonl. Use checkpoint_read.');
+const packArchive = (sources, inherited, budget) => checkpointSummary([block('UNFINISHED proposal.\nKEEP msg:5')], sources,
+  inherited, {archiveBlock, ...bounded(budget)});
+const baseBudget = estimate([archiveBlock]);
+assert.deepEqual(packArchive([other], [], baseBudget),[archiveBlock]);
+assert.deepEqual(packArchive([], prior, baseBudget),[archiveBlock]);
+assert.throws(() => packArchive([], prior, baseBudget - 1), /No room for checkpoint framing/);
+const correction = prior.filter(r => r.id !== 'msg:0');
+const roomyArchive = packArchive([other], correction, 4000);
+assert.equal(roomyArchive[0],archiveBlock);
+assert.deepEqual(ids(roomyArchive),correction);
+assert.ok(roomyArchive.every(b => !b.text.includes('UNFINISHED') && !b.text.includes('msg:5')));
+assert.deepEqual(packArchive([], correction, estimate(roomyArchive)-1),[archiveBlock]);
+const archiveReason = source(18,'We abandoned the route because the bridge closed.');
+const markedArchive = packArchive([archiveReason],[],4000);
+assert.ok(markedArchive.some(b => b.text.includes('msg:18') && b.text.includes('the bridge closed')));
+assert.deepEqual(packArchive([archiveReason],[],baseBudget),[archiveBlock]);

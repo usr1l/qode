@@ -37,7 +37,9 @@ export function packCheckpoint({text, hint, recent, records, selectedKeys, rende
   const narrative = (value, lookup) => ({type:'text', text:[value, lookup].filter(Boolean).join('\n')});
   const positions = new Map(records.map((row, i) => [row, i]));
   function render(value, lookup, reasons, rows) {
-    const blocks = [narrative(value, lookup)];
+    // The recovery writer has already included the archive path and lookup hint.
+    // This block must survive even when every optional quotation is omitted.
+    const blocks = [options.archiveBlock ?? narrative(value, lookup)];
     if (reasons.length) blocks.push({type:'text', text:[boundaryHeading, ...reasons].join('\n')});
     if (rows.length) blocks.push(renderRecords(rows === records ? records :
       rows.toSorted((a,b) => positions.get(a) - positions.get(b))));

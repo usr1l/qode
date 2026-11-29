@@ -184,12 +184,26 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
       operation.sources = checkpointSources(agent.session, input.messages);
       generationInput = {...input, messages: compactRepeatedObservations(input.messages, agent.session)};
     }
+    const price = blocks => view.ctx.tokenMeter.estimateMessage({role: 'user', content: completeNativeFrame(blocks)});
+    const compile = (summary, prefix, archiveBlock) => checkpointSummary(summary, operation.sources, inherited, {
+      ...(operation.shadowedTokens === undefined ? {} : {
+        maxFrameTokens: operation.shadowedTokens - 1,
+        priceFrame: blocks => price([...prefix, ...blocks]),
+      }),
+      archiveBlock, inheritedBoundaries: priorBoundaries(input.messages, agent.session, eligible),
+      earlierIds: eligible, earlierSource: id => earlierCheckpointSource(agent.session, eligible, id),
+    });
     const archive = async () => {
       archiveAttempted = true;
       const result = await recoveryCheckpoint(input, agent, route, maintenance, signal);
-      // The recovery must still shrink if the inherited ledger itself is too
-      // large. Its prior frames are among the archived originals.
-      if (settings.distill_checkpoints) result.summary[0].text += '\n' + checkpointReadHint;
+      if (settings.distill_checkpoints) {
+        const base = result.summary[0];
+        base.text += '\n' + checkpointReadHint;
+        // A failed generation supplies no trustworthy narrative or selections. Revalidate
+        // evidence against the journal, and pack it beside the required archive locator.
+        if (operation.shadowedTokens !== undefined && price([base]) < operation.shadowedTokens)
+          result.summary = compile([], [], base);
+      }
       return result;
     };
     try {
@@ -199,15 +213,7 @@ export function configureSummarizer(view, engine, settings, route, maintenance) 
       // stable directory from private storage before native sizing and commit.
       const location = await maintenance.archiveLocation(agent.session.id);
       const archivePrefix = location ? [{type: 'text', text: archiveHint(location)}] : [];
-      const pricing = operation.shadowedTokens === undefined ? {} : {
-        maxFrameTokens: operation.shadowedTokens - 1,
-        priceFrame: blocks => view.ctx.tokenMeter.estimateMessage({role: 'user',
-          content: completeNativeFrame([...archivePrefix, ...blocks])}),
-      };
-      const summary = operation.sources ? checkpointSummary(result.summary, operation.sources, inherited, {
-        ...pricing, inheritedBoundaries: priorBoundaries(input.messages, agent.session, eligible),
-        earlierIds: eligible, earlierSource: id => earlierCheckpointSource(agent.session, eligible, id),
-      }) : [...result.summary];
+      const summary = operation.sources ? compile(result.summary, archivePrefix) : result.summary;
       // Keep the exact record block next to the closing tag, as priced above.
       return {...result, summary: operation.sources ? [...archivePrefix, ...summary] : [...summary, ...archivePrefix],
         maxTokens: operation.maximum};

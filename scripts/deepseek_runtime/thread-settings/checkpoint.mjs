@@ -195,7 +195,7 @@ export function checkpointSummary(summary, sources, inherited = [], options = {}
   const narrative = [];
   let selectedEvidence = false;
   const selections = new Set();
-  for (const block of summary) {
+  for (const block of options.archiveBlock ? [] : summary) {
     for (const line of block.text.split('\n')) {
       const directive = line.trim().replace(/^[-*]\s+/, '');
       if (!/^(?:KEEP|EVIDENCE)(?:\s|$)/.test(directive)) {
@@ -249,7 +249,7 @@ export function checkpointSummary(summary, sources, inherited = [], options = {}
     }
   }
   const text = narrative.join('\n').trim();
-  if (!text && !selectedEvidence)
+  if (!text && !selectedEvidence && !options.archiveBlock)
     throw Object.assign(new Error('No checkpoint narrative or supported quotations.'), {code: 'EMPTY_RESPONSE'});
   const {rows:suggestions, released} = userRecordSuggestions(byId, {...options,
     unknownHistory: inherited.length > 0 && options.earlierIds === undefined});

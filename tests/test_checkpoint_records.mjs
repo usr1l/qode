@@ -116,7 +116,8 @@ assert.equal(maintenanceRequest.maxTokens, 16000 - 30 - maintenanceRequest.messa
 assert.equal(files.length, 1);
 assert.match(files[0], /Source quotations/);
 assert.match(fallback.summary[0].text, /checkpoint_read/);
-assert.ok(!fallback.summary[0].text.includes('Source quotations'));
+assert.equal(fallback.summary.length, 1); // No trustworthy route pricing in this fixture.
+assert.equal(fallback.llmStreamCall, undefined);
 
 const archivalRows = files[0].trim().split('\n').map(JSON.parse);
 function restoredSource(n) {
