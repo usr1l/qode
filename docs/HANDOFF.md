@@ -1,5 +1,40 @@
 # Qode: current handoff
 
+## Programming tutor line actions, 2026-11-21
+
+A later hint trial compared nine matched Python cursor prompts on 9B Distill. Fully correct clues rose from five to seven and median time rose from 12.8 to 17.4 seconds. Four additional hints passed. Two misses concerned nested brackets and a binary search clue withheld for containing code. Both passed fresh, separately scored checks through the installed CLI. The shared tutor now uses branch facts derived from the supplied Python and shows the verbal hint after filtering out any private draft. Two generated screenshot fixtures exposed OCR errors. A split assignment now prompts for the two lines around the cursor. In two same-chat retests after pasting the requested lines, one hint was correct and one was withheld.
+
+The installed CLI and web composer expose next-line hints and single-line reveals. A turn uses the latest learner snippet and visible reveals from native history to establish the cursor. The native stream filter buffers the response before display and transcript storage. In a serial 9B Distill trial on Two Sum, Valid Parentheses and Binary Search, all six revealed lines passed 20 sandboxed input checks with the supplied scaffolding. Of three hints, one was accurate, one omitted part of the required result and one reversed a stack operation. See [the tutor guide](PROGRAMMING_TUTOR.md) for usage.
+
+## Programming tutor repairs, 2026-11-21
+
+The installed `qode-check-contract` resolves to the programming tutor worktree. Its optional `--repair-prompt` uses one sandbox-reproduced failure and preserves the grading CLI exit status. The contract checker now identifies candidate runtime exceptions by type and source line, and can show normalized values for unordered outputs, reachable linked-list values and invalid character orders. It verifies import-only repairs separately. The frozen development tests and original benchmark ledger retain their identities. See [the tutor guide](PROGRAMMING_TUTOR.md) for commands.
+
+The 9B Distill recovery study regraded selected submissions for all 150 problems. They passed 1,240 original checks and 422 withheld checks on the 25 original misses. Distill passed 101 on first submission and 125 after the original retry. Guided attempts recovered 24 more as generated. Palindrome Partitioning passed with one verified addition, `from typing import List`. The final profile used 65,536 context tokens, 40% GPU offload, two slots and one active benchmark request. The study records code correctness separately from explanation quality.
+
+## Programming tutor, 2026-11-20
+
+The tutor skill, local screenshot command, independent Python checker, and
+150-problem evaluation live in the programming tutor worktree. See
+[PROGRAMMING_TUTOR.md](PROGRAMMING_TUTOR.md) for usage and reproduction.
+The one-shot `qode tutor --hint --fast` flag enables a tool-free native turn
+with the bundled or installed tutor skill supplied up front. In the matched
+12K 27B LRU hint trial, this policy met three of three rubric criteria and
+finished in 30.75 seconds. The ordinary arm met two and finished in 53.25 seconds.
+Ordinary tutor questions now default to full teaching, and `--answer` selects
+code or a direct conceptual result. Both retain the configured output allowance
+and temperature. Answer-only disables extended reasoning when supported. The installed
+`qode tutor --hint` and compatibility `qode tutor --solve` commands use per-chat
+ceilings of 192 and 768 output tokens with capability-aware reasoning settings. Controlled native requests verified the
+short-hint and worked-solution paths without changing saved model profiles.
+Model comparisons use private output directories, serial leases and restoration.
+The feature benchmark can optionally send one sandbox-reproduced input or stateful operation prefix after a failed contract check. The standalone contract checker also exposes this evidence without model inference.
+The versioned benchmark previews and runs the three installed tutor modes. Per-attempt receipts record committed answer latency and native total time. Hints await manual review.
+The November 20 four-model run is in progress. Published references with
+online-judge adapters and Codex-authored candidates each passed the same 1,240
+finite checks. The unmodified Q6 Two Sum pilot passed 24 independent checks
+and took 28 minutes 29 seconds. Its own tests and timing claims needed corrections.
+
 Updated 2026-11-18. Verify Git and live service state before relying on observations.
 
 ## Chat duration display, 2026-11-18

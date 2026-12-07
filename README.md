@@ -10,6 +10,35 @@ the background. `qode web` opens that same server. `qode chat "task"` runs a one
 Both interfaces use the same DeepSeek runtime and Qode model services. No
 DeepSeek account or hosted model is needed for Qode's configured local provider.
 
+## Programming tutor
+
+With the [programming-tutor skill](skills/programming-tutor/SKILL.md) installed,
+use the same tutor with the model you select in Qode. An exercise gets a worked
+solution, a line-by-line explanation, a trace, and time and space costs. Use
+`--answer` for the result alone or `--hint` for one clue.
+
+```bash
+qode tutor --hint "I keep trying every pair for Two Sum. What should I notice?"
+qode tutor "Teach me Two Sum in Python."
+qode tutor --answer "Implement Two Sum in Python."
+qode tutor "My loop calls list.pop(0) n times. Explain the cost and a better approach."
+qode tutor --image ./problem.png "Trace my code on the second example."
+```
+
+To debug a known Python exercise, run `qode-check-contract --contract-case 138 --candidate ./solution.py --repair-prompt`. Its JSON contains the check result and, for a reproduced failure, a request you can give the tutor. When a missing standard-library import is the only change needed, `standard_import_repair` contains the corrected source and its separate passing grade.
+
+In the web composer, type `/next-line` and choose **Next line hint** or **Next line** under Programming Tutor. In an interactive `qode tutor` chat, use `/next-line-hint` for a clue about your next line and `/next-line` to reveal that line. Paste your partial code or attach a screenshot so the tutor can identify your cursor. For a clue about the overall approach, use `/hint` in the tutor chat.
+
+Start `qode tutor --hint` without a question to work through an exercise over
+several turns. Ask for another hint or the full explanation in the same chat.
+Use `/hint --fast` for one short hint at reduced reasoning effort.
+For a single question, `qode tutor --hint --fast "What changes when I read a key?"`
+supplies the tutor skill up front and requests one tool-free hint.
+
+The screenshot command extracts text locally so text-only models can use it.
+For a model with vision, attach the original image in `qode web` to preserve
+the layout. To compare full lessons, answers and hints on the same problems with a selected local model, use the [installation and evaluation guide](docs/PROGRAMMING_TUTOR.md). The same guide shows how to reproduce a failing example from the frozen Python contracts.
+
 ## Requirements
 
 - Linux Bash, Python 3.10+ with pip for setup, Linux Node 22.19+ and npm, including inside WSL2.
