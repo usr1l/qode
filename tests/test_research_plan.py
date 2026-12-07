@@ -40,6 +40,25 @@ class ResearchPlanTests(unittest.TestCase):
         plans = [row['research_plan'] for row in fixture.events if 'research_plan' in row]
         self.assertEqual(plans[-1]['items'], [item])
 
+    def test_plan_verifies_each_supplied_original_against_its_own_url(self):
+        fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        first, second = 'https://example.test/thermal/january', 'https://example.test/thermal/february'
+        quote = 'February temperatures reached 18 degrees at the south station.'
+        item = {'id': 'winter', 'question': 'What was the February temperature?', 'status': 'supported'}
+        fixture.responses = [[(PLAN, {'items': [{**item, 'evidence': {'quote': quote, 'url': url}}]})]
+                             for url in (first, second)]
+        prompt = '\n\n'.join(['Compare the values from each report and cite its source.',
+                              f'January observations. Original URL {first}',
+                              'January temperatures reached 12 degrees at the north station. ' * 3,
+                              f'February observations. Original URL {second}', (quote + ' ') * 3])
+        fixture.run_turn(prompt=prompt)
+        self.assertIn('that exact excerpt was unavailable', json.dumps(fixture.requests[1]['messages']))
+        self.assertIn('Updated research plan.', json.dumps(fixture.requests[2]['messages']))
+        plans = [row['research_plan'] for row in fixture.events if 'research_plan' in row]
+        self.assertEqual(plans[-1]['items'], [item])
+
     def test_committed_plan_survives_multiple_compactions_and_process_resume(self):
         fixture = discovery_fixture.NativeToolDiscoveryTests('runTest')
         fixture.setUp()

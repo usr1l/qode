@@ -23,8 +23,11 @@ export function researchIntent(text) {
   const document = splitSuppliedDocument(text);
   const request = (document?.request ?? text).slice(0, MAX_RESEARCH_REQUEST);
   const compound = compoundRequest(request);
-  const evidenceInstallment = document?.source && !compound && (!request
-    || /\b(?:wait for|save for|keep for) (?:the |our )?(?:final|later) (?:synthesis|report|comparison)\b/i.test(request));
+  const hasSources = document?.source || document?.sources?.length;
+  const collecting = /^(?:please\s+)?(?:record|save|keep|retain|add)\b/i.test(request)
+    && /\bwait for (?:the )?remaining (?:installments?|reports?|sources?|documents?)\b/i.test(request);
+  const evidenceInstallment = hasSources && (collecting || !compound && (!request
+    || /\b(?:wait for|save for|keep for) (?:the |our )?(?:final|later) (?:synthesis|report|comparison)\b/i.test(request)));
   const continues = isResearchContinuation(request) || Boolean(evidenceInstallment)
     || (!document && isSynthesisOfEarlierSources(request));
   return {request, continues, compound};

@@ -1,5 +1,5 @@
 import {createRequire} from 'node:module';
-import {nativeSuppliedEvidence, nativeWebEvidence, questionsForRequest} from '../research-recall/index.mjs';
+import {nativeSuppliedSources, nativeWebEvidence, questionsForRequest} from '../research-recall/index.mjs';
 import {researchIntent} from './scope.mjs';
 
 export const inject = ['tools', 'tokenMeter'];
@@ -83,10 +83,10 @@ function resolveEvidence(session, id, prior, input) {
       if (web.focused.some(text => text.includes(quote)))
         return {kind: 'web', eventSeq: seq, url, quote, excerptFormat: 'normalized-page-excerpt'};
     }
-    const supplied = nativeSuppliedEvidence(event);
-    if (supplied && (url === undefined || supplied.url === url)
-        && supplied.pieces.some(text => text.includes(quote)))
-      return {kind: 'user-supplied', eventSeq: seq, ...supplied.url ? {url: supplied.url} : {}, quote};
+    const supplied = nativeSuppliedSources(event).filter(source => (url === undefined || source.url === url)
+      && source.pieces.some(text => text.includes(quote)));
+    if (supplied.length === 1)
+      return {kind: 'user-supplied', eventSeq: seq, ...supplied[0].url ? {url: supplied[0].url} : {}, quote};
   }
   throw new Error(`For ${id}, that exact excerpt was unavailable in fetched or user-supplied sources in this chat. `
     + 'Copy a single contiguous passage and its source URL, or keep this item unresolved.');
