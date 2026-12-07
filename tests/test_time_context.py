@@ -39,7 +39,7 @@ class ClockCompositionTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get('QODE_TEST_DEEPSEEK') == '1', 'requires installed native runtime')
 class NativeClockTests(unittest.TestCase):
     def test_native_clock_boundaries(self):
-        root = patch_runtime(default_deepseek_executable())
+        root = patch_runtime(default_deepseek_executable(), apply=False)
         subprocess.run([linux_node(), str(Path(__file__).with_suffix('.mjs')),
                         str(root / '@deepseek-ai/dsh/package.json')],
                        capture_output=True, check=True, timeout=15)
