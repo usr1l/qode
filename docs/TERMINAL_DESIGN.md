@@ -70,6 +70,14 @@ defaulting to Cancel, followed by any memory warnings. Existing shared lifecycle
 operations perform loading, cancellation and recovery. A failed load never becomes
 a successful selection. Changing models retains the current native session ID.
 
+During model operations, a temporary panel above the composer shows the target,
+phase, elapsed time and loading progress. Only the SDK's finite 0-to-1 loading
+fraction produces a percentage. Other active phases animate without inventing
+completion estimates. Verification replaces the loading bar even after 100%; the
+operation must succeed before the header changes. Cancellation keeps its indicator
+through the existing bounded cleanup. Drafts remain editable, while submission stays
+blocked until the operation settles. Resize includes the panel in required height.
+
 ## Implementation boundary
 
 `terminal_screen.py` owns layout, editing and rendering through pinned
@@ -89,6 +97,10 @@ the shared menu wrapping/viewport calculation. `model_picker.py` owns the select
 workflow over the shared catalog, readiness checks and model operations. Renderer
 shutdown unblocks pending choices. `deepseek_launch.py` accepts the terminal's
 explicit client selection so the active-model journal cannot overwrite it.
+`model_progress.py` formats operation evidence for the full-screen panel, plain
+terminal and CLI. `terminal_progress.py` owns the full-screen presentation. The
+shared poller supplies phase transitions immediately and refreshes progress roughly
+three times per second. No loading lifecycle, timeout or permission policy changes.
 
 Pinned, hash-checked Python wheels install into ignored
 `scripts/terminal_runtime/vendor/` during explicit setup. Startup never installs
