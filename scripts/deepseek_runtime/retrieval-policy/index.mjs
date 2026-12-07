@@ -30,7 +30,7 @@ export async function apply(ctx, config) {
     const key = state && retrievalKey(exec.name, exec.arguments);
     const decision = await next();
     if (!key || decision.kind !== 'accept' || Object.hasOwn(decision, 'value')) return decision;
-    const observation = state.observe(key, result);
+    const observation = state.observe(key, result, exec.parent === undefined ? exec.name : undefined);
     const content = decision.content ?? result.content;
     if (!observation || !Array.isArray(content)) return decision;
     return {...decision, content: [...content, {type: 'text', text: researchFeedback(observation)}]};
