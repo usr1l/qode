@@ -20,6 +20,8 @@ assert.match(section.text, /known relevant URL with web_fetch/);
 assert.match(section.text, /Otherwise use web_search/);
 assert.match(section.text, /copy the locator exactly and use the native read tool/);
 assert.match(section.text, /Stop when the evidence meets the request/);
+assert.match(section.text, /Check the returned page, edition and passage/);
+assert.match(section.text, /Match each requested interval to its own endpoints/);
 const signal = new AbortController().signal;
 assert.equal((await provider.search({query: 'sports & url=https://other.test', maxResults: 1}, signal)).sources[0].title, 'Résumé');
 const url = new URL(requests[0].request.url);
