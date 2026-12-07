@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {apply, lookupEvidence, nativeSuppliedEvidence, nativeWebEvidence, questionsForRequest, suggestEarlierEvidence, suggestResearchPassages}
+import {apply, lookupEvidence, nativeSuppliedEvidence, nativeSuppliedSources, nativeWebEvidence, questionsForRequest, suggestEarlierEvidence, suggestResearchPassages}
   from '../scripts/deepseek_runtime/research-recall/index.mjs';
 import {savedWebSections} from '../scripts/deepseek_runtime/retrieval-policy/web-sections.mjs';
 import {explicitEarlierQuestion} from '../scripts/deepseek_runtime/research-recall/earlier-evidence.mjs';
@@ -216,6 +216,40 @@ for (const heading of ['### Document: B', 'Second archive document: B', 'Excerpt
 }
 const incidental = supplied + '\n\n> Excerpt: cited words inside the same report\n\n' + document;
 assert(nativeSuppliedEvidence({type: 'user/message', surfaceOp: 'append', data: author(incidental)}));
+const note = 'Record each release, then wait for the remaining installments.';
+const firstUrl = 'https://archive.example.test/meteorology/January';
+const secondUrl = 'https://archive.example.test/meteorology/February';
+const firstBody = 'January temperatures reached 12 degrees at the north station. '.repeat(3).trim();
+const secondBody = 'February temperatures reached 18 degrees at the south station. '.repeat(3).trim();
+const firstHeader = 'January release. Original URL ' + firstUrl;
+const secondHeader = 'February release. Original URL ' + secondUrl;
+const bundle = [note, firstHeader, firstBody, secondHeader, secondBody].join('\n\n');
+const suppliedEvent = text => ({type: 'user/message', surfaceOp: 'append', data: author(text)});
+assert.deepEqual(nativeSuppliedSources(suppliedEvent(bundle)).map(({url, pieces}) => [url, pieces]),
+  [[firstUrl, [firstBody]], [secondUrl, [secondBody]]]);
+assert.equal(nativeSuppliedEvidence(suppliedEvent(bundle)), undefined);
+assert.equal(researchIntent(bundle).request, note);
+assert.equal(researchIntent(bundle).continues, true);
+const finish = 'All three releases have been supplied. Answer the original research question now. '
+  + 'Keep the final synthesis concise.';
+assert.equal(researchIntent(finish).continues, true);
+assert.equal(researchIntent('Compare the filings we previously supplied.').continues, true);
+assert.equal(researchIntent('Answer the original research question now.').continues, false);
+for (const broken of [
+  bundle.replace(secondUrl, firstUrl),
+  bundle.replace(secondUrl, 'https://secret:key@example.test/report'),
+  bundle.replace(firstUrl, 'file:///tmp/report'),
+  bundle.replace('\n\n' + secondHeader, '\n' + secondHeader),
+  bundle.replace(firstBody, firstBody + '\n\nDocument: Unlabeled appendix\n\n' + secondBody),
+  '```\n' + bundle + '\n```',
+]) assert.deepEqual(nativeSuppliedSources(suppliedEvent(broken)), []);
+const bundledEvent = append('user/message', author(bundle.replaceAll('\n', '\r\n')), {surfaceOp: 'append'});
+const bundled = suggestResearchPassages(reading(), [], [
+  {entity: 'January release', question: 'temperatures reached at the north station', url: firstUrl},
+  {entity: 'February release', question: 'temperatures reached at the south station', url: secondUrl}], 4);
+assert.deepEqual(bundled.map(x => [x.eventSeq, x.kind, x.url, x.excerpt]), [
+  [bundledEvent, 'user-supplied', firstUrl, 'January temperatures reached 12 degrees at the north station.'],
+  [bundledEvent, 'user-supplied', secondUrl, 'February temperatures reached 18 degrees at the south station.']]);
 const syntheticObservation = reading();
 
 for (let i = 0; i < 6; i++) response('https://example.test/match-' + i, 'Shared test literal');

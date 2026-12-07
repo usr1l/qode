@@ -1,9 +1,9 @@
 import {createRequire} from 'node:module';
 import {earlierEvidence, explicitEarlierQuestion} from './earlier-evidence.mjs';
 import {retainedPageExcerpts} from '../retrieval-policy/web-focus.mjs';
-import {nativeSuppliedEvidence, questionsForRequest, rankResearchPassages, synthesisQuestions} from './research-passages.mjs';
+import {nativeSuppliedSources, questionsForRequest, rankResearchPassages, synthesisQuestions} from './research-passages.mjs';
 
-export {nativeSuppliedEvidence, questionsForRequest};
+export {nativeSuppliedEvidence, nativeSuppliedSources, questionsForRequest} from './research-passages.mjs';
 export const inject = ['tools', 'sessionQuery', 'tokenMeter'];
 const TOOL = 'recall_research_evidence';
 const NOTICE = 'qode-research-evidence';
@@ -154,15 +154,15 @@ export function suggestResearchPassages(observation, visibleSeqs, questions, tur
     if (event?.type === 'turn/start') { eventTurn = event.data.turn - 1; continue; }
     if (visible.has(seq)) continue;
     const web = nativeWebEvidence(event, lookup, inheritedEventCount);
-    const source = web ?? nativeSuppliedEvidence(event);
-    if (!source) continue;
-    const size = [...source.pieces, ...(source.focused ?? [])].reduce((sum, text) => sum + text.length, 0);
-    if (size > MAX_SOURCE_TEXT || size > remaining) continue;
-    remaining -= size;
-    const date = Number.isFinite(event.time) ? new Date(event.time).toISOString() : undefined;
-    sources.push({...source, origin: {kind: web ? 'web-fetch' : 'user-supplied', url: source.url,
-      label: source.label, eventSeq: seq, turn: web ? event.data.turn : eventTurn,
-      ...(web ? {fetchedAt: date} : {suppliedAt: date})}});
+    for (const source of web ? [web] : nativeSuppliedSources(event)) {
+      const size = [...source.pieces, ...(source.focused ?? [])].reduce((sum, text) => sum + text.length, 0);
+      if (size > MAX_SOURCE_TEXT || size > remaining) continue;
+      remaining -= size;
+      const date = Number.isFinite(event.time) ? new Date(event.time).toISOString() : undefined;
+      sources.push({...source, origin: {kind: web ? 'web-fetch' : 'user-supplied', url: source.url,
+        label: source.label, eventSeq: seq, turn: web ? event.data.turn : eventTurn,
+        ...(web ? {fetchedAt: date} : {suppliedAt: date})}});
+    }
   }
   return rankResearchPassages(sources, questions, signal);
 }

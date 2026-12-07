@@ -4,8 +4,12 @@ const MAX_PASSAGES = 16;
 const MAX_EXCERPT = 640;
 const MAX_DOCUMENT = 100000;
 const SOURCE_LABEL = /\b(?:source(?: URL)?\s*:?\s*(https?:\/\/[^\s<>]+)|(?:source|document(?: title)?|excerpt|passage|evidence):\s*([^\r\n]{0,200}))\s*$/i;
+const ORIGINAL_HEADER = /^(?:([\p{L}\p{N}][^<>\r\n]{0,190}?)\.[ \t]+)?Original URL[ \t]*:?[ \t]+(\S+)[ \t]*$/iu;
 const SYNTHESIS = /\b(?:comparison|synthesi[sz]\w*|compile|consolidate|final report|combined report|compare|summari[sz]\w*)\b/i;
-const SHARED = /\b(?:in this (?:session|chat|conversation|thread)|(?:earlier|previous|prior|above|collected|provided|supplied|gathered)\b.{0,40}\b(?:evidence|sources?|passages?|documents?)|(?:evidence|sources?|passages?|documents?)\b.{0,40}\b(?:earlier|previous|prior|above|collected|provided|supplied|gathered))\b/is;
+const SOURCE_NOUN = '(?:evidence|sources?|passages?|documents?|reports?|papers?|publications?|filings?|releases?|bulletins?|advisories)';
+const PRIOR = '(?:earlier|previous|prior|above|collected|provided|supplied|gathered)';
+const SHARED = new RegExp('\\b(?:in this (?:session|chat|conversation|thread)|'
+  + PRIOR + '\\b.{0,40}\\b' + SOURCE_NOUN + '|' + SOURCE_NOUN + '\\b.{0,40}\\b' + PRIOR + ')\\b', 'is');
 const STOP = new Set('a an and are as at be by can cite compare document evidence for from how i in is it my of on or our report session source that the their this to use was were what when where which with write you your'.split(' '));
 const UNIT = /\b(?:s|ft|km|m|mm|kg|lb|mi|mph|gmt|utc)\b/;
 const MONTH = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
@@ -42,17 +46,62 @@ function hasAnotherSource(text) {
   });
 }
 
-export function nativeSuppliedEvidence(event) {
-  if (event?.type !== 'user/message' || event.surfaceOp !== 'append' || event.data.source?.kind !== 'user') return;
+export function nativeSuppliedSources(event) {
+  if (event?.type !== 'user/message' || event.surfaceOp !== 'append' || event.data.source?.kind !== 'user') return [];
   const {content} = event.data;
-  if (!content?.length || content.some(block => block.type !== 'text' || typeof block.text !== 'string')) return;
-  if (content.reduce((length, block) => length + block.text.length + 1, 0) > MAX_DOCUMENT) return;
-  return splitSuppliedDocument(content.map(block => block.text).join('\n'))?.source;
+  if (!content?.length || content.some(block => block.type !== 'text' || typeof block.text !== 'string')) return [];
+  if (content.reduce((length, block) => length + block.text.length + 1, 0) > MAX_DOCUMENT) return [];
+  const document = splitSuppliedDocument(content.map(block => block.text).join('\n'));
+  return document?.sources ?? (document?.source ? [document.source] : []);
 }
 
-// The text outside the declared document can describe the user's research task.
-// Keep it separate from the body used to validate quotations.
+export function nativeSuppliedEvidence(event) {
+  const sources = nativeSuppliedSources(event);
+  return sources.length === 1 ? sources[0] : undefined;
+}
+
+// Each original needs its own standalone header and body. Source labels inside
+// quoted or fenced material cannot establish boundaries between originals.
 export function splitSuppliedDocument(text) {
+  if (!/original url/i.test(text.slice(0, 3000))) return splitSingleDocument(text);
+  const headers = [];
+  let fence;
+  let start = 0;
+  let previousBlank = true;
+  let request;
+  // Keep original offsets so quotations preserve the submitted line endings.
+  for (const line of text.slice(0, MAX_DOCUMENT + 1).split('\n')) {
+    const value = line.trimEnd();
+    const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(value);
+    if (delimiter) {
+      if (!fence) fence = delimiter[1];
+      else if (delimiter[1].startsWith(fence) && !delimiter[2].trim()) fence = undefined;
+    }
+    const header = !fence && ORIGINAL_HEADER.exec(value);
+    if (header) {
+      if (request === undefined) {
+        if (start > 3000) break;
+        request = text.slice(0, start).trim();
+        const earlier = splitSingleDocument(request);
+        if (earlier) return {request: earlier.request};
+      }
+      if (!previousBlank || text.length > MAX_DOCUMENT) return {request};
+      const title = header[1] ? header[1] + '. ' : '';
+      headers.push({start, header: title + 'Source URL ' + header[2], bodyStart: start + value.length});
+    }
+    previousBlank = !value;
+    start += line.length + 1;
+  }
+  if (!headers.length) return splitSingleDocument(text);
+  const sources = headers.map(({header, bodyStart}, i) =>
+    splitSingleDocument(header + text.slice(bodyStart, headers[i + 1]?.start))?.source);
+  if (sources.some(source => !source?.url) || new Set(sources.map(source => source.url)).size !== sources.length)
+    return {request};
+  return sources.length === 1 ? {request, source: sources[0]} : {request, sources};
+}
+
+// Only the text outside a declared source can describe the user's task.
+function splitSingleDocument(text) {
   let offset = 0;
   for (const line of text.slice(0, 3001).split('\n', 25)) {
     const lineStart = offset;
