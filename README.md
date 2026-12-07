@@ -1,14 +1,36 @@
 # Qode
 
-Qode connects **DeepSeek Harness** to local models served by LM Studio. DeepSeek
-provides the agent interface, tools, permissions, workspace selection, attachments
-and conversations. Qode manages setup, server startup, model loading, memory
-assessment and coordinated access to the model.
+Qode is a terminal and browser assistant for working in a local project. It runs
+DeepSeek Harness against a model you host with LM Studio. DeepSeek handles
+conversations, workspace tools and approval prompts. Qode connects the inference
+server, checks memory before loading a model and shares that model across chats.
 
-`qode` opens terminal chat and starts DeepSeek's native local browser server in
-the background. `qode web` opens that same server. `qode chat "task"` runs a one-shot task.
-Both interfaces use the same DeepSeek runtime and Qode model services. No
-DeepSeek account or hosted model is needed for Qode's configured local provider.
+## First conversation
+
+1. Install LM Studio on the machine that will run inference, download a model
+   and [start its local server](#prepare-lm-studio). When using Windows for
+   inference, run the Qode commands below in a WSL2 Linux shell.
+2. Clone Qode and run the guided setup. Have the inference server URL ready.
+
+   ```bash
+   git clone https://github.com/usr1l/qode.git
+   cd qode
+   ./setup.sh
+   ```
+
+3. From the checkout, verify the configuration, load the model selected in setup
+   and open terminal chat.
+
+   ```bash
+   ./qode doctor
+   ./qode load
+   ./qode
+   ```
+
+Terminal startup also starts the local web server. Open it with `./qode web`.
+For a single task from another project, use the optional `qode` launcher on
+your PATH and run `qode chat "Explain the files in this directory."` from that
+project. Both interfaces use the same loaded model and keep their own sessions.
 
 ## Requirements
 
