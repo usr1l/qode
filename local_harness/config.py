@@ -35,6 +35,7 @@ class RuntimeConfig:
     lms_server_bind: str = ""
     model_load_options: dict = field(default_factory=dict)
     state_dir: str = "~/.local/state/local-llm-harness/runtime"
+    web_port: int = 8765
     context_tokens: int = 32768
     reasoning_effort: str = "medium"
     network_mode: str = "auto"
@@ -53,6 +54,8 @@ class RuntimeConfig:
     model_critical_ram_mb: int = 1024
 
     def __post_init__(self):
+        if type(self.web_port) is not int or not 1 <= self.web_port <= 65535:
+            raise ValueError('web_port must be between 1 and 65535')
         validate_mode(self.permission_mode)
         if type(self.schema_version) is not int or self.schema_version != 3:
             raise ValueError("Unsupported configuration schema_version")
@@ -170,6 +173,7 @@ class RuntimeConfig:
         env_names = {
             "executable": "DSH_EXECUTABLE", "endpoint": "LOCAL_LLM_ENDPOINT",
             "model": "LOCAL_LLM_MODEL", "state_dir": "LOCAL_HARNESS_STATE_DIR",
+            "web_port": "LOCAL_HARNESS_WEB_PORT",
             "context_tokens": "LOCAL_LLM_CONTEXT_TOKENS",
             "reasoning_effort": "LOCAL_LLM_REASONING_EFFORT", "network_mode": "LOCAL_HARNESS_NETWORK_MODE",
             "instruction_policy": "LOCAL_LLM_INSTRUCTION_POLICY", "max_output_tokens": "LOCAL_LLM_MAX_OUTPUT_TOKENS",
@@ -181,7 +185,7 @@ class RuntimeConfig:
                 value = os.environ[env_name]
                 try:
                     values[key] = (float(value) if key == "temperature"
-                                   else int(value) if key in ("context_tokens", "max_output_tokens") else value)
+                                   else int(value) if key in ("context_tokens", "max_output_tokens", "web_port") else value)
                 except ValueError as exc:
                     raise ValueError(f"Invalid {env_name}") from exc
         if "executable" not in values:
