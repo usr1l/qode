@@ -2,6 +2,14 @@
 
 Updated 2026-11-19. Verify Git and live service state before relying on observations.
 
+## Research source bundles, 2026-11-21
+
+The local research recall and checklist can attribute multiple explicitly
+labeled originals pasted into one genuine user message. The benchmark uses
+fresh sessions and the same prompts across arms. Its reduced-window staged
+retention results should be kept distinct from production-profile discovery.
+See [web research](WEB_RESEARCH.md) for the input format.
+
 ## Saved report sections, 2026-11-19
 
 Compound research can expose headings, native read offsets and opening sentences

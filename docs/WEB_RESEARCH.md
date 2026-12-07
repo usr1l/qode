@@ -84,6 +84,13 @@ collapsible plan and the terminal reports committed changes. Status and repeat-r
 next action. The model can answer immediately when it has enough evidence, keep
 going with a distinct source or method, or report partial findings and gaps.
 
+To submit several source documents in one message, precede each with a standalone
+header such as `January report. Original URL https://example.org/january`.
+Separate each header from the previous document with a blank line. Place a
+blank line before the passages you want quoted. Each URL must identify one
+document in the bundle. During synthesis the agent can recover each passage
+with its supplied URL and use it as evidence in its checklist.
+
 If automatic compaction shadows the original request during an active local
 web research turn, Qode can restore that exact text, including user-supplied
 links, before retrying the same model step. The original must be a single

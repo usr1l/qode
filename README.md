@@ -260,6 +260,8 @@ After context compaction, the local agent can use `recall_research_evidence` to
 recover a literal quote and its source URL from an earlier fetch in the same chat.
 For synthesis of earlier research, Qode can also recover relevant passages
 automatically from retained fetch text and labeled documents pasted into the chat.
+When pasting several reports together, start each with its own title and original
+URL. See [web research](docs/WEB_RESEARCH.md) for the supported format.
 On multi-step research, the agent can start a checklist on its first decision.
 The native journal keeps its open and supported questions across evidence
 installments and requests to synthesize the earlier sources. The web interface
