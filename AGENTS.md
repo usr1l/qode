@@ -22,6 +22,8 @@ behavior; document discrepancies rather than assuming historical plans still app
 - `model_picker.py`: explicit client selection and confirmed loading through shared model services.
 - `model_progress.py`, `terminal_progress.py`: shared progress formatting and terminal activity panel.
 - `terminal_dependencies.py`, `scripts/terminal_runtime/`: pinned private UI dependencies.
+- `web_service.py`, `web_commands.py`, `scripts/web_service.py`: managed native browser
+  startup, reuse, status and explicit shutdown, with private readiness records.
 - `process_output.py`: bounded child pipe reads for the terminal event transport.
 - `scripts/deepseek_runtime/`: locked npm dependency manifests and Node preload.
 - `model_relay.py`, `http_relay.py`: coordinated fixed-upstream HTTP forwarding.
@@ -52,7 +54,12 @@ surface-specific changes and unsupported features explicitly.
 ## Integration boundaries
 
 `qode` opens the initial Qode terminal prompt loop over DeepSeek's headless profile;
-`qode web` launches its native local web interface. Each terminal message runs one
+`qode` also ensures a reusable native browser server is running. `qode web` opens
+that server, while `--foreground` keeps the dedicated foreground launch. Startup
+never opens a browser tab automatically; `--no-web` opts out. Preserve existing
+servers, authenticated URLs and open sessions. Only verified managed owners can
+be stopped; active inference blocks that stop. This is HTTP startup, not automatic
+source watching or browser reload. Each terminal message runs one
 native task and follows up through the returned session ID. Preserve native history
 and cancellation cleanup; no second agent loop or history store belongs in the UI.
 Keep terminal output plain and sanitize untrusted controls. Bound child pipe reads
@@ -94,8 +101,8 @@ policy. Do not claim offline isolation without process-scoped network verificati
 
 ## Model and state ownership
 
-Server startup, model loading, downloads and interface startup are separate
-explicit operations. Ordinary startup never downloads packages/models or loads
+Inference-server startup, model loading and downloads remain explicit operations.
+Interactive terminal startup also ensures the browser interface is available. Ordinary startup never downloads packages/models or loads
 a fallback. Fresh model settings are portable; GPU ratios, paths and native presets
 are optional machine-specific data. Keep the saved default download key, loaded
 instance and each running client's selection distinct. Loading must not redirect

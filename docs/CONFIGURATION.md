@@ -45,6 +45,10 @@ it with a backup. Old `harnesses` profiles remain inert compatibility data.
 - `state_dir` / `LOCAL_HARNESS_STATE_DIR`: default
   `~/.local/state/local-llm-harness/runtime`.
 
+- `web_port` / `LOCAL_HARNESS_WEB_PORT`: automatic browser port, default 8765,
+  integer 1 through 65535. `qode web --port` overrides it for a new server. An
+  already-running managed server is reused unless an explicit port conflicts.
+
 Legacy `reasoning_effort`, `instruction_policy`, `permission_mode`, and
 `network_mode` remain readable for migration. They do not configure DeepSeek's
 native permissions, network policy, or thinking controls. Configure those through
@@ -93,6 +97,31 @@ socket is not proof that the server stopped. `qode model recover` inspects state
 Live active owners cannot be cleared by another client. Old `.frontend.lock`
 owners require exit/restart; never remove a live lock file. The browser alone
 holds `.browser.lock`; management commands do not take that lifetime lease.
+
+## Managed browser service
+
+Interactive `qode` starts the native web server asynchronously unless `--no-web`
+is supplied. `qode web` reuses it, opens its authenticated URL and exits; closing
+the terminal leaves the server running. `--status`, `--stop` and `--foreground`
+provide explicit lifecycle controls. One-shot tasks and setup do not start it.
+No source watcher or automatic reload is enabled by this startup feature.
+
+`web-service.json` is a private (0600) record of the owner PID/start time, checkout,
+port, phase and native authenticated URL. Keep its token private. It is removed
+from the record when the worker exits normally. `.web-control.lock` serializes
+startup/stop, and native launch retains `.browser.lock`. A transient private
+`web-start-*.json` passes the validated effective config to the worker and is
+removed after reading/failure. `web-service.log` holds bounded native startup/error
+diagnostics, with URL announcements omitted. Stop the service before removing its
+record/log files; removing a lock file is not a shutdown operation.
+
+Readiness requires the owned process and the native token-to-cookie HTTP exchange;
+a responding unrelated listener is never adopted. Busy or unmanaged listeners are
+left alone. Startup has a 25-second readiness wait; timeout requests owned cleanup
+and reports failure without disabling terminal input. There is no automatic retry.
+Stop uses process identity and a Linux pidfd, and refuses active/uncertain inference
+through the shared coordinator. This does not reload user browser drafts or load a
+model. Changed backend code or model catalogs require an explicit stop/start.
 
 ## Native state and verification
 

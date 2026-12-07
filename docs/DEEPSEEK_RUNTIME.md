@@ -145,6 +145,17 @@ for read limits and native profile exclusions. Native approval requests
 retain fail-closed behavior. The headless bundle and its user patches still own
 tool policy. The terminal does not change permissions or create blanket approvals.
 
+Interactive `qode` asynchronously ensures one native browser server is running;
+`--no-web` opts out. `qode web` opens that existing authenticated loopback app or
+starts it, then exits. The managed server survives the terminal. `qode web --status`
+reports its owner/address and `qode web --stop` explicitly closes it when inference
+is idle. `--foreground` retains the previous dedicated-process lifecycle. The
+supervisor reuses the existing launch path and pinned native browser opener; it
+adds no alternative browser frontend or agent. Readiness checks the owned process
+and native token/cookie exchange. Errors leave the terminal usable, and existing
+listeners are preserved. This does not restore source watching or automatic reload.
+See [configuration](CONFIGURATION.md) for private records, limits and precedence.
+
 `qode web` opens DeepSeek's authenticated loopback web app. Open the
 complete tokenized address printed by DeepSeek. The browser exchanges that token
 for a cookie. Choose a workspace there; terminal tasks use the invoking directory.
