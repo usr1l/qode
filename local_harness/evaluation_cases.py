@@ -16,7 +16,6 @@ import signal
 import stat
 import subprocess
 import sys
-import sysconfig
 import tempfile
 
 
@@ -169,42 +168,14 @@ def _bounded_evaluation_read(directory, name):
 
 def _independent_test_command(bwrap, snapshot, nonce):
     """Expose the Python runtime and frozen fixture, without the host root."""
-    version = f'{sys.version_info.major}.{sys.version_info.minor}'
-    stdlib = Path(sysconfig.get_path('stdlib')).resolve(strict=True)
-    interpreter = Path(sys.executable).resolve(strict=True)
-    python = '/python/bin/python3'
-    sandbox_stdlib = f'/python/lib/python{version}'
-    command = [bwrap, '--tmpfs', '/', '--dir', '/python/bin', '--dir', '/python/lib']
-    for directory in ('/usr/lib', '/lib', '/lib64'):
-        if Path(directory).is_dir():
-            command.extend(['--ro-bind', directory, directory])
-    command.extend(['--ro-bind', str(interpreter), python,
-                    '--ro-bind', str(stdlib), sandbox_stdlib])
-    library = sysconfig.get_config_var('LDLIBRARY')
-    library_dir = sysconfig.get_config_var('LIBDIR')
-    if library and library_dir:
-        source = Path(library_dir) / library
-        if source.is_file():
-            source = source.resolve(strict=True)
-            for name in sorted({library, source.name}):
-                command.extend(['--ro-bind', str(source), '/python/lib/' + name])
-    # -S also prevents site initialization; do not expose installed packages to
-    # candidate code simply because they share the interpreter's stdlib tree.
-    for name in ('site-packages', 'dist-packages'):
-        if (stdlib / name).exists():
-            command.extend(['--tmpfs', sandbox_stdlib + '/' + name,
-                            '--remount-ro', sandbox_stdlib + '/' + name])
-    command.extend(['--dev', '/dev', '--unshare-pid', '--proc', '/proc', '--die-with-parent',
-                    '--unshare-net', '--unshare-ipc', '--unshare-uts', '--tmpfs', '/tmp',
-                    '--ro-bind', str(snapshot), '/workspace', '--chdir', '/workspace',
-                    '--remount-ro', '/', python, '-I', '-S', '-B', '-c',
+    from .python_sandbox import python_command
+    return python_command(bwrap, snapshot,
                     "import json, sys, unittest; sys.path.insert(0, '.'); "
                     "result=unittest.TextTestRunner().run(unittest.defaultTestLoader.discover('tests')); "
                     "print('\\n' + " + repr(_TEST_COMPLETION_PREFIX) + " + json.dumps({"
                     "'schema':'qode.independent-test-completion', 'version':1, 'nonce':" + repr(nonce) + ", "
                     "'tests_run':result.testsRun, 'successful':result.wasSuccessful()}), flush=True); "
-                    "sys.exit(0 if result.wasSuccessful() and result.testsRun == 4 else 1)"])
-    return command
+                    "sys.exit(0 if result.wasSuccessful() and result.testsRun == 4 else 1)")
 
 
 def _valid_test_completion(output, nonce):
