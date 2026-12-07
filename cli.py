@@ -17,7 +17,7 @@ def _command_arguments(arguments):
         value = arguments[index]
         if value in ("--config", "--image", "-i"):
             index += 2
-        elif value in ("--no-open", "--json", "--plain", "--details") or value.startswith(("--config=", "--image=")):
+        elif value in ("--no-open", "--no-web", "--json", "--plain", "--details") or value.startswith(("--config=", "--image=")):
             index += 1
         else:
             if value in ("chat", "web", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model"):
@@ -53,13 +53,18 @@ def _parser(command):
     elif command == "doctor":
         pass
     elif command == "web":
-        parser.add_argument("--port", type=int, help="Web interface port (default: 8765)")
+        parser.add_argument("--port", type=int, help="Port for a new server (default: saved web_port, otherwise 8765)")
         parser.add_argument("--no-open", action="store_true", help="Print the browser address without opening it")
+        control = parser.add_mutually_exclusive_group()
+        control.add_argument('--status', action='store_true', help='Show the managed browser server and its address')
+        control.add_argument('--stop', action='store_true', help='Stop the managed browser server when inference is idle')
+        control.add_argument('--foreground', action='store_true', help='Run a dedicated foreground server; Ctrl+C stops it')
     else:
         parser.add_argument("-i", "--image", action="append", default=[], metavar="FILE", help="Unsupported in CLI; use the DeepSeek web composer")
         parser.add_argument("--no-open", action="store_true", help="Do not open a browser")
         parser.add_argument("--json", action="store_true", help="Emit native headless events, including the session ID")
         parser.add_argument("--plain", action="store_true", help="Use the simple scrollback terminal interface")
+        parser.add_argument('--no-web', action='store_true', help='Skip automatic browser-server startup for this terminal')
         if command == "resume":
             selection = parser.add_mutually_exclusive_group()
             selection.add_argument("session_id", nargs="?", help="Session ID; omit to open the session picker")
@@ -119,14 +124,18 @@ def main(argv=None):
                                      details=getattr(args, "details", False))
         from local_harness.deepseek_launch import launch
         if command == "web":
-            return launch(config, port=8765 if args.port is None else args.port, no_open=args.no_open)
+            from local_harness.web_commands import run_web
+            return run_web(config, port=args.port, no_open=args.no_open, status=args.status,
+                           stop=args.stop, foreground=args.foreground)
         if args.image:
             raise ValueError("Attach images in DeepSeek's web composer; CLI attachments are not supported.")
         if command is None and args.prompt is None:
             if args.json:
                 raise ValueError('--json requires a task: qode chat --json "your task"')
             from local_harness.terminal_chat import run_terminal
-            return run_terminal(config, plain=args.plain)
+            return run_terminal(config, plain=args.plain, start_browser=not args.no_web)
+        if args.no_web:
+            raise ValueError('--no-web applies only to interactive qode without a task prompt')
         if args.plain:
             raise ValueError('--plain applies only to interactive qode without a task prompt')
         if command == "chat" and (args.prompt is None or not args.prompt.strip()):
@@ -138,6 +147,9 @@ def main(argv=None):
                 raise ValueError("Use qode resume ID --prompt TEXT, or select the session in DeepSeek web. Codex history cannot be resumed by DeepSeek.")
             if args.prompt and not args.session_id:
                 raise ValueError("Headless resume requires a DeepSeek session ID")
+            if args.prompt is None:
+                from local_harness.web_commands import run_web
+                return run_web(config, no_open=args.no_open)
         return launch(config, prompt=args.prompt, session_id=getattr(args, "session_id", None),
                       web=args.prompt is None, no_open=args.no_open, json_events=args.json)
     except FrontendBusyError as exc:

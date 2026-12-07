@@ -151,7 +151,7 @@ class TerminalTurn:
             self.final = True
 
 
-def run_terminal(config, *, ask=None, plain=False):
+def run_terminal(config, *, ask=None, plain=False, start_browser=False):
     if ask is None:
         if not sys.stdin.isatty():
             raise ValueError('qode needs an interactive terminal; use qode chat "your task" for scripts')
@@ -171,6 +171,9 @@ def run_terminal(config, *, ask=None, plain=False):
         previous = signal.signal(signal.SIGTERM, terminate)
         try:
             view.start()
+            if start_browser:
+                from .web_service import start_for_terminal
+                start_for_terminal(config, view.say)
             return _chat_loop(config, view.ask, view)
         finally:
             view.close()
@@ -182,6 +185,9 @@ def run_terminal(config, *, ask=None, plain=False):
     detail("Startup model", startup_details(config)['model'])
     say("Type /help for commands. Ctrl+C stops a task; Ctrl+D exits.")
     say("Approval dialogs and attachments currently require qode web.")
+    if start_browser:
+        from .web_service import start_for_terminal
+        start_for_terminal(config, view.say)
     return _chat_loop(config, ask, view)
 
 

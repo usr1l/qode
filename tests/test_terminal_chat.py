@@ -187,7 +187,7 @@ class TerminalChatTests(unittest.TestCase):
             config = Path(d) / 'config.json'
             save_settings(RuntimeConfig(state_dir=str(Path(d) / 'state')), config)
             master, slave = pty.openpty()
-            process = subprocess.Popen([str(ROOT / 'qode'), '--plain', '--config', str(config)],
+            process = subprocess.Popen([str(ROOT / 'qode'), '--plain', '--no-web', '--config', str(config)],
                                        stdin=slave, stdout=slave, stderr=slave, cwd=d)
             os.close(slave)
             transcript = bytearray()

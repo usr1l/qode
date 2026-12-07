@@ -419,7 +419,7 @@ import local_harness.model_relay as relay
 relay.ModelManager = lambda config: fixture_manager(config)
 import local_harness.model_picker as picker
 picker.ModelManager = relay.ModelManager
-raise SystemExit(cli.main(['--config', sys.argv[2]]))
+raise SystemExit(cli.main(['--no-web', '--config', sys.argv[2]]))
 '''
             master, slave = pty.openpty()
             fcntl.ioctl(slave, 0x5414, struct.pack('HHHH', 30, 110, 0, 0))
