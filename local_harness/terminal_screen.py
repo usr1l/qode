@@ -55,6 +55,7 @@ class TerminalScreen:
         from prompt_toolkit.styles import Style
         from prompt_toolkit.widgets import Frame, TextArea
         from .terminal_picker import TerminalPicker
+        from .terminal_progress import TerminalModelProgress
 
         self.Document = Document
         self.details = startup_details(config)
@@ -74,6 +75,7 @@ class TerminalScreen:
         self.command_index = 0
         self.commands_dismissed = False
         self.picker = TerminalPicker(self)
+        self.model_activity = TerminalModelProgress(self)
 
         class TranscriptLexer(Lexer):
             def lex_document(self, document):
@@ -219,6 +221,8 @@ class TerminalScreen:
             header,
             self.transcript,
             text_row(self.status_fragments, height=1),
+            ConditionalContainer(text_row(self.model_activity.fragments, height=self.model_activity.height,
+                                          dont_extend_height=True), Condition(lambda: self.model_activity.job is not None)),
             ConditionalContainer(text_row(self.picker.fragments, height=self.picker.height,
                                           dont_extend_height=True), Condition(lambda: self.picker.active)),
             ConditionalContainer(text_row(self.command_fragments, height=self.command_height,
@@ -251,7 +255,8 @@ class TerminalScreen:
 
     def minimum_height(self):
         editor_rows = min(6, max(2, self.composer.buffer.document.line_count + 1))
-        return max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 9)
+        return max(14, self.startup_height() + self.row_height(self.workspace_line) + editor_rows + 9
+                   + self.model_activity.height())
 
     def _command_text_changed(self, _buffer):
         self.command_index = 0
@@ -406,6 +411,14 @@ class TerminalScreen:
 
     def choose(self, title, options, default=None):
         return self.picker.choose(title, options, default)
+
+    def model_operation(self, job, name=''):
+        def update():
+            self.model_activity.update(job, name)
+            if job is not None:
+                self.state, self.started = 'Changing model', None
+            self.app.invalidate()
+        self._on_ui(update)
 
     def model(self, name, identifier):
         def update():

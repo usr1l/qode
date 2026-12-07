@@ -32,6 +32,7 @@ class PlainTerminal:
 
     def __init__(self, ask=input):
         self.ask = ask
+        self.progress_display = None
 
     def say(self, value, *, detail=False):
         say(value)
@@ -53,6 +54,18 @@ class PlainTerminal:
 
     def model(self, name, identifier):
         pass
+
+    def model_operation(self, job, name=''):
+        from .model_progress import ModelProgressPrinter
+        if job is None:
+            if self.progress_display is not None:
+                self.progress_display.close()
+                self.progress_display = None
+            return
+        if self.progress_display is None:
+            say('Switching to ' + name)
+            self.progress_display = ModelProgressPrinter()
+        self.progress_display.update(job)
 
 
 class TerminalTurn:

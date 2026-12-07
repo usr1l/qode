@@ -289,6 +289,28 @@ class TerminalScreenTests(unittest.TestCase):
         self.pipe.send_text('\r')
         self.assertEqual(result.get(timeout=5), 'first')
 
+    def test_model_progress_keeps_draft_and_replaces_percentage_during_verification(self):
+        result = self.ask()
+        self.pipe.send_text('/models\r')
+        self.assertEqual(result.get(timeout=5), '/models')
+        self.screen.model_operation({'phase': 'loading', 'progress': .42, 'elapsed_seconds': 2}, 'Second model')
+        self.until(lambda: self.screen.model_activity.job is not None)
+        self.pipe.send_text('draft during loading')
+        self.until(lambda: self.screen.composer.text == 'draft during loading')
+        text = ''.join(text for _, text in self.screen.model_activity.fragments())
+        self.assertIn('Switching to Second model', text)
+        self.assertIn('42%', text)
+        self.assertNotIn('42%', self.screen.transcript.text)
+        self.screen.model_operation({'phase': 'verifying', 'progress': 1}, 'Second model')
+        self.until(lambda: self.screen.model_activity.job['phase'] == 'verifying')
+        self.assertNotIn('%', ''.join(text for _, text in self.screen.model_activity.fragments()))
+        self.pipe.send_text('\r')
+        time.sleep(.1)
+        self.assertTrue(self.screen.pending.empty())
+        self.screen.model_operation(None)
+        self.until(lambda: self.screen.model_activity.job is None)
+        self.assertEqual(self.screen.composer.text, 'draft during loading')
+
     def test_busy_ctrl_c_requests_the_existing_signal_cleanup(self):
         import signal
         result = self.ask()
