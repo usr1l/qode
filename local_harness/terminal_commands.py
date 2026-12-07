@@ -18,6 +18,7 @@ class TerminalCommand:
 COMMANDS = (
     TerminalCommand('/help', 'Commands and keyboard help'),
     TerminalCommand('/new', 'Start a new conversation'),
+    TerminalCommand('/chats', 'Browse saved conversations'),
     TerminalCommand('/resume', 'Continue a terminal session', argument='ID'),
     TerminalCommand('/session', 'Current session ID'),
     TerminalCommand('/status', 'Workspace and model status'),

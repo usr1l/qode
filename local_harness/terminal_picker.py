@@ -11,15 +11,20 @@ class TerminalPicker:
         self.active = False
         self.title = ''
         self.options = []
+        self.groups = {}
+        self.expanded = False
         self.index = 0
         self.pending = queue.Queue(maxsize=1)
 
     def height(self):
+        if self.expanded:
+            return max(1, self.screen.app.output.get_size().rows - self.screen.startup_height()
+                       - self.screen.row_height(self.screen.workspace_line) - 5)
         return max(1, min(14, self.screen.app.output.get_size().rows - self.screen.minimum_height() + 5))
 
     def lines(self):
         size = self.screen.app.output.get_size()
-        return _menu_lines(self.title, self.options, self.index, {}, size.columns - 4, self.height())
+        return _menu_lines(self.title, self.options, self.index, self.groups, size.columns - 4, self.height())
 
     def fragments(self):
         if not self.active:
@@ -40,12 +45,13 @@ class TerminalPicker:
         self.pending.put_nowait(value)
         self.screen.app.invalidate()
 
-    def choose(self, title, options, default=None):
+    def choose(self, title, options, default=None, *, groups=None, expanded=False):
         if not options or self.screen.closed:
             return None
 
         def show():
             self.title, self.options = title, options
+            self.groups, self.expanded = groups or {}, expanded
             self.index = next((i for i, row in enumerate(options) if row[0] == default), 0)
             self.screen.state, self.screen.started = title, None
             self.active = True

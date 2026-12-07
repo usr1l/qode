@@ -185,9 +185,10 @@ class TerminalScreenTests(unittest.TestCase):
         self.assertTrue(result.empty())
 
     def test_filter_resets_selection_and_unknown_commands_do_not_complete(self):
+        from local_harness.terminal_commands import COMMANDS
         result = self.ask()
         self.pipe.send_text('/\x1b[A')
-        self.until(lambda: self.screen.command_index == 6)
+        self.until(lambda: self.screen.command_index == len(COMMANDS) - 1)
         self.pipe.send_text('mo')
         self.until(lambda: self.screen.composer.text == '/mo')
         self.assertEqual(self.screen.command_index, 0)
@@ -202,6 +203,7 @@ class TerminalScreenTests(unittest.TestCase):
         self.assertEqual(result.get(timeout=5), '/pla')
 
     def test_small_menu_scrolls_selected_choice_and_blocks_hidden_selection(self):
+        from local_harness.terminal_commands import COMMANDS
         from prompt_toolkit.data_structures import Size
         result = self.ask()
         self.output.size = Size(rows=28, columns=60)
@@ -209,7 +211,7 @@ class TerminalScreenTests(unittest.TestCase):
         self.output.size = Size(rows=height, columns=60)
         self.screen.app.invalidate()
         self.pipe.send_text('/\x1b[A')
-        self.until(lambda: self.screen.command_index == 6)
+        self.until(lambda: self.screen.command_index == len(COMMANDS) - 1)
         self.assertEqual(self.screen.command_height(), 2)
         menu = ''.join(text for _, text in self.screen.command_fragments())
         self.assertIn('> /exit', menu)
@@ -311,6 +313,42 @@ class TerminalScreenTests(unittest.TestCase):
         self.until(lambda: self.screen.model_activity.job is None)
         self.assertEqual(self.screen.composer.text, 'draft during loading')
 
+    def test_left_opens_chats_only_with_empty_idle_input(self):
+        result = self.ask()
+        self.pipe.send_text('abc\x1b[D')
+        self.until(lambda: self.screen.composer.buffer.cursor_position == 2)
+        self.assertTrue(result.empty())
+        self.pipe.send_text('\x03\x1b[D')
+        self.assertEqual(result.get(timeout=5), '/chats')
+        self.assertEqual(self.screen.composer.text, '')
+        self.pipe.send_text('\x1b[D')
+        time.sleep(.1)
+        self.assertTrue(self.screen.pending.empty())
+
+    def test_chat_picker_groups_workspaces_and_restores_composer_on_escape(self):
+        result = queue.Queue()
+        options = [('new', 'New conversation'), ('old', 'Continue this chat')]
+        groups = {'old': '/a/project/with/a/long/path/to/the/workspace'}
+        threading.Thread(target=lambda: result.put(self.screen.choose_chat('Chats', options, 'old', groups)), daemon=True).start()
+        self.until(self.screen.chats_visible)
+        text = ''.join(value for _, value in self.screen.picker.fragments())
+        self.assertIn('/a/project/with/a/long/path/to/the/workspace', text)
+        self.assertIn('Continue this chat', text)
+        self.pipe.send_text('\x1b')
+        self.assertIsNone(result.get(timeout=5))
+        self.assertFalse(self.screen.chats_visible())
+
+    def test_opening_chat_replaces_transcript_and_displays_workspace(self):
+        self.screen.say('Previous chat')
+        self.screen.conversation({'id': 'saved-chat', 'cwd': '/other/project', 'truncated': False,
+                                  'messages': [{'role': 'user', 'text': 'Earlier question'},
+                                               {'role': 'assistant', 'text': 'Earlier answer\x1b[2J'}]})
+        self.until(lambda: self.screen.session_id == 'saved-chat')
+        self.assertEqual(self.screen.details['workspace'], '/other/project')
+        self.assertIn('Earlier answer', self.screen.transcript.text)
+        self.assertNotIn('Previous chat', self.screen.transcript.text)
+        self.assertNotIn('\x1b', self.screen.transcript.text)
+
     def test_busy_ctrl_c_requests_the_existing_signal_cleanup(self):
         import signal
         result = self.ask()
@@ -406,7 +444,8 @@ raise SystemExit(cli.main(['--config', sys.argv[2]]))
             try:
                 until(b'Your workspace')
                 os.write(master, b'/')
-                until(b'Commands  1/7')
+                from local_harness.terminal_commands import COMMANDS
+                until(f'Commands  1/{len(COMMANDS)}'.encode())
                 os.write(master, b's\x1b[B\r')
                 until(b'Configured context:', redraw=True)
                 self.assertEqual(requests, [])

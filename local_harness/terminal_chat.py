@@ -16,6 +16,7 @@ from .terminal_ui import detail, section
 HELP = """Type a message and press Enter. Follow-ups continue the same conversation.
 """ + command_help() + """
 Full-screen: / opens commands; Up/Down selects, Enter runs, Tab fills, Esc closes.
+Left Arrow with empty input, or /chats, opens saved conversations grouped by workspace.
 /resume needs an ID; the next message verifies the session in this directory.
 /new preserves existing history. /quit is an alias for /exit.
 Ctrl+C stops the current task, or clears the input while idle.
@@ -54,6 +55,18 @@ class PlainTerminal:
 
     def model(self, name, identifier):
         pass
+
+    def choose_chat(self, title, options, default, groups):
+        from .prompts import select_option
+        return select_option(title, options + [(None, 'Cancel')], default, ask=self.ask, groups=groups)
+
+    def conversation(self, chat):
+        self.say('Workspace: ' + chat['cwd'])
+        if chat['truncated']:
+            self.say('Showing recent text only; the full conversation remains in native history.')
+        for message in chat['messages']:
+            self.section('You' if message['role'] == 'user' else 'Assistant')
+            self.say(message['text'])
 
     def model_operation(self, job, name=''):
         from .model_progress import ModelProgressPrinter
@@ -175,6 +188,7 @@ def run_terminal(config, *, ask=None, plain=False):
 def _chat_loop(config, ask, view):
     say = view.say
     session_id = None
+    workspace = str(Path.cwd())
     current_model = selected_config(config).model
     from .terminal_screen import startup_details
     current_name = startup_details(config)['model']
@@ -201,14 +215,26 @@ def _chat_loop(config, ask, view):
                 say(HELP)
             elif command == "/new":
                 session_id = None
-                view.session(None)
+                view.conversation({'id': None, 'cwd': workspace, 'messages': [], 'truncated': False})
                 say("New conversation. History is preserved.")
+            elif command == '/chats':
+                from .conversation_history import choose_chat
+                try:
+                    chat = choose_chat(config, session_id, workspace, view)
+                    if chat is not None:
+                        session_id, workspace = chat['id'], chat['cwd']
+                        view.conversation(chat)
+                        say('Opened: ' + chat['title'] + '. Your next message continues here.')
+                except KeyboardInterrupt:
+                    say('Chat picker closed. Current conversation preserved.')
+                except (HarnessError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                    say('Error: ' + str(exc))
             elif command == "/session":
                 say("Session: " + session_id if session_id else "No session yet. Send a message first.")
             elif command == "/status":
                 from .terminal_screen import startup_details
                 values = startup_details(config)
-                say(f"Workspace: {values['workspace']}\nModel: {current_name}\n"
+                say(f"Workspace: {workspace}\nModel: {current_name}\n"
                     f"Instance: {current_model}\nConfigured context: {values['context']:,} tokens\n"
                     "This is configuration, not measured context usage.\n"
                     "Runtime: DeepSeek Harness. Approval dialogs and attachments: qode web.")
@@ -238,7 +264,7 @@ def _chat_loop(config, ask, view):
         view.status("Starting task; Ctrl+C stops it")
         try:
             result = launch(config, web=False, prompt=prompt, session_id=session_id,
-                            json_events=True, output=turn.output, model_override=current_model)
+                            json_events=True, output=turn.output, model_override=current_model, workspace=workspace)
             if result == 130:
                 say("Task interrupted. Provider cleanup may still require qode model recover.")
             elif result == 143:
