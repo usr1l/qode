@@ -2,6 +2,34 @@
 
 Updated 2026-11-05. Verify Git and live service state before relying on observations.
 
+## Saved terminal chat picker, 2026-11-05
+
+Left Arrow on empty idle input, or `/chats`, opens compatible saved terminal chats
+grouped by workspace. Enter opens recent user/assistant text, Esc keeps the current
+chat, and New conversation clears the selection/view while preserving history.
+Explicit selection passes the saved workspace to the native child process; the
+parent directory and current model stay unchanged. Normal Left Arrow editing and
+busy input remain intact. Workspace headings wrap fully and hidden choices cannot
+be accepted. No invented background-agent status counts are shown.
+
+The read-only adapter uses the pinned native persistence package and optional
+existing cached titles, with no agent/provider/user-plugin mounts or second history
+database. It excludes web-preset/child/forked sessions the headless runner cannot
+adopt. The browser retains its native picker. Limits: 200 recently created sessions,
+8 MiB log file, 60 text messages/100,000 characters, eight-second child timeout;
+custom persistence roots/encodings and tool/attachment replay remain unsupported.
+`/resume ID` remains available without preview for larger logs.
+
+All 188 Python tests passed in the isolated feature checkout with native checks
+on DeepSeek 0.2.1-rc.5 enabled. Controlled native history checks verified compressed
+storage, unchanged file hashes after browsing, excluded web sessions, and successful
+continuation from another workspace with prior context and selected model retained.
+Terminal tests cover empty/busy/draft Left Arrow, cancellation, failure preservation,
+preview replacement and resize. Real 80x28 and 60x20 PTY previews exercised the
+picker and opening saved text. Model-service JavaScript, compilation, Bash syntax
+and whitespace checks passed. No real inference, personal history writes or user
+browser restart ran. Paused per-model settings remain a separate working-tree draft.
+
 ## Model-switch progress display, 2026-11-05
 
 Terminal model switching now shows the target name, current operation stage,

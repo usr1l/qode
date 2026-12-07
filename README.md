@@ -195,11 +195,23 @@ memory; DeepSeek persists conversations. See the [design reference](docs/TERMINA
 
 The terminal displays completed assistant steps and tool activity. It starts a
 headless process for each message, so there is startup overhead and no per-token
-text display. Approval dialogs, interactive questions, attachments and persisted
-transcript browsing are not implemented. Native actions requiring an unavailable answerer fail closed;
+text display. Approval dialogs, interactive questions and attachments are not implemented. Native actions requiring an unavailable answerer fail closed;
 no approval policy is relaxed. `/resume ID` selects a terminal session for the
 next message; DeepSeek then verifies its identity and working directory. It does
 not replay the transcript. `/new` preserves existing history.
+
+Press Left Arrow with an empty, idle input, or type `/chats`, to open saved
+terminal chats grouped by workspace. Up/Down selects, Enter opens and Esc cancels.
+The picker includes a New conversation action. Selecting a saved chat shows its
+recent text and uses its original workspace for subsequent tasks; your selected
+model stays unchanged. Browsing never sends a prompt. Native web-preset and child
+sessions cannot be resumed by the headless runner and are excluded. The browser
+keeps its own native history controls; old Codex history is not imported.
+
+The picker reads DeepSeek's default compressed session storage, lists up to 200
+recently created chats, and previews at most 60 text messages / 100,000 characters.
+It does not replay tool results or attachments. Very large logs require `/resume ID`;
+custom native persistence roots/encodings are not indexed.
 
 For the browser, run `qode web`. DeepSeek prints an authenticated URL such as
 `http://127.0.0.1:8765/?token=...` and normally opens it. Open the **complete URL**
