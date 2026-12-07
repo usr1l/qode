@@ -318,7 +318,39 @@ class TerminalTurn:
             self.final = True
 
 
-def run_terminal(config, *, ask=None, plain=False, start_browser=False, initial_command=None):
+class OneShotTerminal(PlainTerminal):
+    """Keep the plain answer on stdout and identify provisional text on the terminal."""
+
+    def say(self, value, *, detail=False):
+        if not detail:
+            print(terminal_text(value), file=sys.stderr, flush=True)
+
+    def section(self, value):
+        self.say("Assistant (streaming draft)")
+
+    def status(self, value):
+        self.say(value)
+
+    def message(self, role, text, *, complete=False):
+        if complete:
+            self.say("Assistant (complete answer)")
+        print(terminal_text(text), flush=True)
+
+
+def run_streaming_tutor(config, *, prompt, thread_settings=None, fast_tutor_hint=False):
+    """Present one native headless turn without entering the interactive command loop."""
+    turn = TerminalTurn(view=OneShotTerminal())
+    try:
+        code = launch(config, web=False, prompt=prompt, thread_settings=thread_settings,
+                      json_events=True, output=turn.output, **({'fast_tutor_hint': True} if fast_tutor_hint else {}))
+    finally:
+        turn.close_stream()
+    if code == 0 and not (turn.session_id and turn.final):
+        raise ValueError("Tutor turn ended without a native final answer event")
+    return code
+
+
+def run_terminal(config, *, ask=None, plain=False, start_browser=False, initial_command=None, tutor_mode=None):
     if ask is None:
         if not sys.stdin.isatty():
             raise ValueError('qode needs an interactive terminal; use qode chat "your task" for scripts')
@@ -345,7 +377,7 @@ def run_terminal(config, *, ask=None, plain=False, start_browser=False, initial_
             if start_browser:
                 from .web_service import start_for_terminal
                 start_for_terminal(config, view.browser_notice)
-            return _chat_loop(config, view.ask, view, initial_command)
+            return _chat_loop(config, view.ask, view, initial_command, tutor_mode)
         finally:
             # Exit is already underway. Repeated signals must not abandon the
             # renderer thread while it still owns raw mode and the alternate screen.
@@ -376,14 +408,19 @@ def run_terminal(config, *, ask=None, plain=False, start_browser=False, initial_
         if start_browser:
             from .web_service import start_for_terminal
             start_for_terminal(config, view.browser_notice)
-        return _chat_loop(config, ask, view, initial_command)
+        return _chat_loop(config, ask, view, initial_command, tutor_mode)
     finally:
         if monitor:
             monitor.close()
 
 
-def _chat_loop(config, ask, view, initial_command=None):
+def _chat_loop(config, ask, view, initial_command=None, tutor_mode=None):
     say = view.say
+    tutor_session = None
+    if tutor_mode:
+        labels = {'full': 'worked explanations', 'answer': 'answer only', 'hint': 'one hint',
+                  'next-line-hint': 'next line hint', 'next-line': 'next line'}
+        say('Programming tutor. Starting mode: ' + labels[tutor_mode] + '. Use /next-line-hint for a clue or /next-line to reveal one line.')
     session_id = None
     workspace = str(Path.cwd())
     current_model = selected_config(config).model
@@ -438,6 +475,22 @@ def _chat_loop(config, ask, view, initial_command=None):
         if session_id:
             preferences = view_thread(config, session_id, preferences)['settings']
             show_preferences()
+        line_step = None
+        explicit_answer = False
+        fast_hint = False
+        if tutor_mode:
+            parts = prompt.strip().split(maxsplit=1)
+            if parts[0] == '/hint':
+                args = parts[1].split(maxsplit=1) if len(parts) > 1 else []
+                fast_hint = bool(args and args[0] == '--fast')
+                observation = ' '.join(args[1:]) if fast_hint else (parts[1] if len(parts) > 1 else '')
+                prompt = (observation + '\n' if observation else '') + 'Give me another hint.'
+            elif parts[0] in ('/next-line-hint', '/next-line'):
+                line_step = parts[0][1:]
+                prompt = parts[1] if len(parts) > 1 else line_step.replace('-', ' ')
+            elif parts[0] == '/answer':
+                explicit_answer = True
+                prompt = parts[1] if len(parts) > 1 else 'Give me the answer to the current question.'
         if prompt.startswith("/"):
             try:
                 command, argument = parse_command(prompt)
@@ -627,6 +680,32 @@ def _chat_loop(config, ask, view, initial_command=None):
             else:
                 say("Unknown command or arguments. Type /help.")
             continue
+        turn_options = {}
+        if tutor_mode:
+            from .tutor_instructions import (answer_only_prompt, answer_turn_overrides, followup_hint_prompt,
+                                             hint_turn_overrides, interactive_full_requested,
+                                             interactive_hint_requested, interactive_tutor_prompt, line_step_prompt,
+                                             requested_line_step)
+            initial = session_id is None or session_id != tutor_session
+            if not line_step and not explicit_answer:
+                line_step = requested_line_step(prompt)
+            full = interactive_full_requested(prompt)
+            hint = not (explicit_answer or full) and interactive_hint_requested(prompt, initial_hint=initial and tutor_mode == 'hint')
+            answer = (explicit_answer or initial and tutor_mode == 'answer') and not (hint or full)
+            if not (line_step or explicit_answer or full or hint) and initial and tutor_mode in ('next-line-hint', 'next-line'):
+                line_step = tutor_mode
+            if line_step or (hint and fast_hint):
+                turn_options['turn_settings'] = hint_turn_overrides
+            elif answer:
+                turn_options['turn_settings'] = answer_turn_overrides
+            if line_step:
+                prompt = line_step_prompt(prompt, line_step)
+            elif initial:
+                prompt = interactive_tutor_prompt(prompt, 'hint' if hint else 'answer' if answer else 'full')
+            elif hint and fast_hint:
+                prompt = followup_hint_prompt(prompt)
+            elif answer:
+                prompt = answer_only_prompt(prompt)
         turn = TerminalTurn(session_id, view)
         def control_event(event, cancelled):
             nonlocal permission_snapshot
@@ -645,7 +724,8 @@ def _chat_loop(config, ask, view, initial_command=None):
                 result = launch(config, web=False, prompt=prompt, session_id=session_id,
                                 json_events=True, output=turn.output, model_override=current_model, workspace=workspace,
                                 terminal_control=control_event, permission_preset=pending_preset,
-                                thread_settings=preferences if session_id is None and preferences_custom else None)
+                                thread_settings=preferences if session_id is None and preferences_custom else None,
+                                **turn_options)
             finally:
                 turn.close_stream()
             if result == 130:
@@ -673,6 +753,8 @@ def _chat_loop(config, ask, view, initial_command=None):
             turn.finish(outcome)
             last_diagnostics = turn.diagnostics
             session_id = turn.session_id
+            if tutor_mode and turn.final:
+                tutor_session = session_id
             if session_id:
                 pending_preset = None
                 say("Session: " + session_id + "  (/resume " + session_id + " in a later terminal)", detail=True)

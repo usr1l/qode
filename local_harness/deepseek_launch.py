@@ -24,7 +24,7 @@ from .state import atomic_write, browser_server_lease, prepare_state_directory
 
 
 def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_package=None, thread_settings=None,
-                 terminal_events=False):
+                 terminal_events=False, turn_settings=None, session_id=None, fast_hint=None):
     # JSON is a YAML subset. Values are data, never interpolated JS or shell code.
     root = Path(__file__).resolve().parents[1]
     entries = [
@@ -58,16 +58,34 @@ def launch_patch(config, endpoint, *, web, catalog, settings_path=None, runtime_
         'defaults': thread_defaults(config, binding.get('key')),
         'overrides': thread_execution_overrides(config),
     }
+    if callable(thread_settings):
+        # Per-chat policy is resolved against the actual loaded model at launch.
+        # Fold execution overrides into this snapshot so they cannot undo its cap.
+        effective = {**preferences['defaults'], **preferences['overrides']}
+        thread_settings = thread_settings(effective, binding.get('reasoning') or {})
+        preferences['overrides'] = {}
     if thread_settings is not None:
         preferences['initialSettings'] = validate_thread_settings(thread_settings)
+    if turn_settings is not None:
+        from .thread_settings import view_thread
+        initial = preferences.get('initialSettings', preferences['defaults'])
+        saved = view_thread(config, session_id, initial)['settings'] if session_id else initial
+        effective = {**saved, **preferences['overrides']}
+        preferences['overrides'].update(turn_settings(effective, binding.get('reasoning') or {}))
     entries.extend([
+        {'insert': [{'id': 'qode-programming-tutor',
+                     'name': str(root / 'scripts/deepseek_runtime/programming-tutor/index.mjs'),
+                     'config': {'python': sys.executable, 'runtimePackage': preferences['runtimePackage']}}]},
         {'insert': [{'id': 'qode-thread-settings',
                      'name': str(root / 'scripts/deepseek_runtime/thread-settings/index.mjs'),
                      'config': preferences}]},
     ])
-    entries.append({'insert': [{'id': 'qode-tool-discovery',
-        'name': str(root / 'scripts/deepseek_runtime/tool-discovery/index.mjs'),
-        'config': {'runtimePackage': preferences['runtimePackage']}}]})
+    if fast_hint is None:
+        entries.append({'insert': [{'id': 'qode-tool-discovery',
+            'name': str(root / 'scripts/deepseek_runtime/tool-discovery/index.mjs'),
+            'config': {'runtimePackage': preferences['runtimePackage']}}]})
+    else:
+        entries.extend(fast_hint.plugins(root, preferences['runtimePackage']))
     entries.append({'insert': [{'id': 'qode-task-progress',
         'name': str(root / 'scripts/deepseek_runtime/task-progress/index.mjs'),
         'config': {'web': web, 'terminalEvents': terminal_events, 'endpoint': endpoint}}]})
@@ -191,9 +209,12 @@ def run_child(arguments, environment, *, output=None, workspace=None, control=No
 
 def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open=False,
            json_events=False, output=None, model_override=None, workspace=None, web_output=None,
-           terminal_control=None, permission_preset=None, thread_settings=None, native_state_dir=None):
+           terminal_control=None, permission_preset=None, thread_settings=None, native_state_dir=None, turn_settings=None,
+           fast_tutor_hint=False):
     from .profile_store import source_path
     settings_path = source_path(config)
+    if fast_tutor_hint and (web or session_id is not None):
+        raise ValueError("A fast tutor hint requires a fresh one-shot question")
     if web and json_events:
         raise ValueError("--json requires a headless task prompt")
     if output is not None and (web or not json_events):
@@ -236,13 +257,18 @@ def launch(config, *, prompt=None, session_id=None, web=True, port=8765, no_open
     home.mkdir(mode=0o700, exist_ok=True)
     # The web lease protects only the interface; CLI tasks never hold it.
     with browser_server_lease(config.state_dir) if web else nullcontext():
-        relay = ModelRelay(config)
+        fast_hint = None
+        if fast_tutor_hint:
+            from .tutor_fast_hint import FastTutorHint
+            fast_hint = FastTutorHint(prompt, home)
+        relay = ModelRelay(config, transform=fast_hint.admit) if fast_hint is not None else ModelRelay(config)
         try:
             with tempfile.TemporaryDirectory(prefix="launch-", dir=home) as temporary:
                 patch = Path(temporary) / "qode.json"
                 rows = launch_patch(native_config, relay.endpoint, web=web, catalog=relay.catalog, settings_path=settings_path,
                                     runtime_package=runtime / '@deepseek-ai/dsh/package.json', thread_settings=thread_settings,
-                                    terminal_events=not web and json_events)
+                                    terminal_events=not web and json_events, turn_settings=turn_settings, session_id=session_id,
+                                    **({'fast_hint': fast_hint} if fast_hint is not None else {}))
                 if terminal_control is not None:
                     from .terminal_control import control_overlay
                     settings = {'initialPreset': permission_preset} if permission_preset is not None else {}

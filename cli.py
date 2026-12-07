@@ -17,12 +17,12 @@ def _command_arguments(arguments):
         value = arguments[index]
         if value in ("--config", "--image", "-i"):
             index += 2
-        elif value in ("--no-open", "--no-web", "--json", "--plain", "--details") or value.startswith(("--config=", "--image=")):
+        elif value in ("--no-open", "--no-web", "--json", "--plain", "--details", "--hint", "--solve", "--answer", "--fast", "--next-line-hint", "--next-line") or value.startswith(("--config=", "--image=")):
             index += 1
         else:
             if value == '/resume':
                 return 'resume', arguments[:index] + arguments[index + 1:]
-            if value in ("chat", "web", "browser", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model", "skills"):
+            if value in ("chat", "tutor", "web", "browser", "resume", "setup", "doctor", "harness", "server", "models", "load", "unload", "model", "skills"):
                 return value, arguments[:index] + arguments[index + 1:]
             break
     return None, arguments
@@ -32,7 +32,7 @@ def _parser(command):
     parser = argparse.ArgumentParser(
         prog="qode" + (" " + command if command else ""),
         description="Qode setup, shared model management, and DeepSeek Harness." if command != "web" else "Start DeepSeek Harness locally.",
-        epilog="Commands: setup, doctor, harness configure/verify/evaluate/capacity, skills check, server start/status, models, load, unload, model recover, chat, resume, web, browser install/open/status/stop. qode opens terminal chat. qode web opens the web app. qode chat PROMPT runs one task.",
+        epilog="Commands: setup, doctor, harness configure/verify/evaluate/capacity, skills check, server start/status, models, load, unload, model recover, chat, tutor, resume, web, browser install/open/status/stop. qode opens terminal chat. qode web opens the web app. qode chat PROMPT runs one task.",
     )
     parser.add_argument("--config", help="Path to Qode's JSON configuration")
     if command == 'skills':
@@ -87,7 +87,17 @@ def _parser(command):
         control.add_argument('--stop', action='store_true', help='Stop the managed browser server when inference is idle')
         control.add_argument('--foreground', action='store_true', help='Run a dedicated foreground server; Ctrl+C stops it')
     else:
-        parser.add_argument("-i", "--image", action="append", default=[], metavar="FILE", help="Unsupported in CLI; use the DeepSeek web composer")
+        if command == "tutor":
+            parser.add_argument('--fast', action='store_true', help='Use one tool-free prediction with --hint and a question or screenshot')
+            depth = parser.add_mutually_exclusive_group()
+            depth.add_argument("--answer", action="store_true", help="Give only the code or direct answer")
+            depth.add_argument("--hint", action="store_true", help="Give one short hint in at most 192 output tokens")
+            depth.add_argument("--next-line-hint", dest="line_step", action="store_const", const="next-line-hint",
+                               help="Give one clue about the next line of your partial code")
+            depth.add_argument("--next-line", dest="line_step", action="store_const", const="next-line",
+                               help="Reveal exactly the next line of your partial code")
+            depth.add_argument("--solve", action="store_true", help="Give a code-first worked solution in at most 768 output tokens")
+        parser.add_argument("-i", "--image", action="append", default=[], metavar="FILE", help="Read screenshot text locally" if command == "tutor" else "Use qode tutor --image for local screenshot OCR, or attach images in qode web")
         parser.add_argument("--no-open", action="store_true", help="Do not open a browser")
         parser.add_argument("--json", action="store_true", help="Emit native headless events, including the session ID")
         parser.add_argument("--plain", action="store_true", help="Use the simple scrollback terminal interface")
@@ -204,7 +214,30 @@ def main(argv=None):
             from local_harness.web_commands import run_web
             return run_web(config, port=args.port, no_open=args.no_open, status=args.status,
                            stop=args.stop, foreground=args.foreground)
-        if args.image:
+        thread_settings = None
+        fast_hint = {}
+        if command == 'tutor':
+            from local_harness.screenshot_ocr import tutor_prompt
+            from local_harness.tutor_instructions import answer_thread_settings, hint_thread_settings, solve_thread_settings
+            if args.fast:
+                if not args.hint or not (args.prompt or args.image):
+                    raise ValueError("--fast requires --hint and a question or screenshot")
+                fast_hint = {'fast_tutor_hint': True}
+            if args.prompt is None and not (args.image or args.solve):
+                if args.json:
+                    raise ValueError("--json requires a tutor question or screenshot")
+                from local_harness.terminal_chat import run_terminal
+                mode = args.line_step or ("hint" if args.hint else "answer" if args.answer else "full")
+                return run_terminal(config, plain=args.plain, start_browser=not args.no_web, tutor_mode=mode)
+            args.prompt = tutor_prompt(args.prompt, args.image, hint=args.hint, solve=args.solve,
+                                       answer=args.answer, line_step=args.line_step)
+            if args.hint or args.line_step:
+                thread_settings = hint_thread_settings
+            elif args.solve:
+                thread_settings = solve_thread_settings
+            elif args.answer:
+                thread_settings = answer_thread_settings
+        elif args.image:
             raise ValueError("Attach images in DeepSeek's web composer; CLI attachments are not supported.")
         if command == 'resume':
             if args.last:
@@ -229,8 +262,11 @@ def main(argv=None):
             raise ValueError('--plain applies only to interactive qode without a task prompt')
         if command == "chat" and (args.prompt is None or not args.prompt.strip()):
             raise ValueError('qode chat needs a task; use qode for interactive terminal chat')
+        if command == "tutor" and not args.json and all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)):
+            from local_harness.terminal_chat import run_streaming_tutor
+            return run_streaming_tutor(config, prompt=args.prompt, thread_settings=thread_settings, **fast_hint)
         return launch(config, prompt=args.prompt, session_id=getattr(args, "session_id", None),
-                      web=args.prompt is None, no_open=args.no_open, json_events=args.json)
+                      web=args.prompt is None, no_open=args.no_open, json_events=args.json, thread_settings=thread_settings, **fast_hint)
     except FrontendBusyError as exc:
         print(terminal_text(f"qode: error: {exc}"), file=sys.stderr)
         return FRONTEND_BUSY_EXIT_CODE
