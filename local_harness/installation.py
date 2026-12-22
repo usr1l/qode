@@ -145,6 +145,7 @@ def doctor(config):
         patch_runtime(resolved, apply=False)
         return resolved, version
     check("DeepSeek Harness", harness_status)
+    from .coordination import needs_recovery
     from .model_operations import ModelOperations
     from .inference_state import _records
     manager = ModelManager(config)
@@ -153,7 +154,7 @@ def doctor(config):
         print("Model operation: " + json.dumps(job))
         pending = _records(config.state_dir)
         print("Unresolved inference: " + json.dumps(pending))
-        if job and job.get("phase") in {"unknown", "loading", "unloading", "preparing", "cancelling", "verifying"} or pending:
+        if needs_recovery(job) or pending:
             failures.append("recovery")
     finally:
         manager.adapter.close()

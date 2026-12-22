@@ -218,8 +218,12 @@ class ModelManager:
             raise ModelError(SWITCH_CHANGED)
         return identity
 
-    def verify_instance(self, identifier, model_key=None, *, settings=None):
+    def verify_instance(self, identifier, model_key=None, *, settings=None, expected=None):
         snapshots = self.adapter.call("snapshot")
+        if expected is not None:
+            if (not isinstance(snapshots, list) or len(snapshots) != 1 or not isinstance(snapshots[0], dict)
+                    or switch_identity(snapshots[0].get("info")) != expected or not isinstance(snapshots[0].get("config"), dict)):
+                raise ModelError(SWITCH_CHANGED)
         snapshot = next((s for s in snapshots if s["info"].get("identifier") == identifier), None)
         if snapshot is None:
             raise ModelError("The selected instance is not loaded in LM Studio.")

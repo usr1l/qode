@@ -14,6 +14,7 @@ const fakeSdk = `import fs from 'node:fs';
 export class LMStudioClient {
   constructor(options) {
     if (options.baseUrl !== 'ws://127.0.0.1:1234') throw Error('Unexpected endpoint');
+    const logger = options.logger;
     this.llm = {
       listLoaded: async () => {
         const rows = JSON.parse(fs.readFileSync('inventory.json', 'utf8'));
@@ -48,7 +49,25 @@ export class LMStudioClient {
             reject(Error('Aborted'));
           }, {once: true}));
         }
-        return {getModelInfo: async () => ({identifier: options.identifier}), getLoadConfig: async () => ({contextLength: 32768})};
+        const failMetadata = async () => {
+          if (key.startsWith('cancel-')) {
+            console.log(JSON.stringify({id: 'reading-' + key}));
+            await new Promise(resolve => options.signal.addEventListener('abort', resolve, {once: true}));
+            logger.warn('Metadata connection lost');
+          }
+          throw Error('Metadata unavailable');
+        };
+        return {
+          getModelInfo: async () => {
+            if (key.endsWith('info-error')) return failMetadata();
+            return {identifier: options.identifier, modelKey: key, deviceIdentifier: null,
+              instanceReference: key === 'missing-ref-config-error' ? '' : 'loaded-reference'};
+          },
+          getLoadConfig: async () => {
+            if (key.endsWith('config-error')) return failMetadata();
+            return {contextLength: 32768};
+          },
+        };
       }
     };
   }
@@ -102,6 +121,23 @@ async function testSwitchGuard(send, receive) {
     ['unload local', 'unload local', 'load new', 'unload local', 'unload lost', 'load lost']);
 }
 
+async function testPostLoadMetadata(send, receive) {
+  setInventory([]);
+  for (const key of ['info-error', 'config-error', 'cancel-info-error', 'cancel-config-error', 'missing-ref-config-error']) {
+    send({id: key, action: 'load', key, identifier: 'owned', expected_instance: null});
+    if (key.startsWith('cancel-')) {
+      await receive('reading-' + key);
+      send({id: 'abort-' + key, action: 'cancel', operation_id: key});
+      assert.equal((await receive('abort-' + key)).result.requested, true);
+    }
+    const expected = {outcome: 'unknown'};
+    if (key === 'config-error' || key === 'cancel-config-error') {
+      expected.info = {identifier: 'owned', modelKey: key, deviceIdentifier: null, instanceReference: 'loaded-reference'};
+    }
+    assert.deepEqual((await receive(key)).result, expected, key);
+  }
+}
+
 async function testAdapter() {
   const sdk = path.join(directory, 'node_modules/@lmstudio/sdk');
   fs.mkdirSync(sdk, {recursive: true});
@@ -139,6 +175,7 @@ async function testAdapter() {
     assert.equal((await receive('loaded')).result.outcome, 'loaded');
     send({id: 'rejected', action: 'load', key: 'reject', identifier: 'owned'});
     assert.equal((await receive('rejected')).result.outcome, 'failed');
+    await testPostLoadMetadata(send, receive);
     send({id: 'waiting', action: 'load', key: 'wait', identifier: 'owned'});
     await receive('waiting', 'progress');
     send({id: 'stale', action: 'cancel', operation_id: 'different'});

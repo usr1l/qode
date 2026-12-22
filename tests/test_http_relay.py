@@ -15,8 +15,9 @@ from urllib.parse import urlsplit
 from unittest.mock import patch
 
 from local_harness.config import RuntimeConfig
+from local_harness.model_operations import ModelOperations
 from local_harness.models import ModelManager
-from test_models import Backend, FakeAdapter, instance, model
+from test_models import Backend, FakeAdapter, healthy_host, instance, model
 from local_harness.coordination import ModelAccessBusy, model_access
 from local_harness.model_relay import ModelRelay as ExternalModelRelay
 from local_harness.inference_state import InferenceUnresolved, reconcile_inference
@@ -304,6 +305,31 @@ class ExternalRelayTests(unittest.TestCase):
         finally:
             self.release.set()
             client.join(5)
+
+    def test_existing_relay_blocks_unverified_load_until_recovery(self):
+        self.models.probe = healthy_host
+        self.adapter.loaded_context = 8192
+        operations = ModelOperations(self.models)
+        self.addCleanup(operations.close)
+        operations.start('second')
+        operations._thread.join(3)
+        self.assertFalse(operations._thread.is_alive())
+        job = operations.snapshot()
+        self.assertEqual(job['phase'], 'failed', job)
+        self.assertTrue(job['owned_loaded'])
+
+        body = json.dumps({'model': job['identifier'], 'max_tokens': 128}).encode()
+        self.assertEqual(self.request('/v1/chat/completions', body)[0], 409)
+        loaded = self.backend.models[1]['loaded_instances'][0]
+        loaded['config']['context_length'] = self.config.context_tokens
+        self.assertEqual(self.request('/v1/chat/completions', body)[0], 409)
+        self.assertEqual(self.received, [])
+        self.assertEqual(list((Path(self.config.state_dir) / 'inference-requests').glob('*.json')), [])
+
+        self.assertEqual(operations.reconcile(job['id'])['phase'], 'succeeded')
+        self.assertEqual(self.request('/v1/chat/completions', body)[0], 200)
+        self.assertEqual(len(self.received), 1)
+        self.assertEqual(json.loads(self.received[0][1])['model'], job['identifier'])
 
     def test_unloaded_stale_and_reassigned_instances_never_reach_provider(self):
         status, body, _ = self.request("/v1/messages", b'{"model":"unloaded"}')

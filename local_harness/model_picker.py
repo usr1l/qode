@@ -32,7 +32,7 @@ def choose_model(config, current, view):
 
     try:
         reconcile_idle_inference(config, manager)
-        with model_access(config.state_dir):
+        with model_access(config.state_dir, for_switch=True):
             inventory = manager.inventory(current)
             loaded = [instance for row in inventory['models'] for instance in row['instances']]
             if len(loaded) > 1:
@@ -64,7 +64,7 @@ def choose_model(config, current, view):
         reload_needed = False
         if binding['loaded']:
             reconcile_idle_inference(config, manager)
-            with model_access(config.state_dir):
+            with model_access(config.state_dir, for_switch=True):
                 state = manager.state(identifier, refresh=True)
                 if not state.get('verified') or state.get('identifier') != identifier or state.get('key') != binding['key']:
                     raise ModelError('Model is no longer ready. ' + state.get('message', 'Open /models to refresh.'))
@@ -73,7 +73,7 @@ def choose_model(config, current, view):
             reload_needed = True
         # Bind the confirmation to the displayed inventory without holding a lease during user input.
         reconcile_idle_inference(config, manager)
-        with model_access(config.state_dir):
+        with model_access(config.state_dir, for_switch=True):
             resolved = manager.resolve(binding['key'])
             reviewed = manager.switch_instance(resolved['models'])
             target = resolved['target']['key']

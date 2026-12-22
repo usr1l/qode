@@ -1,6 +1,25 @@
 # Qode: current handoff
 
-Updated 2026-12-22. Verify Git and live service state before relying on observations.
+Updated 2026-12-23. Verify Git and live service state before relying on observations.
+
+## H2 cancellation and load verification, 2026-12-23
+
+The operation journal now keeps the SDK reference for completed Qode loads.
+Both interfaces block requests after failed verification, including while a
+replacement awaits confirmation. Uncertain cancellation cleanup stays reserved.
+Recovery checks the saved settings and exact instance on the original endpoint.
+Use an explicit load or unload to resolve a confirmed mismatch. The SDK unload
+limitation described under H1 still applies.
+
+The two original controlled probes now reject requests after a late cancelled
+load with an inventory failure and after an 8,192-token load requested at 32,768.
+An existing loopback relay returned HTTP 409 without forwarding until recovery,
+then returned 200. A temporary SDK fixture exercised the Python worker and Node
+adapter together across restart, metadata loss, cancellation and explicit unload.
+Default discovery ran 659 tests with 563 passes and 96 opt-in skips. JavaScript
+adapter tests, Python compilation, JavaScript and shell syntax checks and Git
+whitespace checks passed. No live model validation, installed DeepSeek checks
+or Chrome runs were performed. Running interfaces were left untouched.
 
 ## H1 model switch identity, 2026-12-22
 

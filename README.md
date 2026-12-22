@@ -567,6 +567,17 @@ stopped. Only then run:
 qode model recover --confirm-stopped
 ```
 
+If a Qode load finishes with the wrong settings or cancellation cleanup fails,
+terminal and browser requests stay blocked. Run `qode model recover` on the
+original server. Qode checks the instance and the settings requested at load
+time. For a cancelled load, it removes only the instance it can still identify.
+If Qode lacks the original reference, resolve the load in LM Studio before
+confirming it stopped. Recovery exits with status 2 while work remains unresolved.
+
+For a verified settings mismatch, use `qode load MODEL` to replace the model or
+`qode models --details` and `qode unload INSTANCE` to remove it. Editing defaults
+or confirming that loading stopped cannot approve mismatched settings.
+
 Active requests share access and block model changes. Idle interfaces hold no
 model lease. Qode uses one loaded language-model instance across all terminal and
 browser conversations. Use terminal `/models` or `qode load MODEL` to switch it.
