@@ -562,6 +562,8 @@ class ModelOperations:
         if current:
             if current != pending_adoption(self._job) or not self._matches_load(current):
                 raise ModelError("Cannot confirm ownership of the loaded instance. Check LM Studio.")
+            # A lost reply must never turn recovery into a second unload request.
+            self._update(cleanup_started=True, require_persist=True, message="Removing the cancelled instance.")
             self._unload_reviewed(current)
             self._confirm_empty()
         self._update(phase="cancelled", owned_loaded=False, owned_instance=None, host=self.models.probe(),
@@ -641,7 +643,12 @@ class ModelOperations:
             self._update(phase="failed", message="The earlier load is still unverified. Use qode load MODEL or qode unload INSTANCE.")
             return
         if self._job.get("cancel_requested"):
-            self._cleanup_cancelled()
+            if not self._job.get("cleanup_started"):
+                self._cleanup_cancelled()
+            elif confirm_stopped:
+                self._update(phase="failed", message="Cleanup stopped with the instance still loaded. Use qode unload INSTANCE.")
+            else:
+                self._update(message="The cancelled instance is still loaded. Check LM Studio before confirming cleanup stopped.")
             return
         try:
             self._apply(current["identifier"], current["modelKey"], "The completed load was found and verified.", expected=pending)

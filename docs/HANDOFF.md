@@ -21,6 +21,13 @@ adapter tests, Python compilation, JavaScript and shell syntax checks and Git
 whitespace checks passed. No live model validation, installed DeepSeek checks
 or Chrome runs were performed. Running interfaces were left untouched.
 
+Follow-up after `6410f26` records cancellation cleanup before dispatch. An
+unload timeout with the original instance still visible produced one attempt
+across recovery, down from two. A simulated journal write failure prevented
+dispatch. All 136 model tests passed. The full follow-up run had 564 passes,
+96 opt-in skips and one timeout in the existing setup SIGINT test. That test
+passed in isolation. The intermittent setup cancellation issue remains open.
+
 ## H1 model switch identity, 2026-12-22
 
 Switches retain the reviewed native target and exact local model instance

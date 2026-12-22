@@ -324,3 +324,48 @@ class AdoptionTests(unittest.TestCase):
         self.assert_allowed()
         self.assertEqual(self.instances[0]['reference'], 'replacement')
         self.assertEqual(sum(action == 'unload' for action, _ in self.adapter.calls), 1)
+
+    def test_recovery_never_resubmits_an_uncertain_cancellation_unload(self):
+        call = self.adapter.call
+        attempts = []
+
+        def timeout(action, **kwargs):
+            if action == 'unload':
+                attempts.append(kwargs)
+                raise AdapterError('Unload acknowledgement timed out')
+            return call(action, **kwargs)
+
+        with patch.object(self.adapter, 'call', side_effect=timeout):
+            job = self.cancelled_late_load()
+            self.assertEqual(job['phase'], 'unknown')
+            restarted = self.operations()
+            self.assertEqual(restarted.reconcile(job['id'])['phase'], 'unknown')
+            self.assertEqual(len(attempts), 1)
+            self.assert_blocked()
+            with self.assertRaises(BusyError):
+                restarted.unload(job['identifier'])
+            restarted.reconcile(job['id'], confirm_stopped=True)
+            self.assertEqual(len(attempts), 1)
+            self.assert_blocked()
+        self.assertEqual(self.instances[0]['id'], job['identifier'])
+        restarted.unload(job['identifier'])
+        self.assertEqual(self.wait(restarted)['phase'], 'succeeded')
+        self.assert_allowed()
+
+    def test_cancellation_unload_requires_a_durable_record_before_dispatch(self):
+        from local_harness.state import atomic_write
+
+        def fail_before_unload(path, text):
+            if json.loads(text).get('cleanup_started'):
+                raise OSError('Cannot save cleanup state')
+            atomic_write(path, text)
+
+        with patch('local_harness.model_operations.atomic_write', side_effect=fail_before_unload):
+            job = self.cancelled_late_load()
+        self.assertEqual(job['phase'], 'unknown')
+        self.assertTrue(self.instances)
+        self.assertFalse(any(action == 'unload' for action, _ in self.adapter.calls))
+        self.assert_blocked()
+        self.assertEqual(self.operations().reconcile(job['id'])['phase'], 'cancelled')
+        self.assertFalse(self.instances)
+        self.assert_allowed()

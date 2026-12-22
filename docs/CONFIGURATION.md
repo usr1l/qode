@@ -266,7 +266,10 @@ do not invalidate a successful selection or impose this block on external loads.
 
 `qode model recover` checks the original endpoint and the settings saved at
 load time. A cancelled load requires confirmed absence. Cleanup can unload only
-the exact recorded instance. Missing references, including those in older failed
+the exact recorded instance. Qode saves the cleanup attempt before sending an
+unload. If the reply is lost, recovery checks the inventory without resubmitting
+the request. Confirming that cleanup stopped allows an explicit unload while
+inference remains blocked. Missing references, including those in older failed
 load records, require manual resolution in LM Studio and explicit confirmation.
 Qode never adopts or unloads a replacement based on a reused name alone.
 `--confirm-stopped` cannot approve a present instance with the wrong settings.

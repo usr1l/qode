@@ -571,6 +571,9 @@ If a Qode load finishes with the wrong settings or cancellation cleanup fails,
 terminal and browser requests stay blocked. Run `qode model recover` on the
 original server. Qode checks the instance and the settings requested at load
 time. For a cancelled load, it removes only the instance it can still identify.
+If an unload reply is lost, recovery checks the result without repeating the
+unload. Check LM Studio before confirming cleanup stopped. If the instance is
+still present, remove it explicitly with `qode unload INSTANCE`.
 If Qode lacks the original reference, resolve the load in LM Studio before
 confirming it stopped. Recovery exits with status 2 while work remains unresolved.
 
