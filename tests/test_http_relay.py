@@ -360,7 +360,7 @@ class ExternalRelayTests(unittest.TestCase):
             return original(action, **kwargs)
         with patch.object(self.adapter, 'call', side_effect=reassigned):
             status, body, _ = self.request('/v1/messages', b'{"model":"instance"}')
-        self.assertEqual(status, 400)
+        self.assertEqual(status, 409)
         self.assertIn(b'shared model changed', body)
         self.assertEqual(self.received, [])
 

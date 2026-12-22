@@ -1,20 +1,34 @@
 """Coordinated fixed-upstream model forwarding for DeepSeek Harness."""
 
-import os
+import hashlib
+import json
 import math
+import os
 import threading
 from dataclasses import replace
 
-from .coordination import model_access
+from .coordination import ModelAccessBusy, model_access
 from .http_relay import LocalHTTPRelay
 from .inference_state import InferenceReservation, reconcile_idle_inference
 from .model_catalog import HarnessModelCatalog
-from .models import ModelManager
+from .model_transport import AdapterError
+from .models import ModelError, ModelManager, switch_identity
 from .config import MAX_OUTPUT_TOKENS
 from .profile_store import refresh_profiles
 from .request_metrics import RequestMetrics
 from .shared_model import shared_model_state, provider_models
 from .state import prepare_state_directory
+
+
+MODEL_CHANGED = 'The shared model changed before this request. Send the message again.'
+
+
+def model_binding(*, canonical_key, model_key, identifier, instance_reference, context):
+    """Opaque comparison value for a local model snapshot. It grants no permissions."""
+    parts = (canonical_key, model_key, identifier, instance_reference)
+    if not all(isinstance(part, str) and part for part in parts) or type(context) is not int or context < 2:
+        raise ValueError('Incomplete loaded model identity.')
+    return hashlib.sha256(json.dumps([*parts, context], separators=(',', ':')).encode()).hexdigest()
 
 
 def _request_settings(payload, defaults, context, *, reasoning=None):
@@ -64,24 +78,13 @@ class ModelRelay(LocalHTTPRelay):
         def prepare(payload):
             identifier = payload.get("model")
             with self._readiness_lock:
-                shared = self._shared_state()
+                shared, _ = self._verified_state()
                 current = shared['model']
                 if current is None:
                     raise ValueError(shared['message'])
                 if identifier != current['id']:
-                    raise ValueError('The shared model changed before this request. Send the message again.')
-                snapshots = self.models.adapter.call('snapshot')
-                if len(snapshots) != 1:
-                    raise ValueError('The shared model changed before this request. Send the message again.')
-                info, actual = snapshots[0]['info'], snapshots[0]['config']
-                actual_key = info.get('modelKey') or info.get('path')
-                verified_key = self.models.config.model_aliases.get(actual_key, actual_key)
-                if info.get('identifier') != identifier or verified_key != current['key']:
-                    raise ValueError('The shared model changed before this request. Send the message again.')
-                context = actual.get('contextLength')
-                if type(context) is not int or context != current['contextWindow']:
-                    raise ValueError('Loaded model context capacity changed. Refresh before sending again.')
-            return _request_settings(payload, current['settings'], context, reasoning=current['reasoning'])
+                    raise ValueError(MODEL_CHANGED)
+            return _request_settings(payload, current['settings'], current['contextWindow'], reasoning=current['reasoning'])
 
         key = os.environ.get("QODE_MODEL_API_KEY")
         headers = {"Authorization": "Bearer " + key} if key else None
@@ -97,16 +100,41 @@ class ModelRelay(LocalHTTPRelay):
         reconcile_idle_inference(self.config, self.models)
         return model_access(self.config.state_dir)
 
-    def _shared_state(self):
+    def _verified_state(self):
         # Directly constructed test/operator configs have no saved-settings source.
         config = refresh_profiles(self.config) if hasattr(self.config, '_source_path') else self.config
         self.models.config = config
-        return shared_model_state(config, self.models.inventory(config.model))
+        inventory = self.models.inventory(config.model)
+        state = shared_model_state(config, inventory)
+        current = state['model']
+        if current is None:
+            return state, None
+        # The public key may group native presets. Require the exact REST
+        # member and the SDK's local reference from the same settings read.
+        instance = next(item for row in inventory['models'] for item in row['instances'])
+        try:
+            snapshots = self.models.adapter.call('snapshot')
+            if not isinstance(snapshots, list) or len(snapshots) != 1 or not isinstance(snapshots[0], dict):
+                raise ModelAccessBusy(MODEL_CHANGED)
+            identity = switch_identity(snapshots[0].get('info'))
+        except (AdapterError, ModelError) as exc:
+            raise ModelAccessBusy('Cannot verify the loaded model. Refresh LM Studio state.') from exc
+        actual = snapshots[0].get('config')
+        context = actual.get('contextLength') if isinstance(actual, dict) else None
+        if (identity['identifier'] != current['id'] or identity['modelKey'] != instance['model_key']
+                or type(context) is not int or context != current['contextWindow']):
+            raise ModelAccessBusy(MODEL_CHANGED)
+        binding = model_binding(canonical_key=current['key'], model_key=identity['modelKey'],
+                                identifier=current['id'], instance_reference=identity['instanceReference'], context=context)
+        return state, binding
 
     def live_models(self):
         with self._readiness_lock:
-            state = self._shared_state()
-        return {'object': 'list', 'data': provider_models(state), 'qode': state}
+            state, binding = self._verified_state()
+        result = {'object': 'list', 'data': provider_models(state), 'qode': state}
+        if binding:
+            result['_qode_model_binding'] = binding
+        return result
 
     def close(self):
         try:
