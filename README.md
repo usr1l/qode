@@ -608,8 +608,17 @@ Discovery does not load weights. Terminal `/models` offers an explicit loading
 confirmation for unloaded choices. The browser reports shared state; use `/models`
 or `qode load MODEL` to load a different model. All requests check the actual loaded
 instance and its effective settings before inference. Cached session selections and
-`LOCAL_LLM_MODEL` do not override this shared policy. A switch racing request preparation
-fails visibly; send the message again. No automatic retry, reload or fallback occurs.
+`LOCAL_LLM_MODEL` do not override this shared policy.
+
+Each turn stays with the instance that Qode checked when preparing it. If a model
+changes before the next request, including after a tool call, Qode stops the turn.
+This also covers a reload under the same name and a switch between aliases.
+Check the loaded model and any completed tool actions before sending another
+message. Qode does not retry, reload or switch to a fallback automatically.
+An external client can still change LM Studio after Qode's final check.
+Restart existing terminal and managed web processes after updating Qode to
+pick up these checks.
+
 The browser's loaded-model control refreshes inventory live. Its settings model list
 is captured at startup, so newly downloaded models require a server restart to edit
 their defaults in that list.

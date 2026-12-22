@@ -93,10 +93,16 @@ export async function apply(ctx, config) {
     return {...request, model: model.id};
   }, {prepend: true});
   ctx.on('system-prompt/assemble', async (assembly, {agent, signal}, next) => {
-    const local = assembly.variables?.provider === 'qode-local';
-    const initial = local && agent && signal ? await forTurn(agent, signal) : undefined;
+    // Capture before assembly, but the web session may override the default
+    // provider downstream. Only a final local route requires a local model.
+    let initial, unavailable;
+    if (assembly.variables?.provider === 'qode-local' && agent && signal) {
+      try { initial = await forTurn(agent, signal); }
+      catch (error) { unavailable = error; }
+    }
     const assembled = await next();
     if (assembled.variables?.provider !== 'qode-local') return assembled;
+    if (unavailable) throw unavailable;
     const current = initial ?? (agent && signal ? await forTurn(agent, signal) : await refresh());
     return current.model ? {...assembled, variables: {...assembled.variables, model: current.model.id}} : assembled;
   }, {prepend: true});

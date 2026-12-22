@@ -2,6 +2,30 @@
 
 Updated 2026-12-23. Verify Git and live service state before relying on observations.
 
+## H3 model identity through request admission, 2026-12-23
+
+Terminal and web turns retain the verified model instance across tool calls,
+request rebuilds and automatic compaction. Manual compaction captures its own
+instance. The relay checks that identity against REST and SDK metadata before
+reserving inference. It rejects missing or malformed bindings with HTTP 400
+and stale bindings with HTTP 409. A new turn can use the replacement model.
+
+Controlled HTTP tests covered all three inference routes. Reusing a name with
+a different native key or SDK reference produced no reservations or upstream
+requests for the old turn. A fresh turn reached the provider once. Ten isolated
+native tests passed with simulated providers, including terminal and Chrome
+checks that a tool continuation stops after a same-name replacement.
+
+Default discovery passed 573 tests with 97 opt-in skips. On the first run the
+late-completion recovery test attempted reconciliation while the worker was
+still running. It passed alone and on the full rerun. The timing issue remains
+open. Python compilation, JavaScript and shell checks and Git whitespace
+checks passed.
+
+No live model validation ran. Existing interfaces need a restart to pick up
+the changes and were left running. LM Studio routes by name, so an external
+client can still replace the model between Qode's final check and dispatch.
+
 ## H2 cancellation and load verification, 2026-12-23
 
 The operation journal now keeps the SDK reference for completed Qode loads.

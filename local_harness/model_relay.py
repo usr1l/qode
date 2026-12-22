@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import threading
 from dataclasses import replace
 
@@ -77,19 +78,19 @@ class ModelRelay(LocalHTTPRelay):
 
         def prepare(payload):
             submitted = payload.pop('_qode_model_binding', None)
+            if not isinstance(submitted, str) or not re.fullmatch(r'[0-9a-f]{64}', submitted):
+                raise ValueError('Missing or invalid local model identity. Refresh before sending again.')
             identifier = payload.get("model")
             with self._readiness_lock:
                 shared, binding = self._verified_state()
                 current = shared['model']
                 if current is None:
-                    raise ValueError(shared['message'])
-                if submitted is not None and submitted != binding:
+                    raise ModelAccessBusy(shared['message'])
+                if submitted != binding or identifier != current['id']:
                     raise ModelAccessBusy(MODEL_CHANGED)
-                if identifier != current['id']:
-                    raise ValueError(MODEL_CHANGED)
             if transform:
                 payload = transform(payload)
-                if payload.get('model') != identifier:
+                if payload.get('model') != identifier or '_qode_model_binding' in payload:
                     raise ValueError(MODEL_CHANGED)
             return _request_settings(payload, current['settings'], current['contextWindow'], reasoning=current['reasoning'])
 

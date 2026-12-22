@@ -66,7 +66,8 @@ try {
   now += 1000; binding = 'b'.repeat(64);
   await ctx.qodeSharedModel.refresh();
   await assert.rejects(hooks.get('agent/request')(firstTurn, local), /model changed/);
-  await assert.rejects(hooks.get('system-prompt/assemble')({variables: await local()}, firstTurn, async () => ({})), /model changed/);
+  await assert.rejects(hooks.get('system-prompt/assemble')({variables: await local()}, firstTurn,
+    async () => ({variables: await local()})), /model changed/);
   // A queued turn has its own signal even when the agent has not gone idle.
   const secondTurn = context();
   responseModel = 'third'; binding = 'c'.repeat(64);
@@ -90,6 +91,11 @@ try {
   await assert.rejects(hooks.get('agent/request')(context(), local), /identity/);
   const remote = {provider: 'other', model: 'remote'};
   assert.equal(await hooks.get('agent/request')({}, async () => remote), remote);
+  // The native web session can override a local default during assembly.
+  const selected = {variables: remote};
+  assert.equal(await hooks.get('system-prompt/assemble')({variables: await local()}, context(), async () => selected), selected);
+  await assert.rejects(hooks.get('system-prompt/assemble')({variables: await local()}, context(),
+    async () => ({variables: await local()})), /identity/);
   await hooks.get('dispose')();
   assert.equal(timers.size, 0);
   await assert.rejects(ctx.qodeSharedModel.refresh(), /closed/);
