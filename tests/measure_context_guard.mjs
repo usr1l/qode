@@ -24,7 +24,7 @@ for (const nodeCount of [16, 128, 1024]) {
   const agent = {session};
   const snapshot = {settings: {effective_context_tokens: 262144, max_output_tokens: 512}};
   const guards = modules.map(module => module.createContextGuard({getAgent: () => agent,
-    getSnapshot: () => snapshot, getEngine: () => engine, isAgentRequest: () => true,
+    getBinding: () => 'a'.repeat(64), getSnapshot: () => snapshot, getEngine: () => engine, isAgentRequest: () => true,
     compact() { throw new Error('This benchmark must not compact.'); }}));
   const samples = [[], []], counts = [[], []];
   for (let repetition = -6; repetition < 40; repetition++) {

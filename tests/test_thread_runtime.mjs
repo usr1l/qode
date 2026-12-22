@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {COMPACTED, EXCEEDED, compactionView, createContextGuard, effectiveSettings} from '../scripts/deepseek_runtime/thread-settings/context.mjs';
-import {reasoningPayload, streamWithReasoningBudget} from '../scripts/deepseek_runtime/thread-settings/reasoning.mjs';
+import {reasoningPayload, streamWithLocalSettings} from '../scripts/deepseek_runtime/thread-settings/reasoning.mjs';
 
 const model = {id: 'loaded', contextWindow: 32768};
 const saved = {context_tokens: 8192, max_output_tokens: 1024, temperature: .2};
@@ -34,20 +34,24 @@ async function* budgetedProvider() {
   await Promise.resolve();
   yield reasoningPayload(payload, route);
 }
-const streams = await Promise.all([32, 64, undefined].map(tokens =>
-  Array.fromAsync(streamWithReasoningBudget('loaded', tokens, budgetedProvider))));
-assert.deepEqual(streams, [[{...payload, thinking_budget_tokens: 32}],
-  [{...payload, thinking_budget_tokens: 64}], [undefined]]);
+const binding = 'a'.repeat(64);
+const nestedBinding = 'b'.repeat(64);
+const streams = await Promise.all([32, 64, undefined].map((tokens, index) =>
+  Array.fromAsync(streamWithLocalSettings('loaded', String(index).repeat(64), tokens, budgetedProvider))));
+assert.deepEqual(streams, [[{...payload, _qode_model_binding: '0'.repeat(64), thinking_budget_tokens: 32}],
+  [{...payload, _qode_model_binding: '1'.repeat(64), thinking_budget_tokens: 64}],
+  [{...payload, _qode_model_binding: '2'.repeat(64)}]]);
 assert.equal(reasoningPayload(payload, route), undefined);
 assert.deepEqual(payload, {model: 'loaded', reasoning_effort: 'medium', max_tokens: 1024});
-await assert.rejects(Array.fromAsync(streamWithReasoningBudget('loaded', 1024, budgetedProvider)), /leave room/);
-await assert.rejects(Array.fromAsync(streamWithReasoningBudget('other', 32, budgetedProvider)), /model changed/);
+await assert.rejects(Array.fromAsync(streamWithLocalSettings('loaded', binding, 1024, budgetedProvider)), /leave room/);
+await assert.rejects(Array.fromAsync(streamWithLocalSettings('other', binding, 32, budgetedProvider)), /model changed/);
 async function* nestedProvider() {
-  yield* streamWithReasoningBudget('loaded', undefined, budgetedProvider);
+  yield* streamWithLocalSettings('loaded', undefined, undefined, budgetedProvider);
+  yield* streamWithLocalSettings('loaded', nestedBinding, undefined, budgetedProvider);
   yield reasoningPayload(payload, route);
 }
-assert.deepEqual(await Array.fromAsync(streamWithReasoningBudget('loaded', 64, nestedProvider)),
-  [undefined, {...payload, thinking_budget_tokens: 64}]);
+assert.deepEqual(await Array.fromAsync(streamWithLocalSettings('loaded', binding, 64, nestedProvider)),
+  [undefined, {...payload, _qode_model_binding: nestedBinding}, {...payload, _qode_model_binding: binding, thinking_budget_tokens: 64}]);
 
 let current = 10, measurements = 0;
 const ctx = {llm: {async resolveModelInfo() {return {context: {contextWindow: 32768}};}},
@@ -64,7 +68,7 @@ assert.equal(views[0].config.summarizationModel, 'loaded');
 const agent = {session: {id: 'chat', surface: {replaceGeneration: 0}}};
 const snapshot = {settings: effective, route: {provider: 'qode-local', model: 'loaded'}};
 let calls = 0, reductions = 0, reduceTo = 100, compactError, afterNoReduction;
-const guard = createContextGuard({getAgent: () => agent, getSnapshot: () => snapshot,
+const guard = createContextGuard({getAgent: () => agent, getBinding: () => binding, getSnapshot: () => snapshot,
   getEngine: () => engine, isAgentRequest: () => true,
   async compact(_agent, trigger, signal) {
     reductions++;

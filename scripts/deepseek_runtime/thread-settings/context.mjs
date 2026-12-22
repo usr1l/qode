@@ -1,5 +1,5 @@
 // Keep policy per request. Native DeepSeek owns every surface replacement.
-import {streamWithReasoningBudget} from './reasoning.mjs';
+import {streamWithLocalSettings} from './reasoning.mjs';
 import {contextPolicy} from './lifecycle.mjs';
 
 export const COMPACTED = 'QODE_CONTEXT_COMPACTED';
@@ -78,7 +78,7 @@ export function failure(code, message) {
   return {type: 'finish', reason: {kind: 'error', failure: {code, message}}};
 }
 
-export function createContextGuard({getAgent, getSnapshot, getEngine, compact, isAgentRequest,
+export function createContextGuard({getAgent, getSnapshot, getEngine, getBinding, compact, isAgentRequest,
     observe = (_agent, _trigger, _view, _signal, operation) => operation()}) {
   const retries = new WeakMap();
   const grants = new WeakMap();
@@ -100,8 +100,9 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
     return true;
   }
   async function* stream(options, next) {
-    if (options.provider !== 'qode-local' || !isAgentRequest(options) || options.purpose !== undefined) {
-      yield* streamWithReasoningBudget(options.model, undefined, next);
+    const binding = options.provider === 'qode-local' ? getBinding(options) : undefined;
+    if (!binding || !isAgentRequest(options) || options.purpose !== undefined) {
+      yield* streamWithLocalSettings(options.model, binding, undefined, next);
       return;
     }
     const agent = getAgent(options.sessionId);
@@ -157,7 +158,7 @@ export function createContextGuard({getAgent, getSnapshot, getEngine, compact, i
       return;
     }
     let succeeded = false;
-    for await (const chunk of streamWithReasoningBudget(options.model, settings.reasoning_budget_tokens, next)) {
+    for await (const chunk of streamWithLocalSettings(options.model, binding, settings.reasoning_budget_tokens, next)) {
       if (chunk.type === 'finish' && !['error', 'aborted'].includes(chunk.reason.kind)) succeeded = true;
       yield chunk;
     }

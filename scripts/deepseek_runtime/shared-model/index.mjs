@@ -11,7 +11,8 @@ export async function apply(ctx, config) {
   if (!provider) throw new Error('Qode local provider is missing');
   if (!provider.fiber) await provider.init();
   await provider.fiber.await();
-  let state = {status: 'checking', model: null, models: [], message: 'Checking loaded model'};
+  let latest = {state: {status: 'checking', model: null, models: [], message: 'Checking loaded model'}};
+  const turns = new WeakMap();
   let pending, changed = '', checked = 0, stopped = false;
   const lifetime = new AbortController();
 
@@ -32,10 +33,10 @@ export async function apply(ctx, config) {
     changed = signature;
   }
 
-  async function refresh() {
+  async function read(fresh = false) {
     if (stopped) throw new Error('Model status closed');
     if (pending) return pending;
-    if (Date.now() - checked < 200) return state;
+    if (!fresh && Date.now() - checked < 200) return latest;
     pending = (async () => {
       try {
         const response = await fetch(config.endpoint + '/models', {
@@ -47,28 +48,56 @@ export async function apply(ctx, config) {
         if (text.length > 524288) throw new Error('Model status exceeded its limit');
         const data = JSON.parse(text);
         if (!data.qode || !Array.isArray(data.data)) throw new Error('Invalid model status');
+        const binding = data._qode_model_binding;
+        if (data.qode.model && (typeof binding !== 'string' || !/^[0-9a-f]{64}$/.test(binding)))
+          throw new Error('Cannot verify the loaded model identity.');
         updateModels(data.data);
-        state = data.qode;
+        latest = {state: data.qode, binding};
       } catch (error) {
-        state = {status: 'unavailable', model: null, models: [], message: String(error.message || error)};
+        latest = {state: {status: 'unavailable', model: null, models: [], message: String(error.message || error)}};
       } finally { checked = Date.now(); pending = undefined; }
-      return state;
+      return latest;
     })();
     return pending;
   }
 
-  ctx.provide('qodeSharedModel', {refresh, current: () => state});
-  ctx.on('agent/request', async (_payload, next) => {
+  // Keep the binding out of browser status, volatile provider config and
+  // native request headers. Fresh turns may follow an intentional switch.
+  const refresh = async () => (await read()).state;
+  async function capture(fresh = true) {
+    const {state, binding} = await read(fresh);
+    if (!state.model) throw new Error(state.message || 'Load one model before sending a message.');
+    return {model: state.model, binding};
+  }
+  async function forTurn(agent, signal) {
+    // The pinned loop uses one signal through tool steps and rebuilds, and
+    // replaces it even for a queued next turn with no intervening idle event.
+    if (!agent || !signal) throw new Error('Missing local model turn context.');
+    signal.throwIfAborted();
+    let turn = turns.get(signal);
+    if (!turn) {
+      turn = {agent, snapshot: capture()};
+      turns.set(signal, turn);
+    }
+    const first = await turn.snapshot;
+    if (turn.agent !== agent || (await capture(false)).binding !== first.binding)
+      throw new Error('The loaded model changed during this turn. Send the message again.');
+    return first;
+  }
+
+  ctx.provide('qodeSharedModel', {refresh, capture, forTurn, current: () => latest.state});
+  ctx.on('agent/request', async ({agent, signal}, next) => {
     const request = await next();
     if (request.provider !== 'qode-local') return request;
-    const current = await refresh();
-    if (!current.model) throw new Error(current.message);
-    return {...request, model: current.model.id};
+    const {model} = await forTurn(agent, signal);
+    return {...request, model: model.id};
   }, {prepend: true});
-  ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+  ctx.on('system-prompt/assemble', async (assembly, {agent, signal}, next) => {
+    const local = assembly.variables?.provider === 'qode-local';
+    const initial = local && agent && signal ? await forTurn(agent, signal) : undefined;
     const assembled = await next();
     if (assembled.variables?.provider !== 'qode-local') return assembled;
-    const current = await refresh();
+    const current = initial ?? (agent && signal ? await forTurn(agent, signal) : await refresh());
     return current.model ? {...assembled, variables: {...assembled.variables, model: current.model.id}} : assembled;
   }, {prepend: true});
   await refresh();

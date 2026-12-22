@@ -76,13 +76,20 @@ class ModelRelay(LocalHTTPRelay):
             raise
 
         def prepare(payload):
+            submitted = payload.pop('_qode_model_binding', None)
             identifier = payload.get("model")
             with self._readiness_lock:
-                shared, _ = self._verified_state()
+                shared, binding = self._verified_state()
                 current = shared['model']
                 if current is None:
                     raise ValueError(shared['message'])
+                if submitted is not None and submitted != binding:
+                    raise ModelAccessBusy(MODEL_CHANGED)
                 if identifier != current['id']:
+                    raise ValueError(MODEL_CHANGED)
+            if transform:
+                payload = transform(payload)
+                if payload.get('model') != identifier:
                     raise ValueError(MODEL_CHANGED)
             return _request_settings(payload, current['settings'], current['contextWindow'], reasoning=current['reasoning'])
 
@@ -91,7 +98,7 @@ class ModelRelay(LocalHTTPRelay):
         super().__init__(config.endpoint, routes={
             ("POST", "/v1/responses"), ("POST", "/v1/chat/completions"),
             ("POST", "/v1/messages"), ("GET", "/v1/models"), ("GET", "/v1/qode-diagnostics")},
-            transform=transform, prepare_request=prepare, request_context=self.request_access,
+            prepare_request=prepare, request_context=self.request_access,
             reservation_factory=lambda payload: InferenceReservation(config.state_dir, config.endpoint, payload["model"]),
             upstream_headers=headers, models_response=self.live_models,
             diagnostics=RequestMetrics(max_requests=1024, collect_sizes=False))
