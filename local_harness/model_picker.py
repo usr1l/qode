@@ -9,7 +9,8 @@ from .model_display import profile_summary
 from .model_commands import operation_updates
 from .model_operations import ModelOperations
 from .model_selection import ModelSelection
-from .models import ModelError, ModelManager
+from .model_transport import AdapterError
+from .models import SWITCH_CHANGED, ModelError, ModelManager
 from .state import prepare_state_directory
 from .shared_model import shared_model_state
 
@@ -70,6 +71,15 @@ def choose_model(config, current, view):
             if state.get('ready'):
                 return selected(identifier, binding)
             reload_needed = True
+        # Bind the confirmation to the displayed inventory without holding a lease during user input.
+        reconcile_idle_inference(config, manager)
+        with model_access(config.state_dir):
+            resolved = manager.resolve(binding['key'])
+            reviewed = manager.switch_instance(resolved['models'])
+            target = resolved['target']['key']
+        displayed = [(item['model_key'], item['identifier']) for item in loaded]
+        if displayed != ([(reviewed['modelKey'], reviewed['identifier'])] if reviewed else []):
+            raise ModelError(SWITCH_CHANGED)
         canonical = config.model_aliases.get(binding['key'], binding['key'])
         label = 'Model profile' if canonical in config.model_profiles else 'Global defaults (no model profile)'
         title = ('Reload ' if reload_needed else 'Load ') + binding['name'] + '?\n' + label + ': ' + profile_summary(binding['settings'])
@@ -81,6 +91,8 @@ def choose_model(config, current, view):
         operations = ModelOperations(manager, selection, owner='terminal')
         view.status('Checking model availability')
         assessment = operations.preflight(binding['key'])
+        if assessment['loaded_instance'] != reviewed or assessment['target'] != target:
+            raise ModelError(SWITCH_CHANGED)
         if assessment['warnings']:
             getattr(view, 'warning', view.say)('\n'.join(assessment['warnings']))
             if not view.choose('Review model loading warnings', [(False, 'Cancel'), (True, 'Load despite these warnings')], False):
@@ -95,6 +107,8 @@ def choose_model(config, current, view):
                 raise ModelError('Memory conditions changed. Open /models to review the load again.')
             raise ModelError(job.get('message', 'Model change did not complete.'))
         return selected(selection.status()['model'], binding)
+    except AdapterError as exc:
+        raise ModelError(f'Cannot verify the loaded model inventory. {exc}') from exc
     except KeyboardInterrupt:
         if operations is not None:
             job = operations.snapshot()

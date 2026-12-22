@@ -17,13 +17,25 @@ function clientFor(operation) {
   };
   return new LMStudioClient({baseUrl: endpoint.toString().replace(/\/$/, ''), logger: {debug() {}, info() {}, warn: log, error: log}});
 }
-async function snapshot(client) {
+async function snapshot(client, {includeConfig = true} = {}) {
   const models = await client.llm.listLoaded();
   const result = await Promise.all(models.map(async model => {
     const info = await model.getModelInfo();
-    return info.deviceIdentifier === null ? {info, config: await model.getLoadConfig()} : null;
+    if (info.deviceIdentifier === null) return includeConfig ? {info, config: await model.getLoadConfig()} : {info};
+    if (typeof info.deviceIdentifier !== 'string' || !info.deviceIdentifier) throw Error('Missing model device identity');
+    return null;
   }));
   return result.filter(Boolean);
+}
+async function switchMatches(client, request) {
+  const expected = request.expected_instance;
+  const rows = await snapshot(client, {includeConfig: false});
+  if (request.action === 'load') return expected === null && rows.length === 0;
+  if (rows.length !== 1 || !expected || expected.identifier !== request.identifier) return false;
+  const {info} = rows[0];
+  return [expected.identifier, expected.modelKey, expected.instanceReference].every(value => typeof value === 'string' && value)
+    && info.identifier === expected.identifier && (info.modelKey || info.path) === expected.modelKey
+    && info.instanceReference === expected.instanceReference;
 }
 async function handle(request) {
   const {id, action} = request;
@@ -47,6 +59,12 @@ async function handle(request) {
         return {identifier: info.identifier, ...await model.getInstanceProcessingState()};
       }));
       return rows.filter(Boolean);
+    }
+    if ((action === 'unload' || action === 'load') && Object.hasOwn(request, 'expected_instance')) {
+      // The SDK unload RPC takes a name only. Check the exact reference as late as possible.
+      const matches = await switchMatches(client, request).catch(() => false);
+      if (operation.controller.signal.aborted) return {outcome: 'cancelled', submitted: false};
+      if (!matches) return {outcome: 'inventory_changed'};
     }
     if (action === 'unload') {
       await client.llm.unload(request.identifier, {deviceIdentifier: null});

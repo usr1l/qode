@@ -1,6 +1,25 @@
 # Qode: current handoff
 
-Updated 2026-11-18. Verify Git and live service state before relying on observations.
+Updated 2026-12-22. Verify Git and live service state before relying on observations.
+
+## H1 model switch identity, 2026-12-22
+
+Switches retain the reviewed native target and exact local model instance
+through confirmation and memory checks. The worker compares the REST and SDK
+inventories under exclusive access. The adapter rechecks the instance reference
+before releasing the old model and verifies an empty inventory before loading.
+Reuse and adoption require a single matching instance. No automatic retry occurs.
+SDK 2.0.0 still unloads by identifier, so a simultaneous external replacement
+after the last check remains possible.
+
+The original simulated race previously unloaded two instances. It now stops with
+zero unloads. All 115 model-management tests passed. Default discovery ran 639
+tests with 543 passes and 96 opt-in skips. JavaScript adapter tests, Python
+compilation, shell and JavaScript syntax checks and Git whitespace checks passed.
+A temporary SDK fixture exercised the Python worker and Node adapter together
+for a normal switch, a same-name replacement and a late arrival before load.
+No live LM Studio operations or installed DeepSeek or Chrome runs were performed
+for this change. H2 cancellation and failed verification remain separate work.
 
 ## Chat duration display, 2026-11-18
 

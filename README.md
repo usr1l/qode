@@ -569,13 +569,20 @@ qode model recover --confirm-stopped
 
 Active requests share access and block model changes. Idle interfaces hold no
 model lease. Qode uses one loaded language-model instance across all terminal and
-browser conversations. Use terminal `/models` or `qode load MODEL` to switch it;
-the existing loading workflow unloads old weights before loading the replacement.
+browser conversations. Use terminal `/models` or `qode load MODEL` to switch it.
 Other chats use the new model on their next turns. Their histories and drafts remain.
 Both interfaces poll actual loaded state every two seconds; the browser needs no
 restart after a model switch. No loaded model, unavailable status or multiple loaded
 instances produce a visible status and block inference until resolved.
 There is no Qode generation deadline, automatic retry, or idle-unload timer.
+
+Before unloading, Qode rechecks the exact instance it reviewed for the switch.
+If Qode detects a change or cannot verify the inventory, it stops. Run `qode models`
+to inspect the current state before requesting another switch. After an unload,
+Qode skips the replacement if it detects another model before loading.
+Avoid changing models in another client during a switch. LM Studio SDK 2.0.0
+accepts only the instance name for the final local unload, so an external client
+could still reuse that name between the last check and the unload.
 
 Both web and headless launches discover all downloaded language models from
 LM Studio. The browser model control shows readable names, quantizations and loaded

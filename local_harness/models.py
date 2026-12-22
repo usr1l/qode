@@ -11,10 +11,22 @@ from .model_profiles import settings_for_model, validate_settings
 import time
 
 MAX_RESPONSE = 2 * 1024 * 1024
+SWITCH_CHANGED = "Loaded models changed or could not be verified. Refresh the model list and request the switch again."
 
 
 class ModelError(HarnessError):
     pass
+
+
+def switch_identity(info):
+    """Keep native preset identity and the backend reference even when names are reused."""
+    if not isinstance(info, dict) or "deviceIdentifier" not in info or info["deviceIdentifier"] is not None:
+        raise ModelError(SWITCH_CHANGED)
+    identity = {"modelKey": info.get("modelKey") or info.get("path"), "identifier": info.get("identifier"),
+                "instanceReference": info.get("instanceReference")}
+    if not all(isinstance(value, str) and value for value in identity.values()):
+        raise ModelError(SWITCH_CHANGED)
+    return identity
 
 
 def validate_model_key(key):
@@ -188,6 +200,23 @@ class ModelManager:
         if not isinstance(maximum, int) or maximum < self.settings(canonical)["context_tokens"]:
             raise ValueError("This model cannot support Qode's configured context window.")
         return {"key": canonical, "target": target, "members": members, "models": models}
+
+    def switch_instance(self, models):
+        """Bind the single REST instance to a local SDK reference, or verify both are empty."""
+        loaded = [(model["key"], instance["id"]) for model in models if model.get("type") == "llm"
+                  for instance in self._instances(model)]
+        if len(loaded) > 1:
+            raise ModelError("Multiple models are loaded. Unload the extra models in LM Studio before loading or reusing one.")
+        snapshots = self.adapter.call("snapshot")
+        if not isinstance(snapshots, list) or len(snapshots) != len(loaded):
+            raise ModelError(SWITCH_CHANGED)
+        if not loaded:
+            return None
+        info = snapshots[0].get("info") if isinstance(snapshots[0], dict) else None
+        identity = switch_identity(info)
+        if (identity["modelKey"], identity["identifier"]) != loaded[0]:
+            raise ModelError(SWITCH_CHANGED)
+        return identity
 
     def verify_instance(self, identifier, model_key=None, *, settings=None):
         snapshots = self.adapter.call("snapshot")

@@ -1,5 +1,6 @@
 """User-owned model choices with real coordination and a simulated model adapter."""
 
+from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
@@ -8,6 +9,7 @@ from unittest.mock import patch
 from local_harness.config import RuntimeConfig
 from local_harness.model_picker import choose_model
 from local_harness.model_selection import read_active_selection
+from local_harness.model_transport import AdapterError
 from local_harness.models import ModelError, ModelManager
 from local_harness.state import prepare_state_directory
 from local_harness.inference_state import InferenceReservation, InferenceUnresolved
@@ -124,8 +126,56 @@ class ModelPickerTests(unittest.TestCase):
 
     def test_unloaded_model_requires_explicit_load_choice(self):
         self.assertIsNone(self.pick(View(['second', False])))
-        self.assertEqual(self.adapter.calls, [])
+        self.assertEqual(self.adapter.calls, [('snapshot', {})])
         self.assertEqual(self.backend.models[0]['loaded_instances'][0]['id'], 'first-instance')
+        self.assertIsNone(read_active_selection(self.config))
+
+    def test_replacement_during_either_confirmation_requires_a_fresh_choice(self):
+        for during_warning in (False, True):
+            with self.subTest(during_warning=during_warning):
+                self.backend.models[0]['loaded_instances'] = [instance('first-instance')]
+                self.adapter.estimate['passesGuardrails'] = not during_warning
+                view = View(['second', True, True])
+                choose = view.choose
+
+                def replace_during_prompt(*args):
+                    answer = choose(*args)
+                    if len(view.choices) == (3 if during_warning else 2):
+                        self.backend.models[0]['loaded_instances'][0]['reference'] = 'replacement'
+                    return answer
+
+                view.choose = replace_during_prompt
+                with self.assertRaisesRegex(ModelError, 'Refresh'):
+                    self.pick(view)
+                self.assertFalse(any(action in {'load', 'unload'} for action, _ in self.adapter.calls))
+                self.assertIsNone(read_active_selection(self.config))
+
+    def test_unavailable_identity_is_a_picker_error_before_confirmation(self):
+        view = View(['second'])
+        with patch.object(self.adapter, 'call', side_effect=AdapterError('No SDK connection')) as call:
+            with self.assertRaisesRegex(ModelError, 'No SDK connection'):
+                self.pick(view)
+        call.assert_called_once_with('snapshot')
+        self.assertEqual(len(view.choices), 1)
+
+    def test_disappearing_target_cannot_redirect_confirmation_to_an_alias(self):
+        self.config = replace(self.config, model_aliases={'alternate': 'second'})
+        self.manager.config = self.config
+        self.backend.models.append(model('alternate'))
+        view = View(['second', True])
+        choose = view.choose
+
+        def remove_during_confirmation(*args):
+            answer = choose(*args)
+            if answer is True:
+                self.backend.models.pop(1)
+            return answer
+
+        view.choose = remove_during_confirmation
+        with self.assertRaisesRegex(ModelError, 'Refresh'):
+            self.pick(view)
+        self.assertFalse(any(action in {'load', 'unload'} for action, _ in self.adapter.calls))
+        self.assertIsNone(read_active_selection(self.config))
 
     def test_explicit_load_uses_existing_operation_and_returns_verified_instance(self):
         view = View(['second', True])

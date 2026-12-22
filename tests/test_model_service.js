@@ -10,18 +10,36 @@ const {createRequire} = require('node:module');
 const service = path.resolve(__dirname, '../scripts/model_service');
 const {parse, stringify} = createRequire(path.join(service, 'package.json'))('yaml');
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'qode-model-service-'));
-const fakeSdk = `export class LMStudioClient {
+const fakeSdk = `import fs from 'node:fs';
+export class LMStudioClient {
   constructor(options) {
     if (options.baseUrl !== 'ws://127.0.0.1:1234') throw Error('Unexpected endpoint');
     this.llm = {
-      listLoaded: async () => [
-        {getModelInfo: async () => ({identifier: 'local', deviceIdentifier: null}),
-         getInstanceProcessingState: async () => ({status: 'idle', queued: 0})},
-        {getModelInfo: async () => ({identifier: 'remote', deviceIdentifier: 'elsewhere'}),
-         getInstanceProcessingState: async () => {throw Error('Remote state must not be queried');}},
-      ],
+      listLoaded: async () => {
+        const rows = JSON.parse(fs.readFileSync('inventory.json', 'utf8'));
+        if (rows === 'wait') {
+          console.log(JSON.stringify({id: 'checking-inventory'}));
+          while (!fs.existsSync('release')) await new Promise(resolve => setTimeout(resolve, 5));
+          return [];
+        }
+        return [...rows.map(info => ({
+          getModelInfo: async () => {
+            if (info.error) throw Error('Inventory connection lost');
+            return info;
+          },
+          getInstanceProcessingState: async () => ({status: 'idle', queued: 0}),
+        })), {getModelInfo: async () => ({identifier: 'remote', deviceIdentifier: 'elsewhere'}),
+          getInstanceProcessingState: async () => {throw Error('Remote state must not be queried');}}];
+      },
+      unload: async (identifier, options) => {
+        if (options.deviceIdentifier !== null) throw Error('Expected a local unload');
+        fs.appendFileSync('mutations', 'unload ' + identifier + '\\n');
+        if (identifier === 'lost') throw Error('Unload connection lost');
+      },
       load: async (key, options) => {
         if (options.deviceIdentifier !== null || 'config' in options || 'ttl' in options) throw Error('Unexpected load overrides');
+        fs.appendFileSync('mutations', 'load ' + key + '\\n');
+        if (key === 'lost') throw Error('Load connection lost');
         if (key === 'reject') throw Error('Insufficient memory');
         options.onProgress(.25);
         if (key === 'wait') {
@@ -37,13 +55,61 @@ const fakeSdk = `export class LMStudioClient {
   async [Symbol.asyncDispose]() { await this.drain; }
 }`;
 
+const local = {identifier: 'local', modelKey: 'old', instanceReference: 'original'};
+const setInventory = rows => fs.writeFileSync(path.join(directory, 'inventory.json'), JSON.stringify(rows));
+
+async function testSwitchGuard(send, receive) {
+  const mutations = path.join(directory, 'mutations');
+  const current = {...local, deviceIdentifier: null};
+  const unload = {action: 'unload', identifier: 'local', expected_instance: local};
+  const load = {action: 'load', key: 'new', identifier: 'next', expected_instance: null};
+  async function run(id, rows, request) {
+    setInventory(rows);
+    send({id, ...request});
+    return receive(id);
+  }
+  for (const [id, rows, request] of [
+    ['replaced', [{...current, instanceReference: 'replacement'}], unload],
+    ['changed-key', [{...current, modelKey: 'other', path: 'old'}], unload],
+    ['renamed', [{...current, identifier: 'other'}], unload],
+    ['wrong-unload', [current], {...unload, identifier: 'other'}],
+    ['missing', [], unload],
+    ['extra', [current, {...current, identifier: 'extra'}], unload],
+    ['unavailable', [{error: true}], unload],
+    ['occupied', [current], load],
+    ['unknown-device', [local], load],
+    ['unavailable-before-load', [{error: true}], load],
+  ]) {
+    assert.deepEqual((await run(id, rows, request)).result, {outcome: 'inventory_changed'}, id);
+  }
+  setInventory('wait');
+  send({id: 'guarded', ...load});
+  await receive('checking-inventory');
+  send({id: 'cancel-guard', action: 'cancel', operation_id: 'guarded'});
+  assert.equal((await receive('cancel-guard')).result.requested, true);
+  fs.writeFileSync(path.join(directory, 'release'), '');
+  assert.deepEqual((await receive('guarded')).result, {outcome: 'cancelled', submitted: false});
+  assert.equal(fs.existsSync(mutations), false, 'Rejected and cancelled switches must leave models alone');
+
+  assert.deepEqual((await run('exact', [current], unload)).result, {unloaded: 'local'});
+  assert.deepEqual((await run('path', [{...current, modelKey: undefined, path: 'old'}], unload)).result, {unloaded: 'local'});
+  assert.equal((await run('empty', [], load)).result.outcome, 'loaded');
+  assert.deepEqual((await run('standalone', [current], {action: 'unload', identifier: 'local'})).result, {unloaded: 'local'});
+  assert.match((await run('lost-unload', [{...current, identifier: 'lost'}],
+    {...unload, identifier: 'lost', expected_instance: {...local, identifier: 'lost'}})).error, /connection lost/);
+  assert.equal((await run('lost-load', [], {...load, key: 'lost'})).result.outcome, 'unknown');
+  assert.deepEqual(fs.readFileSync(mutations, 'utf8').trim().split('\n'),
+    ['unload local', 'unload local', 'load new', 'unload local', 'unload lost', 'load lost']);
+}
+
 async function testAdapter() {
   const sdk = path.join(directory, 'node_modules/@lmstudio/sdk');
   fs.mkdirSync(sdk, {recursive: true});
   fs.writeFileSync(path.join(sdk, 'package.json'), JSON.stringify({type: 'module', exports: './index.js'}));
   fs.writeFileSync(path.join(sdk, 'index.js'), fakeSdk);
   fs.copyFileSync(path.join(service, 'service.mjs'), path.join(directory, 'service.mjs'));
-  const child = spawn(process.execPath, [path.join(directory, 'service.mjs'), 'http://127.0.0.1:1234/v1']);
+  const child = spawn(process.execPath, [path.join(directory, 'service.mjs'), 'http://127.0.0.1:1234/v1'], {cwd: directory});
+  const closed = new Promise(resolve => child.once('close', resolve));
   const messages = [], waiters = [];
   let errors = '';
   child.stderr.on('data', value => errors += value);
@@ -65,8 +131,10 @@ async function testAdapter() {
     } finally { clearTimeout(timeout); }
   }
   try {
+    setInventory([{...local, deviceIdentifier: null}]);
     send({id: 'processing', action: 'processing'});
     assert.deepEqual((await receive('processing')).result, [{identifier: 'local', status: 'idle', queued: 0}]);
+    await testSwitchGuard(send, receive);
     send({id: 'loaded', action: 'load', key: 'success', identifier: 'owned'});
     assert.equal((await receive('loaded')).result.outcome, 'loaded');
     send({id: 'rejected', action: 'load', key: 'reject', identifier: 'owned'});
@@ -83,7 +151,7 @@ async function testAdapter() {
   } finally {
     child.stdin.end();
     child.kill();
-    await new Promise(resolve => child.once('close', resolve));
+    await closed;
   }
 }
 

@@ -236,6 +236,19 @@ changing their conversation identities. Multiple loaded language-model instances
 block inference; Qode does not choose one arbitrarily or unload external instances
 merely because a client started.
 
+Switch assessments bind the requested native preset to the current local
+language-model inventory. REST and the SDK must agree on the exact model key and
+instance name. Qode also tracks the SDK `instanceReference` across confirmation,
+warning review and reuse. An alias pointing to the same weights does not authorize
+unloading a different instance. The adapter checks the reference again before
+unloading and requires an empty inventory before loading. Qode verifies the
+sole instance before saving the new selection. A changed inventory requires
+a fresh switch request.
+
+The coordination lock covers Qode clients sharing this state directory. It cannot
+prevent changes from other clients. The pinned SDK's local unload call takes an
+identifier and provides no atomic comparison with the reviewed reference.
+
 `model-operation.json` is a private atomic journal. The owner holds exclusive
 `.model-access.lock` while mutating. Every start/recovery refreshes the journal
 under lock; observers cannot replace cached active or unresolved state. CLI and
