@@ -105,178 +105,30 @@ Resume a previous terminal conversation.
 qode resume
 ```
 
-Terminal `/models` opens a compact model picker. Use Up/Down and Enter to select;
-Esc cancels. A check marks the current choice. Names retain precision variants
-such as `Q6_K`, `Q8_K_XL` and `BF16`, without memory/context statistics. Selecting
-the loaded model keeps the conversation. All terminal and browser chats use the
-same loaded model; switching changes their next turns and preserves their histories.
-An unloaded choice asks you to **Switch model for all terminal and browser chats**, replacing the current loaded
-model through Qode's normal loading workflow. Cancel is the default; memory warnings
-require a separate explicit choice. Browsing never loads a model or sends a prompt.
-The confirmation shows that model's saved context, output, slots and GPU ratio.
-If an existing instance does not satisfy those settings, Qode offers an explicit
-reload before selecting it.
-The plain terminal offers the same choices through its shared selection menu.
+## Managing models
 
-While switching, a panel shows the target model, current stage and elapsed time.
-Loading uses LM Studio's reported percentage. Unloading, verification and cancellation
-cleanup use an animated indicator because those stages do not report percentages.
-The message draft stays editable; Ctrl+C requests cancellation and the panel remains
-until cleanup returns. Loading reaching 100% still requires settings verification
-before the selected model changes. An already-loaded choice needs no loading bar.
-Plain mode and `qode load` show the same stages, updating one line in supported
-terminals and printing sparse progress lines when redirected. The native web app
-still loads through `qode load`; it has no in-page Qode loading panel.
+List your downloaded models.
 
-Use `qode models` for the diagnostic inventory, grouped by model and file size.
-Download size is separate from runtime memory, and model capacity is separate from
-reported loaded context. `qode models --details` includes exact keys, instance IDs
-and all reported settings. The browser picker uses the same readable labels and
-variant ordering; loading from the browser still uses the separate CLI command.
+```bash
+qode models
+```
 
-Each conversation keeps its own context budget, maximum output, temperature and
-reasoning settings.
-Use terminal `/settings`, or **Chat settings** beside the web message input. Both
-offer numeric presets and custom values, with an explicit save. Resuming a chat restores
-its settings; switching the shared model preserves them. New chats start from the
-model defaults. Existing chats keep their saved values when defaults change.
+Load your configured model.
 
-Use terminal `/effort` or web **Chat settings** to select a reasoning mode or
-level supported by the loaded model. **Model default** leaves the choice to LM
-Studio. On supported Qwen GGUF runtimes, select **On** or **Medium** and choose
-a reasoning token cap or enter a custom value in Chat settings. The total
-output limit must leave room for the answer and tool calls after reasoning.
-Changes apply on the next turn. See [the preset measurements](docs/MODEL_TESTS.md#november-10-reasoning-caps-and-batch-checks)
-for the tested model profiles and caps.
-The editors explain whether the model exposes binary thinking or graded effort.
-Model default uses the provider setting; Qode does not choose effort from the task.
-Thinking, answers and tool calls share the total output allowance. Budget presets
-follow the current draft output limit and show the remaining answer/tool allowance.
+```bash
+qode load
+```
 
-**Tool loading** defaults to **On demand** in the terminal and Standard web mode.
-New chats use **Auto**: `read`, `skill`, `web_search`, `web_fetch`, `bash`, `edit`,
-`write`, `glob`, `grep`, `working_directory`, `search_tools` and `load_tools` appear
-from the first request. Ordinary work does not require selecting General or Coding.
-Optional groups remain discoverable. **Advanced tools** in Chat settings contains
-explicit loading and policy overrides, including the previous General and Coding
-policies. Existing chats retain their saved policy; established histories without
-settings retain the previous General behavior. Tool visibility never grants permission.
+During a conversation, use the following commands.
 
-Legacy General starts with six tools, deferring the coding bundle. Legacy Coding
-includes file editing, commands and jobs immediately. Auto defers job management
-while keeping everyday editing and commands available. The agent can call
-`search_tools({"query":"background jobs"})` to load additional tools. Search runs locally against registered capability
-metadata, without another model or an Internet request. Tools and their usage
-instructions become available in the next model request; native permissions
-still govern execution. You can ask normally without typing tool calls yourself.
+- `/models` to switch models.
+- `/settings` to adjust the current conversation.
+- `/model-settings` to configure model defaults.
+- `/permissions` to manage permissions.
+- `/chats` to browse previous conversations.
+- `/help` to see available commands.
 
-Coding, planning, image reading, structured questions, file presentation,
-interactive browsing, goals, delegation and scheduling load when needed and
-available. `load_tools` remains a direct group loader. Each chat retains its
-loaded groups across resume and compaction. Choose **All tools** in chat settings
-to expose the full catalog on the next turn. PTC, Minimal, Creator, custom presets
-and subagents retain their existing catalogs. Unknown custom tools remain visible.
-Discovery can add a model request; fewer schemas do not guarantee lower latency.
-`/tools` shows saved policy, discovered groups and the last admitted request's tools.
-The authenticated web Advanced panel provides explicit inspection and idle reset.
-Inspection generates no model request and does not change the policy. The last
-admitted list does not establish the next request's tools or an execution grant.
-See the [efficiency results](docs/benchmarks/efficiency-combined.md) for measured
-Coding repairs, concurrency limits and rejected changes.
-
-This repository's `AGENTS.md` keeps essential rules and directs repository tasks
-to the full [agent workflows](docs/AGENT_WORKFLOWS.md). Ordinary chat does not
-preload those details. Other workspaces retain their own native instruction rules.
-
-Both interfaces supply a clock reading when preparing each local-model turn:
-date, weekday, time, UTC offset and timezone. Terminal chats use the system
-timezone; web chats prefer the browser's validated timezone. This uses DeepSeek's
-native time-context plugin, without tool discovery or full-access permissions.
-On a Qode-managed instance with the verified Qwen prompt template, background
-clock refreshes preserve the rendered prompt prefix. Other instances keep the
-standard clock projection.
-The reading describes preparation time, not the time the answer finishes.
-Existing interfaces need a restart to adopt this launch change. Save drafts
-first; reopen `qode`, and restart the managed web server with `qode web --stop`
-then `qode web` when idle. See the [clock verification](docs/benchmarks/time-context.md).
-
-Qode uses text search and page fetching for ordinary internet lookups. Search
-defaults to Bing RSS without an account or API key and opens no browser tabs.
-Interactive browsing remains available for clicks, forms, sign-in, screenshots
-and pages that need JavaScript. Search feeds can fail or return limited results;
-Qode reports that without automatically switching providers or opening a browser.
-See [web research](docs/WEB_RESEARCH.md) for the provider, limits and verification.
-
-The terminal and Standard web agent can choose the research skill from the
-native catalog to verify claims across documents or source installments. It can
-answer directly from a sufficient supplied passage. Use `/research` followed by
-your question to request the method explicitly. Repeated or failed web retrievals
-give the model feedback. Local reads and searches also give feedback when the same
-request returns unchanged evidence or when searches within the same scope keep
-returning empty results. The model can change sources, continue searching or
-answer with the supported findings. The skill includes a local PDF page reader for
-preserving table layout when pypdf is available. See the
-[research skill](scripts/deepseek_runtime/skills/research/SKILL.md).
-
-Large tool results use DeepSeek's private spill files with a native preview capped at
-2,048 estimated tokens. The model receives the file location for targeted reading;
-native `read` pagination and tool values remain intact. Existing chat history is
-preserved. Start a new chat to retry a lookup without previously collected page
-dumps. These changes reduce repeated work; they do not increase model decoding speed.
-
-For successful HTML fetches, both interfaces replace complete inline base64 image
-links in the model's preview with their image labels. Canonical tool values and
-full spill files retain the original content. Source URLs remain intact. Pages
-containing code examples, failed fetches and non-HTML results stay unchanged. This does not
-recover facts omitted from the middle of a large page; the model still needs to
-read the full spill when the preview lacks required evidence.
-See the [measured latency breakdown](docs/benchmarks/latency-stages.md) for timings,
-quality checks and the limits of the paired results.
-
-The [27B single-chat experiments](docs/benchmarks/qwen38-27b-speed.md) cover input
-batching, hybrid GPU/CPU placement, bundled MTP and complete-task quality. One
-controlled task fell from 480.882 to 180.396 seconds with a checkpoint-enabled
-candidate. A lower-memory, zero-checkpoint profile passed a later standalone
-smoke in 265.701 seconds. Both were temporary profiles. Actual Internet results
-and failed attempts are recorded separately. Concurrent and full-64K behavior
-remain unverified for this profile.
-
-The [six-model benchmark](docs/benchmarks/model-profiles-2026-11-10.md) compares
-batching, offload, quality checks and the three profiles saved on November 10.
-
-Successful dated ESPN NBA scoreboard JSON responses also append a complete game
-index, bounded to 4,096 characters. It includes every event's source ID, raw date,
-status and away/home scores. Invalid, truncated, ambiguous or oversized responses
-receive no index. The index preserves the existing preview, canonical values and
-full native spills. Both interfaces retain up to 200,000 decoded HTTP characters
-within the native 5 MB byte limit, allowing complete responses beyond the old
-100,000-character cutoff. Save drafts before restarting existing interfaces to
-load these changes.
-
-For clear NBA-score searches with one explicit date, Qode can append a labelled
-ESPN API candidate alongside the original search results. It is identified as
-unfetched and separate from search-engine hits. The agent still chooses and
-fetches sources through native permissions. Other queries keep their original
-search output.
-
-The context budget includes input and reserved output. DeepSeek estimates usage
-and compacts older history when needed; an oversized newest message fails visibly.
-The effective budget cannot exceed the loaded model's physical context capacity.
-For a compaction summary, Qode subtracts the estimated size of the selected
-history, instructions and tools from the available chat context. Ordinary
-replies keep the output limit you selected. When a summary is cut short or the
-model rejects its size, the checkpoint can point to a private, indexed copy of
-the original source messages. The agent can read those records after reopening
-the chat. If the source cannot be saved, the original history remains available.
-Use `/context` to inspect usage estimates and policy, and `/compact` to explicitly
-compact older native history while idle. `/tools-reset` clears discovered tool
-groups while preserving discovery and explicit task catalogs. Active turns,
-queued work and pending tool calls block changes. Automatic expiry stays off.
-Context counts remain estimated; backend tokenizer/template accounting has not
-been validated for production admission.
-
-A smaller chat budget does not reduce the model's allocated memory, and a larger
-budget does not allocate more. Native token estimates are not exact tokenizer counts.
+All terminal and browser conversations share the same loaded model. Each conversation retains its own history and settings.
 
 Use terminal `/model-settings`, or web **Settings > Local model defaults**, for
 model loading and new-chat defaults. GPU offload, prediction slots, batch sizes and
