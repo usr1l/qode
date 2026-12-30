@@ -140,39 +140,31 @@ DeepSeek Harness manages tool execution, permissions, and conversation history. 
 
 Qode does not automatically switch to a cloud model. Tools such as web search and browsing can still access the internet.
 
-### WSL2 with Windows-hosted LM Studio
+## WSL2 with Windows-hosted LM Studio
 
-Install and run LM Studio on **Windows**. Install Qode, Python, Node and npm
-inside **Ubuntu/WSL**. Windows owns model files and inference.
+Install LM Studio on Windows and run Qode inside WSL2.
 
-Under WSL NAT, discover the Windows host address in the Ubuntu/WSL terminal:
+With default WSL networking, find your Windows host address from Ubuntu.
 
 ```bash
 ip -4 route show default
 ```
 
-The address after `via` is a connection candidate. Verify it belongs to the
-Windows WSL adapter with `Get-NetIPAddress -AddressFamily IPv4` in Windows
-PowerShell. Start the server in **Windows PowerShell**, replacing the placeholder:
+Verify the address following `via` against the Windows WSL network adapter using PowerShell.
+
+```powershell
+Get-NetIPAddress -AddressFamily IPv4
+```
+
+Start LM Studio's server from Windows PowerShell using the verified adapter address.
 
 ```powershell
 lms server start --port 1234 --bind <Windows-WSL-adapter-IP>
 ```
 
-If an existing server uses a different bind, stop it explicitly with
-`lms server stop` before restarting. Do not run the Linux `lms` executable with a
-Windows-only interface address. `EADDRNOTAVAIL` means that address does not belong
-to the host running the command, or it has changed.
+Enter `http://<Windows-WSL-adapter-IP>:1234/v1` during Qode setup.
 
-Use `http://<Windows-WSL-adapter-IP>:1234/v1` in Qode setup. WSL mirrored networking
-can behave differently; verify localhost rather than assuming it works. A VPN may
-change routing. Recheck the route, Windows listener and configured endpoint. Do
-not bypass connection errors by enabling CORS, binding all interfaces, or relaxing
-firewall policy.
-
-Once setup has saved the Windows `lms.exe` path, `qode server start` can initiate
-that same host-side startup from Ubuntu. It passes the configured IP and port,
-then verifies the endpoint. It does not stop an existing server or load a model.
+If you use [mirrored networking](https://learn.microsoft.com/en-us/windows/wsl/networking), localhost may already be accessible from WSL2.
 
 ## Diagnostics, capability evaluation and skills
 
