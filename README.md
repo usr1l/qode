@@ -1,9 +1,14 @@
 # Qode
 
-Qode is a terminal and browser assistant for working in a local project. It runs
-DeepSeek Harness against a model you host with LM Studio. DeepSeek handles
-conversations, workspace tools and approval prompts. Qode connects the inference
-server, checks memory before loading a model and shares that model across chats.
+Qode is a local AI coding assistant that lets you work with your own models from the terminal or browser.
+
+Use it to explore unfamiliar codebases, implement features, investigate bugs, run tests, and research solutions. You control which model you run, how much of your hardware it uses, and which actions require your approval.
+
+Switch between models without losing your conversations, customize how the assistant works through skills, and configure individual settings for each chat.
+
+Qode uses [LM Studio](https://lmstudio.ai/) for local inference and [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) for agent tools, permissions, and conversation management.
+
+No API key or paid AI subscription is required for local inference.
 
 ## First conversation
 
