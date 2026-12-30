@@ -21,6 +21,16 @@ No API key or paid AI subscription is required for local inference.
 - Configure model settings, context length, and GPU usage.
 - Use custom skills to guide how the assistant handles tasks.
 
+## Requirements
+
+- Linux or Windows with WSL2
+- Python 3.10+ with pip
+- Node.js 22.19+ with npm
+- Git
+- [LM Studio](https://lmstudio.ai/download)
+
+Hardware requirements depend on the model you choose.
+
 ## First conversation
 
 1. Install LM Studio on the machine that will run inference, download a model
@@ -47,19 +57,6 @@ Terminal startup also starts the local web server. Open it with `./qode web`.
 For a single task from another project, use the optional `qode` launcher on
 your PATH and run `qode chat "Explain the files in this directory."` from that
 project. Both interfaces use the same loaded model and keep their own sessions.
-
-## Requirements
-
-- Linux Bash, Python 3.10+ with pip for setup, Linux Node 22.19+ and npm, including inside WSL2.
-- LM Studio installed on the selected inference host, with its local server
-  enabled and a downloaded model available before loading.
-- Enough RAM/VRAM for the selected model, context and concurrent predictions.
-- For website browsing, an installed Linux Chrome/Chromium. Headless browsing needs
-  no desktop; visible windows require a Linux display, such as WSLg under WSL2.
-
-Windows-hosted inference with Qode in WSL2 has been exercised. Clean native Linux
-installation and native Linux GPU inference remain unverified. The Python
-application does not run natively on Windows.
 
 ## Install
 
