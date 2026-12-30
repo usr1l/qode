@@ -10,6 +10,17 @@ Qode uses [LM Studio](https://lmstudio.ai/) for local inference and [DeepSeek Ha
 
 No API key or paid AI subscription is required for local inference.
 
+## Features
+
+- Run AI models locally on your own hardware.
+- Work from your terminal or browser.
+- Read, edit, and search project files.
+- Run commands and tests with configurable permissions.
+- Search the web and interact with websites.
+- Save conversations and resume them later.
+- Configure model settings, context length, and GPU usage.
+- Use custom skills to guide how the assistant handles tasks.
+
 ## First conversation
 
 1. Install LM Studio on the machine that will run inference, download a model
@@ -500,48 +511,6 @@ Use `qode web` for browser history. Use the
 web composer for image attachments. CLI image attachment and `resume --last`
 produce explicit errors. Old Codex sessions remain on disk but cannot be resumed
 by DeepSeek; no automatic conversation transfer occurs.
-
-## Browsing websites
-
-Open the web app's right sidebar, then select **Browser** on its Start page.
-The panel shows Qode's dedicated browser with an address bar, tabs and a live page
-image. Click the page to focus controls; use the text field below it to type, Enter
-to submit, and the scroll/history controls to navigate. The native pane's fullscreen
-control gives the page more space. This browser has its own persistent profile;
-you can sign into sites there without importing your regular browser's cookies.
-
-Both interfaces can use the browser for interactive tasks. An ordinary request
-such as “Find today's basketball games” uses search results and source text.
-Explicit browser search still opens an ordinary Bing page in a tab by default.
-Search providers can challenge or block requests; Qode reports that outcome.
-
-Headless mode is the default and works without a desktop display. Terminal `/browser`
-opens a blank tab, while these Linux commands choose a URL and explicit mode:
-
-```bash
-qode browser open --headless https://pptr.dev
-qode browser status
-qode browser stop
-qode browser open --headed https://pptr.dev
-```
-
-The agent can also request a visible window when you ask for one. Stop the browser
-before switching modes. Closing Qode preserves browsing tabs for follow-up turns;
-`qode browser stop` closes them and preserves saved profile data. Both interfaces share
-these tabs, so coordinate work when acting on the same page.
-
-Agent clicks, typing, key presses and closing/stopping request native approval
-unless the conversation has Full access. Direct panel controls are your own actions.
-An interrupted action may already have completed; inspect the page before repeating
-a submission. The first panel supports text, clicks and key controls; file uploads,
-clipboard and extension management are not implemented.
-
-Setup installs the pinned browser-control package without downloading Chrome.
-For an older checkout, run `qode browser install` once. Missing Chrome produces an
-explicit installation message. Set `QODE_BROWSER_EXECUTABLE` to an existing Linux
-Chrome/Chromium executable when discovery needs help. See [browser settings,
-data locations and limits](docs/BROWSER.md). After updating this checkout, preserve
-drafts and restart an existing web server to load the new panel.
 
 ## Commands
 
