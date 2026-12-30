@@ -77,55 +77,33 @@ Try asking Qode a question about its own codebase.
 
 Qode should identify the prerequisite checks and explain where the installer returns before installing dependencies.
 
-### WSL2 with Windows-hosted LM Studio
+## Using Qode
 
-Install and run LM Studio on **Windows**. Install Qode, Python, Node and npm
-inside **Ubuntu/WSL**. Windows owns model files and inference.
+Once installed, open a terminal in any project directory.
 
-Under WSL NAT, discover the Windows host address in the Ubuntu/WSL terminal:
-
-```bash
-ip -4 route show default
-```
-
-The address after `via` is a connection candidate. Verify it belongs to the
-Windows WSL adapter with `Get-NetIPAddress -AddressFamily IPv4` in Windows
-PowerShell. Start the server in **Windows PowerShell**, replacing the placeholder:
-
-```powershell
-lms server start --port 1234 --bind <Windows-WSL-adapter-IP>
-```
-
-If an existing server uses a different bind, stop it explicitly with
-`lms server stop` before restarting. Do not run the Linux `lms` executable with a
-Windows-only interface address. `EADDRNOTAVAIL` means that address does not belong
-to the host running the command, or it has changed.
-
-Use `http://<Windows-WSL-adapter-IP>:1234/v1` in Qode setup. WSL mirrored networking
-can behave differently; verify localhost rather than assuming it works. A VPN may
-change routing. Recheck the route, Windows listener and configured endpoint. Do
-not bypass connection errors by enabling CORS, binding all interfaces, or relaxing
-firewall policy.
-
-Once setup has saved the Windows `lms.exe` path, `qode server start` can initiate
-that same host-side startup from Ubuntu. It passes the configured IP and port,
-then verifies the endpoint. It does not stop an existing server or load a model.
-
-## Daily use
-
-Run in Linux/Ubuntu, with the server already started or start it explicitly:
+Start an interactive conversation.
 
 ```bash
-qode doctor
-qode server start
-qode models
-qode load
 qode
 ```
 
-Skip `server start` when the configured server already runs. `qode load` uses the
-saved default download; `qode load MODEL` selects a key from `qode models --details`. Loading
-and interface startup remain separate operations.
+Open the browser interface.
+
+```bash
+qode web
+```
+
+Run a single task.
+
+```bash
+qode chat "Explain how this project is structured."
+```
+
+Resume a previous terminal conversation.
+
+```bash
+qode resume
+```
 
 Terminal `/models` opens a compact model picker. Use Up/Down and Enter to select;
 Esc cancels. A check marks the current choice. Names retain precision variants
@@ -458,36 +436,39 @@ web composer for image attachments. CLI image attachment and `resume --last`
 produce explicit errors. Old Codex sessions remain on disk but cannot be resumed
 by DeepSeek; no automatic conversation transfer occurs.
 
-## Commands
+### WSL2 with Windows-hosted LM Studio
 
-| Command | Purpose |
-|---|---|
-| `qode setup [--no-path]` | Configure connections, defaults and installation |
-| `qode doctor` | Check prerequisites, endpoint, runtime and recovery records |
-| `qode harness configure [deepseek]` | Configure or explicitly install DeepSeek |
-| `qode harness verify [deepseek] [--tools]` | Send an explicit generation/file-read probe |
-| `qode server start [--bind IP]` | Start the configured inference-host server |
-| `qode server status` | Check server connectivity |
-| `qode models` | List downloads and loaded instances |
-| `qode models --details` | Include exact keys, instance IDs and reported load settings |
-| `qode load [MODEL] [--accept-warnings]` | Assess memory and explicitly load/reuse a model |
-| `qode unload [INSTANCE]` | Unload through the same model coordinator |
-| `qode model recover` | Inspect and reconcile interrupted model operations |
-| `qode` | Open terminal chat and ensure the browser server is running |
-| `qode --plain` | Use the simple scrollback terminal |
-| `qode web` | Open or start the shared native browser interface |
-| `qode web --status` / `qode web --stop` | Inspect or stop the managed browser server |
-| `qode --no-web` | Open only the terminal |
-| `qode web --foreground` | Run the browser server in the foreground |
-| `qode web --no-open --port 8766` | Print the authenticated address on another port |
-| `qode browser install` | Install the pinned browser-control dependency |
-| `qode browser open [URL] [--headless\|--headed]` | Open the dedicated browsing profile |
-| `qode browser status` / `qode browser stop` | Inspect or close the browsing worker |
-| `qode chat "TASK" [--json]` | Run one native headless task |
-| `qode resume [ID] [--prompt TEXT]` | Open terminal history, select a session, or continue a headless task |
+Install and run LM Studio on **Windows**. Install Qode, Python, Node and npm
+inside **Ubuntu/WSL**. Windows owns model files and inference.
 
-`--config PATH` selects a different configuration for any command. No command
-selects a hosted fallback when a local model fails.
+Under WSL NAT, discover the Windows host address in the Ubuntu/WSL terminal:
+
+```bash
+ip -4 route show default
+```
+
+The address after `via` is a connection candidate. Verify it belongs to the
+Windows WSL adapter with `Get-NetIPAddress -AddressFamily IPv4` in Windows
+PowerShell. Start the server in **Windows PowerShell**, replacing the placeholder:
+
+```powershell
+lms server start --port 1234 --bind <Windows-WSL-adapter-IP>
+```
+
+If an existing server uses a different bind, stop it explicitly with
+`lms server stop` before restarting. Do not run the Linux `lms` executable with a
+Windows-only interface address. `EADDRNOTAVAIL` means that address does not belong
+to the host running the command, or it has changed.
+
+Use `http://<Windows-WSL-adapter-IP>:1234/v1` in Qode setup. WSL mirrored networking
+can behave differently; verify localhost rather than assuming it works. A VPN may
+change routing. Recheck the route, Windows listener and configured endpoint. Do
+not bypass connection errors by enabling CORS, binding all interfaces, or relaxing
+firewall policy.
+
+Once setup has saved the Windows `lms.exe` path, `qode server start` can initiate
+that same host-side startup from Ubuntu. It passes the configured IP and port,
+then verifies the endpoint. It does not stop an existing server or load a model.
 
 ## Interruption, recovery and model changes
 
