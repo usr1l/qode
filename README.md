@@ -33,71 +33,49 @@ Hardware requirements depend on the model you choose.
 
 ## First conversation
 
-1. Install LM Studio on the machine that will run inference, download a model
-   and [start its local server](#prepare-lm-studio). When using Windows for
-   inference, run the Qode commands below in a WSL2 Linux shell.
-2. Clone Qode and run the guided setup. Have the inference server URL ready.
+### 1. Download a model
 
-   ```bash
-   git clone https://github.com/usr1l/qode.git
-   cd qode
-   ./setup.sh
-   ```
+Install LM Studio and open **Discover**.
 
-3. From the checkout, verify the configuration, load the model selected in setup
-   and open terminal chat.
+[Download a model](https://lmstudio.ai/docs/app/basics/download-model) that fits your available memory and supports tool calling.
 
-   ```bash
-   ./qode doctor
-   ./qode load
-   ./qode
-   ```
+### 2. Start the local server
 
-Terminal startup also starts the local web server. Open it with `./qode web`.
-For a single task from another project, use the optional `qode` launcher on
-your PATH and run `qode chat "Explain the files in this directory."` from that
-project. Both interfaces use the same loaded model and keep their own sessions.
-
-## Install
-
-In a Linux or Ubuntu/WSL terminal, from a fresh clone:
-
-```bash
-./setup.sh
-```
-
-This checks prerequisites, installs locked LM Studio SDK and browser-control dependencies and a private
-DeepSeek Harness distribution, then begins setup. Missing prerequisites receive
-platform-specific instructions. It does not download models automatically.
-
-To split installation from configuration:
-
-```bash
-./setup.sh --check
-./setup.sh --no-setup
-./qode setup
-```
-
-DeepSeek Harness 0.2.1-rc.5 is the tested developer-preview release. The private
-installation lives under `~/.local/share/qode/deepseek`. Its source/license and
-Qode's narrow timeout patches are described in
-[DEEPSEEK_RUNTIME.md](docs/DEEPSEEK_RUNTIME.md). Runtime startup never installs or
-upgrades dependencies. Existing Codex installations are not replaced.
-
-## Prepare LM Studio
-
-Setup verifies an already-running server. Installing and starting LM Studio on
-its host is a separate step.
-
-### Native Linux inference
-
-Run in the Linux terminal on the same machine as LM Studio:
+On Linux, start the [LM Studio server](https://lmstudio.ai/docs/cli/serve/server-start) with the following command.
 
 ```bash
 lms server start --port 1234 --bind 127.0.0.1
 ```
 
-Use `http://127.0.0.1:1234/v1` in setup.
+Use `http://127.0.0.1:1234/v1` during setup.
+
+Windows users should follow the [WSL2 instructions](#wsl2-with-windows-hosted-lm-studio) below before continuing.
+
+### 3. Install Qode
+
+```bash
+git clone https://github.com/usr1l/qode.git
+cd qode
+./setup.sh
+```
+
+The setup wizard walks you through connecting to LM Studio, selecting your model, and configuring its settings.
+
+Choose the optional PATH installation to use `qode` from any project directory.
+
+### 4. Start chatting
+
+```bash
+./qode doctor
+./qode load
+./qode
+```
+
+Try asking Qode a question about its own codebase.
+
+> Read setup.sh and scripts/install.py. What does ./setup.sh --check do? Does it install anything?
+
+Qode should identify the prerequisite checks and explain where the installer returns before installing dependencies.
 
 ### WSL2 with Windows-hosted LM Studio
 
@@ -132,35 +110,6 @@ firewall policy.
 Once setup has saved the Windows `lms.exe` path, `qode server start` can initiate
 that same host-side startup from Ubuntu. It passes the configured IP and port,
 then verifies the endpoint. It does not stop an existing server or load a model.
-
-## Guided setup and PATH
-
-Run in Linux/Ubuntu:
-
-```bash
-./qode setup
-```
-
-The wizard configures the inference host, Linux Node, verified endpoint,
-inference-host LM Studio CLI, optional host-memory probe, downloaded model,
-context/output limits and DeepSeek installation. Model downloads are an explicit
-menu action using the inference host's CLI and its own confirmations. Setup can
-finish without a model and explain the remaining step.
-
-The portable starting values are 32K context and 4K output where supported.
-GPU offload, slot counts and native presets are optional machine-specific settings;
-there is no laptop-specific offload default in a fresh configuration. Models can
-have their own saved defaults; otherwise they inherit the global settings.
-Setup preserves existing profiles and edits the selected model's context/output.
-
-Setup optionally creates `~/.local/bin/qode`. If that directory is already on
-PATH, no shell edit is needed. Otherwise it shows the exact PATH change and asks
-before editing supported Bash/Zsh startup files. It supplies manual instructions
-for other shells. Declining keeps `./qode` usable from the checkout.
-
-Reruns preserve model files and conversations. Existing settings migrate in memory;
-an explicit save backs up the original file and atomically writes the new settings.
-See [configuration](docs/CONFIGURATION.md) for paths and precedence.
 
 ## Daily use
 
