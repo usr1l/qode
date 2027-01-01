@@ -1,0 +1,8 @@
+{
+  "name": "qode-dev-runtime",
+  "private": true,
+  "description": "Pinned development reload supervisor for Qode",
+  "devDependencies": {
+    "nodemon": "3.1.14"
+  }
+}

@@ -78,6 +78,7 @@ export async function apply(ctx, config) {
     };
   });
   const snapshots = new WeakMap();
+  const manualCompactions = new WeakMap();
   const latestCompaction = new WeakMap();
   const turnPreferences = new WeakMap();
   const initialization = new Map();
@@ -115,6 +116,16 @@ export async function apply(ctx, config) {
   });
   const guard = createContextGuard({getAgent: id => ctx.agents.get(id),
     getSnapshot: agent => snapshots.get(agent), getEngine: engineOf,
+    getBinding(options) {
+      const agent = options.sessionId ? ctx.agents.get(options.sessionId) : ctx.agents.currentInitiator();
+      const manual = options.purpose === 'compaction' && manualCompactions.get(agent);
+      const snapshot = snapshots.get(agent);
+      if (manual && manual.model.id === options.model) return manual.binding;
+      if (!snapshot || snapshot.route.model !== options.model
+          || (isAgentLoopRequest(options) && snapshot.signal !== options.signal))
+        throw new Error('Missing or changed local model identity before dispatch.');
+      return snapshot.binding;
+    },
     compact: BasicCompactionEngine.prototype.compactIfNeeded, isAgentRequest: isAgentLoopRequest, observe, maintenance});
   const preferences = (agent, signal) => {
     if (!turnPreferences.has(agent)) {
@@ -144,12 +155,16 @@ export async function apply(ctx, config) {
       signal?.throwIfAborted();
       await initialize(agent.session, signal);
       const record = await bridge.call({action: 'read', session_id: agent.session.id}, signal);
-      const current = await ctx.qodeSharedModel.refresh();
+      const current = await ctx.qodeSharedModel.capture();
       const settings = effectiveSettings(record.settings, config.overrides ?? {}, current.model);
       const view = compactionView(engine, settings, {provider: 'qode-local', model: current.model.id}, maintenance);
       Object.defineProperty(view, 'qodeThreadScoped', {value: true, configurable: true});
-      return observe(agent, 'manual', view, signal,
-        () => view.runCompaction(() => BasicCompactionEngine.prototype.compactNow.call(view, agent, signal, sourceCommandId), signal));
+      if (manualCompactions.has(agent)) throw new Error('Manual compaction is already running.');
+      manualCompactions.set(agent, current);
+      try {
+        return await observe(agent, 'manual', view, signal,
+          () => view.runCompaction(() => BasicCompactionEngine.prototype.compactNow.call(view, agent, signal, sourceCommandId), signal));
+      } finally { manualCompactions.delete(agent); }
     },
   });
   const {CommandDefinitionId} = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-commands/brand')));
@@ -166,17 +181,16 @@ export async function apply(ctx, config) {
   ctx.on('agent/request', async ({agent, turn, signal}, next) => {
     const request = await next();
     if (request.provider !== 'qode-local') return request;
-    const current = await ctx.qodeSharedModel.refresh();
-    if (!current.model) throw new Error(current.message || 'Load one model first.');
+    const current = await ctx.qodeSharedModel.forTurn(agent, signal);
     let snapshot = snapshots.get(agent);
     if (!snapshot || snapshot.turn !== turn) {
       const saved = await preferences(agent, signal);
       const settings = effectiveSettings(saved, config.overrides ?? {}, current.model);
-      snapshot = {turn, settings, route: {provider: 'qode-local', model: current.model.id}};
+      snapshot = {turn, signal, binding: current.binding, settings, route: {provider: 'qode-local', model: current.model.id}};
       snapshots.set(agent, snapshot);
       guard.clear(agent);
     }
-    if (snapshot.route.model !== current.model.id
+    if (snapshot.binding !== current.binding || snapshot.route.model !== current.model.id
         || snapshot.settings.loaded_context_tokens !== current.model.contextWindow)
       throw new Error('The loaded model changed during this turn. Resume after the model operation finishes.');
     // A native request header can retain an explicit choice across resumed turns.
@@ -189,7 +203,7 @@ export async function apply(ctx, config) {
   ctx.on('llm/stream', guard.stream, {prepend: true});
   ctx.on('agent/request-error', guard.requestError, {prepend: true});
   ctx.on('agent/status', ({agent, status}) => {
-    if (status === 'idle') { guard.clear(agent); turnPreferences.delete(agent); }
+    if (status === 'idle') { guard.clear(agent); snapshots.delete(agent); turnPreferences.delete(agent); }
   });
 
   if (config.web) ctx.inject(['connection', 'sessionController'], web => {

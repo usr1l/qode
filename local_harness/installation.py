@@ -11,6 +11,7 @@ import subprocess
 import sys
 from urllib.parse import urlsplit
 
+from .coordination import model_access
 from .model_transport import SERVICE_DIR
 from .models import ModelManager
 from .executables import capture, linux_node, inference_host_cli
@@ -83,6 +84,9 @@ def discover_executable(name, *, windows=False):
 
 
 def server_command(config, action):
+    if action == "stop":
+        with model_access(config.state_dir, exclusive=True):
+            return _stop_server(config)
     if action == "status":
         manager = ModelManager(config)
         try:
@@ -91,7 +95,15 @@ def server_command(config, action):
         finally:
             manager.adapter.close()
         return 0
+    if action != "start":
+        raise ValueError("Unknown server command")
     arguments = server_start_command(config)
+    executable = arguments[0]
+    if _host_runtime(executable) is None:
+        print("Starting the LM Studio daemon.", flush=True)
+        capture([executable, "daemon", "up"], timeout=30)
+        if _host_runtime(executable) is None:
+            raise ValueError("LM Studio daemon startup could not be verified.")
     print(f"Starting LM Studio on {config.deployment}: bind {arguments[-1]}, port {arguments[-3]}", flush=True)
     subprocess.run(arguments, check=True, timeout=30)
     try:
@@ -100,6 +112,81 @@ def server_command(config, action):
         raise ValueError("LM Studio startup returned, but the configured endpoint is unreachable. "
                          "An existing server may use a different bind address. Check the host listener "
                          "and endpoint; Qode did not stop or restart it.") from exc
+
+
+def _host_runtime(executable):
+    """Check the host without launching it or using the configured HTTP address."""
+    state = json.loads(capture([executable, "daemon", "status", "--json"]))
+    if isinstance(state, dict):
+        if state.get("status") == "not-running":
+            return None
+        pid = state.get("pid")
+        if (state.get("status") == "running" and type(pid) is int and pid > 0
+                and isinstance(state.get("isDaemon"), bool)):
+            return pid, state["isDaemon"]
+    raise ValueError("Cannot identify the running LM Studio process.")
+
+
+def _server_running(executable, config):
+    state = json.loads(capture([executable, "server", "status", "--json"]))
+    if not isinstance(state, dict) or not isinstance(state.get("running"), bool):
+        raise ValueError("Invalid LM Studio server status.")
+    if state["running"]:
+        endpoint = urlsplit(config.endpoint)
+        port = endpoint.port or (443 if endpoint.scheme == "https" else 80)
+        if type(state.get("port")) is not int or state["port"] != port:
+            raise ValueError("LM Studio's running port does not match the configured endpoint.")
+    return state["running"]
+
+
+def _idle_models(executable):
+    models = json.loads(capture([executable, "ps", "--json"]))
+    if not isinstance(models, list) or any(
+            not isinstance(model, dict) or model.get("status") != "idle"
+            or type(model.get("queued")) is not int or model["queued"] != 0
+            for model in models):
+        raise ValueError("Cannot confirm all LM Studio models are idle with no queued requests.")
+    return models
+
+
+def _stop_server(config):
+    executable = inference_host_cli(config)
+    runtime = _host_runtime(executable)
+    if runtime is None:
+        print("LM Studio is already stopped.")
+        return 0
+
+    def check_owner():
+        if _host_runtime(executable) != runtime:
+            raise ValueError("LM Studio process changed during shutdown.")
+
+    running = _server_running(executable, config)
+    if running:
+        _idle_models(executable)
+        check_owner()
+        print("Stopping the LM Studio HTTP server.", flush=True)
+        capture([executable, "server", "stop"], timeout=30)
+        if _server_running(executable, config):
+            raise ValueError("LM Studio HTTP server is still running. Shutdown halted.")
+    print("LM Studio HTTP server stopped.", flush=True)
+
+    # The CLI still works with HTTP off. Recheck for work queued during shutdown.
+    check_owner()
+    if _idle_models(executable):
+        print("Unloading all LM Studio models.", flush=True)
+        capture([executable, "unload", "--all"], timeout=30)
+        if _idle_models(executable):
+            raise ValueError("LM Studio still has loaded models. Shutdown halted.")
+    print("No LM Studio models remain loaded.", flush=True)
+    check_owner()
+    if not runtime[1]:
+        raise ValueError("Quit the LM Studio desktop app manually to finish shutdown.")
+    print("Stopping the LM Studio daemon.", flush=True)
+    capture([executable, "daemon", "down"], timeout=30)
+    if _host_runtime(executable) is not None:
+        raise ValueError("LM Studio daemon shutdown could not be verified.")
+    print("LM Studio daemon stopped.")
+    return 0
 
 
 def server_bind_address(config):
@@ -145,6 +232,7 @@ def doctor(config):
         patch_runtime(resolved, apply=False)
         return resolved, version
     check("DeepSeek Harness", harness_status)
+    from .coordination import needs_recovery
     from .model_operations import ModelOperations
     from .inference_state import _records
     manager = ModelManager(config)
@@ -153,7 +241,7 @@ def doctor(config):
         print("Model operation: " + json.dumps(job))
         pending = _records(config.state_dir)
         print("Unresolved inference: " + json.dumps(pending))
-        if job and job.get("phase") in {"unknown", "loading", "unloading", "preparing", "cancelling", "verifying"} or pending:
+        if needs_recovery(job) or pending:
             failures.append("recovery")
     finally:
         manager.adapter.close()

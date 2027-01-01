@@ -11,6 +11,10 @@ const {apply} = await import(target);
 const original = {fetch: globalThis.fetch, now: Date.now, setInterval: globalThis.setInterval,
   clearInterval: globalThis.clearInterval, package: process.env.QODE_DSH_PACKAGE};
 let now = 100000, calls = 0, responseModel = 'first', responseError = false, release;
+let binding = 'a'.repeat(64);
+const agent = {};
+const context = () => ({agent, signal: new AbortController().signal});
+const local = async () => ({provider: 'qode-local', model: 'first'});
 const times = [], hooks = new Map(), timers = new Set();
 const provider = {options: {id: 'llm-pi-ai'}, moduleNamespace: {Config: ({providers}) => ({providers: createVolatile(providers)})},
   fiber: {await: async () => {}, config: {providers: createVolatile({'qode-local': {models: []}})}, ctx: {emit() {}}}};
@@ -28,7 +32,7 @@ try {
     if (release) await new Promise(resolve => {release = resolve;});
     const model = {id: responseModel, name: responseModel, contextWindow: 32768};
     return {ok: !responseError, status: responseError ? 503 : 200,
-      text: async () => JSON.stringify({data: [model], qode: {status: 'loaded', model, models: [model]}})};
+      text: async () => JSON.stringify({_qode_model_binding: binding, data: [model], qode: {status: 'loaded', model, models: [model]}})};
   };
   await apply(ctx, {endpoint: 'http://controlled.invalid/v1'});
   assert.equal(calls, 1);
@@ -53,10 +57,23 @@ try {
   assert.equal(steadyCalls, 5); assert.equal(idleCalls, 0);
   // A model change is observed by assembly/request even with no background work.
   now += 1000; responseModel = 'second';
-  const assembled = await hooks.get('system-prompt/assemble')({}, {}, async () => ({variables: {provider: 'qode-local', model: 'first'}}));
+  const firstTurn = context();
+  const assembled = await hooks.get('system-prompt/assemble')({}, firstTurn, async () => ({variables: {provider: 'qode-local', model: 'first'}}));
   assert.equal(assembled.variables.model, 'second');
-  now += 1000; responseModel = 'third';
-  const request = await hooks.get('agent/request')({}, async () => ({provider: 'qode-local', model: 'first'}));
+  assert.equal((await hooks.get('agent/request')(firstTurn, local)).model, 'second');
+  assert.ok(!JSON.stringify(await ctx.qodeSharedModel.refresh()).includes(binding));
+  // The UI can observe a replacement while a tool is still running.
+  now += 1000; binding = 'b'.repeat(64);
+  await ctx.qodeSharedModel.refresh();
+  await assert.rejects(hooks.get('agent/request')(firstTurn, local), /model changed/);
+  await assert.rejects(hooks.get('system-prompt/assemble')({variables: await local()}, firstTurn,
+    async () => ({variables: await local()})), /model changed/);
+  // A queued turn has its own signal even when the agent has not gone idle.
+  const secondTurn = context();
+  responseModel = 'third'; binding = 'c'.repeat(64);
+  const request = await hooks.get('agent/request')(secondTurn, local);
+  assert.equal((await ctx.qodeSharedModel.forTurn(agent, secondTurn.signal)).binding, binding);
+  assert.ok(!JSON.stringify(request).includes(binding));
   assert.equal(request.model, 'third');
   assert.equal(defaults.fiber.config.model.get(), 'third');
   // Concurrent UI/request refreshes coalesce; current 200ms freshness stays unchanged.
@@ -67,9 +84,18 @@ try {
   assert.equal(calls, beforeConcurrent + 1);
   now += 1000; responseError = true;
   assert.equal((await ctx.qodeSharedModel.refresh()).status, 'unavailable');
-  await assert.rejects(hooks.get('agent/request')({}, async () => ({provider: 'qode-local'})), /unavailable/);
+  await assert.rejects(hooks.get('agent/request')(context(), local), /unavailable/);
   now += 1000; responseError = false;
   assert.equal((await ctx.qodeSharedModel.refresh()).model.id, 'third');
+  binding = undefined;
+  await assert.rejects(hooks.get('agent/request')(context(), local), /identity/);
+  const remote = {provider: 'other', model: 'remote'};
+  assert.equal(await hooks.get('agent/request')({}, async () => remote), remote);
+  // The native web session can override a local default during assembly.
+  const selected = {variables: remote};
+  assert.equal(await hooks.get('system-prompt/assemble')({variables: await local()}, context(), async () => selected), selected);
+  await assert.rejects(hooks.get('system-prompt/assemble')({variables: await local()}, context(),
+    async () => ({variables: await local()})), /identity/);
   await hooks.get('dispose')();
   assert.equal(timers.size, 0);
   await assert.rejects(ctx.qodeSharedModel.refresh(), /closed/);

@@ -26,7 +26,7 @@ from .coordination import model_access
 from .harness_evaluation import _serial_evaluator
 from .model_observation import observe_requests
 from .model_profiles import REASONING_EFFORTS
-from .model_relay import ModelRelay
+from .model_relay import ModelRelay, model_binding
 from .model_transport import AdapterError, SERVICE_DIR, validate_sdk
 from .models import ModelManager
 from .request_metrics import RequestMetrics
@@ -327,7 +327,11 @@ class _Request:
             self.barrier.wait(timeout=60)
             if self.cancel.is_set():
                 raise InterruptedError('Capacity request canceled before submission')
+            binding = model_binding(canonical_key=self.identity['canonical_model_key'], model_key=self.identity['model_key'],
+                                    identifier=self.identity['model_instance_id'], instance_reference=self.identity['instance_reference'],
+                                    context=self.identity['load_settings']['contextLength'])
             payload = {'model': self.identity['model_instance_id'], 'messages': self.fixture.messages,
+                       '_qode_model_binding': binding,
                        'stream': True, 'stream_options': {'include_usage': True},
                        'max_tokens': self.plan['output_tokens'], 'temperature': self.config.temperature,
                        'user': self.request_id}

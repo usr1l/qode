@@ -91,9 +91,10 @@ class DiagnosticsTests(unittest.TestCase):
         self.addCleanup(fixture.tearDown)
         body = {'model': 'instance', 'messages': [{'role': 'user', 'content': 'PRIVATE'}],
                 '_qode_diagnostics': identity()}
-        status, _data, _headers = fixture.request('/v1/chat/completions', json.dumps(body).encode())
+        status, _data, _headers = fixture.request('/v1/chat/completions', fixture.bound_body(**body))
         self.assertEqual(status, 200)
         self.assertNotIn('_qode_diagnostics', json.loads(fixture.received[-1][1]))
+        self.assertNotIn('_qode_model_binding', json.loads(fixture.received[-1][1]))
         before = len(fixture.received)
         path = '/v1/qode-diagnostics?session_id=first&turn_id=turn'
         status, encoded, headers = fixture.request(path)
@@ -105,8 +106,8 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(len(fixture.received), before)
         self.assertEqual(fixture.request(path, headers={'Origin': 'http://evil.invalid'})[0], 403)
         self.assertEqual(fixture.request('/v1/qode-diagnostics?session_id=../bad&turn_id=turn')[0], 400)
-        self.assertEqual(fixture.request('/v1/chat/completions', json.dumps({**body,
-            '_qode_diagnostics': {**identity(), 'session_id': '../secret'}}).encode())[0], 400)
+        body['_qode_diagnostics'] = {**identity(), 'session_id': '../secret'}
+        self.assertEqual(fixture.request('/v1/chat/completions', fixture.bound_body(**body))[0], 400)
         self.assertEqual(len(fixture.received), before)
         self.assertNotIn('PRIVATE', encoded.decode())
 

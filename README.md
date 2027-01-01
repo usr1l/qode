@@ -95,8 +95,23 @@ not bypass connection errors by enabling CORS, binding all interfaces, or relaxi
 firewall policy.
 
 Once setup has saved the Windows `lms.exe` path, `qode server start` can initiate
-that same host-side startup from Ubuntu. It passes the configured IP and port,
-then verifies the endpoint. It does not stop an existing server or load a model.
+that same host-side startup from Ubuntu. It starts llmster if no runtime is
+running, passes the configured IP and port, then verifies the endpoint.
+It does not stop an existing server or load a model.
+
+### Shutting down LM Studio
+
+Run `qode server stop` for a full shutdown on the configured inference host.
+It stops HTTP, **unloads all models on that host**, including models loaded
+outside Qode, and quits llmster. Quit the graphical LM Studio app manually
+if it hosts the server. Use `lms server stop` on the inference host for HTTP
+shutdown alone. Use `qode web --stop` to close only Qode's web service.
+
+Qode checks for active or unresolved work and verifies each shutdown step
+through the host CLI. A stale WSL address does not prevent shutdown if the
+server port still matches. Keep other clients idle during shutdown. They
+can submit new work outside Qode's lock. If a step fails, check the last
+reported stage before running the command again.
 
 ## Guided setup and PATH
 
@@ -526,6 +541,7 @@ drafts and restart an existing web server to load the new panel.
 | `qode harness verify [deepseek] [--tools]` | Send an explicit generation/file-read probe |
 | `qode server start [--bind IP]` | Start the configured inference-host server |
 | `qode server status` | Check server connectivity |
+| `qode server stop` | Stop HTTP, unload all models and quit llmster |
 | `qode models` | List downloads and loaded instances |
 | `qode models --details` | Include exact keys, instance IDs and reported load settings |
 | `qode load [MODEL] [--accept-warnings]` | Assess memory and explicitly load/reuse a model |
@@ -582,15 +598,36 @@ stopped. Only then run:
 qode model recover --confirm-stopped
 ```
 
+If a Qode load finishes with the wrong settings or cancellation cleanup fails,
+terminal and browser requests stay blocked. Run `qode model recover` on the
+original server. Qode checks the instance and the settings requested at load
+time. For a cancelled load, it removes only the instance it can still identify.
+If an unload reply is lost, recovery checks the result without repeating the
+unload. Check LM Studio before confirming cleanup stopped. If the instance is
+still present, remove it explicitly with `qode unload INSTANCE`.
+If Qode lacks the original reference, resolve the load in LM Studio before
+confirming it stopped. Recovery exits with status 2 while work remains unresolved.
+
+For a verified settings mismatch, use `qode load MODEL` to replace the model or
+`qode models --details` and `qode unload INSTANCE` to remove it. Editing defaults
+or confirming that loading stopped cannot approve mismatched settings.
+
 Active requests share access and block model changes. Idle interfaces hold no
 model lease. Qode uses one loaded language-model instance across all terminal and
-browser conversations. Use terminal `/models` or `qode load MODEL` to switch it;
-the existing loading workflow unloads old weights before loading the replacement.
+browser conversations. Use terminal `/models` or `qode load MODEL` to switch it.
 Other chats use the new model on their next turns. Their histories and drafts remain.
 Both interfaces poll actual loaded state every two seconds; the browser needs no
 restart after a model switch. No loaded model, unavailable status or multiple loaded
 instances produce a visible status and block inference until resolved.
 There is no Qode generation deadline, automatic retry, or idle-unload timer.
+
+Before unloading, Qode rechecks the exact instance it reviewed for the switch.
+If Qode detects a change or cannot verify the inventory, it stops. Run `qode models`
+to inspect the current state before requesting another switch. After an unload,
+Qode skips the replacement if it detects another model before loading.
+Avoid changing models in another client during a switch. LM Studio SDK 2.0.0
+accepts only the instance name for the final local unload, so an external client
+could still reuse that name between the last check and the unload.
 
 Both web and headless launches discover all downloaded language models from
 LM Studio. The browser model control shows readable names, quantizations and loaded
@@ -602,8 +639,17 @@ Discovery does not load weights. Terminal `/models` offers an explicit loading
 confirmation for unloaded choices. The browser reports shared state; use `/models`
 or `qode load MODEL` to load a different model. All requests check the actual loaded
 instance and its effective settings before inference. Cached session selections and
-`LOCAL_LLM_MODEL` do not override this shared policy. A switch racing request preparation
-fails visibly; send the message again. No automatic retry, reload or fallback occurs.
+`LOCAL_LLM_MODEL` do not override this shared policy.
+
+Each turn stays with the instance that Qode checked when preparing it. If a model
+changes before the next request, including after a tool call, Qode stops the turn.
+This also covers a reload under the same name and a switch between aliases.
+Check the loaded model and any completed tool actions before sending another
+message. Qode does not retry, reload or switch to a fallback automatically.
+An external client can still change LM Studio after Qode's final check.
+Restart existing terminal and managed web processes after updating Qode to
+pick up these checks.
+
 The browser's loaded-model control refreshes inventory live. Its settings model list
 is captured at startup, so newly downloaded models require a server restart to edit
 their defaults in that list.

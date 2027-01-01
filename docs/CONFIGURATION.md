@@ -236,14 +236,44 @@ changing their conversation identities. Multiple loaded language-model instances
 block inference; Qode does not choose one arbitrarily or unload external instances
 merely because a client started.
 
+Switch assessments bind the requested native preset to the current local
+language-model inventory. REST and the SDK must agree on the exact model key and
+instance name. Qode also tracks the SDK `instanceReference` across confirmation,
+warning review and reuse. An alias pointing to the same weights does not authorize
+unloading a different instance. The adapter checks the reference again before
+unloading and requires an empty inventory before loading. Qode verifies the
+sole instance before saving the new selection. A changed inventory requires
+a fresh switch request.
+
+The coordination lock covers Qode clients sharing this state directory. It cannot
+prevent changes from other clients. The pinned SDK's local unload call takes an
+identifier and provides no atomic comparison with the reviewed reference.
+
 `model-operation.json` is a private atomic journal. The owner holds exclusive
 `.model-access.lock` while mutating. Every start/recovery refreshes the journal
 under lock; observers cannot replace cached active or unresolved state. CLI and
 browser cancellation target only their own operation. Unknown outcomes survive
 crashes. Standalone unload verifies the target instance is absent and preserves
-unresolved state after lost results. Only explicit recovery bypasses the journal.
-Load operations retain their effective settings in the journal. Progress and
-recovery verify that snapshot even if the user edits defaults during loading.
+unresolved state after lost results. Only explicit recovery can resolve an
+unknown outcome.
+
+The journal retains the effective settings, native model key, generated name
+and SDK reference of a completed Qode load. A failed verification blocks
+inference even after the worker exits. An explicit switch or unload can replace
+or remove that instance. Reviewing warnings or cancelling a replacement keeps
+the block in place while the unverified instance remains. Later profile edits
+do not invalidate a successful selection or impose this block on external loads.
+
+`qode model recover` checks the original endpoint and the settings saved at
+load time. A cancelled load requires confirmed absence. Cleanup can unload only
+the exact recorded instance. Qode saves the cleanup attempt before sending an
+unload. If the reply is lost, recovery checks the inventory without resubmitting
+the request. Confirming that cleanup stopped allows an explicit unload while
+inference remains blocked. Missing references, including those in older failed
+load records, require manual resolution in LM Studio and explicit confirmation.
+Qode never adopts or unloads a replacement based on a reused name alone.
+`--confirm-stopped` cannot approve a present instance with the wrong settings.
+Recovery exits with status 2 while verification or cleanup remains unresolved.
 
 Predictions hold shared access before readiness checking through worker cleanup.
 Idle terminals hold no lease. Per-request records in `inference-requests/` reserve

@@ -17,13 +17,25 @@ function clientFor(operation) {
   };
   return new LMStudioClient({baseUrl: endpoint.toString().replace(/\/$/, ''), logger: {debug() {}, info() {}, warn: log, error: log}});
 }
-async function snapshot(client) {
+async function snapshot(client, {includeConfig = true} = {}) {
   const models = await client.llm.listLoaded();
   const result = await Promise.all(models.map(async model => {
     const info = await model.getModelInfo();
-    return info.deviceIdentifier === null ? {info, config: await model.getLoadConfig()} : null;
+    if (info.deviceIdentifier === null) return includeConfig ? {info, config: await model.getLoadConfig()} : {info};
+    if (typeof info.deviceIdentifier !== 'string' || !info.deviceIdentifier) throw Error('Missing model device identity');
+    return null;
   }));
   return result.filter(Boolean);
+}
+async function switchMatches(client, request) {
+  const expected = request.expected_instance;
+  const rows = await snapshot(client, {includeConfig: false});
+  if (request.action === 'load') return expected === null && rows.length === 0;
+  if (rows.length !== 1 || !expected || expected.identifier !== request.identifier) return false;
+  const {info} = rows[0];
+  return [expected.identifier, expected.modelKey, expected.instanceReference].every(value => typeof value === 'string' && value)
+    && info.identifier === expected.identifier && (info.modelKey || info.path) === expected.modelKey
+    && info.instanceReference === expected.instanceReference;
 }
 async function handle(request) {
   const {id, action} = request;
@@ -35,6 +47,7 @@ async function handle(request) {
   }
   const operation = {controller: new AbortController(), transportError: false};
   const client = clientFor(operation);
+  let loadCompleted = false;
   if (action === 'load') operations.set(id, operation);
   try {
     if (action === 'estimate') return await client.llm.estimateResourcesUsage(request.key, request.config || {}, {deviceIdentifier: null});
@@ -48,28 +61,48 @@ async function handle(request) {
       }));
       return rows.filter(Boolean);
     }
+    if ((action === 'unload' || action === 'load') && Object.hasOwn(request, 'expected_instance')) {
+      // The SDK unload RPC takes a name only. Check the exact reference as late as possible.
+      const matches = await switchMatches(client, request).catch(() => false);
+      if (operation.controller.signal.aborted) return {outcome: 'cancelled', submitted: false};
+      if (!matches) return {outcome: 'inventory_changed'};
+    }
     if (action === 'unload') {
       await client.llm.unload(request.identifier, {deviceIdentifier: null});
       return {unloaded: request.identifier};
     }
     if (action !== 'load') throw Error('Unknown adapter action');
+    let model;
     try {
-      const model = await client.llm.load(request.key, {
+      model = await client.llm.load(request.key, {
         identifier: request.identifier, deviceIdentifier: null, signal: operation.controller.signal,
         onProgress: progress => write({id, event: 'progress', progress}),
         ...(request.config ? {config: request.config} : {}),
         // No TTL or model fallback. Legacy native presets remain explicit opt-ins.
       });
-      return {outcome: 'loaded', info: await model.getModelInfo(), config: await model.getLoadConfig()};
     } catch (error) {
       if (/disconnect|connection|socket|transport/i.test(describe(error))) operation.transportError = true;
       return {outcome: operation.transportError ? 'unknown' : operation.controller.signal.aborted ? 'cancelled' : 'failed', error: describe(error)};
+    }
+    // A metadata failure after load resolves cannot establish rejection or cleanup.
+    loadCompleted = true;
+    let info;
+    try {
+      info = await model.getModelInfo();
+      if (info?.deviceIdentifier !== null || info.identifier !== request.identifier
+          || (info.modelKey || info.path) !== request.key
+          || typeof info.instanceReference !== 'string' || !info.instanceReference) return {outcome: 'unknown'};
+      return {outcome: 'loaded', info, config: await model.getLoadConfig()};
+    } catch {
+      return info ? {outcome: 'unknown', info} : {outcome: 'unknown'};
     }
   } finally {
     // Under Node this drains open channels. AbortError by itself is not completion.
     try { await client[Symbol.asyncDispose](); }
     finally { operations.delete(id); }
-    if (operation.controller.signal.aborted && operation.transportError) throw Error('Cancellation transport was interrupted; outcome unknown');
+    if (!loadCompleted && operation.controller.signal.aborted && operation.transportError) {
+      throw Error('Cancellation transport was interrupted; outcome unknown');
+    }
   }
 }
 readline.createInterface({input: process.stdin, crlfDelay: Infinity}).on('line', line => {

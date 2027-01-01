@@ -9,10 +9,10 @@ import threading
 import time
 import uuid
 
-from .models import ModelError, reasoning_options, validate_model_key
+from .models import SWITCH_CHANGED, ModelError, reasoning_options, switch_identity, validate_model_key
 from .model_transport import AdapterError, AdapterSetupError
 from .errors import BusyError
-from .coordination import ACTIVE_MODEL_PHASES, TERMINAL_MODEL_PHASES, model_access
+from .coordination import ACTIVE_MODEL_PHASES, model_access, pending_adoption, read_operation
 from .model_selection import ModelSelection, save_active_selection, clear_active_selection
 from .state import atomic_write
 from .inference_state import reconcile_idle_inference
@@ -44,16 +44,8 @@ class ModelOperations:
         self._refresh()
 
     def _read_record(self):
-        if not self._record.exists():
-            return None
         try:
-            if self._record.stat().st_size > 1024 * 1024:
-                raise ValueError("Oversized operation record")
-            job = json.loads(self._record.read_text(encoding="utf-8"))
-            if (not isinstance(job, dict) or not isinstance(job.get("id"), str) or not job["id"] or not isinstance(job.get("phase"), str)
-                    or job.get("phase") not in ACTIVE | TERMINAL_MODEL_PHASES):
-                raise ValueError("Invalid operation record")
-            return job
+            return read_operation(self._record)
         except (OSError, ValueError):
             return {"id": "invalid-record", "phase": "unknown", "corrupt": True,
                     "message": "Model operation recovery record cannot be read. Resolve the load in LM Studio and confirm stopped."}
@@ -135,41 +127,32 @@ class ModelOperations:
 
     def preflight(self, key):
         reconcile_idle_inference(self.config, self.models)
-        with model_access(self.config.state_dir):
-            return self._preflight(key)
+        with model_access(self.config.state_dir, for_switch=True):
+            try:
+                return self._preflight(key)
+            except AdapterError as exc:
+                raise ModelError(f"Cannot verify model settings. {exc}") from exc
 
     def _preflight(self, key):
         resolved = self.models.resolve(key)
         target = resolved["target"]
-        loaded = [instance for model in resolved['models'] if model.get('type') == 'llm'
-                  for instance in self.models._instances(model)]
-        if len(loaded) > 1:
-            raise ModelError('Multiple models are loaded. Unload the extra models in LM Studio before loading or reusing one.')
-        selected = loaded[0]['id'] if loaded else self.runtime.status()['model']
-        previous = next((m for m in resolved["models"] if any(i["id"] == selected for i in self.models._instances(m))), None)
+        loaded = self.models.switch_instance(resolved["models"])
+        selected = loaded["identifier"] if loaded else self.runtime.status()["model"]
         result = {"id": str(uuid.uuid4()), "key": key, "target": target["key"],
                   "selected": selected, "created": time.time(), "estimate": None, "host": None,
                   "client_selected": self.runtime.status()['model'],
                   "settings": self.models.settings(target["key"]),
-                  "warnings": [], "warning_codes": [], "previous_key": previous.get("key") if previous else None}
+                  "warnings": [], "warning_codes": [], "loaded_instance": loaded,
+                  "previous_key": loaded["modelKey"] if loaded else None}
         def warn(code, text):
             result["warning_codes"].append(code)
             result["warnings"].append(text)
         # A verified existing target needs no new allocation or load operation.
-        for instance in self.models._instances(target):
-            try:
-                verified = self.models.verify_instance(instance["id"], target["key"])
-                if not verified["mismatches"]:
-                    result["reuse"] = instance["id"]
-                    break
-            except (ModelError, AdapterError):
-                pass
+        if loaded and loaded["modelKey"] == target["key"]:
+            verified = self.models.verify_instance(selected, target["key"], expected=loaded)
+            if not verified["mismatches"]:
+                result["reuse"] = selected
         if not result.get("reuse"):
-            for model in resolved["models"]:
-                if model.get("type") == "llm" and model not in resolved["members"]:
-                    for instance in self.models._instances(model):
-                        if instance["id"] != selected and instance["id"] != self._cleanup_identifier():
-                            raise ModelError("Another model is loaded in LM Studio. Unload it there before starting this load.")
             try:
                 load_config = self.models.load_config(target["key"], settings=result["settings"])
                 result["estimate"] = self.models.adapter.call("estimate", key=target["key"],
@@ -204,6 +187,15 @@ class ModelOperations:
             self._assessments = dict(list(self._assessments.items())[-16:])
         return copy.deepcopy(result)
 
+    def _replacement_record(self):
+        """Check the latest journal under exclusive access before replacing it."""
+        current = self._read_record()
+        if current and current["phase"] in ACTIVE:
+            raise BusyError("A model operation is active or unresolved. Reconcile it first.")
+        if pending_adoption(current) and current.get("endpoint") != self.config.endpoint:
+            raise BusyError("The unverified load belongs to a different endpoint. Recover it on that server first.")
+        return current
+
     def start(self, key, *, assessment_id=None, accept_warnings=False):
         reconcile_idle_inference(self.config, self.models)
         validate_model_key(key)
@@ -214,29 +206,26 @@ class ModelOperations:
             if self.busy:
                 raise BusyError(self._busy_message())
             reviewed = self._assessments.get(assessment_id)
-            if accept_warnings and (not reviewed or reviewed["key"] != key or
-                                    reviewed["client_selected"] != self.runtime.status()["model"] or time.time() - reviewed["created"] > 120):
-                raise ValueError("Refresh the memory assessment before accepting its warnings.")
-            cleanup = self._cleanup_identifier()
-            previous_key = self._job.get("previous_key") if self._job else None
+            if (accept_warnings or assessment_id is not None) and (
+                    not reviewed or reviewed["key"] != key or reviewed["client_selected"] != self.runtime.status()["model"]
+                    or time.time() - reviewed["created"] > 120):
+                raise ValueError("Refresh the model assessment before proceeding.")
             previous_job, previous_cancel = self._job, self._cancel
             access = model_access(self.config.state_dir, exclusive=True, recovery=True)
             access.__enter__()
-            current = self._read_record()
-            if current and current.get("phase") in ACTIVE:
+            try:
+                current = self._replacement_record()
+            except BaseException:
                 access.__exit__(None, None, None)
-                raise BusyError("A model operation is active or unresolved. Reconcile it first.")
-            # Recheck the current journal only after acquiring exclusive access.
-            self._job = current
-            cleanup = self._cleanup_identifier()
+                raise
             previous_key = current.get("previous_key") if current else None
             self._cancel = threading.Event()
             self._job = {"id": str(uuid.uuid4()), "key": key, "phase": "preparing", "started": time.time(),
                          "endpoint": self.config.endpoint,
-                         "settings": settings,
-                         "previous_model": self.runtime.status()["model"], "previous_key": previous_key, "cleanup_identifier": cleanup,
+                         "settings": settings, "owned_instance": pending_adoption(current),
+                         "previous_model": self.runtime.status()["model"], "previous_key": previous_key,
                          "identifier": "qode-load-" + uuid.uuid4().hex, "cancel_requested": False,
-                          "action": "load", "owner_pid": os.getpid(), "owner_client": self.owner,
+                         "action": "load", "owner_pid": os.getpid(), "owner_client": self.owner,
                          "message": "Checking LM Studio settings and memory."}
             self._owned_job_id = self._job["id"]
             self._operation_access = access
@@ -249,7 +238,7 @@ class ModelOperations:
                 access.__exit__(None, None, None)
                 raise
             acknowledged = set(reviewed["warning_codes"]) if accept_warnings else set()
-            self._thread = threading.Thread(target=self._run, args=(acknowledged,), daemon=True)
+            self._thread = threading.Thread(target=self._run, args=(acknowledged, reviewed), daemon=True)
             try:
                 self._thread.start()
             except Exception:
@@ -277,13 +266,6 @@ class ModelOperations:
             self._update(cancel_requested=True, message="Cancellation requested; waiting for LM Studio.")
             return self.snapshot()
 
-    def _cleanup_identifier(self):
-        if not self._job:
-            return None
-        if self._job.get("phase") in {"failed", "cancelled", "needs_confirmation"}:
-            return self._job.get("identifier") if self._job.get("load_started") else self._job.get("cleanup_identifier")
-        return self._job.get("cleanup_identifier")
-
     def unload(self, identifier=None):
         """Unload exactly one selected or explicitly named instance."""
         reconcile_idle_inference(self.config, self.models)
@@ -293,9 +275,7 @@ class ModelOperations:
             access = model_access(self.config.state_dir, exclusive=True, recovery=True)
             access.__enter__()
             try:
-                current = self._read_record()
-                if current and current.get("phase") in ACTIVE:
-                    raise BusyError("A model operation is active or unresolved. Reconcile it first.")
+                pending = pending_adoption(self._replacement_record())
                 chosen = identifier or self.runtime.status()["model"]
                 validate_model_key(chosen)
                 catalog = self.models._catalog()
@@ -309,7 +289,14 @@ class ModelOperations:
                 if len(candidates) != 1:
                     raise ModelError("Choose one loaded instance to unload." if candidates else "The selected model is not loaded. Nothing was unloaded.")
                 target, instance = candidates[0]
+                if pending:
+                    try:
+                        if instance["id"] != pending["identifier"] or self.models.switch_instance(catalog) != pending:
+                            raise ModelError(SWITCH_CHANGED)
+                    except AdapterError as exc:
+                        raise ModelError(f"Cannot verify the unadopted model. {exc}") from exc
                 self._job = {"id": str(uuid.uuid4()), "phase": "unloading", "action": "unload",
+                             "owned_instance": pending,
                              "started": time.time(), "endpoint": self.config.endpoint, "owner_pid": os.getpid(), "owner_client": self.owner,
                              "key": target["key"], "target": target["key"], "identifier": instance["id"],
                              "cancel_requested": False, "message": "Unloading the selected instance."}
@@ -332,15 +319,19 @@ class ModelOperations:
         try:
             self._check_cancel()
             submitted = True
-            self.models.adapter.call("unload", identifier=self._job["identifier"])
-            if self._owned_present():
-                raise AdapterError("LM Studio still reports the selected instance as loaded.")
-            clear_active_selection(self.config, self._job["identifier"])
-            self._update(phase="succeeded", message="The selected instance is unloaded.")
-        except InterruptedError as exc:
-            self._update(phase="cancelled", message=str(exc))
+            pending = pending_adoption(self._job)
+            if pending:
+                self._unload_reviewed(pending)
+                self._confirm_empty()
+            else:
+                self.models.adapter.call("unload", identifier=self._job["identifier"])
+                if self._owned_present():
+                    raise AdapterError("LM Studio still reports the selected instance as loaded.")
+                clear_active_selection(self.config, self._job["identifier"])
+            self._update(phase="succeeded", owned_instance=None, message="The selected instance is unloaded.")
         except Exception as exc:
-            self._update(phase="unknown" if submitted else "failed", message=str(exc)[:1200])
+            phase = "unknown" if submitted else "cancelled" if isinstance(exc, InterruptedError) else "failed"
+            self._update(phase=phase, message=str(exc)[:1200])
         finally:
             self.models._state_cache = None
             with self._lock:
@@ -348,27 +339,37 @@ class ModelOperations:
                 if access is not None:
                     access.__exit__(None, None, None)
 
-    def _reconcile_unload(self, *, confirm_stopped=False):
-        if self._job.get("endpoint") != self.config.endpoint:
-            if not confirm_stopped:
-                raise ModelError("This operation belongs to a different endpoint. Resolve it on that server before confirming stopped.")
-            self._update(phase="cancelled", message="You confirmed the operation on its original server was stopped.")
-        elif not self._owned_present():
+    def _reconcile_unload(self, pending, confirm_stopped):
+        if pending:
+            current = self.models.switch_instance(self.models._catalog())
+            if current and current != pending:
+                self._reconcile_replacement(current, pending, confirm_stopped)
+                return
+            present = bool(current)
+        else:
+            present = self._owned_present()
+        if not present:
             clear_active_selection(self.config, self._job["identifier"])
-            self._update(phase="succeeded", message="The selected instance is confirmed unloaded.")
+            self._update(phase="succeeded", owned_instance=None, message="The selected instance is confirmed unloaded.")
         elif confirm_stopped:
             self._update(phase="cancelled", message="You confirmed unloading stopped; the instance remains loaded.")
         else:
             self._update(message="The instance is still loaded. Check LM Studio before confirming unloading stopped.")
-        return self.snapshot()
 
     def _check_cancel(self):
         if self._cancel.is_set():
             raise InterruptedError("Model change cancelled before loading.")
 
-    def _assessment(self, key, acknowledged):
+    def _assessment(self, key, acknowledged, reviewed):
         assessment = self._preflight(key)
+        if reviewed is not None and any(assessment.get(field) != reviewed.get(field)
+                                        for field in ("target", "loaded_instance", "reuse")):
+            raise ModelError(SWITCH_CHANGED)
+        pending = pending_adoption(self._job)
+        if pending and assessment["loaded_instance"] not in (None, pending):
+            raise ModelError(SWITCH_CHANGED)
         self._update(assessment=assessment, target=assessment["target"],
+                     owned_instance=pending if assessment["loaded_instance"] else None,
                      previous_model=assessment['selected'] if assessment['previous_key'] else self._job['previous_model'],
                      previous_key=assessment["previous_key"] or self._job.get("previous_key"))
         if set(assessment["warning_codes"]) - acknowledged:
@@ -376,13 +377,18 @@ class ModelOperations:
         self._check_cancel()
         return assessment
 
-    def _apply(self, identifier, target, message):
-        verified = self.models.verify_instance(identifier, target, settings=self._job.get("settings"))
+    def _apply(self, identifier, target, message, *, expected=None):
+        verified = self.models.verify_instance(identifier, target, settings=self._job.get("settings"), expected=expected)
         if self._cancel.is_set():
             return False
         if verified["mismatches"]:
             raise ModelError("Loaded, but settings differ from the native preset expected by Qode: " + ", ".join(verified["mismatches"]))
-        model = next(m for m in self.models._catalog() if m["key"] == target)
+        catalog = self.models._catalog()
+        identity = self.models.switch_instance(catalog)
+        if (not identity or identity["modelKey"] != target or identity["identifier"] != identifier
+                or (expected is not None and identity != expected)):
+            raise ModelError(SWITCH_CHANGED)
+        model = next(m for m in catalog if m["key"] == target)
         options = reasoning_options(model, legacy=True)
         current = self.runtime.status().get("reasoning_effort")
         effort = current if current in [o["value"] for o in options["options"]] else options["default"]
@@ -396,47 +402,65 @@ class ModelOperations:
             self._update(phase="succeeded", message=message)
             return True
 
-    def _run(self, acknowledged):
+    def _check_switch(self, expected):
+        resolved = self.models.resolve(self._job["key"])
+        if resolved["target"]["key"] != self._job["target"] or self.models.switch_instance(resolved["models"]) != expected:
+            raise ModelError(SWITCH_CHANGED)
+        self._check_cancel()
+
+    def _unload_reviewed(self, expected):
+        identifier = expected["identifier"]
+        result = self.models.adapter.call("unload", identifier=identifier, expected_instance=expected)
+        if isinstance(result, dict) and result.get("outcome") == "inventory_changed":
+            raise ModelError(SWITCH_CHANGED)
+        if not isinstance(result, dict) or result.get("unloaded") != identifier:
+            raise AdapterError("The model service did not confirm the reviewed unload.")
+        clear_active_selection(self.config, identifier)
+
+    def _confirm_empty(self):
+        if self.models.switch_instance(self.models._catalog()) is not None:
+            raise AdapterError("LM Studio still reports a loaded instance.")
+
+    def _run(self, acknowledged, reviewed):
         mutated = False
         try:
-            assessment = self._assessment(self._job["key"], acknowledged)
+            assessment = self._assessment(self._job["key"], acknowledged, reviewed)
+            loaded = assessment["loaded_instance"]
             if assessment.get("reuse"):
-                if not self._apply(assessment["reuse"], assessment["target"], "Using the verified loaded model."):
+                if not self._apply(assessment["reuse"], assessment["target"], "Using the verified loaded model.", expected=loaded):
                     raise InterruptedError("Model change cancelled; the existing instance was preserved.")
                 return
-            resolved = self.models.resolve(self._job["key"])
-            unload = []
-            for model in resolved["models"]:
-                if model.get("type") != "llm":
-                    continue
-                for instance in self.models._instances(model):
-                    if model in resolved["members"] or instance["id"] in {self._job["previous_model"], self._job.get("cleanup_identifier")}:
-                        unload.append(instance["id"])
-                    else:
-                        raise ModelError("Loaded models changed since preflight. Refresh before retrying.")
-            self._update(phase="unloading", message="Releasing the selected model.")
-            for identifier in unload:
-                self._check_cancel()
+            if loaded:
+                self._update(phase="unloading", message="Releasing the selected model.")
+                self._check_switch(loaded)
                 mutated = True
-                self.models.adapter.call("unload", identifier=identifier)
-                clear_active_selection(self.config, identifier)
-            self._check_cancel()
-            if any(self.models._instances(m) for m in self.models._catalog() if m.get("type") == "llm"):
-                raise ModelError("A language model is still loaded. No new load was started.")
-            previous_key = self._job.get("previous_key")
-            self._assessment(self._job["key"], acknowledged)
-            # The second check is after unloading, when previous_key no longer appears.
-            self._update(previous_key=previous_key)
+                self._unload_reviewed(loaded)
+                self._check_cancel()
+                # Recalculate fit after releasing memory, without authorizing a new occupant.
+                self._assessment(self._job["key"], acknowledged, {"target": assessment["target"], "loaded_instance": None})
             self._load()
         except ConfirmationRequired as exc:
             self._update(phase="needs_confirmation", assessment=exc.assessment,
                          message="Review the memory assessment before continuing.")
-        except InterruptedError as exc:
-            self._update(phase="cancelled", message=str(exc))
         except Exception as exc:
-            # A transport failure after a mutation is not proof the server stopped.
-            unknown = (mutated or self._job.get("load_started")) and isinstance(exc, AdapterError) and not isinstance(exc, AdapterSetupError)
-            self._update(phase="unknown" if unknown else "failed", message=str(exc)[:1200])
+            with self._lock:
+                submitted = self._job.get("load_started")
+                cancelled = self._cancel.is_set() or self._job.get("cancel_requested")
+                if submitted:
+                    # Only a completed load with a saved identity can be treated
+                    # as a failed verification. All cleanup failures are uncertain.
+                    verified_failure = pending_adoption(self._job) and isinstance(exc, ModelError) and not cancelled
+                    phase = "failed" if verified_failure else "unknown"
+                elif isinstance(exc, InterruptedError):
+                    phase = "cancelled"
+                elif mutated and isinstance(exc, AdapterError) and not isinstance(exc, AdapterSetupError):
+                    phase = "unknown"
+                else:
+                    phase = "failed"
+                message = str(exc)[:1200]
+                if submitted:
+                    message += " Inference is blocked. Run qode model recover."
+                self._update(phase=phase, cancel_requested=cancelled, message=message)
         finally:
             self.models._state_cache = None
             with self._lock:
@@ -450,15 +474,19 @@ class ModelOperations:
         if not host.get("error") and host.get("available_ram", 0) < self.config.model_critical_ram_mb * MIB:
             self._update(cancel_reason="Free host RAM crossed the configured critical threshold.")
             raise InterruptedError("Model load cancelled before allocation because host RAM is critically low.")
+        load_config = self.models.load_config(self._job["target"], settings=self._job.get("settings"))
+        self._check_switch(None)
         self._update(phase="loading", load_started=True, message="Loading through LM Studio's native preset.")
-        self._check_cancel()
+        if self._cancel.is_set():
+            self._update(phase="cancelled", load_started=False, message="Model change cancelled before loading.")
+            return
         owner_id = self._job["id"]
         def progress(value):
             with self._lock:
                 if self._job["id"] == owner_id:
                     self._update(progress=value, persist=False)
-        load_config = self.models.load_config(self._job["target"], settings=self._job.get("settings"))
-        rpc_id, result = self.models.adapter.begin("load", key=self._job["target"], identifier=self._job["identifier"], progress=progress,
+        rpc_id, result = self.models.adapter.begin("load", key=self._job["target"], identifier=self._job["identifier"],
+                                                  progress=progress, expected_instance=None,
                                                   **({"config": load_config} if load_config else {}))
         started, cancelled_at, next_probe = time.monotonic(), None, 0
         while True:
@@ -494,19 +522,34 @@ class ModelOperations:
             except AdapterError:
                 self._update(phase="unknown", message="Model service connection ended without a verified outcome.")
                 return
-            if loaded.get("outcome") == "unknown":
-                self._update(phase="unknown", message="Load cancellation lost its transport; check LM Studio.")
+            if loaded.get("outcome") == "inventory_changed":
+                self._update(phase="failed", load_started=False, message=SWITCH_CHANGED)
                 return
-            if loaded.get("outcome") == "failed":
-                self._update(phase="failed", message=loaded.get("error", "LM Studio rejected the load."))
+            if loaded.get("outcome") == "cancelled" and loaded.get("submitted") is False:
+                self._update(phase="cancelled", load_started=False, message="Model change cancelled before loading.")
                 return
-            self._update(phase="verifying", message="Checking actual loaded settings.")
-            if self._cancel.is_set() or loaded.get("outcome") == "cancelled":
-                self._cleanup_cancelled()
+            outcome = loaded.get("outcome")
+            if outcome == "failed":
+                self._update(phase="failed", load_started=False, message=loaded.get("error", "LM Studio rejected the load."))
                 return
-            self._update(owned_loaded=True)
-            if not self._apply(self._job["identifier"], self._job["target"],
-                               "Model loaded and verified. Continue the same conversation."):
+            if outcome not in {"loaded", "cancelled", "unknown"}:
+                raise AdapterError("Unrecognized load response.")
+            if outcome == "cancelled":
+                self._cancel.set()
+            owned = None
+            if outcome == "loaded" or loaded.get("info") is not None:
+                owned = switch_identity(loaded.get("info"))
+                if owned["identifier"] != self._job["identifier"] or owned["modelKey"] != self._job["target"]:
+                    raise ModelError(SWITCH_CHANGED)
+            with self._lock:
+                self._update(phase="verifying", owned_loaded=bool(owned), owned_instance=owned,
+                             cancel_requested=self._cancel.is_set(), message="Checking actual loaded settings.")
+            if outcome == "unknown":
+                self._update(phase="unknown", message="The model service could not verify the load. Run qode model recover.")
+                return
+            if self._cancel.is_set() or not self._apply(
+                    self._job["identifier"], self._job["target"],
+                    "Model loaded and verified. Continue the same conversation.", expected=owned):
                 self._cleanup_cancelled()
             return
 
@@ -514,12 +557,20 @@ class ModelOperations:
         return any(i["id"] == self._job.get("identifier") for m in self.models._catalog() for i in self.models._instances(m))
 
     def _cleanup_cancelled(self):
-        if self._owned_present():
-            self.models.adapter.call("unload", identifier=self._job["identifier"])
-        if self._owned_present():
-            raise AdapterError("The cancelled operation's instance is still loaded")
-        self._update(phase="cancelled", owned_loaded=False, host=self.models.probe(),
-                     message="Load request ended; its instance is not loaded. Memory availability is shown separately.")
+        self._update(cancel_requested=True, phase="cancelling", message="Verifying the cancelled load.")
+        current = self.models.switch_instance(self.models._catalog())
+        if current:
+            if current != pending_adoption(self._job) or not self._matches_load(current):
+                raise ModelError("Cannot confirm ownership of the loaded instance. Check LM Studio.")
+            # A lost reply must never turn recovery into a second unload request.
+            self._update(cleanup_started=True, require_persist=True, message="Removing the cancelled instance.")
+            self._unload_reviewed(current)
+            self._confirm_empty()
+        self._update(phase="cancelled", owned_loaded=False, owned_instance=None, host=self.models.probe(),
+                     message="The cancelled instance is absent. Memory availability is shown separately.")
+
+    def _matches_load(self, instance):
+        return instance["identifier"] == self._job.get("identifier") and instance["modelKey"] == self._job.get("target")
 
     def reconcile(self, identifier, *, confirm_stopped=False):
         with self._lock:
@@ -529,8 +580,12 @@ class ModelOperations:
                 current = self._read_record()
                 if current is None or current["id"] != identifier:
                     raise ValueError("This model operation is no longer current.")
-                if not self._local_dirty:
+                if not self._local_dirty or self._job["id"] != identifier:
                     self._job = current
+                    self._local_dirty = False
+                # Cancellation belongs to the journal entry, never a previous
+                # worker that happens to share this ModelOperations object.
+                self._cancel = threading.Event()
                 if self._job.get("phase") in ACTIVE:
                     self._job["phase"] = "unknown"
                 self._write_access = True
@@ -540,37 +595,67 @@ class ModelOperations:
                             raise ModelError("The recovery record is damaged. Resolve LM Studio state before confirming stopped.")
                         self._update(phase="cancelled", message="You confirmed the damaged operation was stopped.")
                         return self.snapshot()
-                    if self._job.get("action") == "unload":
-                        return self._reconcile_unload(confirm_stopped=confirm_stopped)
-                    return self._reconcile(identifier, confirm_stopped=confirm_stopped)
+                    pending = pending_adoption(self._job)
+                    if self._job.get("phase") != "unknown" and not pending:
+                        return self.snapshot()
+                    if self._job.get("endpoint", self.config.endpoint) != self.config.endpoint:
+                        if pending or self._job.get("load_started") or not confirm_stopped:
+                            raise ModelError("This operation belongs to a different endpoint. Resolve it on that server before confirming stopped.")
+                        self._update(phase="cancelled", message="You confirmed the operation on its original server was stopped.")
+                        return self.snapshot()
+                    try:
+                        if self._job.get("action") == "unload":
+                            self._reconcile_unload(pending, confirm_stopped)
+                        else:
+                            self._reconcile_load(pending, confirm_stopped)
+                    except (ModelError, AdapterError, OSError, ValueError) as exc:
+                        phase = "unknown" if self._job["phase"] in ACTIVE else "failed"
+                        advice = ("Check LM Studio and run qode model recover." if phase == "unknown"
+                                  else "Use qode load MODEL or qode unload INSTANCE.")
+                        self._update(phase=phase, message=f"{str(exc)[:1200]} Inference is blocked. {advice}")
+                    return self.snapshot()
                 finally:
                     self._write_access = False
 
-    def _reconcile(self, identifier, *, confirm_stopped=False):
-        with self._lock:
-            if not self._job or self._job["id"] != identifier:
-                raise ValueError("This model operation is no longer current.")
-            if self._thread and self._thread.is_alive():
-                raise BusyError("The current operation is still running.")
-            if self._job.get("phase") != "unknown":
-                return self.snapshot()
-            if self._job.get("endpoint", self.config.endpoint) != self.config.endpoint:
-                if confirm_stopped:
-                    self._update(phase="cancelled", message="You confirmed the operation on its original server was stopped.")
-                    return self.snapshot()
-                raise ModelError("This operation belongs to a different endpoint. Resolve it on that server before confirming stopped.")
-        if self._owned_present():
-            if self._job.get("cancel_requested"):
-                self._cleanup_cancelled()
-            else:
-                if not self._apply(self._job["identifier"], self._job["target"],
-                                   "The completed load was found and verified."):
-                    self._cleanup_cancelled()
-        elif confirm_stopped:
-            self._update(phase="cancelled", message="You confirmed the load was stopped in LM Studio; its instance is absent.")
+    def _reconcile_replacement(self, current, pending, confirm_stopped):
+        absent = (current["instanceReference"] != pending["instanceReference"] if pending
+                  else current["identifier"] != self._job.get("identifier"))
+        if confirm_stopped and absent:
+            self._update(phase="cancelled", owned_loaded=False, owned_instance=None,
+                         message="The original instance is absent. The replacement was preserved.")
         else:
-            self._update(message="No completed instance is visible. Resolve the pending load in LM Studio, then confirm stopped.")
-        return self.snapshot()
+            self._update(message="Cannot verify the original instance. Check LM Studio and resolve the load before confirming stopped.")
+
+    def _reconcile_load(self, pending, confirm_stopped):
+        current = self.models.switch_instance(self.models._catalog())
+        if current is None:
+            if pending or confirm_stopped:
+                self._update(phase="cancelled", owned_loaded=False, owned_instance=None,
+                             message="The operation ended and its instance is absent.")
+            else:
+                self._update(message="No completed instance is visible. Resolve the pending load in LM Studio, then confirm stopped.")
+            return
+        if current != pending:
+            self._reconcile_replacement(current, pending, confirm_stopped)
+            return
+        if not self._matches_load(current):
+            # A replacement attempt can finish before removing the earlier load.
+            self._update(phase="failed", message="The earlier load is still unverified. Use qode load MODEL or qode unload INSTANCE.")
+            return
+        if self._job.get("cancel_requested"):
+            if not self._job.get("cleanup_started"):
+                self._cleanup_cancelled()
+            elif confirm_stopped:
+                self._update(phase="failed", message="Cleanup stopped with the instance still loaded. Use qode unload INSTANCE.")
+            else:
+                self._update(message="The cancelled instance is still loaded. Check LM Studio before confirming cleanup stopped.")
+            return
+        try:
+            self._apply(current["identifier"], current["modelKey"], "The completed load was found and verified.", expected=pending)
+        except ModelError:
+            # An exact, completed load may now be explicitly replaced or unloaded.
+            self._job["phase"] = "failed"
+            raise
 
     def close(self):
         if self._thread and self._thread.is_alive():
