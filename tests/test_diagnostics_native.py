@@ -18,14 +18,15 @@ from local_harness.config import RuntimeConfig, save_settings
 from local_harness.deepseek_launch import launch
 from local_harness.diagnostics import validate_snapshot
 from local_harness.executables import default_deepseek_executable, linux_node
-from test_deepseek import fixture_manager
+from test_deepseek import fixture_manager, web_fixture_manager
+from test_models import instance, model
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def web_worker(config_path, port):
     config = RuntimeConfig.from_env(config_path)
-    with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(config)):
+    with patch('local_harness.model_relay.ModelManager', side_effect=web_fixture_manager):
         return launch(config, web=True, port=int(port), no_open=True)
 
 
@@ -37,15 +38,31 @@ class NativeDiagnosticsTests(unittest.TestCase):
         self.root = Path(temporary.name)
         (self.root / 'evidence.txt').write_text('PRIVATE_DIAGNOSTIC_EVIDENCE')
         self.requests = []
+        self.loaded = instance('fixture')
         owner = self
         class Provider(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args): pass
+            def do_GET(self):
+                if self.path != '/api/v1/models':
+                    self.send_error(404)
+                    return
+                catalog = [model('fixture', display_name='Fixture Model', loaded_instances=[owner.loaded])]
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'models': catalog}).encode())
+
             def do_POST(self):
                 request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 owner.requests.append(request)
                 index = len(owner.requests)
-                tool = index == 1
-                delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'controlled-read',
+                replace = 'reference' not in owner.loaded and 'CHECK_MODEL_REPLACEMENT' in json.dumps(request['messages'])
+                if replace:
+                    # The first request reached the reviewed model. Its tool
+                    # continuation would reach a new instance with the same name.
+                    owner.loaded = {**owner.loaded, 'reference': 'replacement-reference'}
+                tool = index == 1 or replace
+                delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': f'controlled-read-{index}',
                     'type': 'function', 'function': {'name': 'read', 'arguments': json.dumps({'file_path': 'evidence.txt'})}}]} if tool else {
                     'role': 'assistant', 'reasoning_content': 'PRIVATE_REASONING', 'content': 'DIAGNOSTIC_DONE'}
                 self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
@@ -65,6 +82,30 @@ class NativeDiagnosticsTests(unittest.TestCase):
             executable=default_deepseek_executable(), endpoint=f'http://127.0.0.1:{provider.server_port}/v1',
             context_tokens=16384, max_output_tokens=512)
         save_settings(self.config, self.root / 'config.json')
+
+    def assert_private_metadata_removed(self):
+        for request in self.requests:
+            self.assertNotIn('_qode_model_binding', request)
+            self.assertNotIn('_qode_diagnostics', request)
+        sessions = Path(self.config.state_dir) / 'deepseek/sessions'
+        for log in sessions.rglob('session.v*.jsonl*'):
+            self.assertNotIn(b'_qode_model_binding', log.read_bytes())
+
+    def test_native_terminal_rejects_tool_continuation_on_reused_name(self):
+        events = []
+        def output(channel, line):
+            if channel == 'stdout':
+                events.append(json.loads(line))
+        with patch('local_harness.model_relay.ModelManager', side_effect=web_fixture_manager):
+            result = launch(self.config, web=False, prompt='CHECK_MODEL_REPLACEMENT Read evidence.txt.',
+                            json_events=True, output=output, workspace=str(self.root))
+        self.assertNotEqual(result, 0)
+        self.assertEqual(self.loaded['reference'], 'replacement-reference')
+        self.assertEqual(len(self.requests), 1)
+        progress = [event for event in events if event['type'] == 'qode_progress']
+        self.assertEqual(progress[-1]['tools_completed'], 1)
+        self.assertEqual(progress[-1]['phase'], 'failed')
+        self.assert_private_metadata_removed()
 
     def test_native_terminal_reports_provider_usage_and_resets_per_resumed_turn(self):
         captured = []
@@ -88,7 +129,6 @@ class NativeDiagnosticsTests(unittest.TestCase):
         self.assertIsNotNone(final['first_visible_output_ms'])
         self.assertLessEqual(final['model_busy_ms'], final['duration_ms'])
         session = next(event['sessionId'] for event in captured if event['type'] == 'session')
-        self.assertTrue(all('_qode_diagnostics' not in request for request in self.requests))
         self.assertNotIn('PRIVATE', json.dumps(snapshots))
         captured.clear()
         with patch('local_harness.model_relay.ModelManager', return_value=fixture_manager(self.config)):
@@ -99,6 +139,7 @@ class NativeDiagnosticsTests(unittest.TestCase):
         self.assertEqual(final['tokens']['input_tokens'], 13)
         self.assertEqual(final['tools']['completed'], 0)
         self.assertIn('PRIVATE_DIAGNOSTIC_EVIDENCE', json.dumps(self.requests[-1]['messages']))
+        self.assert_private_metadata_removed()
 
     @unittest.skipUnless(os.environ.get('QODE_TEST_BROWSER') == '1', 'requires isolated Chrome')
     def test_native_web_diagnostics_require_auth_and_render_reported_usage(self):
@@ -133,7 +174,10 @@ class NativeDiagnosticsTests(unittest.TestCase):
                 self.assertEqual(compact['compaction']['measurement_basis'], 'native-estimate')
                 self.assertTrue(compact['compaction']['durable_progress'])
                 self.assertLess(compact['compaction']['after_tokens'], compact['compaction']['before_tokens'])
-                self.assertEqual(len(self.requests), 5)
+                self.assertEqual(len(self.requests), 6)
+                self.assertEqual(self.loaded['reference'], 'replacement-reference')
+                self.assertIn('CHECK_MODEL_REPLACEMENT', json.dumps(self.requests[-1]['messages']))
+                self.assert_private_metadata_removed()
             finally:
                 if process.poll() is None: process.send_signal(signal.SIGTERM)
                 try: process.wait(timeout=20)

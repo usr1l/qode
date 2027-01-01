@@ -103,6 +103,15 @@ try {
   assert.equal(compaction.compaction.measurement_basis, 'native-estimate');
   process.stderr.write('Controlled Standard web /compact committed durable context reduction.\n');
 
+  // The controlled provider replaces the sole instance when it returns a read
+  // tool call. The continuation must fail visibly without reaching that model.
+  await page.type('[contenteditable="true"]', 'CHECK_MODEL_REPLACEMENT Read evidence.txt.');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-chat-flow-kind="turn-error"]', {visible: true, timeout: 15000});
+  await page.waitForSelector('[data-qode-task-progress="failed"]', {timeout: 10000});
+  const failed = await page.evaluate(async api => (await fetch(api, {credentials: 'same-origin'})).json(), api);
+  assert.equal(failed.tools.completed, 1);
+
   // Exercise long timers without waiting for a multi-day turn.
   const duration = 93784056;
   let phase = 'completed';

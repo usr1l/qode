@@ -29,6 +29,20 @@ def fixture_manager(config):
     return ModelManager(config, backend, FakeAdapter(backend))
 
 
+def web_fixture_manager(config):
+    """Expose the web test's changing REST inventory to the simulated SDK as well."""
+    import urllib.request
+
+    class LiveFixture(Backend):
+        def request(self, path, body=None):
+            with urllib.request.urlopen(config.endpoint.removesuffix('/v1') + '/api/v1/models', timeout=5) as response:
+                self.models = json.load(response)['models']
+            return super().request(path, body)
+
+    backend = LiveFixture([])
+    return ModelManager(config, backend, FakeAdapter(backend))
+
+
 class DeepSeekTests(unittest.TestCase):
     def test_loaded_catalog_overrides_cached_client_choice_without_saving_it(self):
         from local_harness.model_selection import save_active_selection, read_active_selection
@@ -435,32 +449,34 @@ class NativeDeepSeekTests(unittest.TestCase):
                     isolated_env.update(HOME=str(root/'home'), QODE_BROWSER_EXECUTABLE=str(wrapper),
                         XDG_DATA_HOME=os.environ.get('XDG_DATA_HOME', str(Path.home()/'.local/share')))
                 command = [str(Path(__file__).resolve().parents[1]/'qode'),'web','--foreground','--config',str(root/'config.json'),'--port',str(port),'--no-open']
+                tests = Path(__file__).resolve().parent
+                isolated_env['PYTHONPATH'] = os.pathsep.join(map(str, (tests, tests.parent)))
                 if os.environ.get('QODE_TEST_BROWSER') == '1':
-                    isolated_env['PYTHONPATH'] = str(Path(__file__).parent) + os.pathsep + str(Path(__file__).parents[1])
                     program = '''import sys
 from unittest.mock import patch
 from local_harness.config import RuntimeConfig
 from local_harness.deepseek_launch import launch, launch_patch
 from pathlib import Path
-from test_models import Backend, FakeAdapter
-from local_harness.models import ModelManager
-import json, urllib.request
+from test_deepseek import web_fixture_manager
 config = RuntimeConfig.from_env(sys.argv[1])
-class LiveFixture(Backend):
-    def request(self, path, body=None):
-        with urllib.request.urlopen(config.endpoint.removesuffix('/v1') + '/api/v1/models') as response:
-            self.models = json.load(response)['models']
-        return super().request(path, body)
-backend = LiveFixture([])
 def overlay(*args, **kwargs):
     return launch_patch(*args, **kwargs) + [
         {'id': 'web', 'config': {'searchProvider': 'qode-bing-rss', 'fetchProvider': 'qode-fixture-http'}},
         {'insert': [{'id': 'fixture-web-search', 'name': str(Path.cwd()/'tests/fixtures/search_provider.mjs')}]}]
-with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(config, backend, FakeAdapter(backend))), \
+with patch('local_harness.model_relay.ModelManager', side_effect=web_fixture_manager), \
      patch('local_harness.deepseek_launch.launch_patch', side_effect=overlay):
     raise SystemExit(launch(config, web=True, port=int(sys.argv[2]), no_open=True))
 '''
                     command = [sys.executable, '-c', program, str(root/'config.json'), str(port)]
+                else:
+                    # Keep the real shell launcher and substitute only the controlled provider.
+                    (root / 'sitecustomize.py').write_text(
+                        "import os, sys\n"
+                        "if os.path.basename(sys.argv[0]) == 'cli.py':\n"
+                        "    from test_deepseek import web_fixture_manager\n"
+                        "    import local_harness.model_relay as relay\n"
+                        "    relay.ModelManager = web_fixture_manager\n")
+                    isolated_env['PYTHONPATH'] = str(root) + os.pathsep + isolated_env['PYTHONPATH']
                 process=subprocess.Popen(command,stdout=log,stderr=log,env=isolated_env)
                 try:
                     end=time.monotonic()+25
@@ -501,7 +517,10 @@ with patch('local_harness.model_relay.ModelManager', return_value=ModelManager(c
                     with self.assertRaises(HTTPError):
                         urllib.request.urlopen(status_url, timeout=5)
                     with opener.open(status_url, timeout=5) as response:
-                        self.assertEqual(json.load(response)['model']['id'], 'fixture')
+                        status = json.load(response)
+                        self.assertEqual(status['model']['id'], 'fixture')
+                        self.assertNotIn('_qode_model_binding', json.dumps(status))
+                        self.assertNotIn('ref-fixture', json.dumps(status))
                     inventory_models[0]['loaded_instances'] = []
                     inventory_models[1]['loaded_instances'] = [instance('other-instance')]
                     time.sleep(.25)

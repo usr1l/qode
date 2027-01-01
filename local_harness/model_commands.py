@@ -4,7 +4,7 @@ import json
 import sys
 import time
 
-from .coordination import model_access
+from .coordination import model_access, needs_recovery
 from .errors import HarnessError
 from .inference_state import reconcile_inference, reconcile_idle_inference
 from .model_operations import ACTIVE, ModelOperations
@@ -120,7 +120,7 @@ def run_model_command(config, action, target=None, accept_warnings=False, *, con
                 return 0
             job = operations.reconcile(job["id"], confirm_stopped=confirm_stopped)
             _report(job)
-            return 2 if job["phase"] in ACTIVE else 0
+            return 2 if needs_recovery(job) else 0
         if action == "unload":
             operations.unload(target)
         else:

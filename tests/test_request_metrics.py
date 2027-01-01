@@ -140,17 +140,36 @@ class RequestMetricsRelayTests(unittest.TestCase):
         fixture = test_http_relay.ExternalRelayTests()
         fixture.setUp()
         self.addCleanup(fixture.tearDown)
-        body = json.dumps({'model': 'instance', 'messages': [{'role': 'user', 'content': 'PRIVATE_PROMPT'}]}).encode()
-        baseline = fixture.request('/v1/chat/completions', body)
+        messages = [{'role': 'user', 'content': 'PRIVATE_PROMPT'}]
+        baseline = fixture.request('/v1/chat/completions', fixture.bound_body(messages=messages))
         fixture.relay.close()
         metrics = RequestMetrics()
+        transformed = []
+        changes = {}
+
+        def transform(payload):
+            transformed.append(dict(payload))
+            return {**payload, **changes}
+
         with observe_requests(metrics):
-            fixture.relay = ModelRelay(fixture.config, models=fixture.models)
+            fixture.relay = ModelRelay(fixture.config, models=fixture.models, transform=transform)
+        body = fixture.bound_body(messages=messages)
+        fixture.backend.models[0]['loaded_instances'][0]['reference'] = 'replacement'
+        self.assertEqual(fixture.request('/v1/chat/completions', body)[0], 409)
+        self.assertEqual(transformed, [])
+        self.assertEqual(metrics.snapshot()['requests'], [])
+        body = fixture.bound_body(messages=messages)
         instrumented = fixture.request('/v1/chat/completions', body)
+        self.assertNotIn('_qode_model_binding', transformed[0])
         self.assertEqual(baseline[:2], instrumented[:2])
         self.assertEqual(fixture.received[0][1], fixture.received[1][1])
         fixture.mode = 'error'
         self.assertEqual(fixture.request('/v1/chat/completions', body)[0], 429)
+        for change in ({'model': 'different'}, {'_qode_model_binding': 'a' * 64}):
+            changes.clear()
+            changes.update(change)
+            self.assertEqual(fixture.request('/v1/chat/completions', body)[0], 400)
+        self.assertEqual(len(fixture.received), 3)
         rows = metrics.snapshot()['requests']
         self.assertEqual([row['status'] for row in rows], [200, 429])
         self.assertTrue(all(row['confirmed'] for row in rows))

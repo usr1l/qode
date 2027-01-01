@@ -105,6 +105,16 @@ Resume a previous terminal conversation.
 qode resume
 ```
 
+## Managing the LM Studio server
+
+After setup, run these commands from Linux or Ubuntu on WSL2.
+
+- `qode server start` starts llmster if needed, starts HTTP and checks connectivity.
+- `qode server status` checks the configured endpoint.
+- `qode server stop` stops HTTP, **unloads all models on the inference host** and quits llmster. If the desktop app hosts the server, quit it manually.
+
+Keep other clients idle during shutdown. Qode checks for active and unresolved work and verifies each step through the host CLI. If shutdown fails, check the last reported stage before trying again. Use `lms server stop` on the inference host to stop HTTP alone or `qode web --stop` to close only Qode's web service.
+
 ## Managing models
 
 List your downloaded models.
@@ -129,6 +139,8 @@ During a conversation, use the following commands.
 - `/help` to see available commands.
 
 All terminal and browser conversations share the same loaded model. Each conversation retains its own history and settings.
+
+Qode checks the loaded instance before switching models and before each request in a turn. If the model changes, review any completed tool actions before sending another message. If Qode cannot verify a load, run `qode model recover` on the original server. See [model switching and recovery](docs/CONFIGURATION.md) for details.
 
 ## How it works
 

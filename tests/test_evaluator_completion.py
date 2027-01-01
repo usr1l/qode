@@ -350,7 +350,7 @@ class EvaluationCompletionTests(unittest.TestCase):
         with observe_requests(metrics):
             fixture.setUp()
         try:
-            body = b'{"model":"instance","messages":[],"stream":true}'
+            body = fixture.bound_body(messages=[], stream=True)
             self.assertEqual(fixture.request('/v1/messages', body)[0], 200)
             self.assertEqual(fixture.request('/v1/messages', body)[0], 502)
             self.assertEqual(len(fixture.received), 1)

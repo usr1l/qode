@@ -155,6 +155,19 @@ class ModelCommandTests(unittest.TestCase):
         self.assertEqual(code, 0, error + output)
         self.assertFalse(reservation.path.exists())
 
+    def test_recovery_reports_unverified_load_until_explicit_replacement(self):
+        self.adapter.loaded_context = 8192
+        code, output, error = self.run_command('load', 'first')
+        self.assertEqual(code, 1, error)
+        self.assertIn('qode model recover', output)
+        code, output, error = self.run_command('recover', confirm_stopped=True)
+        self.assertEqual(code, 2, error)
+        self.assertIn('qode load', output)
+        self.assertIsNone(read_active_selection(self.config))
+        self.adapter.loaded_context = self.config.context_tokens
+        self.assertEqual(self.run_command('load', 'second', accept_warnings=True)[0], 0)
+        self.assertEqual(self.run_command('recover')[0], 0)
+
     def test_recovery_never_clears_a_live_request(self):
         with model_access(self.config.state_dir):
             reservation = InferenceReservation(self.config.state_dir, self.config.endpoint, self.config.model).begin()

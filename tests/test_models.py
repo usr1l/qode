@@ -58,6 +58,12 @@ class FakeAdapter:
         self.loaded_context = 32768
         self.estimate = {"memory": {"totalBytes": GIB, "totalVramBytes": GIB // 2, "confidence": "high"}, "passesGuardrails": True}
         self.requests = {}
+
+    @staticmethod
+    def info(entry, loaded):
+        return {"identifier": loaded["id"], "modelKey": entry["key"], "deviceIdentifier": None,
+                "instanceReference": loaded.get("reference", "ref-" + loaded["id"])}
+
     def call(self, action, **args):
         self.calls.append((action, args))
         if action == 'estimate': return copy.deepcopy(self.estimate)
@@ -67,9 +73,9 @@ class FakeAdapter:
                 raise AdapterError('Processing-state API unavailable in this fixture')
             return copy.deepcopy(self.processing)
         if action == 'snapshot':
-            return [{"info": {"identifier": i['id'], "modelKey": m['key']},
+            return [{"info": self.info(m, i),
                      "config": {**SDK_CONFIG, "contextLength": i['config']['context_length'], **i.get('sdk_config', {})}}
-                    for m in self.backend.models for i in m['loaded_instances']]
+                    for m in self.backend.models if m['type'] == 'llm' for i in m['loaded_instances']]
         if action == 'unload':
             for m in self.backend.models: m['loaded_instances'] = [i for i in m['loaded_instances'] if i['id'] != args['identifier']]
             return {"unloaded": args['identifier']}
@@ -91,8 +97,9 @@ class FakeAdapter:
             if self.fail_load: result.put({'error': 'Fixture transport failure'}); return
             if self.server_failure: result.put({'result': {'outcome':'failed','error':'LM Studio rejected the model load'}}); return
             entry = next(m for m in self.backend.models if m['key'] == args['key'])
-            entry['loaded_instances'].append(instance(args['identifier'], self.loaded_context))
-            result.put({'result': {'outcome': 'loaded'}})
+            loaded = instance(args['identifier'], self.loaded_context)
+            entry['loaded_instances'].append(loaded)
+            result.put({'result': {'outcome': 'loaded', 'info': self.info(entry, loaded)}})
         threading.Thread(target=run, daemon=True).start()
         return request_id, result
     def finish(self, identifier, result, timeout):

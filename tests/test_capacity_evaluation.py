@@ -566,6 +566,7 @@ class CapacityHTTPTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(answer.read_bytes()).hexdigest(), request['artifacts']['answer']['sha256'])
         self.assertEqual({row['user'] for row in self.received}, {row['request_id'] for row in case['requests']})
         self.assertTrue(all('tools' not in row and 'reasoning_effort' not in row for row in self.received))
+        self.assertTrue(all('_qode_model_binding' not in row for row in self.received))
         self.assertTrue(all(action in ('snapshot', 'processing') for action, _ in self.adapter.calls))
 
     def test_explicit_off_uses_actual_loaded_binary_capability_and_wire_none(self):

@@ -1,6 +1,90 @@
 # Qode: current handoff
 
-Updated 2026-11-25. Verify Git and live service state before relying on observations.
+Updated 2027-01-01. Verify Git and live service state before relying on observations.
+
+## LM Studio startup and full shutdown, 2027-01-01
+
+`qode server start` checks the host runtime and brings up llmster when absent.
+`qode server stop` takes exclusive model access, checks the host port and
+model activity, stops HTTP, unloads all models and shuts down llmster.
+It checks each stage through the host CLI. Desktop hosts require manual quit.
+External clients can race the checks. A failed shutdown can leave HTTP off
+with models still loaded. Inspect host state before retrying.
+
+Default discovery passed 579 tests with 97 opt-in skips. Python compilation,
+shell syntax and Node model service checks passed. A temporary CLI simulated
+two loaded models and repeated shutdown through the launcher. Read-only
+checks confirmed daemon status formats on Linux and Windows. Live startup,
+model unloading and shutdown were not exercised for this change.
+
+## H3 model identity through request admission, 2026-12-23
+
+Terminal and web turns retain the verified model instance across tool calls,
+request rebuilds and automatic compaction. Manual compaction captures its own
+instance. The relay checks that identity against REST and SDK metadata before
+reserving inference. It rejects missing or malformed bindings with HTTP 400
+and stale bindings with HTTP 409. A new turn can use the replacement model.
+
+Controlled HTTP tests covered all three inference routes. Reusing a name with
+a different native key or SDK reference produced no reservations or upstream
+requests for the old turn. A fresh turn reached the provider once. Ten isolated
+native tests passed with simulated providers, including terminal and Chrome
+checks that a tool continuation stops after a same-name replacement.
+
+Default discovery passed 573 tests with 97 opt-in skips. On the first run the
+late-completion recovery test attempted reconciliation while the worker was
+still running. It passed alone and on the full rerun. The timing issue remains
+open. Python compilation, JavaScript and shell checks and Git whitespace
+checks passed.
+
+No live model validation ran. Existing interfaces need a restart to pick up
+the changes and were left running. LM Studio routes by name, so an external
+client can still replace the model between Qode's final check and dispatch.
+
+## H2 cancellation and load verification, 2026-12-23
+
+The operation journal now keeps the SDK reference for completed Qode loads.
+Both interfaces block requests after failed verification, including while a
+replacement awaits confirmation. Uncertain cancellation cleanup stays reserved.
+Recovery checks the saved settings and exact instance on the original endpoint.
+Use an explicit load or unload to resolve a confirmed mismatch. The SDK unload
+limitation described under H1 still applies.
+
+The two original controlled probes now reject requests after a late cancelled
+load with an inventory failure and after an 8,192-token load requested at 32,768.
+An existing loopback relay returned HTTP 409 without forwarding until recovery,
+then returned 200. A temporary SDK fixture exercised the Python worker and Node
+adapter together across restart, metadata loss, cancellation and explicit unload.
+Default discovery ran 659 tests with 563 passes and 96 opt-in skips. JavaScript
+adapter tests, Python compilation, JavaScript and shell syntax checks and Git
+whitespace checks passed. No live model validation, installed DeepSeek checks
+or Chrome runs were performed. Running interfaces were left untouched.
+
+Follow-up after `6410f26` records cancellation cleanup before dispatch. An
+unload timeout with the original instance still visible produced one attempt
+across recovery, down from two. A simulated journal write failure prevented
+dispatch. All 136 model tests passed. The full follow-up run had 564 passes,
+96 opt-in skips and one timeout in the existing setup SIGINT test. That test
+passed in isolation. The intermittent setup cancellation issue remains open.
+
+## H1 model switch identity, 2026-12-22
+
+Switches retain the reviewed native target and exact local model instance
+through confirmation and memory checks. The worker compares the REST and SDK
+inventories under exclusive access. The adapter rechecks the instance reference
+before releasing the old model and verifies an empty inventory before loading.
+Reuse and adoption require a single matching instance. No automatic retry occurs.
+SDK 2.0.0 still unloads by identifier, so a simultaneous external replacement
+after the last check remains possible.
+
+The original simulated race previously unloaded two instances. It now stops with
+zero unloads. All 115 model-management tests passed. Default discovery ran 639
+tests with 543 passes and 96 opt-in skips. JavaScript adapter tests, Python
+compilation, shell and JavaScript syntax checks and Git whitespace checks passed.
+A temporary SDK fixture exercised the Python worker and Node adapter together
+for a normal switch, a same-name replacement and a late arrival before load.
+No live LM Studio operations or installed DeepSeek or Chrome runs were performed
+for this change. H2 cancellation and failed verification remain separate work.
 
 ## Research activity and checkpoints, 2026-11-25
 

@@ -48,14 +48,26 @@ acknowledgement. A loaded entry with incompatible settings offers an explicit re
 The browser shows live shared status; loading still uses terminal `/models` or
 `qode load MODEL`. Switching preserves native session IDs and conversation history.
 
-`shared-model/` runs in both native launch modes. It refreshes metadata every two
-seconds and before local requests, using the pinned Loader's validated volatile
-provider-update mechanism. The pi-ai adapter freezes in-flight calls. The plugin
-updates assembled model metadata and the outgoing local route; the relay rechecks
-identity/readiness under shared model access and validates explicit per-thread
-output and temperature. A change racing request assembly fails visibly without retry. This
-integration depends on DeepSeek 0.2.1-rc.5's internal volatile-config API and requires
-native tests when upgrading it. No user runtime configuration is rewritten.
+`shared-model/` runs in both native launch modes. The user interfaces own
+status polling. The plugin refreshes local provider metadata through the pinned
+Loader's volatile configuration API. The pi-ai adapter freezes in-flight calls.
+This integration depends on DeepSeek 0.2.1-rc.5 and requires native tests when
+upgrading it. No user runtime configuration is rewritten.
+
+The private `/v1/models` response includes a top-level `_qode_model_binding`
+only for a single verified instance. This opaque comparison value covers the
+canonical and exact native model keys, loaded name, SDK instance reference
+and context length. It grants no permissions. The web status response and
+provider catalog omit it. Display refreshes cannot replace a turn's binding.
+
+The pinned agent loop keeps one abort signal through prompt assembly, tool
+continuations and request rebuilds. A new signal marks a new turn, including
+a queued turn. Qode associates the first local model snapshot with that signal
+in memory. Automatic compaction uses the same instance. Manual compaction
+captures its own snapshot for the duration of the command. The local pi-ai
+payload callback attaches the binding independently of diagnostics and thinking
+budgets, outside native headers and history. Direct capacity requests use their
+preselected instance and retain their full load-settings checks.
 
 The web `ui-model-selection` contribution is replaced by the Qode shared-model
 control. Its authenticated `/api/qode/model-state` route uses native Connection
@@ -86,6 +98,14 @@ provider dispatch. Summaries use the currently loaded model after a global switc
 Token counts remain native estimates. This replaces the unsuitable 65,536-token
 headroom identified in [the defaults audit](DEFAULTS_AUDIT.md). Provider retry zero
 still does not disable native compaction/image recovery workflows.
+
+`model_relay.py` requires the binding for Chat Completions, Responses and
+Messages. Under shared access it compares each request with fresh REST and
+SDK inventory. Missing or malformed bindings return HTTP 400. Stale bindings
+return HTTP 409. Neither creates an inference reservation or reaches the
+provider. The relay removes the field before request transforms, metrics and
+forwarding. An external client can change LM Studio between the last check
+and server dispatch because the upstream request addresses the model by name.
 
 `model_relay.py` reuses `http_relay.py`. It holds shared access before readiness
 checks until request cleanup, preserves valid explicit per-thread output and
