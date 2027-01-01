@@ -1,10 +1,11 @@
-"""Explicit server startup validates the configured endpoint without fallback."""
+"""Explicit LM Studio startup and shutdown on the configured host."""
 
 from contextlib import redirect_stdout, redirect_stderr
 import http.server
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import threading
@@ -13,9 +14,17 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 from local_harness.config import RuntimeConfig, saved_settings, save_settings
+from local_harness.coordination import model_access
 from local_harness.installation import server_command, server_start_command
 
 import cli
+
+
+RUNNING = '{"status":"running","pid":42,"isDaemon":true}'
+STOPPED = '{"status":"not-running"}'
+SERVING = '{"running":true,"port":1234}'
+OFFLINE = '{"running":false}'
+IDLE = '[{"status":"idle","queued":0}]'
 
 
 class ServerCommandTests(unittest.TestCase):
@@ -38,7 +47,15 @@ class ServerCommandTests(unittest.TestCase):
                 root = Path(directory)
                 executable = root / "lms"
                 arguments = root / "arguments.json"
-                executable.write_text(f"#!{sys.executable}\nimport json,sys\nfrom pathlib import Path\nPath({str(arguments)!r}).write_text(json.dumps(sys.argv[1:]))\nsys.exit({exit_status})\n")
+                executable.write_text(f"""#!{sys.executable}
+import json, sys
+from pathlib import Path
+if sys.argv[1:] == ["daemon", "status", "--json"]:
+    print({RUNNING!r})
+    sys.exit(0)
+Path({str(arguments)!r}).write_text(json.dumps(sys.argv[1:]))
+sys.exit({exit_status})
+""")
                 executable.chmod(0o700)
                 configuration = root / "config.json"
                 original = json.dumps({"executable": "/absent/codex", "lms_executable": str(executable),
@@ -111,6 +128,7 @@ class ServerCommandTests(unittest.TestCase):
                 command.reset_mock()
                 with redirect_stderr(io.StringIO()):
                     self.assertEqual(cli.main(["server", "status", "--config", str(path), "--bind", "127.0.0.1"]), 1)
+                    self.assertEqual(cli.main(["server", "stop", "--config", str(path), "--bind", "127.0.0.1"]), 1)
                 command.assert_not_called()
             self.assertEqual(path.read_bytes(), before)
             self.assertEqual(saved_settings(path).lms_server_bind, "127.0.0.1")
@@ -119,6 +137,7 @@ class ServerCommandTests(unittest.TestCase):
         manager = Mock()
         manager._catalog.side_effect = ValueError("unreachable")
         with patch("local_harness.installation.inference_host_cli", return_value="lms"), \
+             patch("local_harness.installation.capture", return_value=RUNNING), \
              patch("local_harness.installation.subprocess.run") as launch, \
              patch("local_harness.installation.ModelManager", return_value=manager), \
              redirect_stdout(io.StringIO()):
@@ -127,6 +146,100 @@ class ServerCommandTests(unittest.TestCase):
             launch.assert_called_once_with(["lms", "server", "start", "--port", "1234", "--bind", "127.0.0.1"],
                                            check=True, timeout=30)
             manager.adapter.close.assert_called_once()
+
+    def test_cold_start_requires_verified_daemon_before_server_start(self):
+        for after in (RUNNING, STOPPED):
+            with self.subTest(after=after), patch("local_harness.installation.inference_host_cli", return_value="lms"), \
+                 patch("local_harness.installation.capture", side_effect=[STOPPED, "", after]) as host, \
+                 patch("local_harness.installation.subprocess.run") as launch, \
+                 patch("local_harness.installation.ModelManager"), redirect_stdout(io.StringIO()):
+                if after == RUNNING:
+                    self.assertEqual(server_command(RuntimeConfig(), "start"), 0)
+                    launch.assert_called_once()
+                else:
+                    with self.assertRaisesRegex(ValueError, "startup"):
+                        server_command(RuntimeConfig(), "start")
+                    launch.assert_not_called()
+                self.assertEqual([c.args[0][1:] for c in host.call_args_list],
+                                 [["daemon", "status", "--json"], ["daemon", "up"], ["daemon", "status", "--json"]])
+
+
+class ServerStopTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.config = RuntimeConfig(state_dir=directory.name, lms_executable=str(self.root / "lms"))
+
+    def stop(self, responses, expected=0):
+        path = self.root / "config.json"
+        save_settings(self.config, path)
+        before = path.read_bytes()
+        output = io.StringIO()
+        with patch("local_harness.executables.shutil.which", return_value=self.config.lms_executable), \
+             patch("local_harness.installation.capture", side_effect=responses) as host, \
+             redirect_stdout(output), redirect_stderr(output):
+            self.assertEqual(cli.main(["server", "stop", "--config", str(path)]), expected, output.getvalue())
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(host.call_count, len(responses))
+        self.assertTrue(all(c.args[0][0] == self.config.lms_executable for c in host.call_args_list))
+        return [" ".join(c.args[0][1:]) for c in host.call_args_list], output.getvalue()
+
+    def test_shutdown_on_both_hosts_and_repeat_with_stale_ip(self):
+        for deployment, name in (("linux", "lms"), ("wsl-windows", "lms.exe")):
+            self.config = replace(self.config, deployment=deployment, lms_executable=str(self.root / name),
+                                  endpoint="http://172.20.16.1:1234/v1")
+            calls, output = self.stop([RUNNING, SERVING, IDLE, RUNNING, "", OFFLINE, RUNNING,
+                                       IDLE, "", "[]", RUNNING, "", STOPPED])
+            self.assertEqual(calls, ["daemon status --json", "server status --json", "ps --json",
+                                     "daemon status --json", "server stop", "server status --json",
+                                     "daemon status --json", "ps --json", "unload --all", "ps --json",
+                                     "daemon status --json", "daemon down", "daemon status --json"])
+            self.assertIn("daemon stopped", output)
+            calls, output = self.stop([STOPPED])
+            self.assertIn("already stopped", output)
+
+    def test_desktop_shutdown_requires_manual_exit_even_if_http_already_off(self):
+        desktop = RUNNING.replace("true", "false")
+        calls, output = self.stop([desktop, OFFLINE, desktop, IDLE, "", "[]", desktop], 1)
+        self.assertIn("unload --all", calls)
+        self.assertNotIn("daemon down", calls)
+        self.assertIn("desktop app manually", output)
+
+    def test_busy_or_uncertain_qode_work_blocks_host_commands(self):
+        for exclusive in (False, True):
+            with model_access(self.root, exclusive=exclusive):
+                self.stop([], 1)
+        journal = self.root / "model-operation.json"
+        journal.write_text('{"id":"load","phase":"unknown"}')
+        self.stop([], 1)
+        journal.unlink()
+        requests = self.root / "inference-requests"
+        requests.mkdir()
+        (requests / "unknown.json").write_text('{"phase":"unknown"}')
+        self.stop([], 1)
+
+    def test_invalid_host_and_unsafe_state_never_mutate(self):
+        for responses in (["{}"], [RUNNING, "{}"], [RUNNING, SERVING.replace("1234", "4321")],
+                          [RUNNING, SERVING, IDLE.replace("idle", "generating")],
+                          [RUNNING, SERVING, IDLE.replace("0", "1")],
+                          [RUNNING, SERVING, IDLE, RUNNING.replace("42", "43")]):
+            with self.subTest(responses=responses):
+                calls, _ = self.stop(responses, 1)
+                self.assertTrue(all(c.endswith("--json") for c in calls))
+        self.config = replace(self.config, deployment="wsl-windows")
+        self.stop([], 1)
+
+    def test_shutdown_halts_on_partial_failure_without_retry(self):
+        start = [RUNNING, SERVING, IDLE, RUNNING]
+        for tail in ([subprocess.TimeoutExpired("lms", 30)], [subprocess.CalledProcessError(1, "lms")],
+                     ["", SERVING], ["", OFFLINE, RUNNING, IDLE.replace("0", "1")],
+                     ["", OFFLINE, RUNNING, IDLE, "", IDLE],
+                     ["", OFFLINE, RUNNING, "[]", RUNNING, "", RUNNING]):
+            with self.subTest(tail=tail):
+                calls, output = self.stop(start + tail, 1)
+                self.assertEqual(calls.count("server stop"), 1)
+                self.assertNotIn("daemon stopped", output)
 
 
 if __name__ == "__main__":

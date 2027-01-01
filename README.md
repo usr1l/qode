@@ -95,8 +95,23 @@ not bypass connection errors by enabling CORS, binding all interfaces, or relaxi
 firewall policy.
 
 Once setup has saved the Windows `lms.exe` path, `qode server start` can initiate
-that same host-side startup from Ubuntu. It passes the configured IP and port,
-then verifies the endpoint. It does not stop an existing server or load a model.
+that same host-side startup from Ubuntu. It starts llmster if no runtime is
+running, passes the configured IP and port, then verifies the endpoint.
+It does not stop an existing server or load a model.
+
+### Shutting down LM Studio
+
+Run `qode server stop` for a full shutdown on the configured inference host.
+It stops HTTP, **unloads all models on that host**, including models loaded
+outside Qode, and quits llmster. Quit the graphical LM Studio app manually
+if it hosts the server. Use `lms server stop` on the inference host for HTTP
+shutdown alone. Use `qode web --stop` to close only Qode's web service.
+
+Qode checks for active or unresolved work and verifies each shutdown step
+through the host CLI. A stale WSL address does not prevent shutdown if the
+server port still matches. Keep other clients idle during shutdown. They
+can submit new work outside Qode's lock. If a step fails, check the last
+reported stage before running the command again.
 
 ## Guided setup and PATH
 
@@ -511,6 +526,7 @@ drafts and restart an existing web server to load the new panel.
 | `qode harness verify [deepseek] [--tools]` | Send an explicit generation/file-read probe |
 | `qode server start [--bind IP]` | Start the configured inference-host server |
 | `qode server status` | Check server connectivity |
+| `qode server stop` | Stop HTTP, unload all models and quit llmster |
 | `qode models` | List downloads and loaded instances |
 | `qode models --details` | Include exact keys, instance IDs and reported load settings |
 | `qode load [MODEL] [--accept-warnings]` | Assess memory and explicitly load/reuse a model |

@@ -1,6 +1,21 @@
 # Qode: current handoff
 
-Updated 2026-12-23. Verify Git and live service state before relying on observations.
+Updated 2027-01-01. Verify Git and live service state before relying on observations.
+
+## LM Studio startup and full shutdown, 2027-01-01
+
+`qode server start` checks the host runtime and brings up llmster when absent.
+`qode server stop` takes exclusive model access, checks the host port and
+model activity, stops HTTP, unloads all models and shuts down llmster.
+It checks each stage through the host CLI. Desktop hosts require manual quit.
+External clients can race the checks. A failed shutdown can leave HTTP off
+with models still loaded. Inspect host state before retrying.
+
+Default discovery passed 579 tests with 97 opt-in skips. Python compilation,
+shell syntax and Node model service checks passed. A temporary CLI simulated
+two loaded models and repeated shutdown through the launcher. Read-only
+checks confirmed daemon status formats on Linux and Windows. Live startup,
+model unloading and shutdown were not exercised for this change.
 
 ## H3 model identity through request admission, 2026-12-23
 

@@ -32,7 +32,7 @@ def _parser(command):
     parser = argparse.ArgumentParser(
         prog="qode" + (" " + command if command else ""),
         description="Qode setup, shared model management, and DeepSeek Harness." if command != "web" else "Start DeepSeek Harness locally.",
-        epilog="Commands: setup, doctor, harness configure/verify/evaluate/capacity, skills check, server start/status, models, load, unload, model recover, chat, tutor, resume, web, browser install/open/status/stop. qode opens terminal chat. qode web opens the web app. qode chat PROMPT runs one task.",
+        epilog="Commands: setup, doctor, harness configure/verify/evaluate/capacity, skills check, server start/status/stop, models, load, unload, model recover, chat, tutor, resume, web, browser install/open/status/stop. qode opens terminal chat. qode web opens the web app. qode chat PROMPT runs one task.",
     )
     parser.add_argument("--config", help="Path to Qode's JSON configuration")
     if command == 'skills':
@@ -49,7 +49,7 @@ def _parser(command):
         mode.add_argument('--headed', dest='headless', action='store_const', const=False,
                           help='Open a visible Linux browser window; requires a desktop display')
     elif command in {"harness", "server", "model"}:
-        parser.add_argument("action", choices={"harness": ["configure", "verify", "evaluate", "capacity"], "server": ["start", "status"], "model": ["recover"]}[command])
+        parser.add_argument("action", choices={"harness": ["configure", "verify", "evaluate", "capacity"], "server": ["start", "status", "stop"], "model": ["recover"]}[command])
         if command == "harness":
             parser.add_argument("name", nargs="?", choices=["deepseek"], default="deepseek")
             parser.add_argument("--tools", action="store_true", help="Include a file-read tool probe in harness verify")
@@ -66,6 +66,8 @@ def _parser(command):
                                 help='Capacity reasoning override; default retains the provider default')
             parser.set_defaults(suite=None, surface=None)
         elif command == "server":
+            parser.description = ("Manage LM Studio on the configured host. Stop shuts down HTTP, "
+                                  "unloads all models and quits llmster. Quit the desktop app manually.")
             parser.add_argument("--bind", metavar="ADDRESS", help="Server interface IP for this start only")
         elif command == "model":
             parser.add_argument("--confirm-stopped", action="store_true", help="Confirm you stopped unresolved work in LM Studio")
